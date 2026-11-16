@@ -28,7 +28,64 @@ const current = (): Questionnaire =>
   JSON.parse(screen.getByTestId('document-state').textContent ?? '{}');
 const outline = () => screen.getByRole('navigation', { name: 'Items' });
 const selectItem = (name: string) =>
-  fireEvent.click(within(outline()).getByRole('button', { name: new RegExp(name) }));
+  fireEvent.click(
+    within(outline()).getByRole('button', {
+      name: (accessibleName) =>
+        accessibleName.includes(name) && !accessibleName.startsWith('Drag '),
+    }),
+  );
+function dragTransfer(): DataTransfer {
+  const data = new Map<string, string>();
+  return {
+    setData: vi.fn((format: string, value: string) => {
+      data.set(format, value);
+    }),
+    getData: vi.fn((format: string) => data.get(format) ?? ''),
+    effectAllowed: 'all',
+    dropEffect: 'none',
+    get types() {
+      return [...data.keys()];
+    },
+  } as unknown as DataTransfer;
+}
+function startDrag(name: string) {
+  const handle = within(outline()).getByRole('button', { name: `Drag ${name}` });
+  const dataTransfer = dragTransfer();
+  fireEvent.dragStart(handle, { dataTransfer });
+  return { handle, dataTransfer };
+}
+function dragEvent(
+  target: HTMLElement,
+  type: 'dragenter' | 'dragover' | 'drop',
+  dataTransfer: DataTransfer,
+  clientY: number,
+) {
+  // jsdom may not expose DragEvent, so assign the pointer coordinate explicitly.
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperties(event, {
+    dataTransfer: { value: dataTransfer },
+    clientY: { value: clientY },
+  });
+  fireEvent(target, event);
+  return event;
+}
+function dropOnRow(path: string, dataTransfer: DataTransfer, clientY: number) {
+  const row = outline().querySelector<HTMLElement>(`.outline-row[data-item-path="${path}"]`);
+  expect(row).not.toBeNull();
+  vi.spyOn(row!, 'getBoundingClientRect').mockReturnValue({
+    x: 0,
+    y: 0,
+    top: 0,
+    left: 0,
+    bottom: 100,
+    right: 100,
+    width: 100,
+    height: 100,
+    toJSON: () => ({}),
+  });
+  dragEvent(row!, 'dragover', dataTransfer, clientY);
+  dragEvent(row!, 'drop', dataTransfer, clientY);
+}
 const addItem = (type: string) => {
   fireEvent.click(screen.getByRole('button', { name: 'Add item' }));
   fireEvent.click(
@@ -360,5 +417,158 @@ describe('QuestionnaireEditor integration', () => {
       screen.getByText('An extension validator failed. Check the extension configuration.'),
     ).toBeInTheDocument();
     expect(current().resourceType).toBe('Questionnaire');
+  });
+
+  describe('drag and drop', () => {
+    const ordered: Questionnaire = {
+      resourceType: 'Questionnaire',
+      status: 'draft',
+      item: [
+        { linkId: 'first', type: 'string', text: 'First question' },
+        { linkId: 'second', type: 'string', text: 'Second question' },
+        { linkId: 'third', type: 'string', text: 'Third question' },
+      ],
+    };
+
+    it('accepts dragenter on a valid target so native browsers permit the drop', () => {
+      render(<Harness initial={ordered} />);
+      const drag = startDrag('First question');
+      const target = outline().querySelector<HTMLElement>('.outline-row[data-item-path="2"]')!;
+      vi.spyOn(target, 'getBoundingClientRect').mockReturnValue({
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        bottom: 100,
+        right: 100,
+        width: 100,
+        height: 100,
+        toJSON: () => ({}),
+      });
+      const entered = dragEvent(target, 'dragenter', drag.dataTransfer, 90);
+      expect(entered.defaultPrevented).toBe(true);
+      expect(drag.dataTransfer.dropEffect).toBe('move');
+      expect(current()).toEqual(ordered);
+      fireEvent.dragEnd(drag.handle, { dataTransfer: drag.dataTransfer });
+    });
+
+    it('moves siblings forward and backward, follows selection, and supports undo', () => {
+      render(<Harness initial={ordered} />);
+      const forward = startDrag('First question');
+      dropOnRow('2', forward.dataTransfer, 90);
+      expect(current().item?.map((item) => item.linkId)).toEqual(['second', 'third', 'first']);
+      expect(screen.getByLabelText('Link ID')).toHaveValue('first');
+      expect(screen.queryByLabelText('Move to questionnaire root')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      expect(current()).toEqual(ordered);
+      const backward = startDrag('Third question');
+      dropOnRow('0', backward.dataTransfer, 10);
+      expect(current().item?.map((item) => item.linkId)).toEqual(['third', 'first', 'second']);
+      expect(screen.getByLabelText('Link ID')).toHaveValue('third');
+    });
+
+    it('nests a question in a different group when dropped in its middle', () => {
+      render(
+        <Harness
+          initial={{
+            resourceType: 'Questionnaire',
+            status: 'draft',
+            item: [
+              {
+                linkId: 'a',
+                type: 'group',
+                text: 'Group A',
+                item: [
+                  { linkId: 'first', type: 'string', text: 'First question' },
+                  { linkId: 'second', type: 'string', text: 'Second question' },
+                ],
+              },
+              {
+                linkId: 'b',
+                type: 'group',
+                text: 'Group B',
+                item: [{ linkId: 'third', type: 'string', text: 'Third question' }],
+              },
+            ],
+          }}
+        />,
+      );
+      const drag = startDrag('First question');
+      dropOnRow('1', drag.dataTransfer, 50);
+      expect(current().item?.[0]?.item?.map((item) => item.linkId)).toEqual(['second']);
+      expect(current().item?.[1]?.item?.map((item) => item.linkId)).toEqual(['third', 'first']);
+      expect(screen.getByLabelText('Link ID')).toHaveValue('first');
+      expect(screen.getByLabelText('Item parent')).toHaveValue('1');
+    });
+
+    it('rejects dropping a group into its own descendant', () => {
+      const nested: Questionnaire = {
+        resourceType: 'Questionnaire',
+        status: 'draft',
+        item: [
+          {
+            linkId: 'outer',
+            type: 'group',
+            text: 'Outer group',
+            item: [
+              {
+                linkId: 'inner',
+                type: 'group',
+                text: 'Inner group',
+                item: [{ linkId: 'leaf', type: 'string', text: 'Leaf question' }],
+              },
+            ],
+          },
+        ],
+      };
+      render(<Harness initial={nested} />);
+      const drag = startDrag('Outer group');
+      dropOnRow('0.0', drag.dataTransfer, 50);
+      expect(current()).toEqual(nested);
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+    });
+
+    it('ignores external drags and canceled drags', () => {
+      render(<Harness initial={ordered} />);
+      const external = dragTransfer();
+      external.setData('text/plain', '0');
+      dropOnRow('2', external, 90);
+      expect(current()).toEqual(ordered);
+      const canceled = startDrag('First question');
+      fireEvent.dragEnd(canceled.handle, { dataTransfer: canceled.dataTransfer });
+      expect(screen.queryByLabelText('Move to questionnaire root')).not.toBeInTheDocument();
+      dropOnRow('2', canceled.dataTransfer, 90);
+      expect(current()).toEqual(ordered);
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+    });
+
+    it('moves a nested question to the questionnaire root drop zone', () => {
+      render(
+        <Harness
+          initial={{
+            resourceType: 'Questionnaire',
+            status: 'draft',
+            item: [
+              {
+                linkId: 'group',
+                type: 'group',
+                text: 'A group',
+                item: [{ linkId: 'leaf', type: 'string', text: 'Leaf question' }],
+              },
+            ],
+          }}
+        />,
+      );
+      const drag = startDrag('Leaf question');
+      const zone = within(
+        screen.getByRole('complementary', { name: 'Questionnaire outline' }),
+      ).getByLabelText('Move to questionnaire root');
+      dragEvent(zone, 'dragover', drag.dataTransfer, 50);
+      dragEvent(zone, 'drop', drag.dataTransfer, 50);
+      expect(current().item?.map((item) => item.linkId)).toEqual(['group', 'leaf']);
+      expect(current().item?.[0]?.item).toBeUndefined();
+      expect(screen.getByLabelText('Link ID')).toHaveValue('leaf');
+      expect(screen.getByLabelText('Item parent')).toHaveValue('');
+    });
   });
 });

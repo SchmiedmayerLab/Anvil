@@ -56,7 +56,11 @@ export function App() {
         plugins={anvilPlugins}
         applicationName="anvil"
       />
-      <footer className={`app-footer ${storageBlocked ? 'storage-warning' : ''}`} role="status">
+      <footer
+        className={`app-footer ${storageBlocked ? 'storage-warning' : ''}`}
+        role="status"
+        aria-label="Draft storage"
+      >
         <span>
           {storageBlocked ? '⚠' : '●'} {message}
         </span>

@@ -33,7 +33,8 @@ Plugins can register item controls, item-property panels, questionnaire-property
 ## Editing
 
 - Create and edit all concrete R4 Questionnaire item types, including nested groups and questions.
-- Move items between parents, reorder siblings, duplicate subtrees, and delete with undo/redo.
+- Drag items in the outline or canvas to reorder them, move them into groups, or move them to the root. Blue insertion lines show before/after placement; the center of a group accepts nested items. Move buttons and the parent selector remain available for keyboard and touch use.
+- Duplicate subtrees and delete items, with undo/redo for document changes including drag moves.
 - Edit metadata, required/repeating/read-only flags, answer options and ValueSet references, conditional visibility, and item controls.
 - Import a JSON file or paste JSON. Edit additional FHIR fields in the full JSON view and explicitly apply changes.
 - Export the current resource as `.json`, including unfinished drafts with reported validation errors.

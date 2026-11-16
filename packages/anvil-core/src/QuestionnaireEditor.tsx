@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, useEffect, useId, type ReactNode } from 'react';
+import { useMemo, useRef, useState, useEffect, useId, type ReactNode, type DragEvent } from 'react';
 import type { Questionnaire, QuestionnaireItem } from 'fhir/r4';
 import {
   createQuestionnaire,
@@ -12,6 +12,7 @@ import {
   parseQuestionnaire,
   removeItem,
   renameLinkId,
+  relocateItem,
   serializeQuestionnaire,
   updateItem,
   type ItemPath,
@@ -210,6 +211,13 @@ export function QuestionnaireEditor({
   const [json, setJson] = useState('');
   const [jsonError, setJsonError] = useState('');
   const [filter, setFilter] = useState('');
+  const dragSource = useRef<{ path: ItemPath; questionnaire: Questionnaire } | null>(null);
+  const [draggedPath, setDraggedPath] = useState<ItemPath | null>(null);
+  const [dropTarget, setDropTarget] = useState<{
+    path: ItemPath;
+    position: 'before' | 'after' | 'inside';
+  } | null>(null);
+  const [dragAnnouncement, setDragAnnouncement] = useState('');
   const registry = useMemo(() => createExtensionRegistry(plugins), [plugins]);
   const flat = useMemo(() => flattenItems(value), [value]);
   const issues = useMemo(() => {
@@ -328,27 +336,146 @@ export function QuestionnaireEditor({
     }
   };
   const relocate = (destination: string) => {
-    if (!selected || !item) return;
-    const targetPath = destination === '' ? undefined : destination.split('.').map(Number);
-    if (targetPath && selected.every((part, i) => targetPath[i] === part)) return;
-    const destinationPath = targetPath ? [...targetPath] : undefined;
-    const sourceParent = selected.slice(0, -1);
-    // Removal shifts later siblings and their descendants; ancestor coordinates remain stable.
-    if (
-      destinationPath &&
-      destinationPath.length > sourceParent.length &&
-      sourceParent.every((part, i) => destinationPath[i] === part) &&
-      destinationPath[sourceParent.length]! > selected.at(-1)!
-    ) {
-      destinationPath[sourceParent.length]!--;
-    }
-    const removed = removeItem(value, selected);
-    const index = destinationPath
-      ? (getItem(removed, destinationPath)?.item?.length ?? 0)
-      : (removed.item?.length ?? 0);
-    commit(insertItem(removed, item, destinationPath));
-    setSelected([...(destinationPath ?? []), index]);
+    if (!selected) return;
+    const result = relocateItem(
+      value,
+      selected,
+      destination ? destination.split('.').map(Number) : [],
+    );
+    if (!result) return;
+    commit(result.questionnaire);
+    setSelected(result.path);
   };
+  const finishDrag = () => {
+    dragSource.current = null;
+    setDraggedPath(null);
+    setDropTarget(null);
+  };
+  useEffect(() => {
+    if (!draggedPath) return;
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        finishDrag();
+        setDragAnnouncement('Move canceled.');
+      }
+    };
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [draggedPath]);
+  const startDrag = (event: DragEvent<HTMLButtonElement>, path: ItemPath) => {
+    if (tab !== 'editor') {
+      event.preventDefault();
+      return;
+    }
+    event.stopPropagation();
+    dragSource.current = { path: [...path], questionnaire: value };
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('application/x-anvil-questionnaire-item', path.join('.'));
+    // A plain-text fallback also allows native WebKit drag sessions to negotiate the drop.
+    event.dataTransfer.setData('text/plain', path.join('.'));
+    const preview = event.currentTarget.closest<HTMLElement>('[data-item-path]');
+    if (preview && event.dataTransfer.setDragImage)
+      event.dataTransfer.setDragImage(preview, 20, 20);
+    setDraggedPath(path);
+    setSelected(path);
+    setDragAnnouncement('Drag before or after an item, or into the center of a group.');
+  };
+  const findDrop = (event: DragEvent<HTMLElement>, path: ItemPath) => {
+    const target = getItem(value, path);
+    // Use the header of a card so a group's children do not distort its nesting target.
+    const element =
+      event.currentTarget.querySelector<HTMLElement>(':scope > .card-header') ??
+      event.currentTarget;
+    const bounds = element.getBoundingClientRect();
+    const fraction = bounds.height > 0 ? (event.clientY - bounds.top) / bounds.height : 0.5;
+    const position =
+      target?.type === 'group' && fraction >= 0.25 && fraction <= 0.75
+        ? 'inside'
+        : fraction < 0.5
+          ? 'before'
+          : 'after';
+    return { path, position } as const;
+  };
+  const moveForDrop = (target: { path: ItemPath; position: 'before' | 'after' | 'inside' }) => {
+    const source = dragSource.current;
+    if (!source || source.questionnaire !== value || tab !== 'editor') return;
+    // Reject the whole dragged subtree, including relative drops onto its own root.
+    if (target.path.length && source.path.every((part, i) => target.path[i] === part)) return;
+    return target.position === 'inside'
+      ? relocateItem(value, source.path, target.path)
+      : relocateItem(
+          value,
+          source.path,
+          target.path.slice(0, -1),
+          target.path.at(-1)! + (target.position === 'after' ? 1 : 0),
+        );
+  };
+  const hoverDrop = (event: DragEvent<HTMLElement>, path: ItemPath, root = false) => {
+    event.stopPropagation();
+    const target = root ? { path: [], position: 'inside' as const } : findDrop(event, path);
+    if (!moveForDrop(target)) {
+      setDropTarget(null);
+      if (dragSource.current) event.dataTransfer.dropEffect = 'none';
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    setDropTarget((previous) =>
+      previous?.position === target.position && samePath(previous.path, target.path)
+        ? previous
+        : target,
+    );
+  };
+  const acceptDrop = (event: DragEvent<HTMLElement>, path: ItemPath, root = false) => {
+    event.stopPropagation();
+    if (!dragSource.current) return;
+    event.preventDefault();
+    const result = moveForDrop(root ? { path: [], position: 'inside' } : findDrop(event, path));
+    if (result) {
+      commit(result.questionnaire);
+      setSelected(result.path);
+      const moved = getItem(result.questionnaire, result.path);
+      setDragAnnouncement(`Moved ${moved?.text || moved?.linkId || 'item'}.`);
+    }
+    finishDrag();
+  };
+  const dropClass = (path: ItemPath) =>
+    `${samePath(draggedPath, path) ? 'is-dragging' : ''} ${dropTarget && samePath(dropTarget.path, path) ? `drop-${dropTarget.position}` : ''}`;
+  const dragHandle = (entry: QuestionnaireItem, path: ItemPath) => (
+    <button
+      type="button"
+      className="drag-handle"
+      draggable={tab === 'editor'}
+      disabled={tab !== 'editor'}
+      aria-label={`Drag ${entry.text || entry.linkId || 'Untitled item'}`}
+      aria-describedby={`${editorId}-drag-help`}
+      title="Drag to move; click to select move controls"
+      onClick={() => select(path)}
+      onDragStart={(event) => startDrag(event, path)}
+      onDragEnd={finishDrag}
+    >
+      <svg width="12" height="18" viewBox="0 0 12 18" fill="currentColor" aria-hidden="true">
+        <circle cx="3" cy="3" r="1.5" />
+        <circle cx="9" cy="3" r="1.5" />
+        <circle cx="3" cy="9" r="1.5" />
+        <circle cx="9" cy="9" r="1.5" />
+        <circle cx="3" cy="15" r="1.5" />
+        <circle cx="9" cy="15" r="1.5" />
+      </svg>
+    </button>
+  );
+  const rootDropZone = draggedPath && (
+    <div
+      className={`root-drop-zone ${dropTarget?.path.length === 0 ? 'drop-inside' : ''}`}
+      role="group"
+      aria-label="Move to questionnaire root"
+      onDragEnter={(event) => hoverDrop(event, [], true)}
+      onDragOver={(event) => hoverDrop(event, [], true)}
+      onDrop={(event) => acceptDrop(event, [], true)}
+    >
+      Move to questionnaire root
+    </div>
+  );
   const renderCards = (items: QuestionnaireItem[] | undefined, parent: ItemPath = []): ReactNode =>
     items?.map((entry, index) => {
       const path = [...parent, index];
@@ -359,31 +486,38 @@ export function QuestionnaireEditor({
       return (
         <article
           key={path.join('.')}
-          className={`question-card ${entry.type === 'group' ? 'group-card' : ''} ${active ? 'selected' : ''}`}
+          className={`question-card ${entry.type === 'group' ? 'group-card' : ''} ${active ? 'selected' : ''} ${dropClass(path)}`}
+          data-item-path={path.join('.')}
+          onDragEnter={(event) => hoverDrop(event, path)}
+          onDragOver={(event) => hoverDrop(event, path)}
+          onDrop={(event) => acceptDrop(event, path)}
         >
-          <button
-            type="button"
-            className="question-heading"
-            onClick={() => select(path)}
-            aria-pressed={active}
-          >
-            <span className="type-icon">{lookup(symbols, entry.type) || '?'}</span>
-            <span className="question-title">
-              <span>
-                {entry.text || entry.linkId || 'Untitled item'}
-                {entry.required && <span className="required-mark"> *</span>}
+          <div className="card-header">
+            {dragHandle(entry, path)}
+            <button
+              type="button"
+              className="question-heading"
+              onClick={() => select(path)}
+              aria-pressed={active}
+            >
+              <span className="type-icon">{lookup(symbols, entry.type) || '?'}</span>
+              <span className="question-title">
+                <span>
+                  {entry.text || entry.linkId || 'Untitled item'}
+                  {entry.required && <span className="required-mark"> *</span>}
+                </span>
+                <span className="question-subtitle">
+                  {entry.linkId || 'Missing link ID'}
+                  <span>·</span>
+                  {lookup(labels, entry.type) || 'Missing type'}
+                </span>
               </span>
-              <span className="question-subtitle">
-                {entry.linkId || 'Missing link ID'}
-                <span>·</span>
-                {lookup(labels, entry.type) || 'Missing type'}
-              </span>
-            </span>
-            {!!count && <span className="issue-count">{count}</span>}
-            {entry.type === 'group' && (
-              <span className="count-badge">{entry.item?.length ?? 0} items</span>
-            )}
-          </button>
+              {!!count && <span className="issue-count">{count}</span>}
+              {entry.type === 'group' && (
+                <span className="count-badge">{entry.item?.length ?? 0} items</span>
+              )}
+            </button>
+          </div>
           <div className="card-answer" aria-hidden="true">
             <AnswerPreview item={entry} />
             {entry.enableWhen?.length ? (
@@ -398,40 +532,8 @@ export function QuestionnaireEditor({
     });
 
   return (
-    <div className="anvil-editor">
-      <header className="app-header">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            a
-          </span>
-          <span>{applicationName}</span>
-          <span className="brand-divider" />
-          <span className="workspace-label">Questionnaire studio</span>
-        </div>
-        <div className="header-actions">
-          <span className="local-label">
-            <span className="status-dot" /> Browser only
-          </span>
-          <button
-            type="button"
-            className="button"
-            onClick={() => {
-              if (jsonDirty && !window.confirm('Discard unapplied JSON edits?')) return;
-              setImportText('');
-              setError('');
-              setDialog('import');
-            }}
-          >
-            <Icon name="upload" />
-            Import JSON
-          </button>
-          <button type="button" className="button primary" onClick={exportJSON}>
-            <Icon name="download" />
-            Export JSON
-          </button>
-        </div>
-      </header>
-      <div className="document-bar">
+    <div className="anvil-editor" role="region" aria-label={applicationName}>
+      <header className="document-bar">
         <div className="document-identity">
           <span className="document-symbol">▤</span>
           <div>
@@ -476,7 +578,32 @@ export function QuestionnaireEditor({
               : 'Checks passed'}
             {!errors.length && issues.length ? ` · ${issues.length} warnings` : ''}
           </button>
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              if (jsonDirty && !window.confirm('Discard unapplied JSON edits?')) return;
+              setImportText('');
+              setError('');
+              setDialog('import');
+            }}
+          >
+            <Icon name="upload" />
+            Import JSON
+          </button>
+          <button type="button" className="button primary" onClick={exportJSON}>
+            <Icon name="download" />
+            Export JSON
+          </button>
         </div>
+      </header>
+      <div
+        className="drag-announcement"
+        role="status"
+        aria-label="Item movement"
+        aria-live="polite"
+      >
+        {dragAnnouncement}
       </div>
       <div className="studio-layout">
         <aside className="outline-panel" aria-label="Questionnaire outline">
@@ -500,6 +627,9 @@ export function QuestionnaireEditor({
           >
             <span>▤</span>Questionnaire details
           </button>
+          <p className="drag-help" id={`${editorId}-drag-help`}>
+            Drag to reorder or into a group. Select an item for move controls.
+          </p>
           <nav className="outline-items" aria-label="Items">
             {flat
               .filter((entry) =>
@@ -508,18 +638,29 @@ export function QuestionnaireEditor({
                   .includes(filter.toLowerCase()),
               )
               .map((entry) => (
-                <button
-                  type="button"
+                <div
                   key={entry.path.join('.')}
-                  className={`outline-item ${samePath(selected, entry.path) ? 'active' : ''}`}
-                  style={{ paddingLeft: 12 + entry.depth * 16 }}
-                  onClick={() => select(entry.path)}
-                  aria-pressed={samePath(selected, entry.path)}
+                  className={`outline-row ${dropClass(entry.path)}`}
+                  style={{ paddingLeft: entry.depth * 16 }}
+                  data-item-path={entry.path.join('.')}
+                  onDragEnter={(event) => hoverDrop(event, entry.path)}
+                  onDragOver={(event) => hoverDrop(event, entry.path)}
+                  onDrop={(event) => acceptDrop(event, entry.path)}
                 >
-                  <span className="outline-symbol">{lookup(symbols, entry.item.type) || '?'}</span>
-                  <span>{entry.item.text || entry.item.linkId || 'Untitled item'}</span>
-                  {entry.item.required && <span className="required-mark">*</span>}
-                </button>
+                  {dragHandle(entry.item, entry.path)}
+                  <button
+                    type="button"
+                    className={`outline-item ${samePath(selected, entry.path) ? 'active' : ''}`}
+                    onClick={() => select(entry.path)}
+                    aria-pressed={samePath(selected, entry.path)}
+                  >
+                    <span className="outline-symbol">
+                      {lookup(symbols, entry.item.type) || '?'}
+                    </span>
+                    <span>{entry.item.text || entry.item.linkId || 'Untitled item'}</span>
+                    {entry.item.required && <span className="required-mark">*</span>}
+                  </button>
+                </div>
               ))}
             {!flat.length && <p className="outline-empty">Add a question to get started.</p>}
             {flat.length > 0 &&
@@ -529,6 +670,7 @@ export function QuestionnaireEditor({
                   .includes(filter.toLowerCase()),
               ) && <p className="outline-empty">No matching items.</p>}
           </nav>
+          {rootDropZone}
           <button
             type="button"
             className="add-outline"
@@ -630,6 +772,7 @@ export function QuestionnaireEditor({
                   <span>{value.version ? `Version ${value.version}` : 'Draft in progress'}</span>
                 </div>
                 <div className="question-list">{renderCards(value.item)}</div>
+                {rootDropZone}
                 <button type="button" className="canvas-add" onClick={() => setDialog('add')}>
                   <Icon name="plus" />
                   {item?.type === 'group'

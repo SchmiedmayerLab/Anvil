@@ -16,16 +16,16 @@ body {
   align-items: center;
   justify-content: space-between;
   background: #fff;
-  border-top: 1px solid #e6e9ed;
-  color: #9aa5b1;
+  border-top: 1px solid #c7d1df;
+  color: #536174;
   font:
-    10px -apple-system,
+    12px -apple-system,
     BlinkMacSystemFont,
     'Segoe UI',
     sans-serif;
 }
 .app-footer > span:first-child {
-  color: #82978b;
+  color: #386047;
 }
 .app-footer.storage-warning {
   height: auto;
@@ -34,7 +34,7 @@ body {
   padding-bottom: 8px;
 }
 .app-footer.storage-warning > span:first-child {
-  color: #b77d4c;
+  color: #8a4c16;
 }
 @media (max-width: 600px) {
   .app-footer {

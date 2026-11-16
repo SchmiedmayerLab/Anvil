@@ -25,7 +25,9 @@ describe('Anvil browser drafts', () => {
     const save = vi.spyOn(Storage.prototype, 'setItem');
     render(<App />);
     expect(screen.getByLabelText('Title')).toHaveValue('Restored draft');
-    expect(screen.getByRole('status')).toHaveTextContent('Draft restored from this browser');
+    expect(screen.getByRole('status', { name: 'Draft storage' })).toHaveTextContent(
+      'Draft restored from this browser',
+    );
     expect(save).not.toHaveBeenCalled();
   });
 
@@ -38,7 +40,9 @@ describe('Anvil browser drafts', () => {
       ...exampleQuestionnaire,
       title: 'Edited patient intake',
     });
-    expect(screen.getByRole('status')).toHaveTextContent('All changes saved in this browser');
+    expect(screen.getByRole('status', { name: 'Draft storage' })).toHaveTextContent(
+      'All changes saved in this browser',
+    );
   });
 
   it('keeps a malformed saved draft intact while allowing edits to the fallback document', () => {
@@ -47,7 +51,9 @@ describe('Anvil browser drafts', () => {
     const save = vi.spyOn(Storage.prototype, 'setItem');
     render(<App />);
     expect(screen.getByLabelText('Title')).toHaveValue(exampleQuestionnaire.title);
-    expect(screen.getByRole('status')).toHaveTextContent('The saved draft could not be loaded');
+    expect(screen.getByRole('status', { name: 'Draft storage' })).toHaveTextContent(
+      'The saved draft could not be loaded',
+    );
     fireEvent.change(screen.getByLabelText('Title'), {
       target: { value: 'Unsaved recovery work' },
     });
@@ -69,7 +75,7 @@ describe('Anvil browser drafts', () => {
     render(<App />);
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'First unsaved edit' } });
     expect(screen.getByLabelText('Title')).toHaveValue('First unsaved edit');
-    expect(screen.getByRole('status')).toHaveTextContent(
+    expect(screen.getByRole('status', { name: 'Draft storage' })).toHaveTextContent(
       'Browser storage is unavailable or full. Export JSON to keep changes.',
     );
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Second unsaved edit' } });
