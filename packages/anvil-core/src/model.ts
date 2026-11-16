@@ -335,6 +335,63 @@ export function moveItem(
   });
 }
 
+/**
+ * Move an existing subtree without changing its IDs, metadata, or references.
+ * Destination coordinates describe the document before removal: index 0 inserts
+ * before the first child, the child count inserts after the last, and an omitted
+ * index appends. Invalid destinations and moves that leave the order unchanged
+ * return undefined. The returned path identifies the moved item in the result.
+ */
+export function relocateItem(
+  questionnaire: Questionnaire,
+  sourcePath: ItemPath,
+  destinationParent: ItemPath = [],
+  destinationIndex?: number,
+): { questionnaire: Questionnaire; path: ItemPath } | undefined {
+  const validPath = (path: ItemPath) =>
+    path.every((index) => Number.isInteger(index) && index >= 0);
+  if (!sourcePath.length || !validPath(sourcePath) || !validPath(destinationParent))
+    return undefined;
+  const source = getItem(questionnaire, sourcePath);
+  if (!source) return undefined;
+  // A subtree cannot become a child of itself or any of its descendants.
+  if (sourcePath.every((index, depth) => destinationParent[depth] === index)) return undefined;
+
+  const parent = destinationParent.length
+    ? getItem(questionnaire, destinationParent)
+    : questionnaire;
+  if (!parent || ('type' in parent && parent.type === 'display')) return undefined;
+  const childCount = parent.item?.length ?? 0;
+  let index = destinationIndex ?? childCount;
+  if (!Number.isInteger(index) || index < 0 || index > childCount) return undefined;
+
+  const sourceParent = sourcePath.slice(0, -1);
+  const sourceIndex = sourcePath[sourcePath.length - 1]!;
+  const sameParent =
+    sourceParent.length === destinationParent.length &&
+    sourceParent.every((part, depth) => destinationParent[depth] === part);
+  if (sameParent) {
+    if (index > sourceIndex) index--;
+    if (index === sourceIndex) return undefined;
+  }
+
+  const parentAfterRemoval = [...destinationParent];
+  // Removing a preceding sibling shifts the path to the destination's branch.
+  // An ancestor destination is unaffected because its own position is unchanged.
+  if (
+    destinationParent.length > sourceParent.length &&
+    sourceParent.every((part, depth) => destinationParent[depth] === part) &&
+    destinationParent[sourceParent.length]! > sourceIndex
+  ) {
+    parentAfterRemoval[sourceParent.length]!--;
+  }
+  const removed = removeItem(questionnaire, sourcePath);
+  return {
+    questionnaire: insertItem(removed, source, parentAfterRemoval, index),
+    path: [...parentAfterRemoval, index],
+  };
+}
+
 function uniqueLinkId(ids: Set<string>, prefix = 'question'): string {
   let index = 1;
   while (ids.has(`${prefix}-${index}`)) index++;
