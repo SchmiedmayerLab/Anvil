@@ -39,8 +39,10 @@ function isQuestionnaire(input: EditorDocument | Questionnaire): input is Questi
 export function createEditorStore(initial: EditorDocument | Questionnaire): EditorStore {
   const toDoc = (input: EditorDocument | Questionnaire) => (isQuestionnaire(input) ? fromQuestionnaire(input) : input);
 
-  let past: EditorDocument[] = [];
-  let future: EditorDocument[] = [];
+  // History entries keep the revision so undoing an import also resets views keyed on it.
+  type Entry = { document: EditorDocument; revision: number };
+  let past: Entry[] = [];
+  let future: Entry[] = [];
   let lastCoalesce: { key: string; at: number } | undefined;
   let state: EditorState = { document: toDoc(initial), selection: null, canUndo: false, canRedo: false, revision: 0 };
   const listeners = new Set<() => void>();
@@ -58,7 +60,7 @@ export function createEditorStore(initial: EditorDocument | Questionnaire): Edit
       now - lastCoalesce.at < COALESCE_MS &&
       past.length > 0;
     if (!coalesce) {
-      past = [...past, state.document].slice(-HISTORY_LIMIT);
+      past = [...past, { document: state.document, revision: state.revision }].slice(-HISTORY_LIMIT);
     }
     lastCoalesce = options.coalesce !== undefined ? { key: options.coalesce, at: now } : undefined;
     future = [];
@@ -74,7 +76,14 @@ export function createEditorStore(initial: EditorDocument | Questionnaire): Edit
       return () => listeners.delete(listener);
     },
     update(recipe, options) {
-      setDocument(produce(state.document, recipe), options);
+      // Braces discard the recipe's return value: immer would read a returned
+      // value as a replacement document (and throw, since the draft changed too).
+      setDocument(
+        produce(state.document, (draft) => {
+          recipe(draft);
+        }),
+        options,
+      );
     },
     updateItem(uid, recipe, options) {
       store.update((doc) => {
@@ -83,7 +92,9 @@ export function createEditorStore(initial: EditorDocument | Questionnaire): Edit
       }, options);
     },
     updateRoot(recipe, options) {
-      store.update((doc) => recipe(doc.data), options);
+      store.update((doc) => {
+        recipe(doc.data);
+      }, options);
     },
     select(uid) {
       if (uid === state.selection) return;
@@ -99,20 +110,20 @@ export function createEditorStore(initial: EditorDocument | Questionnaire): Edit
       const prev = past.at(-1);
       if (!prev) return;
       past = past.slice(0, -1);
-      future = [state.document, ...future];
+      future = [{ document: state.document, revision: state.revision }, ...future];
       lastCoalesce = undefined;
-      const selection = state.selection && findItem(prev, state.selection) ? state.selection : null;
-      state = { ...state, document: prev, selection, canUndo: past.length > 0, canRedo: true };
+      const selection = state.selection && findItem(prev.document, state.selection) ? state.selection : null;
+      state = { ...state, ...prev, selection, canUndo: past.length > 0, canRedo: true };
       emit();
     },
     redo() {
       const next = future[0];
       if (!next) return;
       future = future.slice(1);
-      past = [...past, state.document];
+      past = [...past, { document: state.document, revision: state.revision }];
       lastCoalesce = undefined;
-      const selection = state.selection && findItem(next, state.selection) ? state.selection : null;
-      state = { ...state, document: next, selection, canUndo: true, canRedo: future.length > 0 };
+      const selection = state.selection && findItem(next.document, state.selection) ? state.selection : null;
+      state = { ...state, ...next, selection, canUndo: true, canRedo: future.length > 0 };
       emit();
     },
   };

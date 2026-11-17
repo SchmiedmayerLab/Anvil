@@ -27,28 +27,77 @@ function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
+function checkList(value: unknown, path: string): string | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) return `${path} must be an array`;
+  const bad = value.findIndex((entry) => !isObject(entry));
+  return bad >= 0 ? `${path}[${bad}] must be an object` : undefined;
+}
+
+function checkText(value: unknown, path: string): string | undefined {
+  return value === undefined || typeof value === 'string' ? undefined : `${path} must be a string`;
+}
+
+/** Elements the editor iterates over or displays, and that therefore must have the right JSON shape. */
+const ITEM_LISTS = ['extension', 'modifierExtension', 'code', 'enableWhen', 'answerOption', 'initial'] as const;
+const ITEM_TEXTS = ['linkId', 'text', 'prefix', 'type'] as const;
+const ROOT_LISTS = ['extension', 'modifierExtension', 'code'] as const;
+const ROOT_TEXTS = ['id', 'url', 'name', 'title'] as const;
+
 /**
- * The editor needs `item` to be an array of objects at every level. Anything
- * else cannot be represented without losing data, so it is rejected at import.
+ * Why the editor cannot open a Questionnaire item as it is (wrong JSON shapes
+ * that would lose data or break the UI), or undefined when it can. Problems
+ * that are merely invalid FHIR are left to `validateQuestionnaire`.
  */
-function checkItemShape(items: unknown, path: string): string | undefined {
-  if (items === undefined) return undefined;
-  if (!Array.isArray(items)) return `${path} must be an array`;
-  for (let i = 0; i < items.length; i++) {
-    const item: unknown = items[i];
-    if (!isObject(item)) return `${path}[${i}] must be an object`;
-    const nested = checkItemShape(item.item, `${path}[${i}].item`);
+export function describeItemShapeProblem(item: unknown, path: string, withChildren = true): string | undefined {
+  if (!isObject(item)) return `${path} must be an object`;
+  for (const key of ITEM_LISTS) {
+    const problem = checkList(item[key], `${path}.${key}`);
+    if (problem) return problem;
+  }
+  for (const key of ITEM_TEXTS) {
+    const problem = checkText(item[key], `${path}.${key}`);
+    if (problem) return problem;
+  }
+  if (!withChildren) return undefined;
+  const childProblem = checkList(item.item, `${path}.item`);
+  if (childProblem) return childProblem;
+  for (let i = 0; i < ((item.item as unknown[] | undefined)?.length ?? 0); i++) {
+    const nested = describeItemShapeProblem((item.item as unknown[])[i], `${path}.item[${i}]`);
     if (nested) return nested;
   }
   return undefined;
 }
 
-function checkQuestionnaire(value: unknown, where: string): string | undefined {
+/** Like `describeItemShapeProblem`, for the whole Questionnaire (or only its root when `withItems` is false). */
+export function describeShapeProblem(value: unknown, where = 'Questionnaire', withItems = true): string | undefined {
   if (!isObject(value)) return `${where} is not a JSON object`;
   if (value.resourceType !== 'Questionnaire') {
     return `${where} has resourceType "${String(value.resourceType)}", expected "Questionnaire"`;
   }
-  return checkItemShape(value.item, `${where}.item`);
+  for (const key of ROOT_LISTS) {
+    const problem = checkList(value[key], `${where}.${key}`);
+    if (problem) return problem;
+  }
+  for (const key of ROOT_TEXTS) {
+    const problem = checkText(value[key], `${where}.${key}`);
+    if (problem) return problem;
+  }
+  if (value.subjectType !== undefined && !Array.isArray(value.subjectType)) return `${where}.subjectType must be an array`;
+  if (!withItems) return undefined;
+  const listProblem = checkList(value.item, `${where}.item`);
+  if (listProblem) return listProblem;
+  const items = (value.item as unknown[] | undefined) ?? [];
+  for (let i = 0; i < items.length; i++) {
+    const problem = describeItemShapeProblem(items[i], `${where}.item[${i}]`);
+    if (problem) return problem;
+  }
+  return undefined;
+}
+
+function checkQuestionnaire(value: unknown, where: string): string | undefined {
+  const problem = describeShapeProblem(value, where);
+  return problem ? `The editor cannot open this file: ${problem}` : undefined;
 }
 
 /**

@@ -127,11 +127,12 @@ export function shiftItem(doc: EditorDocument, uid: string, delta: -1 | 1): bool
   return true;
 }
 
-/** Make an item the last child of its previous sibling. */
+/** Make an item the last child of its previous sibling (unless that is a display item, which cannot have children). */
 export function indentItem(doc: EditorDocument, uid: string): boolean {
   const loc = findItem(doc, uid);
   if (!loc || loc.index === 0) return false;
   const newParent = loc.siblings[loc.index - 1]!;
+  if (newParent.data.type === 'display') return false;
   loc.siblings.splice(loc.index, 1);
   newParent.children.push(loc.item);
   return true;

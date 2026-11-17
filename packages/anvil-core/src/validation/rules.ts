@@ -11,12 +11,16 @@ import {
   MAX_LENGTH_ITEM_TYPES,
   operatorsForAnswerType,
 } from '../fhir/constants';
-import type { QuestionnaireItemType, ValueType } from '../fhir/types';
+import type { QuestionnaireAnswerOption, QuestionnaireItemType, ValueType } from '../fhir/types';
 import { choiceKeys, valuesEqual } from '../fhir/values';
 import { itemIssue, type ValidationContext, type ValidationIssue } from './types';
 
 const has = (v: unknown) => v !== undefined && v !== null;
 const nonEmpty = (v: unknown) => Array.isArray(v) && v.length > 0;
+/** The object entries of a list that may hold anything (the input can be arbitrary JSON). */
+function objects<T>(list: unknown): T[] {
+  return Array.isArray(list) ? list.filter((x): x is T => typeof x === 'object' && x !== null && !Array.isArray(x)) : [];
+}
 
 /** que-0: `name` should be usable as a machine identifier. */
 function checkName(ctx: ValidationContext): ValidationIssue[] {
@@ -99,6 +103,7 @@ function checkValues(ctx: ValidationContext): ValidationIssue[] {
     if (!isItemType(item.type) || !isQuestionType(item.type)) continue;
     const allowed = allowedInitialTypes(item.type);
     (Array.isArray(item.initial) ? item.initial : []).forEach((init, i) => {
+      if (typeof init !== 'object' || init === null) return;
       for (const key of choiceKeys(init, 'value')) {
         const t = key.slice(5) as ValueType;
         if (!allowed.includes(t)) {
@@ -112,6 +117,7 @@ function checkValues(ctx: ValidationContext): ValidationIssue[] {
     const options = Array.isArray(item.answerOption) ? item.answerOption : [];
     const seen: Array<{ type: string; value: unknown }> = [];
     options.forEach((opt, i) => {
+      if (typeof opt !== 'object' || opt === null) return;
       const key = choiceKeys(opt, 'value')[0];
       if (!key) return;
       const t = key.slice(5);
@@ -134,7 +140,7 @@ function checkValues(ctx: ValidationContext): ValidationIssue[] {
     });
 
     if (options.length > 1 && item.repeats !== true) {
-      const selected = options.filter((o) => o.initialSelected === true).length;
+      const selected = objects<{ initialSelected?: unknown }>(options).filter((o) => o.initialSelected === true).length;
       if (selected > 1) {
         issues.push(
           itemIssue(v, 'error', 'anvil.answerOption.initialSelected', 'Only repeating items can have more than one initially selected option', 'answerOption'),
@@ -154,6 +160,7 @@ function checkEnableWhen(ctx: ValidationContext): ValidationIssue[] {
       issues.push(itemIssue(v, 'error', 'que-12', 'With more than one condition, choose whether all or any must hold', 'enableBehavior'));
     }
     conditions.forEach((ew, i) => {
+      if (typeof ew !== 'object' || ew === null) return;
       const sub = `enableWhen[${i}]`;
       const answerKey = choiceKeys(ew, 'answer')[0];
       const answerType = answerKey?.slice('answer'.length) as ValueType | undefined;
@@ -183,7 +190,7 @@ function checkEnableWhen(ctx: ValidationContext): ValidationIssue[] {
       if (!operatorsForAnswerType(answerType).includes(ew.operator)) {
         issues.push(itemIssue(v, 'warning', 'anvil.enableWhen.operator', `Operator "${ew.operator}" cannot compare ${answerType} values`, `${sub}.operator`));
       }
-      const options = Array.isArray(target.answerOption) ? target.answerOption : [];
+      const options = objects<QuestionnaireAnswerOption>(target.answerOption);
       if (options.length > 0 && target.type === 'choice' && (ew.operator === '=' || ew.operator === '!=')) {
         const match = options.some((o) => {
           const k = choiceKeys(o, 'value')[0];

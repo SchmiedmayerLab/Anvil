@@ -5,10 +5,12 @@
 import type { Draft } from 'immer';
 import { Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { describeItemShapeProblem, describeShapeProblem } from '../../document/io';
 import { findItem } from '../../document/tree';
 import type { Element, Extension } from '../../fhir/types';
 import { choiceKeys, defaultValueFor, FHIR_PATTERNS, isKnownSuffix } from '../../fhir/values';
 import { useEditor, useItemIssues } from '../../store/context';
+import { issueIsAt } from '../../validation/types';
 import { Button, Field, IconButton, IssueMessages, JsonValueInput, Select, TextInput, ValueInput } from '../../ui/controls';
 import type { PluginRegistry } from '../registry';
 import type { ItemFieldProps, QuestionnaireFieldProps, UpdateOptions } from '../types';
@@ -67,7 +69,7 @@ function ExtensionList({ element, target, registry, issuesFor, coalescePrefix, u
             key={index}
             ext={ext}
             registry={registry}
-            issues={issues.filter((i) => i.path.includes(`.extension[${index}]`))}
+            issues={issues.filter((i) => issueIsAt(i, `extension[${index}]`))}
             onChange={(next, coalesce) =>
               update((d) => void (d.extension![index] = next), coalesce ? { coalesce: `${coalescePrefix}:ext:${index}` } : undefined)
             }
@@ -254,6 +256,8 @@ export function ItemJsonField({ item, uid }: ItemFieldProps) {
         onChange={(v) => {
           if (!isObject(v)) return setError('The item must be a JSON object');
           if ('item' in v) return setError('Edit nested items in the outline, not here');
+          const problem = describeItemShapeProblem(v, 'item', false);
+          if (problem) return setError(problem);
           setError(undefined);
           store.update(
             (doc) => {
@@ -281,6 +285,8 @@ export function QuestionnaireJsonField({ data }: QuestionnaireFieldProps) {
           if (!isObject(v)) return setError('The questionnaire must be a JSON object');
           if ('item' in v) return setError('Edit items in the outline, not here');
           if (v.resourceType !== 'Questionnaire') return setError('resourceType must stay "Questionnaire"');
+          const problem = describeShapeProblem(v, 'Questionnaire', false);
+          if (problem) return setError(problem);
           setError(undefined);
           store.update((doc) => void (doc.data = v as typeof doc.data), { coalesce: 'root:json' });
         }}

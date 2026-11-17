@@ -19,6 +19,7 @@ import { getExtensionValue, setExtensionValue } from '../fhir/extensions';
 import type { CodeableConcept, Coding, Element, QuestionnaireItemType } from '../fhir/types';
 import { choiceKeys } from '../fhir/values';
 import { useItemIssues } from '../store/context';
+import { issueIsAt } from '../validation/types';
 import { Checkbox, Field, Select, ValueInput } from '../ui/controls';
 import type { ItemField, ItemFieldProps, QuestionnaireField, QuestionnaireFieldProps, UpdateOptions } from './types';
 
@@ -76,7 +77,7 @@ function ExtensionValueEditor({ element, url, label, hint, valueType, options, b
   const raw = getExtensionValue(element, url);
   const storedType = choiceKeys(element.extension?.find((e) => e.url === url), 'value')[0]?.slice(5);
   const index = element.extension?.findIndex((e) => e.url === url) ?? -1;
-  const issues = useItemIssues(issuesFor, 'extension').filter((i) => index >= 0 && i.path.includes(`.extension[${index}]`));
+  const issues = useItemIssues(issuesFor, 'extension').filter((i) => index >= 0 && issueIsAt(i, `extension[${index}]`));
   const set = (value: unknown, coalesce = false) =>
     update((draft) => setExtensionValue(draft, url, valueType, value), coalesce ? { coalesce: coalesceKey } : undefined);
 

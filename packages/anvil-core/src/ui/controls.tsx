@@ -461,7 +461,6 @@ export function JsonValueInput({ value, onChange, rows = 4 }: { value: unknown; 
     <>
       <textarea
         className={cx('anvil-input', 'anvil-mono', error && 'anvil-invalid')}
-        data-native-undo
         rows={rows}
         value={text}
         spellCheck={false}

@@ -1383,3 +1383,16 @@ fieldset.anvil-pv-item {
   border-color: var(--anvil-accent);
   background: var(--anvil-accent-weak);
 }
+
+.anvil-pane-crash {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 16px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--anvil-error-weak);
+  color: var(--anvil-error);
+  font-size: 13px;
+}

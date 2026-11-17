@@ -15,7 +15,7 @@ import { choiceKeys } from '../../fhir/values';
 import { ChoiceControl } from '../../preview/controls';
 import { useItemIssues } from '../../store/context';
 import { Field, Select } from '../../ui/controls';
-import { itemIssue, type ValidationContext, type ValidationIssue } from '../../validation/types';
+import { issueIsAt, itemIssue, type ValidationContext, type ValidationIssue } from '../../validation/types';
 import { extensionField } from '../fields';
 import { ITEM_CONTROL_SYSTEM } from '../registry';
 import { definePlugin, type ItemControlDefinition, type ItemFieldProps, type PreviewItemProps } from '../types';
@@ -91,7 +91,7 @@ function ItemControlField({ item, uid, update, registry }: ItemFieldProps) {
   const ext = getExtension(item, STANDARD_EXTENSIONS.itemControl);
   const index = ext ? (item.extension?.indexOf(ext) ?? -1) : -1;
   const issues = useItemIssues(uid).filter(
-    (i) => i.code.startsWith('std.itemControl') || (index >= 0 && i.path.includes(`.extension[${index}]`)),
+    (i) => i.code.startsWith('std.itemControl') || (index >= 0 && issueIsAt(i, `extension[${index}]`)),
   );
   const known = current && registry.findItemControl(current.system, current.code ?? '');
   const options = controls.map((c) => ({

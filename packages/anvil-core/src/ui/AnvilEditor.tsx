@@ -10,6 +10,7 @@ import type { AnvilPlugin } from '../plugins/types';
 import { EditorProvider, useEditor, useEditorState, useValidation, type Notice } from '../store/context';
 import { createEditorStore, type EditorStore } from '../store/store';
 import { Button, cx, IconButton } from './controls';
+import { PaneBoundary } from './ErrorBoundary';
 import { Inspector } from './Inspector';
 import { Outline } from './Outline';
 import { copyText, SidePanel, type SidePanelTab } from './SidePanel';
@@ -55,6 +56,13 @@ function writePersisted(key: string, q: Questionnaire) {
   } catch {
     // Storage full or blocked: the editor works without it.
   }
+}
+
+function isTextEntry(el: Element | null): boolean {
+  if (!el) return false;
+  if (el instanceof HTMLTextAreaElement || (el as HTMLElement).isContentEditable) return true;
+  if (el instanceof HTMLInputElement) return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image'].includes(el.type);
+  return false;
 }
 
 function downloadFile(name: string, text: string) {
@@ -167,11 +175,15 @@ function EditorLayout({ brand, toolbarActions, className }: Pick<AnvilEditorProp
     [importText],
   );
 
-  // Undo / redo shortcuts, except inside JSON text editors, which keep the browser's own undo.
+  // Undo / redo shortcuts for the document. They apply when focus is in the editor (or
+  // nowhere), but not in a text field, which keeps the browser's own undo for its text.
+  const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
-      if ((e.target as HTMLElement | null)?.closest?.('[data-native-undo]')) return;
+      const target = e.target instanceof Element ? e.target : null;
+      const inEditor = !target || target === document.body || target === document.documentElement || !!rootRef.current?.contains(target);
+      if (!inEditor || isTextEntry(target)) return;
       const key = e.key.toLowerCase();
       if (key === 'z' && !e.shiftKey) store.undo();
       else if ((key === 'z' && e.shiftKey) || key === 'y') store.redo();
@@ -184,6 +196,7 @@ function EditorLayout({ brand, toolbarActions, className }: Pick<AnvilEditorProp
 
   return (
     <div
+      ref={rootRef}
       className={cx('anvil-editor', className)}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes('Files')) return;
@@ -203,9 +216,15 @@ function EditorLayout({ brand, toolbarActions, className }: Pick<AnvilEditorProp
     >
       <Toolbar brand={brand} actions={toolbarActions} onPaste={() => setPasteOpen(true)} onImportFile={importFile} onShowIssues={() => setTab('issues')} />
       <div className="anvil-main">
-        <Outline />
-        <Inspector />
-        <SidePanel tab={tab} onTab={setTab} />
+        <PaneBoundary name="The outline">
+          <Outline />
+        </PaneBoundary>
+        <PaneBoundary name="The inspector">
+          <Inspector />
+        </PaneBoundary>
+        <PaneBoundary name="This panel">
+          <SidePanel tab={tab} onTab={setTab} />
+        </PaneBoundary>
       </div>
       {dropping && <div className="anvil-drop-overlay">Drop a Questionnaire JSON file to open it</div>}
       {pasteOpen && <PasteDialog onClose={() => setPasteOpen(false)} onImport={(text) => importText(text, 'pasted JSON')} />}
@@ -356,7 +375,6 @@ function PasteDialog({ onClose, onImport }: { onClose: () => void; onImport: (te
       <p className="anvil-field-hint">Paste a FHIR R4 Questionnaire, or a Bundle that contains Questionnaires.</p>
       <textarea
         className="anvil-input anvil-mono anvil-paste"
-        data-native-undo
         autoFocus
         rows={16}
         value={text}

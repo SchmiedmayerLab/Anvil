@@ -4,7 +4,7 @@ import { toQuestionnaire } from '../document/model';
 import { findItem, itemAtPath } from '../document/tree';
 import type { PluginRegistry } from '../plugins/registry';
 import { countIssues, validateQuestionnaire } from '../validation';
-import type { Severity, ValidationIssue } from '../validation/types';
+import { issueIsAt, type Severity, type ValidationIssue } from '../validation/types';
 import type { EditorState, EditorStore } from './store';
 
 export interface Notice {
@@ -109,6 +109,6 @@ export function useItemIssues(uid: string | null, element?: string): ValidationI
   const { byUid, root } = useValidation();
   return useMemo(() => {
     const list = uid ? (byUid.get(uid) ?? []) : root;
-    return element ? list.filter((i) => i.path.endsWith(`.${element}`) || i.path.includes(`.${element}[`)) : list;
+    return element ? list.filter((i) => issueIsAt(i, element)) : list;
   }, [byUid, root, uid, element]);
 }

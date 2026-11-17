@@ -76,7 +76,6 @@ function JsonPanel() {
       <textarea
         className="anvil-json-editor"
         spellCheck={false}
-        data-native-undo
         aria-label="Questionnaire JSON"
         value={draft ?? json}
         onChange={(e) => {

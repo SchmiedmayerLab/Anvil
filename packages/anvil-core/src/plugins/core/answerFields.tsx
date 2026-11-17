@@ -49,11 +49,13 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
       if (d.answerOption.length === 0) delete d.answerOption;
     }, merge ? coalesce : undefined);
 
+  // The item's type may have changed since `newType` was picked.
+  const addType = types.includes(newType) ? newType : (types[0] ?? 'Coding');
   const addOption = () =>
     setOptions((list) => {
-      const value = defaultValueFor(newType);
-      if (newType === 'Coding' && system) (value as Coding).system = system;
-      list.push({ [`value${newType}`]: value });
+      const value = defaultValueFor(addType);
+      if (addType === 'Coding' && system) (value as Coding).system = system;
+      list.push({ [`value${addType}`]: value });
     });
 
   return (
@@ -186,7 +188,7 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
           <Select
             aria-label="Type of new options"
             className="anvil-select-sm"
-            value={newType}
+            value={addType}
             options={types.map((t) => ({ value: t, label: t }))}
             onChange={(t) => t && setNewType(t)}
           />

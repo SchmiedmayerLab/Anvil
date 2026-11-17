@@ -37,6 +37,21 @@ export interface ValidationContext {
 /** A validation rule. Plugins contribute these. */
 export type Validator = (ctx: ValidationContext) => ValidationIssue[];
 
+/** The FHIRPath-style location of an item, e.g. `[0, 2]` → `Questionnaire.item[0].item[2]`. */
+export function itemFhirPath(itemPath: readonly number[] | undefined): string {
+  return `Questionnaire${(itemPath ?? []).map((i) => `.item[${i}]`).join('')}`;
+}
+
+/**
+ * True when an issue is about `element` of its own item (or of the questionnaire
+ * root), e.g. `issueIsAt(issue, 'extension[2]')`. Issues on nested elements with
+ * the same name (an answer option's extension, say) do not count.
+ */
+export function issueIsAt(issue: ValidationIssue, element: string): boolean {
+  const base = `${itemFhirPath(issue.itemPath)}.${element}`;
+  return issue.path === base || issue.path.startsWith(`${base}.`) || issue.path.startsWith(`${base}[`);
+}
+
 /** Shorthand for building an issue that belongs to an item. */
 export function itemIssue(
   visit: ItemVisit,

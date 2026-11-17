@@ -51,9 +51,11 @@ export function evaluateCondition(condition: QuestionnaireEnableWhen, answers: A
   if (!key || given.length === 0) return false;
   const type = key.slice('answer'.length);
   const expected = condition[key];
+  const equal = (answer: PreviewAnswer) => answer.type === type && valuesEqual(type, answer.value, expected);
+  // R4: "=" holds when at least one answer is equal, "!=" when no answer is.
+  if (condition.operator === '!=') return !given.some(equal);
   return given.some((answer) => {
-    if (condition.operator === '=') return answer.type === type && valuesEqual(type, answer.value, expected);
-    if (condition.operator === '!=') return !(answer.type === type && valuesEqual(type, answer.value, expected));
+    if (condition.operator === '=') return equal(answer);
     if (answer.type !== type) return false;
     const c = compare(type, answer.value, expected);
     if (c === undefined) return false;

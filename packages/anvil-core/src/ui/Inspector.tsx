@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, FileText, IndentDecrease, IndentIncrease, Trash2 } from 'lucide-react';
-import { Component, useLayoutEffect, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { findItem } from '../document/tree';
 import { ITEM_TYPE_LABELS } from '../fhir/constants';
 import { ITEM_TYPE_ICONS } from '../plugins/core/templates';
@@ -7,27 +7,23 @@ import type { ItemField, ItemFieldProps, QuestionnaireField, SectionDefinition }
 import { useDocument, useEditor, useSelection } from '../store/context';
 import * as actions from './actions';
 import { cx, IconButton } from './controls';
+import { ErrorBoundary } from './ErrorBoundary';
 import { AddItemMenu } from './Outline';
 
 /** Keeps a crashing plugin field from taking the whole editor down. */
-class FieldBoundary extends Component<{ id: string; children: ReactNode }, { error?: Error }> {
-  override state: { error?: Error } = {};
-  static getDerivedStateFromError(error: Error) {
-    return { error };
-  }
-  override componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error(`[anvil] field "${this.props.id}" crashed`, error, info.componentStack);
-  }
-  override render() {
-    if (this.state.error) {
-      return (
+function FieldBoundary({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <ErrorBoundary
+      name={`field "${id}"`}
+      fallback={(error) => (
         <div className="anvil-field-crash">
-          Field <code>{this.props.id}</code> failed to render: {this.state.error.message}
+          Field <code>{id}</code> failed to render: {error.message}
         </div>
-      );
-    }
-    return this.props.children;
-  }
+      )}
+    >
+      {children}
+    </ErrorBoundary>
+  );
 }
 
 interface SectionGroup<F> {

@@ -3,11 +3,11 @@ import { choiceKeys } from './values';
 
 /** First extension with the given URL, if any. */
 export function getExtension(el: Element | undefined, url: string): Extension | undefined {
-  return el?.extension?.find((e) => e.url === url);
+  return Array.isArray(el?.extension) ? el.extension.find((e) => e?.url === url) : undefined;
 }
 
 export function getExtensions(el: Element | undefined, url: string): Extension[] {
-  return el?.extension?.filter((e) => e.url === url) ?? [];
+  return Array.isArray(el?.extension) ? el.extension.filter((e) => e?.url === url) : [];
 }
 
 /** The `value[x]` of the first extension with the given URL. */

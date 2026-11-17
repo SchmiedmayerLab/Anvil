@@ -65,11 +65,10 @@ export function validateQuestionnaire(input: unknown, options: ValidateOptions =
   }
   const questionnaire = input as unknown as Questionnaire;
   const ctx = buildValidationContext(questionnaire);
-  const issues: ValidationIssue[] = [...checkStructure(questionnaire)];
-  for (const rule of CORE_RULES) issues.push(...rule(ctx));
-  for (const { source, validate } of options.validators ?? []) {
+  const issues: ValidationIssue[] = [];
+  const run = (source: string, fn: () => ValidationIssue[]) => {
     try {
-      issues.push(...validate(ctx).map((issue) => ({ ...issue, source: issue.source ?? source })));
+      issues.push(...fn());
     } catch (err) {
       issues.push({
         severity: 'error',
@@ -79,6 +78,11 @@ export function validateQuestionnaire(input: unknown, options: ValidateOptions =
         source,
       });
     }
+  };
+  run('anvil.core', () => checkStructure(questionnaire));
+  for (const rule of CORE_RULES) run('anvil.core', () => rule(ctx));
+  for (const { source, validate } of options.validators ?? []) {
+    run(source, () => validate(ctx).map((issue) => ({ ...issue, source: issue.source ?? source })));
   }
   return issues;
 }

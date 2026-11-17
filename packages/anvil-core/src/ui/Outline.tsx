@@ -198,8 +198,11 @@ export function Outline() {
     setDragging(null);
     if (!uid || !canDropOn(row)) return;
     const position = positionFor(e, row);
+    // Below an expanded parent the drop line sits between it and its first child.
+    const expanded = row.item.children.length > 0 && !collapsed.has(row.item.uid);
     store.update((d) => {
       if (position === 'inside') moveItem(d, uid, { parentUid: row.item.uid, index: row.item.children.length });
+      else if (position === 'after' && expanded) moveItem(d, uid, { parentUid: row.item.uid, index: 0 });
       else moveItem(d, uid, { parentUid: row.parentUid, index: position === 'before' ? row.index : row.index + 1 });
     });
     if (position === 'inside') toggle(row.item.uid, true);
