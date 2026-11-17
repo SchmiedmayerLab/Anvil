@@ -1,0 +1,101 @@
+import type { Questionnaire, QuestionnaireItem } from '../fhir/types';
+import { CORE_RULES } from './rules';
+import { checkStructure } from './structure';
+import type { ItemVisit, Severity, ValidationContext, ValidationIssue, Validator } from './types';
+
+export * from './types';
+export { checkStructure } from './structure';
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** Build the context validators get: every item with its location, and a linkId index. */
+export function buildValidationContext(questionnaire: Questionnaire): ValidationContext {
+  const items: ItemVisit[] = [];
+  const itemsByLinkId = new Map<string, ItemVisit[]>();
+  const visit = (list: unknown, parent: QuestionnaireItem | undefined, basePath: number[], baseFhirPath: string) => {
+    if (!Array.isArray(list)) return;
+    list.forEach((item: unknown, i) => {
+      if (!isObject(item)) return;
+      const entry: ItemVisit = {
+        item: item as QuestionnaireItem,
+        itemPath: [...basePath, i],
+        path: `${baseFhirPath}.item[${i}]`,
+        parent,
+      };
+      items.push(entry);
+      if (typeof item.linkId === 'string' && item.linkId) {
+        const bucket = itemsByLinkId.get(item.linkId) ?? [];
+        bucket.push(entry);
+        itemsByLinkId.set(item.linkId, bucket);
+      }
+      visit(item.item, item as QuestionnaireItem, entry.itemPath, entry.path);
+    });
+  };
+  visit(questionnaire.item, undefined, [], 'Questionnaire');
+  return { questionnaire, items, itemsByLinkId };
+}
+
+export interface ValidateOptions {
+  /** Extra validators, typically contributed by plugins. */
+  validators?: Array<{ source: string; validate: Validator }>;
+}
+
+/**
+ * Validate a Questionnaire against FHIR R4: structure (element names,
+ * cardinality, primitive formats), the Questionnaire invariants, and the
+ * editor's own authoring checks, followed by any extra validators.
+ *
+ * Accepts arbitrary JSON so it can run on files before they are loaded.
+ */
+export function validateQuestionnaire(input: unknown, options: ValidateOptions = {}): ValidationIssue[] {
+  if (!isObject(input)) {
+    return [{ severity: 'error', code: 'anvil.not-a-resource', path: 'Questionnaire', message: 'Not a JSON object' }];
+  }
+  if (input.resourceType !== 'Questionnaire') {
+    return [
+      {
+        severity: 'error',
+        code: 'anvil.resource-type',
+        path: 'resourceType',
+        message: `resourceType is "${String(input.resourceType)}", expected "Questionnaire"`,
+      },
+    ];
+  }
+  const questionnaire = input as unknown as Questionnaire;
+  const ctx = buildValidationContext(questionnaire);
+  const issues: ValidationIssue[] = [...checkStructure(questionnaire)];
+  for (const rule of CORE_RULES) issues.push(...rule(ctx));
+  for (const { source, validate } of options.validators ?? []) {
+    try {
+      issues.push(...validate(ctx).map((issue) => ({ ...issue, source: issue.source ?? source })));
+    } catch (err) {
+      issues.push({
+        severity: 'error',
+        code: 'anvil.validator-crashed',
+        path: 'Questionnaire',
+        message: `Validator from "${source}" failed: ${err instanceof Error ? err.message : String(err)}`,
+        source,
+      });
+    }
+  }
+  return issues;
+}
+
+const SEVERITY_RANK: Record<Severity, number> = { error: 0, warning: 1, info: 2 };
+
+export function sortIssues(issues: readonly ValidationIssue[]): ValidationIssue[] {
+  return [...issues].sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
+}
+
+export function countIssues(issues: readonly ValidationIssue[]): Record<Severity, number> {
+  const out: Record<Severity, number> = { error: 0, warning: 0, info: 0 };
+  for (const i of issues) out[i.severity] += 1;
+  return out;
+}
+
+/** True when the issues contain no errors (warnings and info are fine). */
+export function isValid(issues: readonly ValidationIssue[]): boolean {
+  return !issues.some((i) => i.severity === 'error');
+}
