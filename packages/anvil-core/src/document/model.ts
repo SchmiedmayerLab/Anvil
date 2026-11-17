@@ -36,7 +36,8 @@ export function newUid(): string {
   return `i${uidCounter.toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
 
-function itemFromFhir(item: QuestionnaireItem): EditorItem {
+/** Convert a FHIR item (and its nested items) into editor items with fresh uids. */
+export function itemFromFhir(item: QuestionnaireItem): EditorItem {
   const { item: children, ...data } = item;
   return {
     uid: newUid(),

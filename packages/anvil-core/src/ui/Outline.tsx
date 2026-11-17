@@ -1,0 +1,337 @@
+import { ChevronDown, ChevronRight, CircleAlert, Copy, FileText, Plus, Trash2, TriangleAlert } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import type { EditorItem } from '../document/model';
+import { findItem, isDescendant, moveItem } from '../document/tree';
+import { ITEM_TYPE_LABELS } from '../fhir/constants';
+import { ITEM_TYPE_ICONS } from '../plugins/core/templates';
+import type { ItemTemplate } from '../plugins/types';
+import { useDocument, useEditor, useSelection, useValidation } from '../store/context';
+import * as actions from './actions';
+import { Button, cx, IconButton } from './controls';
+
+const DRAG_TYPE = 'application/x-anvil-item';
+
+interface Row {
+  item: EditorItem;
+  depth: number;
+  parentUid: string | null;
+  index: number;
+}
+
+type DropPosition = 'before' | 'after' | 'inside';
+
+function visibleRows(items: readonly EditorItem[], collapsed: ReadonlySet<string>): Row[] {
+  const rows: Row[] = [];
+  const visit = (list: readonly EditorItem[], depth: number, parentUid: string | null) => {
+    list.forEach((item, index) => {
+      rows.push({ item, depth, parentUid, index });
+      if (!collapsed.has(item.uid)) visit(item.children, depth + 1, item.uid);
+    });
+  };
+  visit(items, 0, null);
+  return rows;
+}
+
+/** "Add item" button with a menu of every registered item template. */
+export function AddItemMenu({ onPick, label = 'Add item', variant = 'primary' }: { onPick: (t: ItemTemplate) => void; label?: string; variant?: 'primary' | 'default' }) {
+  const { registry } = useEditor();
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  const groups = useMemo(() => {
+    const map = new Map<string, ItemTemplate[]>();
+    for (const t of registry.itemTemplates) {
+      const key = t.category ?? 'Other';
+      map.set(key, [...(map.get(key) ?? []), t]);
+    }
+    return [...map];
+  }, [registry]);
+  return (
+    <div className="anvil-menu-anchor" ref={ref}>
+      <Button
+        variant={variant}
+        size="sm"
+        icon={Plus}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={(e) => {
+          // Fixed positioning, so the menu is not clipped by the scrolling pane it sits in.
+          const rect = e.currentTarget.getBoundingClientRect();
+          const width = 248;
+          setPosition({ top: rect.bottom + 4, left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)) });
+          setOpen((o) => !o);
+        }}
+      >
+        {label}
+      </Button>
+      {open && (
+        <div className="anvil-menu" role="menu" style={{ top: position.top, left: position.left, maxHeight: `calc(100vh - ${position.top + 12}px)` }}>
+          {groups.map(([category, templates]) => (
+            <div key={category} className="anvil-menu-group">
+              <div className="anvil-menu-heading">{category}</div>
+              {templates.map((t) => {
+                const Icon = t.icon ?? FileText;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="menuitem"
+                    className="anvil-menu-item"
+                    title={t.description}
+                    onClick={() => {
+                      setOpen(false);
+                      onPick(t);
+                    }}
+                  >
+                    <Icon size={15} />
+                    <span>{t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Outline() {
+  const doc = useDocument();
+  const selection = useSelection();
+  const { store, registry } = useEditor();
+  const { byUid, root } = useValidation();
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [drop, setDrop] = useState<{ uid: string; position: DropPosition } | null>(null);
+  const rowRefs = useRef(new Map<string, HTMLDivElement>());
+  const treeRef = useRef<HTMLDivElement>(null);
+  const rows = useMemo(() => visibleRows(doc.items, collapsed), [doc.items, collapsed]);
+
+  // Keep the selected row visible, and expand collapsed ancestors of a selection made elsewhere.
+  useEffect(() => {
+    if (!selection) return;
+    const el = rowRefs.current.get(selection);
+    if (el) {
+      el.scrollIntoView?.({ block: 'nearest' });
+      if (treeRef.current?.contains(document.activeElement)) el.focus();
+    } else {
+      setCollapsed((prev) => {
+        const loc = findItem(doc, selection);
+        if (!loc) return prev;
+        const next = new Set(prev);
+        let parent = loc.parent;
+        while (parent) {
+          next.delete(parent.uid);
+          parent = findItem(doc, parent.uid)?.parent ?? null;
+        }
+        return next.size === prev.size ? prev : next;
+      });
+    }
+  }, [selection, rows, doc]);
+
+  const toggle = (uid: string, open?: boolean) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      const isOpen = !prev.has(uid);
+      if (open ?? !isOpen) next.delete(uid);
+      else next.add(uid);
+      return next;
+    });
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    const i = rows.findIndex((r) => r.item.uid === selection);
+    const row = rows[i];
+    const mod = e.metaKey || e.ctrlKey;
+    let handled = true;
+    if (e.key === 'ArrowDown' && e.altKey && row) actions.moveDown(store, row.item.uid);
+    else if (e.key === 'ArrowUp' && e.altKey && row) actions.moveUp(store, row.item.uid);
+    else if (e.key === 'ArrowRight' && e.altKey && row) actions.indent(store, row.item.uid);
+    else if (e.key === 'ArrowLeft' && e.altKey && row) actions.outdent(store, row.item.uid);
+    else if (e.key === 'ArrowDown') store.select(rows[Math.min(i + 1, rows.length - 1)]?.item.uid ?? null);
+    else if (e.key === 'ArrowUp') store.select(i <= 0 ? null : rows[i - 1]!.item.uid);
+    else if (e.key === 'ArrowRight' && row && row.item.children.length > 0) {
+      if (collapsed.has(row.item.uid)) toggle(row.item.uid, true);
+      else store.select(row.item.children[0]!.uid);
+    } else if (e.key === 'ArrowLeft' && row) {
+      if (row.item.children.length > 0 && !collapsed.has(row.item.uid)) toggle(row.item.uid, false);
+      else if (row.parentUid) store.select(row.parentUid);
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && row) actions.deleteItem(store, row.item.uid);
+    else if (mod && e.key.toLowerCase() === 'd' && row) actions.duplicate(store, row.item.uid);
+    else handled = false;
+    if (handled) e.preventDefault();
+  };
+
+  const positionFor = (e: DragEvent, row: Row): DropPosition => {
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const y = (e.clientY - rect.top) / rect.height;
+    const canNest = row.item.data.type !== 'display';
+    if (canNest && y > 0.3 && y < 0.7) return 'inside';
+    return y < 0.5 ? 'before' : 'after';
+  };
+
+  const canDropOn = (target: Row) => {
+    if (!dragging) return false;
+    if (dragging === target.item.uid) return false;
+    const loc = findItem(doc, dragging);
+    return !!loc && !isDescendant(loc.item, target.item.uid);
+  };
+
+  const onDrop = (e: DragEvent, row: Row) => {
+    e.preventDefault();
+    const uid = e.dataTransfer.getData(DRAG_TYPE) || dragging;
+    setDrop(null);
+    setDragging(null);
+    if (!uid || !canDropOn(row)) return;
+    const position = positionFor(e, row);
+    store.update((d) => {
+      if (position === 'inside') moveItem(d, uid, { parentUid: row.item.uid, index: row.item.children.length });
+      else moveItem(d, uid, { parentUid: row.parentUid, index: position === 'before' ? row.index : row.index + 1 });
+    });
+    if (position === 'inside') toggle(row.item.uid, true);
+  };
+
+  const rootIssues = root.filter((i) => i.severity !== 'info');
+  return (
+    <nav className="anvil-outline" aria-label="Questionnaire outline">
+      <div className="anvil-pane-header">
+        <span>Outline</span>
+        <AddItemMenu onPick={(t) => actions.addItem(store, t)} />
+      </div>
+      <div className="anvil-tree" role="tree" ref={treeRef} onKeyDown={onKeyDown} onDragEnd={() => (setDragging(null), setDrop(null))}>
+        <div
+          role="treeitem"
+          aria-selected={selection === null}
+          tabIndex={selection === null ? 0 : -1}
+          className={cx('anvil-row-item', 'anvil-row-root', selection === null && 'anvil-selected')}
+          onClick={() => store.select(null)}
+        >
+          <FileText size={15} className="anvil-row-icon" />
+          <span className="anvil-row-text">{doc.data.title || doc.data.name || 'Questionnaire'}</span>
+          <IssueDot issues={rootIssues} />
+        </div>
+        {rows.map((row) => {
+          const { item, depth } = row;
+          const template = registry.templateFor(item.data);
+          const Icon = template?.icon ?? ITEM_TYPE_ICONS[item.data.type] ?? FileText;
+          const typeLabel = template?.label ?? ITEM_TYPE_LABELS[item.data.type] ?? item.data.type;
+          const selected = selection === item.uid;
+          const hasChildren = item.children.length > 0;
+          const isCollapsed = collapsed.has(item.uid);
+          const dropHere = drop?.uid === item.uid ? drop.position : null;
+          return (
+            <div
+              key={item.uid}
+              ref={(el) => {
+                if (el) rowRefs.current.set(item.uid, el);
+                else rowRefs.current.delete(item.uid);
+              }}
+              role="treeitem"
+              aria-level={depth + 1}
+              aria-selected={selected}
+              aria-expanded={hasChildren ? !isCollapsed : undefined}
+              tabIndex={selected ? 0 : -1}
+              data-uid={item.uid}
+              className={cx(
+                'anvil-row-item',
+                selected && 'anvil-selected',
+                dragging === item.uid && 'anvil-dragging',
+                dropHere && `anvil-drop-${dropHere}`,
+              )}
+              style={{ paddingLeft: 8 + depth * 16 }}
+              draggable
+              onClick={() => store.select(item.uid)}
+              onDragStart={(e) => {
+                e.dataTransfer.setData(DRAG_TYPE, item.uid);
+                e.dataTransfer.effectAllowed = 'move';
+                setDragging(item.uid);
+              }}
+              onDragOver={(e) => {
+                if (!canDropOn(row)) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                const position = positionFor(e, row);
+                if (drop?.uid !== item.uid || drop.position !== position) setDrop({ uid: item.uid, position });
+              }}
+              onDragLeave={(e) => {
+                if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDrop((d) => (d?.uid === item.uid ? null : d));
+              }}
+              onDrop={(e) => onDrop(e, row)}
+            >
+              <button
+                type="button"
+                tabIndex={-1}
+                className={cx('anvil-twisty', !hasChildren && 'anvil-invisible')}
+                aria-label={isCollapsed ? 'Expand' : 'Collapse'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggle(item.uid);
+                }}
+              >
+                {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+              </button>
+              <span title={typeLabel} className="anvil-row-icon">
+                <Icon size={15} />
+              </span>
+              <span className="anvil-row-text">
+                {item.data.prefix && <span className="anvil-row-prefix">{item.data.prefix} </span>}
+                {item.data.text || <span className="anvil-muted">{typeLabel}</span>}
+              </span>
+              <code className="anvil-row-linkid">{item.data.linkId}</code>
+              <IssueDot issues={(byUid.get(item.uid) ?? []).filter((i) => i.severity !== 'info')} />
+              <span className="anvil-row-actions">
+                <IconButton
+                  icon={Copy}
+                  label="Duplicate"
+                  tabIndex={-1}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    actions.duplicate(store, item.uid);
+                  }}
+                />
+                <IconButton
+                  icon={Trash2}
+                  label="Delete"
+                  tabIndex={-1}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    actions.deleteItem(store, item.uid);
+                  }}
+                />
+              </span>
+            </div>
+          );
+        })}
+        {doc.items.length === 0 && <p className="anvil-empty">No items yet. Use “Add item” to start.</p>}
+      </div>
+      <div className="anvil-outline-help">
+        ↑↓ select · ⌥↑↓ move · ⌥←→ nest · ⌫ delete · drag to reorder
+      </div>
+    </nav>
+  );
+}
+
+function IssueDot({ issues }: { issues: ReadonlyArray<{ severity: string; message: string }> }) {
+  if (issues.length === 0) return null;
+  const error = issues.some((i) => i.severity === 'error');
+  const Icon = error ? CircleAlert : TriangleAlert;
+  return (
+    <span className={cx('anvil-issue-dot', error ? 'anvil-sev-error' : 'anvil-sev-warning')} title={issues.map((i) => i.message).join('\n')}>
+      <Icon size={13} aria-label={`${issues.length} issue${issues.length === 1 ? '' : 's'}`} />
+    </span>
+  );
+}

@@ -1,0 +1,114 @@
+import { createContext, useCallback, useContext, useDeferredValue, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import type { EditorDocument, EditorItem } from '../document/model';
+import { toQuestionnaire } from '../document/model';
+import { findItem, itemAtPath } from '../document/tree';
+import type { PluginRegistry } from '../plugins/registry';
+import { countIssues, validateQuestionnaire } from '../validation';
+import type { Severity, ValidationIssue } from '../validation/types';
+import type { EditorState, EditorStore } from './store';
+
+export interface Notice {
+  id: number;
+  kind: 'success' | 'error' | 'info';
+  message: string;
+}
+
+interface EditorContextValue {
+  store: EditorStore;
+  registry: PluginRegistry;
+  notify: (kind: Notice['kind'], message: string) => void;
+}
+
+const EditorContext = createContext<EditorContextValue | null>(null);
+
+export function EditorProvider({ value, children }: { value: EditorContextValue; children: ReactNode }) {
+  return (
+    <EditorContext.Provider value={value}>
+      <ValidationProvider>{children}</ValidationProvider>
+    </EditorContext.Provider>
+  );
+}
+
+/** The editor's store, plugin registry and notifier. Use inside `<AnvilEditor>`. */
+export function useEditor(): EditorContextValue {
+  const ctx = useContext(EditorContext);
+  if (!ctx) throw new Error('useEditor must be used inside <AnvilEditor>');
+  return ctx;
+}
+
+/** Subscribe to a slice of editor state. The selector must return a stable reference. */
+export function useEditorState<T>(selector: (state: EditorState) => T): T {
+  const { store } = useEditor();
+  const get = useCallback(() => selector(store.getState()), [store, selector]);
+  return useSyncExternalStore(store.subscribe, get, get);
+}
+
+const selectDocument = (s: EditorState) => s.document;
+const selectSelection = (s: EditorState) => s.selection;
+
+export function useDocument(): EditorDocument {
+  return useEditorState(selectDocument);
+}
+
+export function useSelection(): string | null {
+  return useEditorState(selectSelection);
+}
+
+/** The selected item, or undefined when the questionnaire itself is selected. */
+export function useSelectedItem(): EditorItem | undefined {
+  const doc = useDocument();
+  const selection = useSelection();
+  return useMemo(() => (selection ? findItem(doc, selection)?.item : undefined), [doc, selection]);
+}
+
+export interface ValidationResult {
+  issues: ValidationIssue[];
+  counts: Record<Severity, number>;
+  /** Issues by item uid. Questionnaire-level issues are under `root`. */
+  byUid: Map<string, ValidationIssue[]>;
+  root: ValidationIssue[];
+  /** The uid of the item each item-level issue belongs to. */
+  uidOf: Map<ValidationIssue, string>;
+}
+
+const ValidationContext = createContext<ValidationResult | null>(null);
+
+function ValidationProvider({ children }: { children: ReactNode }) {
+  const { registry } = useEditor();
+  // Validation can lag a keystroke behind; typing stays responsive on large questionnaires.
+  const doc = useDeferredValue(useDocument());
+  const value = useMemo<ValidationResult>(() => {
+    const issues = validateQuestionnaire(toQuestionnaire(doc), { validators: registry.validators });
+    const byUid = new Map<string, ValidationIssue[]>();
+    const uidOf = new Map<ValidationIssue, string>();
+    const root: ValidationIssue[] = [];
+    for (const issue of issues) {
+      const item = issue.itemPath ? itemAtPath(doc, issue.itemPath) : undefined;
+      if (!item) {
+        root.push(issue);
+        continue;
+      }
+      uidOf.set(issue, item.uid);
+      const list = byUid.get(item.uid) ?? [];
+      list.push(issue);
+      byUid.set(item.uid, list);
+    }
+    return { issues, counts: countIssues(issues), byUid, root, uidOf };
+  }, [doc, registry]);
+  return <ValidationContext.Provider value={value}>{children}</ValidationContext.Provider>;
+}
+
+export function useValidation(): ValidationResult {
+  const ctx = useContext(ValidationContext);
+  if (!ctx) throw new Error('useValidation must be used inside <AnvilEditor>');
+  return ctx;
+}
+
+/** Issues for one item, optionally only those whose path ends in a given element (e.g. "linkId"). */
+export function useItemIssues(uid: string | null, element?: string): ValidationIssue[] {
+  const { byUid, root } = useValidation();
+  return useMemo(() => {
+    const list = uid ? (byUid.get(uid) ?? []) : root;
+    return element ? list.filter((i) => i.path.endsWith(`.${element}`) || i.path.includes(`.${element}[`)) : list;
+  }, [byUid, root, uid, element]);
+}

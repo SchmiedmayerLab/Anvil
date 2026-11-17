@@ -1,0 +1,291 @@
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { useId, useState } from 'react';
+import type { ItemData } from '../../document/model';
+import { allowedInitialTypes, ANSWER_LIST_ITEM_TYPES, ANSWER_OPTION_VALUE_TYPES } from '../../fhir/constants';
+import type { Coding, QuestionnaireAnswerOption, ValueType } from '../../fhir/types';
+import { choiceKeys, defaultValueFor, FHIR_PATTERNS, getChoice, setChoice } from '../../fhir/values';
+import { useItemIssues } from '../../store/context';
+import { Button, Field, IconButton, IssueMessages, Select, TextInput, ValueInput } from '../../ui/controls';
+import type { ItemFieldProps } from '../types';
+
+/** The value type new answer options get: Coding for choice items, the item's own type otherwise. */
+function optionTypesFor(item: ItemData): ValueType[] {
+  if (item.type === 'choice' || item.type === 'open-choice') return [...ANSWER_OPTION_VALUE_TYPES];
+  return allowedInitialTypes(item.type).filter((t) => ANSWER_OPTION_VALUE_TYPES.includes(t));
+}
+
+export function answerOptionsApply(item: ItemData): boolean {
+  return (
+    item.type === 'choice' ||
+    item.type === 'open-choice' ||
+    item.answerOption !== undefined ||
+    (ANSWER_LIST_ITEM_TYPES.includes(item.type) && optionTypesFor(item).length > 0)
+  );
+}
+
+function commonSystem(options: QuestionnaireAnswerOption[]): string | undefined | null {
+  const systems = new Set(options.filter((o) => o.valueCoding).map((o) => o.valueCoding?.system));
+  if (systems.size === 0) return undefined;
+  if (systems.size > 1) return null; // mixed
+  return [...systems][0];
+}
+
+export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
+  const options = item.answerOption ?? [];
+  const types = optionTypesFor(item);
+  const presentType = getChoice(options[0], 'value')?.type as ValueType | undefined;
+  const [newType, setNewType] = useState<ValueType>(presentType ?? types[0] ?? 'Coding');
+  const issues = useItemIssues(uid, 'answerOption');
+  const coalesce = { coalesce: `${uid}:answerOption` };
+  const system = commonSystem(options);
+  const systemId = useId();
+
+  if (types.length === 0 && options.length === 0) return null;
+
+  const setOptions = (fn: (draft: QuestionnaireAnswerOption[]) => void, merge = false) =>
+    update((d) => {
+      d.answerOption ??= [];
+      fn(d.answerOption);
+      if (d.answerOption.length === 0) delete d.answerOption;
+    }, merge ? coalesce : undefined);
+
+  const addOption = () =>
+    setOptions((list) => {
+      const value = defaultValueFor(newType);
+      if (newType === 'Coding' && system) (value as Coding).system = system;
+      list.push({ [`value${newType}`]: value });
+    });
+
+  return (
+    <Field
+      label="Answer options"
+      issues={issues.filter((i) => !/answerOption\[\d+\]/.test(i.path))}
+      hint={item.type !== 'choice' && item.type !== 'open-choice' ? `Restricts the ${item.type} answer to these values` : undefined}
+    >
+      {options.some((o) => o.valueCoding) && (
+        <div className="anvil-inline-field">
+          <label htmlFor={systemId}>System</label>
+          <TextInput
+            id={systemId}
+            monospace
+            placeholder={system === null ? '(differs between options)' : 'code system URI for every option'}
+            value={system ?? undefined}
+            pattern={FHIR_PATTERNS.uri}
+            onChange={(v) =>
+              setOptions((list) => {
+                for (const o of list) {
+                  if (!o.valueCoding) continue;
+                  if (v === undefined) delete o.valueCoding.system;
+                  else o.valueCoding.system = v;
+                }
+              }, true)
+            }
+          />
+        </div>
+      )}
+      <ol className="anvil-option-list">
+        {options.map((option, i) => {
+          const choice = getChoice(option, 'value');
+          const rowIssues = issues.filter((x) => x.path.includes(`answerOption[${i}]`));
+          return (
+            <li key={i} className="anvil-option">
+              <div className="anvil-option-main">
+                {choice?.type === 'Coding' ? (
+                  <>
+                    <TextInput
+                      aria-label={`Option ${i + 1} code`}
+                      placeholder="code"
+                      monospace
+                      value={(choice.value as Coding | undefined)?.code}
+                      onChange={(v) =>
+                        setOptions((list) => {
+                          const c = (list[i]!.valueCoding ??= {});
+                          if (v === undefined) delete c.code;
+                          else c.code = v;
+                        }, true)
+                      }
+                    />
+                    <TextInput
+                      aria-label={`Option ${i + 1} display`}
+                      placeholder="display text"
+                      value={(choice.value as Coding | undefined)?.display}
+                      onChange={(v) =>
+                        setOptions((list) => {
+                          const c = (list[i]!.valueCoding ??= {});
+                          if (v === undefined) delete c.display;
+                          else c.display = v;
+                        }, true)
+                      }
+                    />
+                  </>
+                ) : choice ? (
+                  <ValueInput
+                    aria-label={`Option ${i + 1}`}
+                    type={choice.type}
+                    value={choice.value}
+                    onChange={(v) => setOptions((list) => setChoice(list[i]!, 'value', choice.type, v), true)}
+                  />
+                ) : (
+                  <span className="anvil-muted">No value</span>
+                )}
+                <label className="anvil-option-default" title="Initially selected">
+                  <input
+                    type="checkbox"
+                    checked={option.initialSelected === true}
+                    onChange={(e) =>
+                      setOptions((list) => {
+                        if (e.target.checked) list[i]!.initialSelected = true;
+                        else delete list[i]!.initialSelected;
+                      })
+                    }
+                  />
+                  <span>default</span>
+                </label>
+                <div className="anvil-row-actions">
+                  <IconButton
+                    icon={ArrowUp}
+                    label="Move option up"
+                    disabled={i === 0}
+                    onClick={() => setOptions((list) => void list.splice(i - 1, 0, list.splice(i, 1)[0]!))}
+                  />
+                  <IconButton
+                    icon={ArrowDown}
+                    label="Move option down"
+                    disabled={i === options.length - 1}
+                    onClick={() => setOptions((list) => void list.splice(i + 1, 0, list.splice(i, 1)[0]!))}
+                  />
+                  <IconButton icon={Trash2} label="Remove option" onClick={() => setOptions((list) => void list.splice(i, 1))} />
+                </div>
+              </div>
+              {choice?.type === 'Coding' && system === null && (
+                <TextInput
+                  aria-label={`Option ${i + 1} system`}
+                  className="anvil-option-system"
+                  monospace
+                  placeholder="system"
+                  value={(choice.value as Coding | undefined)?.system}
+                  onChange={(v) =>
+                    setOptions((list) => {
+                      const c = (list[i]!.valueCoding ??= {});
+                      if (v === undefined) delete c.system;
+                      else c.system = v;
+                    }, true)
+                  }
+                />
+              )}
+              <IssueMessages issues={rowIssues} />
+            </li>
+          );
+        })}
+      </ol>
+      <div className="anvil-row">
+        <Button size="sm" icon={Plus} onClick={addOption}>
+          Add option
+        </Button>
+        {types.length > 1 && (
+          <Select
+            aria-label="Type of new options"
+            className="anvil-select-sm"
+            value={newType}
+            options={types.map((t) => ({ value: t, label: t }))}
+            onChange={(t) => t && setNewType(t)}
+          />
+        )}
+      </div>
+    </Field>
+  );
+}
+
+export function AnswerValueSetField({ item, uid, update }: ItemFieldProps) {
+  const id = useId();
+  return (
+    <Field
+      label="Answer value set"
+      htmlFor={id}
+      hint="Canonical URL of a ValueSet with the allowed answers (instead of listing options)"
+      issues={useItemIssues(uid, 'answerValueSet')}
+    >
+      <TextInput
+        id={id}
+        monospace
+        placeholder="http://example.org/fhir/ValueSet/…"
+        value={item.answerValueSet}
+        pattern={FHIR_PATTERNS.uri}
+        patternMessage="A URL cannot contain spaces"
+        onChange={(v) =>
+          update((d) => void (v === undefined ? delete d.answerValueSet : (d.answerValueSet = v)), { coalesce: `${uid}:answerValueSet` })
+        }
+      />
+    </Field>
+  );
+}
+
+export function InitialValuesField({ item, uid, update }: ItemFieldProps) {
+  const types = allowedInitialTypes(item.type);
+  const initial = item.initial ?? [];
+  const issues = useItemIssues(uid, 'initial');
+  const [newType, setNewType] = useState<ValueType | undefined>(types[0]);
+  const hasOptions = (item.answerOption?.length ?? 0) > 0;
+  if (types.length === 0 && initial.length === 0) return null;
+  const canAdd = !hasOptions && (initial.length === 0 || item.repeats === true);
+  const addType = newType && types.includes(newType) ? newType : types[0];
+
+  return (
+    <Field
+      label={item.repeats ? 'Initial values' : 'Initial value'}
+      issues={issues}
+      hint={hasOptions ? 'This item has answer options: tick "default" on an option to preselect it.' : undefined}
+    >
+      {initial.map((init, i) => {
+        const key = choiceKeys(init, 'value')[0];
+        const type = key?.slice(5);
+        return (
+          <div key={i} className="anvil-row">
+            {type ? (
+              <ValueInput
+                aria-label={`Initial value ${i + 1}`}
+                type={type}
+                value={init[key!]}
+                onChange={(v) =>
+                  update((d) => setChoice(d.initial![i]!, 'value', type, v), { coalesce: `${uid}:initial:${i}` })
+                }
+              />
+            ) : (
+              <span className="anvil-muted">No value</span>
+            )}
+            <IconButton
+              icon={Trash2}
+              label="Remove initial value"
+              onClick={() =>
+                update((d) => {
+                  d.initial!.splice(i, 1);
+                  if (d.initial!.length === 0) delete d.initial;
+                })
+              }
+            />
+          </div>
+        );
+      })}
+      {canAdd && addType && (
+        <div className="anvil-row">
+          <Button
+            size="sm"
+            icon={Plus}
+            onClick={() => update((d) => void (d.initial ??= []).push({ [`value${addType}`]: defaultValueFor(addType) }))}
+          >
+            {initial.length === 0 ? 'Set initial value' : 'Add initial value'}
+          </Button>
+          {types.length > 1 && (
+            <Select
+              aria-label="Type of initial value"
+              className="anvil-select-sm"
+              value={addType}
+              options={types.map((t) => ({ value: t, label: t }))}
+              onChange={(t) => t && setNewType(t)}
+            />
+          )}
+        </div>
+      )}
+    </Field>
+  );
+}

@@ -1,0 +1,405 @@
+import { ClipboardPaste, Copy, Download, FilePlus, FileUp, Redo2, Undo2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createEmptyQuestionnaire, toQuestionnaire } from '../document/model';
+import { parseQuestionnaireJson, serializeQuestionnaire, suggestFileName } from '../document/io';
+import type { Questionnaire } from '../fhir/types';
+import { corePlugin } from '../plugins/core';
+import { createRegistry } from '../plugins/registry';
+import { standardExtensionsPlugin } from '../plugins/standard';
+import type { AnvilPlugin } from '../plugins/types';
+import { EditorProvider, useEditor, useEditorState, useValidation, type Notice } from '../store/context';
+import { createEditorStore, type EditorStore } from '../store/store';
+import { Button, cx, IconButton } from './controls';
+import { Inspector } from './Inspector';
+import { Outline } from './Outline';
+import { copyText, SidePanel, type SidePanelTab } from './SidePanel';
+
+/** The plugins every editor gets unless `includeDefaultPlugins` is false. */
+export const defaultPlugins: readonly AnvilPlugin[] = [corePlugin, standardExtensionsPlugin];
+
+export interface AnvilEditorProps {
+  /** Extra plugins, applied after the default ones (so they can override them). */
+  plugins?: readonly AnvilPlugin[];
+  /** Include `corePlugin` and `standardExtensionsPlugin`. Default true. */
+  includeDefaultPlugins?: boolean;
+  /** What to open with when nothing was saved under `persistKey`. Default: an empty questionnaire. */
+  initialQuestionnaire?: Questionnaire;
+  /** Use an existing store (e.g. to drive the editor from outside). */
+  store?: EditorStore;
+  /** Save the document in localStorage under this key and restore it on load. */
+  persistKey?: string;
+  /** Called with the current questionnaire after every change. */
+  onChange?: (questionnaire: Questionnaire) => void;
+  /** Shown at the left of the toolbar (logo, app name). */
+  brand?: ReactNode;
+  /** Extra toolbar buttons. */
+  toolbarActions?: ReactNode;
+  className?: string;
+}
+
+function readPersisted(key: string | undefined): Questionnaire | undefined {
+  if (!key) return undefined;
+  try {
+    const text = window.localStorage.getItem(key);
+    if (!text) return undefined;
+    const result = parseQuestionnaireJson(text);
+    return result.ok ? result.questionnaires[0] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writePersisted(key: string, q: Questionnaire) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(q));
+  } catch {
+    // Storage full or blocked: the editor works without it.
+  }
+}
+
+function downloadFile(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/fhir+json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** The editor: toolbar, outline, inspector, and preview / JSON / issues panel. */
+export function AnvilEditor({
+  plugins = [],
+  includeDefaultPlugins = true,
+  initialQuestionnaire,
+  store: externalStore,
+  persistKey,
+  onChange,
+  brand,
+  toolbarActions,
+  className,
+}: AnvilEditorProps) {
+  const [store] = useState(
+    () => externalStore ?? createEditorStore(readPersisted(persistKey) ?? initialQuestionnaire ?? createEmptyQuestionnaire()),
+  );
+  const registry = useMemo(
+    () => createRegistry(includeDefaultPlugins ? [...defaultPlugins, ...plugins] : plugins),
+    [plugins, includeDefaultPlugins],
+  );
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const nextNotice = useRef(1);
+  const notify = useCallback((kind: Notice['kind'], message: string) => {
+    const id = nextNotice.current++;
+    setNotices((n) => [...n.slice(-3), { id, kind, message }]);
+    setTimeout(() => setNotices((n) => n.filter((x) => x.id !== id)), kind === 'error' ? 8000 : 3500);
+  }, []);
+  const context = useMemo(() => ({ store, registry, notify }), [store, registry, notify]);
+
+  // Persist and report changes.
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  });
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let last = store.getState().document;
+    const unsubscribe = store.subscribe(() => {
+      const doc = store.getState().document;
+      if (doc === last) return;
+      last = doc;
+      onChangeRef.current?.(toQuestionnaire(doc));
+      if (persistKey) {
+        clearTimeout(timer);
+        timer = setTimeout(() => writePersisted(persistKey, toQuestionnaire(doc)), 400);
+      }
+    });
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [store, persistKey]);
+
+  return (
+    <EditorProvider value={context}>
+      <EditorLayout brand={brand} toolbarActions={toolbarActions} className={className} />
+      <div className="anvil-notices" role="status" aria-live="polite">
+        {notices.map((n) => (
+          <div key={n.id} className={cx('anvil-notice', `anvil-notice-${n.kind}`)}>
+            <span>{n.message}</span>
+            <IconButton icon={X} label="Dismiss" onClick={() => setNotices((list) => list.filter((x) => x.id !== n.id))} />
+          </div>
+        ))}
+      </div>
+    </EditorProvider>
+  );
+}
+
+function EditorLayout({ brand, toolbarActions, className }: Pick<AnvilEditorProps, 'brand' | 'toolbarActions' | 'className'>) {
+  const { store, notify } = useEditor();
+  const [tab, setTab] = useState<SidePanelTab>('preview');
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [choices, setChoices] = useState<Questionnaire[] | null>(null);
+  const [dropping, setDropping] = useState(false);
+
+  const importText = useCallback(
+    (text: string, source: string): string | undefined => {
+      const result = parseQuestionnaireJson(text);
+      if (!result.ok) {
+        notify('error', `Could not import ${source}: ${result.error}`);
+        return result.error;
+      }
+      if (result.questionnaires.length > 1) {
+        setChoices(result.questionnaires);
+        return undefined;
+      }
+      store.load(result.questionnaires[0]!);
+      notify('success', `Imported ${source}`);
+      return undefined;
+    },
+    [store, notify],
+  );
+
+  const importFile = useCallback(
+    async (file: File) => {
+      importText(await file.text(), file.name);
+    },
+    [importText],
+  );
+
+  // Undo / redo shortcuts, except inside JSON text editors, which keep the browser's own undo.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      if ((e.target as HTMLElement | null)?.closest?.('[data-native-undo]')) return;
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) store.undo();
+      else if ((key === 'z' && e.shiftKey) || key === 'y') store.redo();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [store]);
+
+  return (
+    <div
+      className={cx('anvil-editor', className)}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault();
+        setDropping(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false);
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault();
+        setDropping(false);
+        const file = e.dataTransfer.files[0];
+        if (file) void importFile(file);
+      }}
+    >
+      <Toolbar brand={brand} actions={toolbarActions} onPaste={() => setPasteOpen(true)} onImportFile={importFile} onShowIssues={() => setTab('issues')} />
+      <div className="anvil-main">
+        <Outline />
+        <Inspector />
+        <SidePanel tab={tab} onTab={setTab} />
+      </div>
+      {dropping && <div className="anvil-drop-overlay">Drop a Questionnaire JSON file to open it</div>}
+      {pasteOpen && <PasteDialog onClose={() => setPasteOpen(false)} onImport={(text) => importText(text, 'pasted JSON')} />}
+      {choices && (
+        <ChooseDialog
+          questionnaires={choices}
+          onClose={() => setChoices(null)}
+          onChoose={(q) => {
+            store.load(q);
+            setChoices(null);
+            notify('success', `Imported ${q.title ?? q.name ?? q.id ?? 'questionnaire'} from the Bundle`);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function Toolbar({
+  brand,
+  actions,
+  onPaste,
+  onImportFile,
+  onShowIssues,
+}: {
+  brand: ReactNode;
+  actions: ReactNode;
+  onPaste: () => void;
+  onImportFile: (file: File) => void;
+  onShowIssues: () => void;
+}) {
+  const { store, notify } = useEditor();
+  const canUndo = useEditorState((s) => s.canUndo);
+  const canRedo = useEditorState((s) => s.canRedo);
+  const title = useEditorState((s) => s.document.data.title ?? s.document.data.name);
+  const { counts } = useValidation();
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const exportJson = () => serializeQuestionnaire(toQuestionnaire(store.getState().document));
+  const confirmIfInvalid = (verb: string) =>
+    counts.error === 0 ||
+    window.confirm(`This questionnaire has ${counts.error} validation error${counts.error === 1 ? '' : 's'}. ${verb} anyway?`);
+
+  return (
+    <header className="anvil-toolbar">
+      <div className="anvil-toolbar-group">
+        {brand && <div className="anvil-brand">{brand}</div>}
+        <span className="anvil-doc-title" title={title}>
+          {title || 'Untitled'}
+        </span>
+      </div>
+      <div className="anvil-toolbar-group">
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={FilePlus}
+          onClick={() => {
+            if (store.getState().document.items.length > 0 && !window.confirm('Start a new questionnaire? (Undo brings the current one back.)')) return;
+            store.load(createEmptyQuestionnaire());
+          }}
+        >
+          New
+        </Button>
+        <Button size="sm" variant="ghost" icon={FileUp} onClick={() => fileInput.current?.click()}>
+          Open
+        </Button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".json,application/json,application/fhir+json"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) onImportFile(file);
+            e.target.value = '';
+          }}
+        />
+        <Button size="sm" variant="ghost" icon={ClipboardPaste} onClick={onPaste}>
+          Paste
+        </Button>
+        <span className="anvil-toolbar-sep" />
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={Download}
+          onClick={() => {
+            if (!confirmIfInvalid('Download')) return;
+            downloadFile(suggestFileName(toQuestionnaire(store.getState().document)), exportJson());
+          }}
+        >
+          Download
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={Copy}
+          onClick={async () => {
+            const ok = await copyText(exportJson());
+            notify(ok ? 'success' : 'error', ok ? 'Copied the questionnaire JSON' : 'Could not copy to the clipboard');
+          }}
+        >
+          Copy JSON
+        </Button>
+        <span className="anvil-toolbar-sep" />
+        <IconButton icon={Undo2} label="Undo (⌘Z)" disabled={!canUndo} onClick={() => store.undo()} />
+        <IconButton icon={Redo2} label="Redo (⇧⌘Z)" disabled={!canRedo} onClick={() => store.redo()} />
+        {actions}
+      </div>
+      <div className="anvil-toolbar-group anvil-toolbar-end">
+        <button
+          type="button"
+          className={cx('anvil-status', counts.error > 0 ? 'anvil-sev-error' : counts.warning > 0 ? 'anvil-sev-warning' : 'anvil-sev-ok')}
+          onClick={onShowIssues}
+        >
+          {counts.error === 0 && counts.warning === 0
+            ? 'Valid'
+            : [counts.error && `${counts.error} error${counts.error === 1 ? '' : 's'}`, counts.warning && `${counts.warning} warning${counts.warning === 1 ? '' : 's'}`]
+                .filter(Boolean)
+                .join(' · ')}
+        </button>
+      </div>
+    </header>
+  );
+}
+
+function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal?.();
+  }, []);
+  return (
+    <dialog ref={ref} className="anvil-dialog" onClose={onClose} onCancel={onClose} aria-label={title}>
+      <div className="anvil-dialog-header">
+        <h2>{title}</h2>
+        <IconButton icon={X} label="Close" onClick={onClose} />
+      </div>
+      {children}
+    </dialog>
+  );
+}
+
+function PasteDialog({ onClose, onImport }: { onClose: () => void; onImport: (text: string) => string | undefined }) {
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string>();
+  return (
+    <Dialog title="Paste Questionnaire JSON" onClose={onClose}>
+      <p className="anvil-field-hint">Paste a FHIR R4 Questionnaire, or a Bundle that contains Questionnaires.</p>
+      <textarea
+        className="anvil-input anvil-mono anvil-paste"
+        data-native-undo
+        autoFocus
+        rows={16}
+        value={text}
+        spellCheck={false}
+        aria-label="Questionnaire JSON"
+        onChange={(e) => {
+          setText(e.target.value);
+          setError(undefined);
+        }}
+      />
+      {error && <p className="anvil-sev-error anvil-dialog-error">{error}</p>}
+      <div className="anvil-dialog-actions">
+        <Button onClick={onClose}>Cancel</Button>
+        <Button
+          variant="primary"
+          disabled={!text.trim()}
+          onClick={() => {
+            const problem = onImport(text);
+            if (problem) setError(problem);
+            else onClose();
+          }}
+        >
+          Import
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+function ChooseDialog({ questionnaires, onChoose, onClose }: { questionnaires: Questionnaire[]; onChoose: (q: Questionnaire) => void; onClose: () => void }) {
+  return (
+    <Dialog title="Choose a Questionnaire" onClose={onClose}>
+      <p className="anvil-field-hint">The Bundle contains {questionnaires.length} Questionnaires.</p>
+      <ul className="anvil-choice-list">
+        {questionnaires.map((q, i) => (
+          <li key={i}>
+            <button type="button" className="anvil-choice" onClick={() => onChoose(q)}>
+              <strong>{q.title ?? q.name ?? `Questionnaire ${i + 1}`}</strong>
+              <span className="anvil-muted">{[q.url, q.version, `${q.item?.length ?? 0} items`].filter(Boolean).join(' · ')}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Dialog>
+  );
+}

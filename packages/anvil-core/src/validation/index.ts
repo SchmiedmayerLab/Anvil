@@ -39,7 +39,7 @@ export function buildValidationContext(questionnaire: Questionnaire): Validation
 
 export interface ValidateOptions {
   /** Extra validators, typically contributed by plugins. */
-  validators?: Array<{ source: string; validate: Validator }>;
+  validators?: ReadonlyArray<{ source: string; validate: Validator }>;
 }
 
 /**

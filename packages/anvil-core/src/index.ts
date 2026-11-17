@@ -1,8 +1,50 @@
+// FHIR R4 types and helpers
 export * from './fhir/types';
 export * from './fhir/constants';
 export * from './fhir/values';
 export * from './fhir/extensions';
+
+// Editor document model, tree operations, import / export
 export * from './document/model';
 export * from './document/tree';
 export * from './document/io';
+
+// Validation
 export * from './validation';
+
+// Plugin API
+export * from './plugins/types';
+export { PluginRegistry, createRegistry, ITEM_CONTROL_SYSTEM } from './plugins/registry';
+export { extensionField, questionnaireExtensionField, type ExtensionFieldOptions, type ExtensionOption } from './plugins/fields';
+export { corePlugin, CORE_SECTIONS, ITEM_TYPE_ICONS, CodingListEditor } from './plugins/core';
+export {
+  standardExtensionsPlugin,
+  STANDARD_EXTENSIONS,
+  STANDARD_ITEM_CONTROLS,
+  getItemControl,
+  hasItemControl,
+} from './plugins/standard';
+
+// State
+export { createEditorStore, type EditorState, type EditorStore } from './store/store';
+export {
+  useEditor,
+  useEditorState,
+  useDocument,
+  useSelection,
+  useSelectedItem,
+  useValidation,
+  useItemIssues,
+  type ValidationResult,
+  type Notice,
+} from './store/context';
+
+// UI
+export { AnvilEditor, defaultPlugins, type AnvilEditorProps } from './ui/AnvilEditor';
+export * from './ui/controls';
+export * as editorActions from './ui/actions';
+
+// Preview
+export { Preview } from './preview/Preview';
+export { BooleanControl, ChoiceControl, DefaultControl, optionEntries, type ChoiceControlProps, type OptionEntry } from './preview/controls';
+export { computeEnabled, evaluateCondition, initialAnswers, isItemEnabled, type AnswerMap } from './preview/logic';
