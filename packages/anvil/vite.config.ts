@@ -11,7 +11,6 @@ export default defineConfig({
   plugins: [react()],
   build: {
     outDir: 'dist',
-    sourcemap: true,
   },
   test: {
     globals: true,
