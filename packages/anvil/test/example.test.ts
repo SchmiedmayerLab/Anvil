@@ -1,0 +1,16 @@
+import { createRegistry, defaultPlugins, prepareForExport, validateQuestionnaire, type Questionnaire } from 'anvil-core';
+import example from '../src/examples/wellbeing-check-in.json';
+import { appPlugins } from '../src/plugins';
+
+const registry = createRegistry([...defaultPlugins, ...appPlugins]);
+
+describe('the bundled example questionnaire', () => {
+  it('has no errors or warnings with the app plugins', () => {
+    const issues = validateQuestionnaire(example, { validators: registry.validators });
+    expect(issues.filter((i) => i.severity !== 'info')).toEqual([]);
+  });
+
+  it('survives export unchanged', () => {
+    expect(prepareForExport(example as unknown as Questionnaire)).toEqual(example);
+  });
+});
