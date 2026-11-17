@@ -168,6 +168,7 @@
 .anvil-toolbar-group {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 2px;
   min-width: 0;
 }
@@ -586,7 +587,7 @@ textarea.anvil-input {
 .anvil-inspector-title {
   display: flex;
   flex-direction: column;
-  min-width: 0;
+  min-width: 140px;
   flex: 1;
 }
 
@@ -608,6 +609,7 @@ textarea.anvil-input {
 .anvil-inspector-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 2px;
 }
 
