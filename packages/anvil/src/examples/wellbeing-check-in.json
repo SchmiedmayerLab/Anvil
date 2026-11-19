@@ -1,6 +1,39 @@
 {
   "resourceType": "Questionnaire",
   "id": "wellbeing-check-in",
+  "contained": [
+    {
+      "resourceType": "ValueSet",
+      "id": "frequency",
+      "title": "How often",
+      "status": "active",
+      "compose": {
+        "include": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/frequency",
+            "concept": [
+              {
+                "code": "never",
+                "display": "Never"
+              },
+              {
+                "code": "sometimes",
+                "display": "Sometimes"
+              },
+              {
+                "code": "often",
+                "display": "Often"
+              },
+              {
+                "code": "always",
+                "display": "Always"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
   "url": "http://example.org/fhir/Questionnaire/wellbeing-check-in",
   "version": "0.1.0",
   "name": "WellbeingCheckIn",
@@ -107,6 +140,49 @@
               }
             }
           ]
+        },
+        {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "kg",
+                "display": "kg"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "[lb_av]",
+                "display": "lb"
+              }
+            }
+          ],
+          "linkId": "weight",
+          "prefix": "3.",
+          "text": "What is your weight today?",
+          "type": "quantity"
+        }
+      ]
+    },
+    {
+      "linkId": "feelings",
+      "text": "Feelings",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "felt-stressed",
+          "text": "How often did you feel stressed this week?",
+          "type": "choice",
+          "answerValueSet": "#frequency"
+        },
+        {
+          "linkId": "felt-lonely",
+          "text": "How often did you feel lonely this week?",
+          "type": "choice",
+          "answerValueSet": "#frequency"
         }
       ]
     },
