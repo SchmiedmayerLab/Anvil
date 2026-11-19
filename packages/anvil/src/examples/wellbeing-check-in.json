@@ -136,13 +136,25 @@
           "repeats": true,
           "answerOption": [
             {
-              "valueString": "Headache"
+              "valueCoding": {
+                "system": "http://example.org/fhir/CodeSystem/symptom",
+                "code": "headache",
+                "display": "Headache"
+              }
             },
             {
-              "valueString": "Tiredness"
+              "valueCoding": {
+                "system": "http://example.org/fhir/CodeSystem/symptom",
+                "code": "tiredness",
+                "display": "Tiredness"
+              }
             },
             {
-              "valueString": "Trouble concentrating"
+              "valueCoding": {
+                "system": "http://example.org/fhir/CodeSystem/symptom",
+                "code": "trouble-concentrating",
+                "display": "Trouble concentrating"
+              }
             }
           ],
           "item": [
