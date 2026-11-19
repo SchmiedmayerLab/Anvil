@@ -52,7 +52,8 @@ export function fromQuestionnaire(q: Questionnaire): EditorDocument {
   return { data, items: Array.isArray(item) ? item.map(itemFromFhir) : [] };
 }
 
-function itemToFhir(item: EditorItem): QuestionnaireItem {
+/** Convert an editor item (and its nested items) back to FHIR. */
+export function itemToFhir(item: EditorItem): QuestionnaireItem {
   const out: QuestionnaireItem = { ...item.data };
   if (item.children.length > 0) out.item = item.children.map(itemToFhir);
   return out;

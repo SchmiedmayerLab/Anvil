@@ -1,16 +1,37 @@
-import { ChevronDown, ChevronRight, CircleAlert, Copy, FileText, Plus, Trash2, TriangleAlert } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Braces,
+  ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  CircleAlert,
+  Copy,
+  CornerDownRight,
+  FileText,
+  Hash,
+  IndentDecrease,
+  IndentIncrease,
+  Plus,
+  Trash2,
+  TriangleAlert,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { itemName } from '../document/diff';
-import type { EditorItem } from '../document/model';
-import { findItem, isDescendant, moveItem } from '../document/tree';
+import { prepareForExport } from '../document/io';
+import { itemToFhir, type EditorItem } from '../document/model';
+import { findItem, isDescendant, moveItem, walkItems } from '../document/tree';
 import { ITEM_TYPE_LABELS } from '../fhir/constants';
 import { ITEM_TYPE_ICONS } from '../plugins/core/templates';
 import type { ItemTemplate } from '../plugins/types';
 import { useDocument, useEditor, useSelection, useValidation } from '../store/context';
 import * as actions from './actions';
+import { ContextMenu, type MenuEntry } from './ContextMenu';
 import { Button, cx, IconButton } from './controls';
 import { useDeleteItem } from './deleteItem';
 import { flashElement, useFlash } from './flash';
+import { copyText } from './SidePanel';
 
 const DRAG_TYPE = 'application/x-anvil-item';
 
@@ -35,9 +56,29 @@ function visibleRows(items: readonly EditorItem[], collapsed: ReadonlySet<string
   return rows;
 }
 
+/** Item templates by category, in registration order. */
+function useTemplateGroups(): Array<[string, ItemTemplate[]]> {
+  const { registry } = useEditor();
+  return useMemo(() => {
+    const map = new Map<string, ItemTemplate[]>();
+    for (const t of registry.itemTemplates) {
+      const key = t.category ?? 'Other';
+      map.set(key, [...(map.get(key) ?? []), t]);
+    }
+    return [...map];
+  }, [registry]);
+}
+
+/** Menu entries for every item template, under category headings. */
+function templateEntries(groups: Array<[string, ItemTemplate[]]>, onPick: (t: ItemTemplate) => void): MenuEntry[] {
+  return groups.flatMap(([category, templates]) => [
+    { kind: 'heading' as const, id: `h:${category}`, label: category },
+    ...templates.map((t) => ({ id: t.id, label: t.label, title: t.description, icon: t.icon ?? FileText, onSelect: () => onPick(t) })),
+  ]);
+}
+
 /** "Add item" button with a menu of every registered item template. */
 export function AddItemMenu({ onPick, label = 'Add item', variant = 'primary' }: { onPick: (t: ItemTemplate) => void; label?: string; variant?: 'primary' | 'default' }) {
-  const { registry } = useEditor();
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const ref = useRef<HTMLDivElement>(null);
@@ -54,14 +95,7 @@ export function AddItemMenu({ onPick, label = 'Add item', variant = 'primary' }:
       document.removeEventListener('keydown', esc);
     };
   }, [open]);
-  const groups = useMemo(() => {
-    const map = new Map<string, ItemTemplate[]>();
-    for (const t of registry.itemTemplates) {
-      const key = t.category ?? 'Other';
-      map.set(key, [...(map.get(key) ?? []), t]);
-    }
-    return [...map];
-  }, [registry]);
+  const groups = useTemplateGroups();
   return (
     <div className="anvil-menu-anchor" ref={ref}>
       <Button
@@ -121,7 +155,12 @@ export function Outline() {
   const [dragging, setDragging] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ uid: string; position: DropPosition } | null>(null);
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
+  const rootRef = useRef<HTMLDivElement>(null);
   const deleteItem = useDeleteItem();
+  const { notify } = useEditor();
+  const groups = useTemplateGroups();
+  // The right-click menu: for an item (uid) or the questionnaire (null).
+  const [menu, setMenu] = useState<{ uid: string | null; x: number; y: number } | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
   const rows = useMemo(() => visibleRows(doc.items, collapsed), [doc.items, collapsed]);
 
@@ -189,6 +228,11 @@ export function Outline() {
       if (row.item.children.length > 0 && !collapsed.has(row.item.uid)) toggle(row.item.uid, false);
       else if (row.parentUid) store.select(row.parentUid);
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && row) void deleteItem(row.item.uid);
+    else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+      const el = row ? rowRefs.current.get(row.item.uid) : rootRef.current;
+      const rect = el?.getBoundingClientRect();
+      if (rect) setMenu({ uid: row?.item.uid ?? null, x: rect.left + 24, y: rect.bottom });
+    }
     else if (mod && e.key.toLowerCase() === 'd' && row) actions.duplicate(store, row.item.uid);
     else handled = false;
     if (handled) e.preventDefault();
@@ -238,8 +282,14 @@ export function Outline() {
           role="treeitem"
           aria-selected={selection === null}
           tabIndex={selection === null ? 0 : -1}
+          ref={rootRef}
           className={cx('anvil-row-item', 'anvil-row-root', selection === null && 'anvil-selected')}
           onClick={() => store.select(null)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            store.select(null);
+            setMenu({ uid: null, x: e.clientX, y: e.clientY });
+          }}
         >
           <FileText size={15} className="anvil-row-icon" />
           <span className="anvil-row-text">{doc.data.title || doc.data.name || 'Questionnaire'}</span>
@@ -276,6 +326,11 @@ export function Outline() {
               style={{ paddingLeft: 8 + depth * 16 }}
               draggable
               onClick={() => store.select(item.uid)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                store.select(item.uid);
+                setMenu({ uid: item.uid, x: e.clientX, y: e.clientY });
+              }}
               onDragStart={(e) => {
                 e.dataTransfer.setData(DRAG_TYPE, item.uid);
                 e.dataTransfer.effectAllowed = 'move';
@@ -339,10 +394,88 @@ export function Outline() {
         {doc.items.length === 0 && <p className="anvil-empty">No items yet. Use “Add item” to start.</p>}
       </div>
       <div className="anvil-outline-help">
-        ↑↓ select · ⌥↑↓ move · ⌥←→ nest · ⌫ delete · drag to reorder
+        ↑↓ select · ⌥↑↓ move · ⌥←→ nest · ⌫ delete · drag to reorder · right-click for more
       </div>
+      {menu && (
+        <ContextMenu
+          key={`${menu.uid}:${menu.x}:${menu.y}`}
+          x={menu.x}
+          y={menu.y}
+          label={menu.uid ? `Actions for ${itemName(findItem(doc, menu.uid)?.item)}` : 'Questionnaire actions'}
+          entries={menu.uid ? itemEntries(menu.uid) : rootEntries()}
+          onClose={() => {
+            // Keyboard focus goes back to the row the menu was for.
+            (menu.uid ? rowRefs.current.get(menu.uid) : rootRef.current)?.focus();
+            setMenu(null);
+          }}
+        />
+      )}
     </nav>
   );
+
+  function copy(text: string, what: string) {
+    void copyText(text).then((ok) => notify(ok ? 'success' : 'error', ok ? `Copied ${what}` : 'Could not copy to the clipboard'));
+  }
+
+  function itemEntries(uid: string): MenuEntry[] {
+    const loc = findItem(doc, uid);
+    if (!loc) return [];
+    const { item } = loc;
+    const above = loc.siblings[loc.index - 1];
+    const hasChildren = item.children.length > 0;
+    const isCollapsed = collapsed.has(uid);
+    return [
+      {
+        id: 'add-below',
+        label: 'Add item below',
+        icon: Plus,
+        submenu: templateEntries(groups, (t) => actions.addItem(store, t, { parentUid: loc.parent?.uid ?? null, index: loc.index + 1 })),
+      },
+      ...(item.data.type === 'display'
+        ? []
+        : [{ id: 'add-child', label: 'Add item inside', icon: CornerDownRight, submenu: templateEntries(groups, (t) => actions.addItem(store, t, { parentUid: uid })) }]),
+      { kind: 'separator', id: 's1' },
+      { id: 'duplicate', label: 'Duplicate', icon: Copy, shortcut: '⌘D', onSelect: () => actions.duplicate(store, uid) },
+      { id: 'up', label: 'Move up', icon: ArrowUp, shortcut: '⌥↑', disabled: loc.index === 0, onSelect: () => actions.moveUp(store, uid) },
+      { id: 'down', label: 'Move down', icon: ArrowDown, shortcut: '⌥↓', disabled: loc.index === loc.siblings.length - 1, onSelect: () => actions.moveDown(store, uid) },
+      {
+        id: 'indent',
+        label: 'Nest in item above',
+        icon: IndentIncrease,
+        shortcut: '⌥→',
+        disabled: !above || above.data.type === 'display',
+        onSelect: () => actions.indent(store, uid),
+      },
+      { id: 'outdent', label: 'Move out of group', icon: IndentDecrease, shortcut: '⌥←', disabled: !loc.parent, onSelect: () => actions.outdent(store, uid) },
+      ...(hasChildren
+        ? [{ id: 'toggle', label: isCollapsed ? 'Expand' : 'Collapse', icon: isCollapsed ? ChevronsUpDown : ChevronsDownUp, onSelect: () => toggle(uid) }]
+        : []),
+      { kind: 'separator', id: 's2' },
+      { id: 'copy-link-id', label: 'Copy link ID', icon: Hash, disabled: !item.data.linkId, onSelect: () => copy(item.data.linkId, `the link ID “${item.data.linkId}”`) },
+      {
+        id: 'copy-json',
+        label: 'Copy as JSON',
+        icon: Braces,
+        onSelect: () => {
+          const exported = prepareForExport({ resourceType: 'Questionnaire', status: 'draft', item: [itemToFhir(item)] }).item?.[0];
+          copy(`${JSON.stringify(exported, null, 2)}\n`, `${itemName(item)} as JSON`);
+        },
+      },
+      { kind: 'separator', id: 's3' },
+      { id: 'delete', label: 'Delete…', icon: Trash2, shortcut: '⌫', danger: true, onSelect: () => void deleteItem(uid) },
+    ];
+  }
+
+  function rootEntries(): MenuEntry[] {
+    const parents: string[] = [];
+    walkItems(doc.items, (it) => void (it.children.length > 0 && parents.push(it.uid)));
+    return [
+      { id: 'add', label: 'Add item at the end', icon: Plus, submenu: templateEntries(groups, (t) => actions.addItem(store, t, { parentUid: null })) },
+      { kind: 'separator', id: 's1' },
+      { id: 'expand-all', label: 'Expand all', icon: ChevronsUpDown, disabled: collapsed.size === 0, onSelect: () => setCollapsed(new Set()) },
+      { id: 'collapse-all', label: 'Collapse all', icon: ChevronsDownUp, disabled: parents.length === 0, onSelect: () => setCollapsed(new Set(parents)) },
+    ];
+  }
 }
 
 function IssueDot({ issues }: { issues: ReadonlyArray<{ severity: string; message: string }> }) {
