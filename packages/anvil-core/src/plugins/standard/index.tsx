@@ -19,6 +19,9 @@ import { issueIsAt, itemIssue, type ValidationContext, type ValidationIssue } fr
 import { extensionField } from '../fields';
 import { ITEM_CONTROL_SYSTEM } from '../registry';
 import { definePlugin, type ItemControlDefinition, type ItemFieldProps, type PreviewItemProps } from '../types';
+import { hasUnits, QuantityWithUnitsControl, UNIT_OPTION_URL, UNIT_VALUE_SET_URL, unitFields, validateUnits } from './units';
+
+export { COMMON_UCUM_UNITS, UCUM_SYSTEM, unitChoices } from './units';
 
 const SD = 'http://hl7.org/fhir/StructureDefinition';
 
@@ -33,6 +36,8 @@ export const STANDARD_EXTENSIONS = {
   regex: `${SD}/regex`,
   sliderStepValue: `${SD}/questionnaire-sliderStepValue`,
   unit: `${SD}/questionnaire-unit`,
+  unitOption: UNIT_OPTION_URL,
+  unitValueSet: UNIT_VALUE_SET_URL,
   choiceOrientation: `${SD}/questionnaire-choiceOrientation`,
   supportLink: `${SD}/questionnaire-supportLink`,
 } as const;
@@ -277,6 +282,7 @@ export const standardExtensionsPlugin = definePlugin({
     },
   ],
   itemFields: [
+    ...unitFields,
     {
       id: 'std.itemControl',
       section: 'appearance',
@@ -391,6 +397,8 @@ export const standardExtensionsPlugin = definePlugin({
     { url: STANDARD_EXTENSIONS.regex, label: 'Regex', valueType: 'String', context: ['item'] },
     { url: STANDARD_EXTENSIONS.sliderStepValue, label: 'Slider step', valueType: 'Integer', context: ['item'] },
     { url: STANDARD_EXTENSIONS.unit, label: 'Unit', valueType: 'Coding', context: ['item'] },
+    { url: STANDARD_EXTENSIONS.unitOption, label: 'Unit option', valueType: 'Coding', context: ['item'] },
+    { url: STANDARD_EXTENSIONS.unitValueSet, label: 'Unit value set', valueType: 'Canonical', context: ['item'] },
     { url: STANDARD_EXTENSIONS.choiceOrientation, label: 'Choice orientation', valueType: 'Code', context: ['item'] },
     { url: STANDARD_EXTENSIONS.supportLink, label: 'Support link', valueType: 'Uri', context: ['item'] },
     { url: `${SD}/rendering-xhtml`, label: 'Rendering: XHTML', valueType: 'String' },
@@ -398,7 +406,7 @@ export const standardExtensionsPlugin = definePlugin({
     { url: `${SD}/rendering-style`, label: 'Rendering: CSS style', valueType: 'String' },
     { url: `${SD}/ordinalValue`, label: 'Ordinal value', valueType: 'Decimal' },
   ],
-  validators: [validateStandardExtensions],
+  validators: [validateStandardExtensions, validateUnits],
   // Later renderers take precedence, so the generic choice renderer comes first.
   previewRenderers: [
     {
@@ -420,6 +428,11 @@ export const standardExtensionsPlugin = definePlugin({
       id: 'std.check-box',
       matches: (item) => isChoice(item) && hasItemControl(item, 'check-box'),
       component: (props) => <ChoiceControl {...props} mode="checkbox" orientation={orientation(props.item)} />,
+    },
+    {
+      id: 'std.quantity-units',
+      matches: (item) => item.type === 'quantity' && hasUnits(item),
+      component: QuantityWithUnitsControl,
     },
     {
       id: 'std.slider',

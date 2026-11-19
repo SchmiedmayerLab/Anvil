@@ -1,13 +1,17 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { useId, useState } from 'react';
 import { convertStringOptionsToCodes, hasStringOptions, type CodeConversion } from '../../document/codes';
+import { findItem } from '../../document/tree';
+import { addValueSet } from '../../document/valueSets';
 import type { ItemData } from '../../document/model';
 import { allowedInitialTypes, ANSWER_LIST_ITEM_TYPES, ANSWER_OPTION_VALUE_TYPES } from '../../fhir/constants';
 import type { Coding, QuestionnaireAnswerOption, ValueType } from '../../fhir/types';
 import { choiceKeys, defaultValueFor, FHIR_PATTERNS, getChoice, setChoice } from '../../fhir/values';
+import { isValueSet, localReference, resolveContained } from '../../fhir/valueSets';
 import { useEditor, useItemIssues } from '../../store/context';
 import { Button, Field, IconButton, IssueMessages, Select, TextInput, ValueInput } from '../../ui/controls';
 import type { ItemFieldProps } from '../types';
+import { ValueSetEditor, ValueSetPicker } from './valueSetFields';
 
 /** The value type new answer options get: Coding for choice items, the item's own type otherwise. */
 function optionTypesFor(item: ItemData): ValueType[] {
@@ -223,26 +227,32 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
   );
 }
 
-export function AnswerValueSetField({ item, uid, update }: ItemFieldProps) {
+export function AnswerValueSetField({ item, uid, update, document }: ItemFieldProps) {
   const id = useId();
+  const { store } = useEditor();
+  const local = resolveContained(document.data, item.answerValueSet);
   return (
     <Field
       label="Answer value set"
       htmlFor={id}
-      hint="Canonical URL of a ValueSet with the allowed answers (instead of listing options)"
+      hint={local ? undefined : 'The allowed answers, from a value set instead of a list of options'}
       issues={useItemIssues(uid, 'answerValueSet')}
     >
-      <TextInput
+      <ValueSetPicker
         id={id}
-        monospace
-        placeholder="http://example.org/fhir/ValueSet/…"
         value={item.answerValueSet}
-        pattern={FHIR_PATTERNS.uri}
-        patternMessage="A URL cannot contain spaces"
         onChange={(v) =>
           update((d) => void (v === undefined ? delete d.answerValueSet : (d.answerValueSet = v)), { coalesce: `${uid}:answerValueSet` })
         }
+        onCreate={() =>
+          store.update((doc) => {
+            const loc = findItem(doc, uid);
+            if (!loc) return;
+            loc.item.data.answerValueSet = localReference(addValueSet(doc, loc.item.data.linkId || 'answers'));
+          })
+        }
       />
+      {local && isValueSet(local.resource) && <ValueSetEditor index={local.index} />}
     </Field>
   );
 }

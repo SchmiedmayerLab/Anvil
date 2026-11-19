@@ -41,7 +41,7 @@ function checkText(value: unknown, path: string): string | undefined {
 /** Elements the editor iterates over or displays, and that therefore must have the right JSON shape. */
 const ITEM_LISTS = ['extension', 'modifierExtension', 'code', 'enableWhen', 'answerOption', 'initial'] as const;
 const ITEM_TEXTS = ['linkId', 'text', 'prefix', 'type'] as const;
-const ROOT_LISTS = ['extension', 'modifierExtension', 'code'] as const;
+const ROOT_LISTS = ['contained', 'extension', 'modifierExtension', 'code'] as const;
 const ROOT_TEXTS = ['id', 'url', 'name', 'title'] as const;
 
 /**
@@ -211,9 +211,29 @@ function canonicalizeItem(item: Record<string, unknown>): Record<string, unknown
   return out;
 }
 
+function canonicalizeValueSet(vs: Record<string, unknown>): Record<string, unknown> {
+  const out = canonicalizeElement(vs, 'ValueSet');
+  if (!isObject(out.compose)) return out;
+  const compose = canonicalizeElement(out.compose, 'ValueSetCompose');
+  for (const key of ['include', 'exclude'] as const) {
+    if (!Array.isArray(compose[key])) continue;
+    compose[key] = compose[key].map((inc: unknown) => {
+      if (!isObject(inc)) return inc;
+      const include = canonicalizeElement(inc, 'ValueSetInclude');
+      if (Array.isArray(include.concept)) include.concept = include.concept.map((c) => (isObject(c) ? canonicalizeElement(c, 'ValueSetConcept') : c));
+      return include;
+    });
+  }
+  out.compose = compose;
+  return out;
+}
+
 /** Reorder keys into FHIR element order throughout a Questionnaire. Values are untouched. */
 export function canonicalizeQuestionnaire(q: Questionnaire): Questionnaire {
   const out = canonicalizeElement(q as unknown as Record<string, unknown>, 'Questionnaire');
+  if (Array.isArray(out.contained)) {
+    out.contained = out.contained.map((r) => (isObject(r) && r.resourceType === 'ValueSet' ? canonicalizeValueSet(r) : r));
+  }
   if (Array.isArray(out.item)) out.item = out.item.map((x) => (isObject(x) ? canonicalizeItem(x) : x));
   return out as unknown as Questionnaire;
 }

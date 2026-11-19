@@ -15,9 +15,11 @@ import {
 import { metadataFields } from './metadataFields';
 import { ItemExtensionsField, ItemJsonField, QuestionnaireExtensionsField, QuestionnaireJsonField } from './rawFields';
 import { coreItemTemplates } from './templates';
+import { ValueSetsField } from './valueSetFields';
 
 export { ITEM_TYPE_ICONS } from './templates';
 export { FOCUS_TEXT_EVENT, CodingListEditor, inapplicableElements } from './generalFields';
+export { ValueSetEditor, ValueSetPicker, ValueSetsField, type ValueSetPickerProps } from './valueSetFields';
 
 /** Section ids the core plugin defines. Plugins can put fields into these or define their own. */
 export const CORE_SECTIONS = {
@@ -31,6 +33,7 @@ export const CORE_SECTIONS = {
   questionnaireIdentity: 'q.identity',
   questionnairePublication: 'q.publication',
   questionnaireContent: 'q.content',
+  questionnaireValueSets: 'q.valueSets',
   questionnaireExtensions: 'q.extensions',
   questionnaireAdvanced: 'q.advanced',
 } as const;
@@ -46,6 +49,7 @@ const sections: SectionDefinition[] = [
   { id: 'q.identity', label: 'Identity', order: 10, target: 'questionnaire' },
   { id: 'q.publication', label: 'Publication', order: 20, target: 'questionnaire' },
   { id: 'q.content', label: 'Content', order: 30, target: 'questionnaire' },
+  { id: 'q.valueSets', label: 'Value sets', order: 40, target: 'questionnaire' },
   { id: 'q.extensions', label: 'Extensions', order: 80, target: 'questionnaire' },
   { id: 'q.advanced', label: 'Advanced', order: 90, target: 'questionnaire', collapsed: true },
 ];
@@ -96,6 +100,7 @@ export const corePlugin = definePlugin({
   ],
   questionnaireFields: [
     ...metadataFields,
+    { id: 'core.q.valueSets', section: 'q.valueSets', order: 10, component: ValueSetsField },
     { id: 'core.q.extensions', section: 'q.extensions', order: 1000, component: QuestionnaireExtensionsField },
     { id: 'core.q.json', section: 'q.advanced', order: 1000, component: QuestionnaireJsonField },
   ],

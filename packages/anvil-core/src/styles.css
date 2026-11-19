@@ -835,6 +835,38 @@ textarea.anvil-input {
   flex: 1;
 }
 
+/* A value set in the questionnaire: id, title and its codes. */
+.anvil-valueset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--anvil-border);
+  border-radius: var(--anvil-radius);
+}
+
+.anvil-valueset-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.anvil-valueset-head > .anvil-input:first-child {
+  flex: 0 0 35%;
+  min-width: 0;
+}
+
+.anvil-valueset-head > .anvil-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.anvil-valueset-include {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .anvil-option-default {
   display: inline-flex;
   align-items: center;
@@ -1210,10 +1242,14 @@ fieldset.anvil-pv-item {
 }
 
 .anvil-pv-repeat,
-.anvil-pv-quantity {
+.anvil-pv-quantity-input {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.anvil-pv-unit {
+  color: var(--anvil-muted);
 }
 
 .anvil-pv-slider {

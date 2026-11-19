@@ -3,12 +3,14 @@ export * from './fhir/types';
 export * from './fhir/constants';
 export * from './fhir/values';
 export * from './fhir/extensions';
+export * from './fhir/valueSets';
 
 // Editor document model, tree operations, import / export
 export * from './document/model';
 export * from './document/tree';
 export * from './document/io';
 export * from './document/codes';
+export * from './document/valueSets';
 
 // Validation
 export * from './validation';
@@ -17,13 +19,25 @@ export * from './validation';
 export * from './plugins/types';
 export { PluginRegistry, createRegistry, ITEM_CONTROL_SYSTEM } from './plugins/registry';
 export { extensionField, questionnaireExtensionField, type ExtensionFieldOptions, type ExtensionOption } from './plugins/fields';
-export { corePlugin, CORE_SECTIONS, ITEM_TYPE_ICONS, CodingListEditor } from './plugins/core';
+export {
+  corePlugin,
+  CORE_SECTIONS,
+  ITEM_TYPE_ICONS,
+  CodingListEditor,
+  ValueSetEditor,
+  ValueSetPicker,
+  ValueSetsField,
+  type ValueSetPickerProps,
+} from './plugins/core';
 export {
   standardExtensionsPlugin,
   STANDARD_EXTENSIONS,
   STANDARD_ITEM_CONTROLS,
   getItemControl,
   hasItemControl,
+  COMMON_UCUM_UNITS,
+  UCUM_SYSTEM,
+  unitChoices,
 } from './plugins/standard';
 
 // State

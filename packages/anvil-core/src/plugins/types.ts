@@ -130,6 +130,8 @@ export interface PreviewItemProps {
   inputId: string;
   disabled: boolean;
   registry: PluginRegistry;
+  /** The whole document, e.g. to look up value sets contained in the questionnaire. */
+  document: EditorDocument;
 }
 
 /**

@@ -3,7 +3,8 @@
  * plugin preview renderers can reuse them.
  */
 import { X } from 'lucide-react';
-import type { ItemData } from '../document/model';
+import type { EditorDocument, ItemData } from '../document/model';
+import { resolveValueSet, valueSetCodings } from '../fhir/valueSets';
 import { formatValue, getChoice, valuesEqual } from '../fhir/values';
 import type { PreviewAnswer, PreviewItemProps } from '../plugins/types';
 import { cx } from '../ui/controls';
@@ -14,8 +15,21 @@ export interface OptionEntry {
   answer: PreviewAnswer;
 }
 
-/** The answer options of an item as selectable entries. */
-export function optionEntries(item: ItemData): OptionEntry[] {
+/**
+ * The answer options of an item as selectable entries. Without options, the codes of
+ * the value set its answerValueSet points at, when that is contained in `document`.
+ */
+export function optionEntries(item: ItemData, document?: EditorDocument): OptionEntry[] {
+  if (!item.answerOption?.length && document) {
+    const valueSet = resolveValueSet(document.data, item.answerValueSet);
+    if (valueSet) {
+      return valueSetCodings(valueSet).map((coding, i) => ({
+        key: `vs${i}`,
+        label: coding.display ?? coding.code ?? `Option ${i + 1}`,
+        answer: { type: 'Coding', value: coding },
+      }));
+    }
+  }
   return (item.answerOption ?? []).flatMap((o, i) => {
     const v = getChoice(o, 'value');
     if (!v) return [];
@@ -35,8 +49,8 @@ export interface ChoiceControlProps extends PreviewItemProps {
 }
 
 /** Choice from answer options as radios, checkboxes, a drop-down or a type-ahead, plus "other" for open-choice. */
-export function ChoiceControl({ item, answers, setAnswers, inputId, disabled, mode, orientation }: ChoiceControlProps) {
-  const entries = optionEntries(item);
+export function ChoiceControl({ item, answers, setAnswers, inputId, disabled, mode, orientation, document }: ChoiceControlProps) {
+  const entries = optionEntries(item, document);
   const multiple = item.repeats === true;
   const effective = mode ?? (multiple ? 'checkbox' : 'radio');
   const optionAnswers = answers.filter((a) => entries.some((e) => isSelected([a], e)));
@@ -46,7 +60,11 @@ export function ChoiceControl({ item, answers, setAnswers, inputId, disabled, mo
   if (entries.length === 0) {
     return (
       <div className="anvil-pv-note">
-        {item.answerValueSet ? (
+        {item.answerValueSet?.startsWith('#') ? (
+          <>
+            The value set <code>{item.answerValueSet}</code> has no codes yet.
+          </>
+        ) : item.answerValueSet ? (
           <>
             Answers come from <code>{item.answerValueSet}</code> (not expanded in the preview).
           </>
@@ -227,7 +245,7 @@ function SingleInput({
     case 'quantity': {
       const q = (v as { value?: number; unit?: string } | undefined) ?? {};
       return (
-        <span className="anvil-pv-quantity">
+        <span className="anvil-pv-quantity-input">
           <input
             id={inputId}
             className="anvil-pv-input anvil-pv-narrow"

@@ -18,6 +18,7 @@ interface ItemProps {
 
 function PreviewItem({ item, answers, setAnswers, enabled, showDisabled, depth }: ItemProps) {
   const { registry, store } = useEditor();
+  const document = useDocument();
   const isEnabled = enabled.has(item.uid);
   if (!isEnabled && !showDisabled) return null;
 
@@ -30,6 +31,7 @@ function PreviewItem({ item, answers, setAnswers, enabled, showDisabled, depth }
     inputId,
     disabled: !isEnabled || data.readOnly === true,
     registry,
+    document,
   };
   const renderer = registry.previewRendererFor(data);
   const select = () => store.select(item.uid);

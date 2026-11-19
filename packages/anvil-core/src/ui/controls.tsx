@@ -81,6 +81,8 @@ export interface TextInputProps {
   patternMessage?: string;
   disabled?: boolean;
   autoFocus?: boolean;
+  /** Id of a `<datalist>` with suggestions (single-line inputs only). */
+  list?: string;
   'aria-label'?: string;
   className?: string;
 }
@@ -98,6 +100,7 @@ export function TextInput({
   patternMessage,
   disabled,
   autoFocus,
+  list,
   className,
   ...rest
 }: TextInputProps) {
@@ -116,7 +119,7 @@ export function TextInput({
   };
   return (
     <>
-      {multiline ? <textarea rows={rows} {...common} /> : <input type="text" {...common} />}
+      {multiline ? <textarea rows={rows} {...common} /> : <input type="text" list={list} {...common} />}
       {invalid && patternMessage && (
         <IssueMessages issues={[{ severity: 'error', code: 'input', message: patternMessage, path: '' }]} />
       )}

@@ -12,7 +12,9 @@ import {
   operatorsForAnswerType,
 } from '../fhir/constants';
 import type { QuestionnaireAnswerOption, QuestionnaireItemType, ValueType } from '../fhir/types';
+import { resolveValueSet, valueSetCodings } from '../fhir/valueSets';
 import { choiceKeys, valuesEqual } from '../fhir/values';
+import { checkContained } from './contained';
 import { itemIssue, type ValidationContext, type ValidationIssue } from './types';
 
 const has = (v: unknown) => v !== undefined && v !== null;
@@ -200,6 +202,14 @@ function checkEnableWhen(ctx: ValidationContext): ValidationIssue[] {
           issues.push(itemIssue(v, 'warning', 'anvil.enableWhen.no-such-option', `The answer is not one of "${ew.question}"'s answer options`, `${sub}.${answerKey}`));
         }
       }
+      const valueSet = target.type === 'choice' && options.length === 0 ? resolveValueSet(ctx.questionnaire, target.answerValueSet) : undefined;
+      const codes = valueSet ? valueSetCodings(valueSet) : [];
+      if (codes.length > 0 && (ew.operator === '=' || ew.operator === '!=')) {
+        const match = answerType === 'Coding' && codes.some((c) => valuesEqual('Coding', c, ew.answerCoding));
+        if (!match) {
+          issues.push(itemIssue(v, 'warning', 'anvil.enableWhen.no-such-option', `The answer is not in "${ew.question}"'s value set ${String(target.answerValueSet)}`, `${sub}.${answerKey}`));
+        }
+      }
     });
   }
   return issues;
@@ -226,4 +236,4 @@ function checkAuthoring(ctx: ValidationContext): ValidationIssue[] {
   return issues;
 }
 
-export const CORE_RULES = [checkName, checkLinkIds, checkItemInvariants, checkValues, checkEnableWhen, checkAuthoring];
+export const CORE_RULES = [checkName, checkLinkIds, checkItemInvariants, checkValues, checkEnableWhen, checkContained, checkAuthoring];
