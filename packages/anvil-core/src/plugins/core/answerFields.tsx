@@ -1,10 +1,11 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { useId, useState } from 'react';
+import { convertStringOptionsToCodes, hasStringOptions, type CodeConversion } from '../../document/codes';
 import type { ItemData } from '../../document/model';
 import { allowedInitialTypes, ANSWER_LIST_ITEM_TYPES, ANSWER_OPTION_VALUE_TYPES } from '../../fhir/constants';
 import type { Coding, QuestionnaireAnswerOption, ValueType } from '../../fhir/types';
 import { choiceKeys, defaultValueFor, FHIR_PATTERNS, getChoice, setChoice } from '../../fhir/values';
-import { useItemIssues } from '../../store/context';
+import { useEditor, useItemIssues } from '../../store/context';
 import { Button, Field, IconButton, IssueMessages, Select, TextInput, ValueInput } from '../../ui/controls';
 import type { ItemFieldProps } from '../types';
 
@@ -23,6 +24,13 @@ export function answerOptionsApply(item: ItemData): boolean {
   );
 }
 
+function describeConversion({ options, initial, conditions }: CodeConversion): string {
+  const parts = [`Converted ${options} ${options === 1 ? 'option' : 'options'} to codes`];
+  if (initial > 0) parts.push(`${initial} initial ${initial === 1 ? 'value' : 'values'}`);
+  if (conditions > 0) parts.push(`${conditions} ${conditions === 1 ? 'condition' : 'conditions'}`);
+  return parts.length === 1 ? parts[0]! : `${parts[0]}, and updated ${parts.slice(1).join(' and ')} that used them`;
+}
+
 function commonSystem(options: QuestionnaireAnswerOption[]): string | undefined | null {
   const systems = new Set(options.filter((o) => o.valueCoding).map((o) => o.valueCoding?.system));
   if (systems.size === 0) return undefined;
@@ -34,11 +42,13 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
   const options = item.answerOption ?? [];
   const types = optionTypesFor(item);
   const presentType = getChoice(options[0], 'value')?.type as ValueType | undefined;
-  const [newType, setNewType] = useState<ValueType>(presentType ?? types[0] ?? 'Coding');
+  // Undefined until the author picks a type: new options then follow the existing ones.
+  const [pickedType, setPickedType] = useState<ValueType>();
   const issues = useItemIssues(uid, 'answerOption');
   const coalesce = { coalesce: `${uid}:answerOption` };
   const system = commonSystem(options);
   const systemId = useId();
+  const { store, notify } = useEditor();
 
   if (types.length === 0 && options.length === 0) return null;
 
@@ -49,8 +59,8 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
       if (d.answerOption.length === 0) delete d.answerOption;
     }, merge ? coalesce : undefined);
 
-  // The item's type may have changed since `newType` was picked.
-  const addType = types.includes(newType) ? newType : (types[0] ?? 'Coding');
+  // The item's type may have changed since the type was picked.
+  const addType = [pickedType, presentType].find((t) => t !== undefined && types.includes(t)) ?? types[0] ?? 'Coding';
   const addOption = () =>
     setOptions((list) => {
       const value = defaultValueFor(addType);
@@ -58,12 +68,27 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
       list.push({ [`value${addType}`]: value });
     });
 
+  const convertToCodes = () => {
+    let result: CodeConversion | undefined;
+    store.update((doc) => void (result = convertStringOptionsToCodes(doc, uid)));
+    setPickedType(undefined);
+    if (result && result.options > 0) notify('success', describeConversion(result));
+  };
+
   return (
     <Field
       label="Answer options"
       issues={issues.filter((i) => !/answerOption\[\d+\]/.test(i.path))}
       hint={item.type !== 'choice' && item.type !== 'open-choice' ? `Restricts the ${item.type} answer to these values` : undefined}
     >
+      {hasStringOptions(item) && (
+        <div className="anvil-callout anvil-callout-info">
+          <span>Text options have no code: responses store the text itself, so rewording an option changes the answer.</span>
+          <Button size="sm" onClick={convertToCodes}>
+            Convert to codes
+          </Button>
+        </div>
+      )}
       {options.some((o) => o.valueCoding) && (
         <div className="anvil-inline-field">
           <label htmlFor={systemId}>System</label>
@@ -190,7 +215,7 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
             className="anvil-select-sm"
             value={addType}
             options={types.map((t) => ({ value: t, label: t }))}
-            onChange={(t) => t && setNewType(t)}
+            onChange={(t) => t && setPickedType(t)}
           />
         )}
       </div>

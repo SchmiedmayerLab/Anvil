@@ -748,6 +748,15 @@ textarea.anvil-input {
   font-size: 13px;
 }
 
+.anvil-callout-info {
+  background: var(--anvil-accent-weak);
+  color: var(--anvil-text);
+}
+
+.anvil-callout .anvil-btn {
+  flex: none;
+}
+
 .anvil-muted {
   color: var(--anvil-muted);
 }
