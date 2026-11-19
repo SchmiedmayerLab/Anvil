@@ -9,6 +9,7 @@ import {
   parseQuestionnaireJson,
   toQuestionnaire,
   validateQuestionnaire,
+  walkItems,
   type Questionnaire,
 } from '../src';
 
@@ -98,8 +99,9 @@ describe('<AnvilEditor>', () => {
   it('drops "after" an expanded group as its first child', () => {
     const store = createEditorStore(q);
     const { container } = render(<AnvilEditor store={store} />);
-    const row = (linkId: string) =>
-      [...container.querySelectorAll('.anvil-row-item[data-uid]')].find((r) => r.querySelector('.anvil-row-linkid')?.textContent === linkId)!;
+    const uids = new Map<string, string>();
+    walkItems(store.getState().document.items, (i) => void uids.set(i.data.linkId, i.uid));
+    const row = (linkId: string) => container.querySelector(`.anvil-row-item[data-uid="${uids.get(linkId)}"]`)!;
     // jsdom has no layout, so every drop position resolves to "after".
     const dataTransfer = { setData: () => {}, getData: () => '', types: [] as string[], effectAllowed: '', dropEffect: '' };
     fireEvent.dragStart(row('x'), { dataTransfer });

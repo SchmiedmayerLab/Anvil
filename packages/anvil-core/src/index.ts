@@ -54,6 +54,7 @@ export {
   type ValidationResult,
   type Notice,
   type NoticeOptions,
+  type ConfirmOptions,
 } from './store/context';
 
 // UI

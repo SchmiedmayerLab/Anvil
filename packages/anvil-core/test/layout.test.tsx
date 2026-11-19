@@ -1,0 +1,110 @@
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
+import { AnvilEditor, createEditorStore, toQuestionnaire, type Questionnaire } from '../src';
+
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+});
+
+const q: Questionnaire = {
+  resourceType: 'Questionnaire',
+  status: 'draft',
+  item: [
+    {
+      linkId: 'sleep',
+      type: 'group',
+      text: 'Sleep',
+      item: [
+        { linkId: 'slept-well', type: 'boolean', text: 'Slept well?' },
+        { linkId: 'hours', type: 'decimal', text: 'Hours?' },
+      ],
+    },
+    { linkId: 'no-text', type: 'string' },
+    { linkId: 'why', type: 'string', text: 'Why?', enableWhen: [{ question: 'slept-well', operator: '=', answerBoolean: false }] },
+  ],
+};
+
+describe('outline', () => {
+  it('shows item text, not link IDs, and falls back to the link ID without text', () => {
+    const { getByRole } = render(<AnvilEditor store={createEditorStore(q)} />);
+    const rows = within(getByRole('tree'))
+      .getAllByRole('treeitem')
+      .filter((r) => r.hasAttribute('data-uid'))
+      .map((r) => r.querySelector('.anvil-row-text')!);
+    expect(rows.map((r) => r.textContent)).toEqual(['Sleep', 'Slept well?', 'Hours?', 'no-text', 'Why?']);
+    expect(rows[0]!.getAttribute('title')).toBe('Link ID: sleep');
+  });
+});
+
+describe('side panel', () => {
+  it('starts closed and opens on demand', () => {
+    const { container, getByRole, queryByRole } = render(<AnvilEditor store={createEditorStore(q)} />);
+    expect(queryByRole('complementary', { name: 'Preview, JSON and issues' })).toBeNull();
+    expect(container.querySelector('.anvil-main')!.classList).toContain('anvil-side-closed');
+
+    const preview = getByRole('button', { name: 'Preview' });
+    fireEvent.click(preview);
+    expect(preview.getAttribute('aria-pressed')).toBe('true');
+    expect(getByRole('tab', { name: 'Preview' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(preview);
+    expect(queryByRole('complementary', { name: 'Preview, JSON and issues' })).toBeNull();
+
+    // The validation status opens the issues; the panel's own button closes it.
+    fireEvent.click(getByRole('button', { name: /Valid|error|warning/ }));
+    expect(getByRole('tab', { name: /Issues/ }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(getByRole('button', { name: 'Close panel' }));
+    expect(queryByRole('complementary', { name: 'Preview, JSON and issues' })).toBeNull();
+  });
+
+  it('remembers whether it was open', () => {
+    const first = render(<AnvilEditor store={createEditorStore(q)} persistKey="t" />);
+    fireEvent.click(first.getByRole('button', { name: 'Preview' }));
+    first.unmount();
+    const second = render(<AnvilEditor store={createEditorStore(q)} persistKey="t" />);
+    expect(second.getByRole('tab', { name: 'Preview' }).getAttribute('aria-selected')).toBe('true');
+  });
+});
+
+describe('deleting an item', () => {
+  const linkIds = (store: ReturnType<typeof createEditorStore>) => toQuestionnaire(store.getState().document).item!.map((i) => i.linkId);
+  // jsdom cannot open a <dialog> (no showModal), so find it and its buttons directly.
+  const dialogNamed = async (name: string) => {
+    await act(async () => {});
+    const dialog = document.querySelector<HTMLDialogElement>(`dialog[aria-label="${name}"]`);
+    expect(dialog).not.toBeNull();
+    return dialog!;
+  };
+  const press = (dialog: HTMLElement, label: string) =>
+    act(async () => fireEvent.click([...dialog.querySelectorAll('button')].find((b) => b.textContent === label)!));
+
+  it('asks first and says what else goes', async () => {
+    const store = createEditorStore(q);
+    act(() => store.select(store.getState().document.items[0]!.uid));
+    const { getByRole } = render(<AnvilEditor store={store} />);
+
+    fireEvent.click(within(getByRole('main', { name: 'Properties' })).getByRole('button', { name: 'Delete' }));
+    let dialog = await dialogNamed('Delete “Sleep”?');
+    expect(dialog.textContent).toContain('The 2 items nested in it are deleted too.');
+    expect(dialog.textContent).toContain('A condition on another item depends on it and will stop working.');
+    await press(dialog, 'Cancel');
+    expect(document.querySelector('dialog')).toBeNull();
+    expect(linkIds(store)).toEqual(['sleep', 'no-text', 'why']);
+
+    fireEvent.click(within(getByRole('main', { name: 'Properties' })).getByRole('button', { name: 'Delete' }));
+    dialog = await dialogNamed('Delete “Sleep”?');
+    await press(dialog, 'Delete');
+    expect(linkIds(store)).toEqual(['no-text', 'why']);
+  });
+
+  it('asks before deleting with the keyboard in the outline', async () => {
+    const store = createEditorStore(q);
+    act(() => store.select(store.getState().document.items[2]!.uid));
+    const { getByRole } = render(<AnvilEditor store={store} />);
+    fireEvent.keyDown(getByRole('tree'), { key: 'Backspace' });
+    const dialog = await dialogNamed('Delete “Why?”?');
+    expect(dialog.querySelector('.anvil-confirm-message')!.textContent).toBe('Undo (⌘Z) brings it back.');
+    expect(linkIds(store)).toEqual(['sleep', 'no-text', 'why']);
+    await press(dialog, 'Delete');
+    expect(linkIds(store)).toEqual(['sleep', 'no-text']);
+  });
+});

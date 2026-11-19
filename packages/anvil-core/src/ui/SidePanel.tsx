@@ -1,11 +1,11 @@
-import { Check, CircleAlert, CircleCheck, Copy, Info, TriangleAlert } from 'lucide-react';
+import { Check, CircleAlert, CircleCheck, Copy, Info, PanelRightClose, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toQuestionnaire } from '../document/model';
 import { parseQuestionnaireJson, serializeQuestionnaire } from '../document/io';
 import { Preview } from '../preview/Preview';
 import { useDocument, useEditor, useValidation } from '../store/context';
 import { sortIssues } from '../validation';
-import { Button, cx, IssueMessages } from './controls';
+import { Button, cx, IconButton, IssueMessages } from './controls';
 
 export type SidePanelTab = 'preview' | 'json' | 'issues';
 
@@ -125,7 +125,7 @@ function IssuesPanel() {
   );
 }
 
-export function SidePanel({ tab, onTab }: { tab: SidePanelTab; onTab: (tab: SidePanelTab) => void }) {
+export function SidePanel({ tab, onTab, onClose }: { tab: SidePanelTab; onTab: (tab: SidePanelTab) => void; onClose?: () => void }) {
   const { counts } = useValidation();
   const tabs: Array<{ id: SidePanelTab; label: string; badge?: number }> = [
     { id: 'preview', label: 'Preview' },
@@ -141,6 +141,7 @@ export function SidePanel({ tab, onTab }: { tab: SidePanelTab; onTab: (tab: Side
             {t.badge ? <span className={cx('anvil-badge', counts.error > 0 ? 'anvil-sev-error' : 'anvil-sev-warning')}>{t.badge}</span> : null}
           </button>
         ))}
+        {onClose && <IconButton icon={PanelRightClose} label="Close panel" className="anvil-tabs-close" onClick={onClose} />}
       </div>
       <div className="anvil-tab-body" role="tabpanel">
         {tab === 'preview' && <Preview />}

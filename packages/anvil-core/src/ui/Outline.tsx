@@ -9,6 +9,7 @@ import type { ItemTemplate } from '../plugins/types';
 import { useDocument, useEditor, useSelection, useValidation } from '../store/context';
 import * as actions from './actions';
 import { Button, cx, IconButton } from './controls';
+import { useDeleteItem } from './deleteItem';
 import { flashElement, useFlash } from './flash';
 
 const DRAG_TYPE = 'application/x-anvil-item';
@@ -120,6 +121,7 @@ export function Outline() {
   const [dragging, setDragging] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ uid: string; position: DropPosition } | null>(null);
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
+  const deleteItem = useDeleteItem();
   const treeRef = useRef<HTMLDivElement>(null);
   const rows = useMemo(() => visibleRows(doc.items, collapsed), [doc.items, collapsed]);
 
@@ -186,7 +188,7 @@ export function Outline() {
     } else if (e.key === 'ArrowLeft' && row) {
       if (row.item.children.length > 0 && !collapsed.has(row.item.uid)) toggle(row.item.uid, false);
       else if (row.parentUid) store.select(row.parentUid);
-    } else if ((e.key === 'Delete' || e.key === 'Backspace') && row) actions.deleteItem(store, row.item.uid);
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && row) void deleteItem(row.item.uid);
     else if (mod && e.key.toLowerCase() === 'd' && row) actions.duplicate(store, row.item.uid);
     else handled = false;
     if (handled) e.preventDefault();
@@ -306,11 +308,10 @@ export function Outline() {
               <span title={typeLabel} className="anvil-row-icon">
                 <Icon size={15} />
               </span>
-              <span className="anvil-row-text">
+              <span className="anvil-row-text" title={item.data.linkId ? `Link ID: ${item.data.linkId}` : undefined}>
                 {item.data.prefix && <span className="anvil-row-prefix">{item.data.prefix} </span>}
-                {item.data.text || <span className="anvil-muted">{typeLabel}</span>}
+                {item.data.text || <span className="anvil-muted">{item.data.linkId || typeLabel}</span>}
               </span>
-              <code className="anvil-row-linkid">{item.data.linkId}</code>
               <IssueDot issues={(byUid.get(item.uid) ?? []).filter((i) => i.severity !== 'info')} />
               <span className="anvil-row-actions">
                 <IconButton
@@ -328,7 +329,7 @@ export function Outline() {
                   tabIndex={-1}
                   onClick={(e) => {
                     e.stopPropagation();
-                    actions.deleteItem(store, item.uid);
+                    void deleteItem(item.uid);
                   }}
                 />
               </span>

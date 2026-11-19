@@ -20,10 +20,21 @@ export interface Notice extends NoticeOptions {
   message: string;
 }
 
+export interface ConfirmOptions {
+  title: string;
+  message?: string;
+  /** Label of the button that goes ahead. Default "OK". */
+  confirmLabel?: string;
+  /** A destructive action: the button that goes ahead is red. */
+  danger?: boolean;
+}
+
 interface EditorContextValue {
   store: EditorStore;
   registry: PluginRegistry;
   notify: (kind: Notice['kind'], message: string, options?: NoticeOptions) => void;
+  /** Ask the author to confirm; resolves to true when they go ahead. */
+  confirm: (options: ConfirmOptions) => Promise<boolean>;
 }
 
 const EditorContext = createContext<EditorContextValue | null>(null);

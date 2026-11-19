@@ -105,6 +105,10 @@
   min-height: 0;
 }
 
+.anvil-main.anvil-side-closed {
+  grid-template-columns: minmax(240px, 300px) minmax(360px, 1fr);
+}
+
 .anvil-outline,
 .anvil-inspector,
 .anvil-side {
@@ -135,6 +139,9 @@
 @media (max-width: 1100px) {
   .anvil-main {
     grid-template-columns: minmax(220px, 260px) minmax(320px, 1fr) minmax(280px, 340px);
+  }
+  .anvil-main.anvil-side-closed {
+    grid-template-columns: minmax(220px, 260px) minmax(320px, 1fr);
   }
 }
 
@@ -429,16 +436,6 @@ textarea.anvil-input {
   color: var(--anvil-muted);
 }
 
-.anvil-row-linkid {
-  flex: none;
-  max-width: 90px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--anvil-muted);
-  font-size: 11.5px !important;
-}
-
 .anvil-row-actions {
   display: none;
   gap: 0;
@@ -447,10 +444,6 @@ textarea.anvil-input {
 
 .anvil-row-item:hover .anvil-row-actions {
   display: inline-flex;
-}
-
-.anvil-row-item:hover .anvil-row-linkid {
-  display: none;
 }
 
 .anvil-row-actions .anvil-icon-btn {
@@ -585,7 +578,8 @@ textarea.anvil-input {
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  padding: 10px 20px;
+  /* The actions line up with the sections' right edge (sections are at most 880px wide). */
+  padding: 10px max(20px, calc(100% - 900px)) 10px 20px;
   background: var(--anvil-bg);
   border-bottom: 1px solid var(--anvil-border);
 }
@@ -624,6 +618,8 @@ textarea.anvil-input {
 }
 
 .anvil-section {
+  /* Fields stay readable when the side panel is closed and the inspector is wide. */
+  max-width: 880px;
   margin: 12px 20px 0;
   background: var(--anvil-surface);
   border: 1px solid var(--anvil-border);
@@ -980,10 +976,15 @@ textarea.anvil-input {
 
 .anvil-tabs {
   display: flex;
+  align-items: flex-end;
   gap: 2px;
   padding: 6px 8px 0;
   border-bottom: 1px solid var(--anvil-border);
   flex: none;
+}
+
+.anvil-tabs-close {
+  margin: 0 0 4px auto;
 }
 
 .anvil-tab {
@@ -1407,6 +1408,28 @@ fieldset.anvil-pv-item {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 12px;
+}
+
+.anvil-dialog.anvil-dialog-narrow {
+  width: min(440px, calc(100vw - 32px));
+}
+
+.anvil-confirm-message {
+  margin: 6px 0 0;
+  color: var(--anvil-muted);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.anvil-btn.anvil-btn-destructive,
+.anvil-btn.anvil-btn-destructive:hover:not(:disabled) {
+  background: var(--anvil-error);
+  border-color: var(--anvil-error);
+  color: var(--anvil-surface);
+}
+
+.anvil-btn.anvil-btn-destructive:hover:not(:disabled) {
+  filter: brightness(1.08);
 }
 
 .anvil-choice-list {

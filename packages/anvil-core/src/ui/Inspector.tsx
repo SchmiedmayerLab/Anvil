@@ -7,6 +7,7 @@ import type { ItemField, ItemFieldProps, QuestionnaireField, SectionDefinition }
 import { useDocument, useEditor, useSelection } from '../store/context';
 import * as actions from './actions';
 import { cx, IconButton } from './controls';
+import { useDeleteItem } from './deleteItem';
 import { ErrorBoundary } from './ErrorBoundary';
 import { fieldMatchesFlash, flashElement, useFlash } from './flash';
 import { AddItemMenu } from './Outline';
@@ -97,6 +98,7 @@ function useSectionState() {
 function ItemInspector({ uid, sectionState }: { uid: string; sectionState: ReturnType<typeof useSectionState> }) {
   const doc = useDocument();
   const { store, registry } = useEditor();
+  const deleteItem = useDeleteItem();
   const loc = findItem(doc, uid);
   if (!loc) return null;
   const { item } = loc;
@@ -127,7 +129,7 @@ function ItemInspector({ uid, sectionState }: { uid: string; sectionState: Retur
           <IconButton icon={IndentIncrease} label="Nest in previous item (⌥→)" disabled={loc.index === 0} onClick={() => actions.indent(store, uid)} />
           <IconButton icon={IndentDecrease} label="Move out of parent (⌥←)" disabled={!loc.parent} onClick={() => actions.outdent(store, uid)} />
           <IconButton icon={Copy} label="Duplicate (⌘D)" onClick={() => actions.duplicate(store, uid)} />
-          <IconButton icon={Trash2} label="Delete" variant="danger" onClick={() => actions.deleteItem(store, uid)} />
+          <IconButton icon={Trash2} label="Delete" variant="danger" onClick={() => void deleteItem(uid)} />
         </div>
       </div>
       {groups.map(({ section, fields: list }) => (

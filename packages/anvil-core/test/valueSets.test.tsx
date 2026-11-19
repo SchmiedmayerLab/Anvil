@@ -309,6 +309,7 @@ describe('editor UI', () => {
   it('shows value set answers and unit pickers in the preview', () => {
     const store = createEditorStore(base);
     const { getAllByRole, getByRole } = render(<AnvilEditor store={store} />);
+    fireEvent.click(getByRole('button', { name: 'Preview' }));
     expect(getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual(['Never', 'Often']);
     const unit = getByRole('combobox', { name: 'Unit' });
     expect(within(unit).getAllByRole('option').map((o) => o.textContent)).toEqual(['kg', 'lb']);

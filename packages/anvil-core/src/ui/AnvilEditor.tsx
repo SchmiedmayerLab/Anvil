@@ -1,4 +1,4 @@
-import { ClipboardPaste, Copy, Download, FilePlus, FileUp, Redo2, Undo2, X } from 'lucide-react';
+import { ClipboardPaste, Copy, Download, FilePlus, FileUp, Play, Redo2, Undo2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { describeChange, focusOfChange } from '../document/diff';
 import { createEmptyQuestionnaire, toQuestionnaire } from '../document/model';
@@ -8,7 +8,7 @@ import { corePlugin } from '../plugins/core';
 import { createRegistry } from '../plugins/registry';
 import { standardExtensionsPlugin } from '../plugins/standard';
 import type { AnvilPlugin } from '../plugins/types';
-import { EditorProvider, useEditor, useEditorState, useValidation, type Notice, type NoticeOptions } from '../store/context';
+import { EditorProvider, useEditor, useEditorState, useValidation, type ConfirmOptions, type Notice, type NoticeOptions } from '../store/context';
 import { createEditorStore, type EditorStore, type HistoryStep } from '../store/store';
 import { Button, cx, IconButton } from './controls';
 import { PaneBoundary } from './ErrorBoundary';
@@ -104,7 +104,24 @@ export function AnvilEditor({
     setNotices((n) => [...n.filter((x) => !options.key || x.key !== options.key).slice(-3), { ...options, id, kind, message }]);
     setTimeout(() => setNotices((n) => n.filter((x) => x.id !== id)), kind === 'error' ? 8000 : options.action ? 5000 : 3500);
   }, []);
-  const context = useMemo(() => ({ store, registry, notify }), [store, registry, notify]);
+  // One confirmation at a time; a new one answers an open one with "no".
+  const [confirmation, setConfirmation] = useState<ConfirmOptions | null>(null);
+  const pendingConfirm = useRef<((ok: boolean) => void) | null>(null);
+  const confirm = useCallback(
+    (options: ConfirmOptions) =>
+      new Promise<boolean>((resolve) => {
+        pendingConfirm.current?.(false);
+        pendingConfirm.current = resolve;
+        setConfirmation(options);
+      }),
+    [],
+  );
+  const settleConfirm = (ok: boolean) => {
+    pendingConfirm.current?.(ok);
+    pendingConfirm.current = null;
+    setConfirmation(null);
+  };
+  const context = useMemo(() => ({ store, registry, notify, confirm }), [store, registry, notify, confirm]);
 
   // After an undo or redo: select what changed, highlight it, and say what it was.
   const [flash, setFlash] = useState<Flash | null>(null);
@@ -154,7 +171,7 @@ export function AnvilEditor({
   return (
     <EditorProvider value={context}>
       <FlashContext.Provider value={flash}>
-        <EditorLayout brand={brand} toolbarActions={toolbarActions} className={className} />
+        <EditorLayout brand={brand} toolbarActions={toolbarActions} className={className} persistKey={persistKey} />
       </FlashContext.Provider>
       <div className="anvil-notices" role="status" aria-live="polite">
         {notices.map((n) => {
@@ -179,13 +196,43 @@ export function AnvilEditor({
           );
         })}
       </div>
+      {confirmation && <ConfirmDialog options={confirmation} onSettle={settleConfirm} />}
     </EditorProvider>
   );
 }
 
-function EditorLayout({ brand, toolbarActions, className }: Pick<AnvilEditorProps, 'brand' | 'toolbarActions' | 'className'>) {
+interface SideState {
+  open: boolean;
+  tab: SidePanelTab;
+}
+
+const SIDE_TABS: readonly SidePanelTab[] = ['preview', 'json', 'issues'];
+
+function readSide(key: string | undefined): SideState {
+  try {
+    const saved = key ? (JSON.parse(window.localStorage.getItem(key) ?? 'null') as Partial<SideState> | null) : null;
+    if (saved && typeof saved.open === 'boolean' && SIDE_TABS.includes(saved.tab as SidePanelTab)) return saved as SideState;
+  } catch {
+    // Unreadable or blocked storage: use the default.
+  }
+  // Closed at first: the preview, JSON and issues open on demand.
+  return { open: false, tab: 'preview' };
+}
+
+function EditorLayout({ brand, toolbarActions, className, persistKey }: Pick<AnvilEditorProps, 'brand' | 'toolbarActions' | 'className' | 'persistKey'>) {
   const { store, notify } = useEditor();
-  const [tab, setTab] = useState<SidePanelTab>('preview');
+  const sideKey = persistKey ? `${persistKey}:panel` : undefined;
+  const [side, setSide] = useState<SideState>(() => readSide(sideKey));
+  useEffect(() => {
+    if (!sideKey) return;
+    try {
+      window.localStorage.setItem(sideKey, JSON.stringify(side));
+    } catch {
+      // The panel state is a convenience; it is fine not to remember it.
+    }
+  }, [side, sideKey]);
+  /** Show `tab`, or close the panel when that tab is already showing. */
+  const toggleSide = (tab: SidePanelTab) => setSide((s) => (s.open && s.tab === tab ? { ...s, open: false } : { open: true, tab }));
   const [pasteOpen, setPasteOpen] = useState(false);
   const [choices, setChoices] = useState<Questionnaire[] | null>(null);
   const [dropping, setDropping] = useState(false);
@@ -254,17 +301,26 @@ function EditorLayout({ brand, toolbarActions, className }: Pick<AnvilEditorProp
         if (file) void importFile(file);
       }}
     >
-      <Toolbar brand={brand} actions={toolbarActions} onPaste={() => setPasteOpen(true)} onImportFile={importFile} onShowIssues={() => setTab('issues')} />
-      <div className="anvil-main">
+      <Toolbar
+        brand={brand}
+        actions={toolbarActions}
+        onPaste={() => setPasteOpen(true)}
+        onImportFile={importFile}
+        side={side}
+        onToggleSide={toggleSide}
+      />
+      <div className={cx('anvil-main', !side.open && 'anvil-side-closed')}>
         <PaneBoundary name="The outline">
           <Outline />
         </PaneBoundary>
         <PaneBoundary name="The inspector">
           <Inspector />
         </PaneBoundary>
-        <PaneBoundary name="This panel">
-          <SidePanel tab={tab} onTab={setTab} />
-        </PaneBoundary>
+        {side.open && (
+          <PaneBoundary name="This panel">
+            <SidePanel tab={side.tab} onTab={(tab) => setSide({ open: true, tab })} onClose={() => setSide((s) => ({ ...s, open: false }))} />
+          </PaneBoundary>
+        )}
       </div>
       {dropping && <div className="anvil-drop-overlay">Drop a Questionnaire JSON file to open it</div>}
       {pasteOpen && <PasteDialog onClose={() => setPasteOpen(false)} onImport={(text) => importText(text, 'pasted JSON')} />}
@@ -288,13 +344,15 @@ function Toolbar({
   actions,
   onPaste,
   onImportFile,
-  onShowIssues,
+  side,
+  onToggleSide,
 }: {
   brand: ReactNode;
   actions: ReactNode;
   onPaste: () => void;
   onImportFile: (file: File) => void;
-  onShowIssues: () => void;
+  side: SideState;
+  onToggleSide: (tab: SidePanelTab) => void;
 }) {
   const { store, notify } = useEditor();
   const canUndo = useEditorState((s) => s.canUndo);
@@ -374,10 +432,22 @@ function Toolbar({
         {actions}
       </div>
       <div className="anvil-toolbar-group anvil-toolbar-end">
+        <Button
+          size="sm"
+          variant={side.open && side.tab === 'preview' ? 'default' : 'ghost'}
+          icon={Play}
+          aria-pressed={side.open && side.tab === 'preview'}
+          title={side.open && side.tab === 'preview' ? 'Hide the preview' : 'Try the questionnaire as a respondent would'}
+          onClick={() => onToggleSide('preview')}
+        >
+          Preview
+        </Button>
         <button
           type="button"
           className={cx('anvil-status', counts.error > 0 ? 'anvil-sev-error' : counts.warning > 0 ? 'anvil-sev-warning' : 'anvil-sev-ok')}
-          onClick={onShowIssues}
+          aria-pressed={side.open && side.tab === 'issues'}
+          title={side.open && side.tab === 'issues' ? 'Hide the issues' : 'Show the issues'}
+          onClick={() => onToggleSide('issues')}
         >
           {counts.error === 0 && counts.warning === 0
             ? 'Valid'
@@ -469,20 +539,36 @@ function HistoryButton({ kind, enabled }: { kind: 'undo' | 'redo'; enabled: bool
   );
 }
 
-function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+function Dialog({ title, onClose, children, className }: { title: string; onClose: () => void; children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal?.();
+    // showModal focuses the first button (Close); prefer the one marked for it.
+    dialog?.querySelector<HTMLElement>('[data-autofocus]')?.focus();
   }, []);
   return (
-    <dialog ref={ref} className="anvil-dialog" onClose={onClose} onCancel={onClose} aria-label={title}>
+    <dialog ref={ref} className={cx('anvil-dialog', className)} onClose={onClose} onCancel={onClose} aria-label={title}>
       <div className="anvil-dialog-header">
         <h2>{title}</h2>
         <IconButton icon={X} label="Close" onClick={onClose} />
       </div>
       {children}
     </dialog>
+  );
+}
+
+function ConfirmDialog({ options, onSettle }: { options: ConfirmOptions; onSettle: (ok: boolean) => void }) {
+  return (
+    <Dialog title={options.title} onClose={() => onSettle(false)} className="anvil-dialog-narrow">
+      {options.message && <p className="anvil-confirm-message">{options.message}</p>}
+      <div className="anvil-dialog-actions">
+        <Button onClick={() => onSettle(false)}>Cancel</Button>
+        <Button variant="primary" className={options.danger ? 'anvil-btn-destructive' : undefined} data-autofocus onClick={() => onSettle(true)}>
+          {options.confirmLabel ?? 'OK'}
+        </Button>
+      </div>
+    </Dialog>
   );
 }
 
