@@ -3,11 +3,13 @@ import { produce } from 'immer';
 import {
   addValueSet,
   AnvilEditor,
+  canMoveOptionsToValueSet,
   createEditorStore,
   createRegistry,
   defaultPlugins,
   fromQuestionnaire,
   itemsReferencing,
+  moveOptionsToValueSet,
   optionEntries,
   renameContainedReferences,
   serializeQuestionnaire,
@@ -142,6 +144,99 @@ describe('contained value sets: editing helpers', () => {
     expect(unitChoices(doc.items[1]!.data).map((u) => u.code)).toEqual(['kg', '[lb_av]']);
     const viaValueSet = { linkId: 'h', type: 'quantity' as const, extension: [{ url: `${SD}/questionnaire-unitValueSet`, valueCanonical: '#frequency' }] };
     expect(unitChoices(viaValueSet, doc).map((u) => u.code)).toEqual(['never', 'often']);
+  });
+});
+
+describe('moving answer options into a shared value set', () => {
+  const ordinal = { url: `${SD}/ordinalValue`, valueDecimal: 2 };
+  const source: Questionnaire = {
+    resourceType: 'Questionnaire',
+    status: 'draft',
+    item: [
+      {
+        linkId: 'sleep',
+        type: 'choice',
+        text: 'How did you sleep?',
+        answerOption: [
+          { valueCoding: { system: 'http://example.org/sleep', code: 'well', display: 'Well' } },
+          { valueCoding: { system: 'http://example.org/sleep', code: 'poorly', display: 'Poorly' }, initialSelected: true, extension: [ordinal] },
+          { valueCoding: { system: 'http://example.org/other', code: 'na', display: 'Not sure' } },
+        ],
+      },
+      { linkId: 'why', type: 'string', text: 'Why?', enableWhen: [{ question: 'sleep', operator: '=', answerCoding: { system: 'http://example.org/sleep', code: 'poorly' } }] },
+    ],
+  };
+
+  it('creates the value set, points the question at it and keeps conditions valid', () => {
+    let moved;
+    const doc = produce(fromQuestionnaire(source), (d) => void (moved = moveOptionsToValueSet(d, d.items[0]!.uid)));
+    expect(moved).toMatchObject({ id: 'sleep', options: 3 });
+    const out = toQuestionnaire(doc);
+    expect(out.item![0]).toEqual({
+      linkId: 'sleep',
+      type: 'choice',
+      text: 'How did you sleep?',
+      answerValueSet: '#sleep',
+      initial: [{ valueCoding: { system: 'http://example.org/sleep', code: 'poorly', display: 'Poorly' } }],
+    });
+    expect(out.contained).toEqual([
+      {
+        resourceType: 'ValueSet',
+        id: 'sleep',
+        title: 'How did you sleep?',
+        status: 'active',
+        compose: {
+          include: [
+            {
+              system: 'http://example.org/sleep',
+              concept: [
+                { code: 'well', display: 'Well' },
+                { extension: [ordinal], code: 'poorly', display: 'Poorly' },
+              ],
+            },
+            { system: 'http://example.org/other', concept: [{ code: 'na', display: 'Not sure' }] },
+          ],
+        },
+      },
+    ]);
+    expect(problems(out)).toEqual([]);
+    expect(optionEntries(doc.items[0]!.data, doc).map((e) => e.label)).toEqual(['Well', 'Poorly', 'Not sure']);
+  });
+
+  it('turns text options into codes on the way', () => {
+    const q: Questionnaire = {
+      resourceType: 'Questionnaire',
+      status: 'draft',
+      item: [
+        { linkId: 'c', type: 'choice', text: 'Pick', answerOption: [{ valueString: 'Yes please' }, { valueString: 'No' }] },
+        { linkId: 'd', type: 'display', text: 'Shown for no', enableWhen: [{ question: 'c', operator: '=', answerString: 'No' }] },
+      ],
+    };
+    const out = toQuestionnaire(produce(fromQuestionnaire(q), (d) => void moveOptionsToValueSet(d, d.items[0]!.uid)));
+    expect(out.contained![0]).toMatchObject({ id: 'c', compose: { include: [{ concept: [{ code: 'yes-please', display: 'Yes please' }, { code: 'no', display: 'No' }] }] } });
+    expect(out.item![1]!.enableWhen).toEqual([{ question: 'c', operator: '=', answerCoding: { code: 'no' } }]);
+  });
+
+  it('is only offered for choice questions with code or text options', () => {
+    const doc = fromQuestionnaire(source);
+    expect(canMoveOptionsToValueSet(doc.items[0]!.data)).toBe(true);
+    expect(canMoveOptionsToValueSet({ linkId: 'i', type: 'choice', answerOption: [{ valueInteger: 1 }] })).toBe(false);
+    expect(canMoveOptionsToValueSet({ linkId: 'i', type: 'integer', answerOption: [{ valueInteger: 1 }] })).toBe(false);
+    expect(canMoveOptionsToValueSet({ linkId: 'v', type: 'choice', answerValueSet: '#x', answerOption: [{ valueString: 'a' }] })).toBe(false);
+    expect(canMoveOptionsToValueSet({ linkId: 'e', type: 'choice' })).toBe(false);
+  });
+
+  it('works from the answer options field in one undo step', () => {
+    const store = createEditorStore(source);
+    act(() => store.select(store.getState().document.items[0]!.uid));
+    const { getByRole, getByLabelText, getByText } = render(<AnvilEditor store={store} />);
+    fireEvent.click(getByRole('button', { name: 'Move to shared value set' }));
+    expect(toQuestionnaire(store.getState().document).item![0]!.answerValueSet).toBe('#sleep');
+    expect(getByLabelText('Answer value set')).toHaveProperty('value', '#sleep');
+    expect(within(getByRole('region', { name: 'Value set sleep' })).getAllByLabelText(/^Code \d$/).map((i) => (i as HTMLInputElement).value)).toEqual(['well', 'poorly', 'na']);
+    expect(getByText(/Moved 3 options into the value set #sleep/)).toBeTruthy();
+    act(() => store.undo());
+    expect(toQuestionnaire(store.getState().document)).toEqual(source);
   });
 });
 

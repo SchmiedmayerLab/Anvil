@@ -1,8 +1,8 @@
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Library, Plus, Trash2 } from 'lucide-react';
 import { useId, useState } from 'react';
 import { convertStringOptionsToCodes, hasStringOptions, type CodeConversion } from '../../document/codes';
 import { findItem } from '../../document/tree';
-import { addValueSet } from '../../document/valueSets';
+import { addValueSet, canMoveOptionsToValueSet, moveOptionsToValueSet, type ValueSetMove } from '../../document/valueSets';
 import type { ItemData } from '../../document/model';
 import { allowedInitialTypes, ANSWER_LIST_ITEM_TYPES, ANSWER_OPTION_VALUE_TYPES } from '../../fhir/constants';
 import type { Coding, QuestionnaireAnswerOption, ValueType } from '../../fhir/types';
@@ -77,6 +77,14 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
     store.update((doc) => void (result = convertStringOptionsToCodes(doc, uid)));
     setPickedType(undefined);
     if (result && result.options > 0) notify('success', describeConversion(result));
+  };
+
+  const moveToValueSet = () => {
+    let moved: ValueSetMove | undefined;
+    store.update((doc) => void (moved = moveOptionsToValueSet(doc, uid)));
+    if (!moved) return;
+    const converted = moved.conversion.options > 0 ? ' (text options became codes)' : '';
+    notify('success', `Moved ${moved.options === 1 ? '1 option' : `${moved.options} options`} into the value set #${moved.id}${converted}. Other questions can pick it now.`);
   };
 
   return (
@@ -209,7 +217,7 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
           );
         })}
       </ol>
-      <div className="anvil-row">
+      <div className="anvil-row anvil-row-wrap">
         <Button size="sm" icon={Plus} onClick={addOption}>
           Add option
         </Button>
@@ -221,6 +229,11 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
             options={types.map((t) => ({ value: t, label: t }))}
             onChange={(t) => t && setPickedType(t)}
           />
+        )}
+        {canMoveOptionsToValueSet(item) && (
+          <Button size="sm" variant="ghost" icon={Library} title="Put these options in a value set that other questions can use too" onClick={moveToValueSet}>
+            Move to shared value set
+          </Button>
         )}
       </div>
     </Field>

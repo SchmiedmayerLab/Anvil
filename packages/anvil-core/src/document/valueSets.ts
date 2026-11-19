@@ -1,6 +1,15 @@
-import { findLocalReferences, localReference, replaceLocalReferences, type ValueSet } from '../fhir/valueSets';
-import type { EditorDocument, EditorItem, RootData } from './model';
-import { walkItems } from './tree';
+import type { Coding } from '../fhir/types';
+import {
+  findLocalReferences,
+  localReference,
+  replaceLocalReferences,
+  type ValueSet,
+  type ValueSetConcept,
+  type ValueSetInclude,
+} from '../fhir/valueSets';
+import { convertStringOptionsToCodes, type CodeConversion } from './codes';
+import type { EditorDocument, EditorItem, ItemData, RootData } from './model';
+import { findItem, walkItems } from './tree';
 
 /** Items whose own data refers to the contained resource `id` (answerValueSet, unitValueSet, …). */
 export function itemsReferencing(doc: EditorDocument, id: string): EditorItem[] {
@@ -52,3 +61,75 @@ export function removeContained(doc: EditorDocument, index: number): void {
   if (doc.data.contained.length === 0) delete doc.data.contained;
 }
 
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Whether the item's answer options can move into a shared value set: a choice
+ * question without an answer value set whose options are all codes or text.
+ */
+export function canMoveOptionsToValueSet(item: ItemData): boolean {
+  if (item.type !== 'choice' && item.type !== 'open-choice') return false;
+  if (item.answerValueSet !== undefined || !Array.isArray(item.answerOption) || item.answerOption.length === 0) return false;
+  return item.answerOption.every((o) => isObject(o) && (isObject(o.valueCoding) || typeof o.valueString === 'string'));
+}
+
+export interface ValueSetMove {
+  /** Id of the new contained value set; the item now refers to it as `#id`. */
+  id: string;
+  options: number;
+  /** What converting text options to codes first changed. */
+  conversion: CodeConversion;
+}
+
+/**
+ * Move a choice item's answer options into a new contained ValueSet that other
+ * questions can share, and point the item's answerValueSet at it. Text options
+ * become codes first (see convertStringOptionsToCodes). Codes are grouped by
+ * system, options' own extensions move to their concept, and initially selected
+ * options become the item's initial values. Conditions keep working: the codes
+ * do not change.
+ *
+ * Mutates `doc`, so call it inside `store.update`.
+ */
+export function moveOptionsToValueSet(doc: EditorDocument, uid: string): ValueSetMove | undefined {
+  const item = findItem(doc, uid)?.item;
+  if (!item || !canMoveOptionsToValueSet(item.data)) return undefined;
+  const conversion = convertStringOptionsToCodes(doc, uid);
+  const data = item.data;
+  const options = data.answerOption ?? [];
+
+  const includes: ValueSetInclude[] = [];
+  const initial: Coding[] = [];
+  for (const option of options) {
+    const coding = (option.valueCoding ?? {}) as Coding;
+    let include = includes.find((inc) => inc.system === coding.system && inc.version === coding.version);
+    if (!include) {
+      include = { ...(coding.system ? { system: coding.system } : {}), ...(coding.version ? { version: coding.version } : {}), concept: [] };
+      includes.push(include);
+    }
+    const concept: ValueSetConcept = {
+      ...(Array.isArray(option.extension) && option.extension.length > 0 ? { extension: option.extension } : {}),
+      ...(coding.code !== undefined ? { code: coding.code } : {}),
+      ...(coding.display !== undefined ? { display: coding.display } : {}),
+    };
+    include.concept!.push(concept);
+    if (option.initialSelected === true) initial.push({ ...coding });
+  }
+
+  const id = uniqueContainedId(doc.data, data.linkId || 'answers');
+  const valueSet: ValueSet = {
+    resourceType: 'ValueSet',
+    id,
+    ...(typeof data.text === 'string' && data.text ? { title: data.text } : {}),
+    status: 'active',
+    compose: { include: includes },
+  };
+  (doc.data.contained ??= []).push(valueSet);
+  delete data.answerOption;
+  data.answerValueSet = localReference(id);
+  if (initial.length > 0) data.initial = [...(data.initial ?? []), ...initial.map((c) => ({ valueCoding: c }))];
+  return { id, options: options.length, conversion };
+}

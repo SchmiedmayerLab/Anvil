@@ -700,6 +700,10 @@ textarea.anvil-input {
   min-width: 0;
 }
 
+.anvil-row-wrap {
+  flex-wrap: wrap;
+}
+
 .anvil-row > .anvil-select-sm {
   flex: none;
 }
