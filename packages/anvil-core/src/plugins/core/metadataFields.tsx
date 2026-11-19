@@ -59,7 +59,7 @@ function textField(spec: TextFieldSpec): QuestionnaireField {
     );
   }
   Component.displayName = `MetadataField(${spec.key})`;
-  return { id: `core.q.${spec.key}`, section: spec.section, order: spec.order, component: Component };
+  return { id: `core.q.${spec.key}`, section: spec.section, order: spec.order, elements: [spec.key], component: Component };
 }
 
 const DATE = { pattern: FHIR_PATTERNS.date, patternMessage: 'Use YYYY, YYYY-MM or YYYY-MM-DD', placeholder: 'YYYY-MM-DD' };
@@ -158,8 +158,8 @@ export const metadataFields: QuestionnaireField[] = [
     pattern: FHIR_PATTERNS.id,
     patternMessage: 'Up to 64 letters, digits, "-" and "."',
   }),
-  { id: 'core.q.status', section: 'q.publication', order: 10, component: StatusField },
-  { id: 'core.q.experimental', section: 'q.publication', order: 20, component: ExperimentalField },
+  { id: 'core.q.status', section: 'q.publication', order: 10, elements: ['status'], component: StatusField },
+  { id: 'core.q.experimental', section: 'q.publication', order: 20, elements: ['experimental'], component: ExperimentalField },
   textField({
     key: 'date',
     label: 'Date',
@@ -176,7 +176,7 @@ export const metadataFields: QuestionnaireField[] = [
   textField({ key: 'description', label: 'Description', section: 'q.content', order: 10, multiline: true, hint: 'Markdown' }),
   textField({ key: 'purpose', label: 'Purpose', section: 'q.content', order: 20, multiline: true, hint: 'Markdown' }),
   textField({ key: 'copyright', label: 'Copyright', section: 'q.content', order: 30, multiline: true, hint: 'Markdown' }),
-  { id: 'core.q.subjectType', section: 'q.content', order: 40, component: SubjectTypeField },
+  { id: 'core.q.subjectType', section: 'q.content', order: 40, elements: ['subjectType'], component: SubjectTypeField },
   textField({ key: 'language', label: 'Language', section: 'q.content', order: 50, placeholder: 'en-US', monospace: true }),
-  { id: 'core.q.code', section: 'q.content', order: 60, component: QuestionnaireCodeField },
+  { id: 'core.q.code', section: 'q.content', order: 60, elements: ['code'], component: QuestionnaireCodeField },
 ];

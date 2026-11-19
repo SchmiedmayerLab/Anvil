@@ -12,6 +12,11 @@ export interface UpdateOptions {
    * become one undo step. Text inputs pass a key so typing a word is one step.
    */
   coalesce?: string;
+  /**
+   * How the change reads in the undo / redo history, e.g. "Moved “Weight” up".
+   * Without one, the history describes the change from what differs.
+   */
+  label?: string;
 }
 
 /** Props every item field component receives. */
@@ -57,6 +62,11 @@ interface FieldBase {
    * extensions with these URLs, so they are not edited in two places.
    */
   extensionUrls?: string[];
+  /**
+   * Elements of the item (or questionnaire) this field edits, e.g. `['text']`.
+   * The field is highlighted when an undo or redo changes one of them.
+   */
+  elements?: string[];
 }
 
 export interface ItemField extends FieldBase {

@@ -19,6 +19,8 @@
   --anvil-error: #c7362f;
   --anvil-error-weak: #fdecea;
   --anvil-warning: #a86200;
+  --anvil-flash: #f28c18;
+  --anvil-flash-weak: rgba(242, 140, 24, 0.2);
   --anvil-warning-weak: #fff4e0;
   --anvil-ok: #1f7a4d;
   --anvil-ok-weak: #e5f5ec;
@@ -46,6 +48,8 @@
     --anvil-error: #ff7a70;
     --anvil-error-weak: #3a1d1b;
     --anvil-warning: #f0b25a;
+    --anvil-flash: #ff9f3a;
+    --anvil-flash-weak: rgba(255, 159, 58, 0.2);
     --anvil-warning-weak: #362a16;
     --anvil-ok: #5fd39a;
     --anvil-ok-weak: #15301f;
@@ -69,6 +73,8 @@
   --anvil-error: #ff7a70;
   --anvil-error-weak: #3a1d1b;
   --anvil-warning: #f0b25a;
+  --anvil-flash: #ff9f3a;
+  --anvil-flash-weak: rgba(255, 159, 58, 0.2);
   --anvil-warning-weak: #362a16;
   --anvil-ok: #5fd39a;
   --anvil-ok-weak: #15301f;
@@ -1444,4 +1450,129 @@ fieldset.anvil-pv-item {
   background: var(--anvil-error-weak);
   color: var(--anvil-error);
   font-size: 13px;
+}
+
+/* What an undo or redo changed: a short orange highlight. */
+.anvil-field-slot {
+  margin: -4px;
+  padding: 4px;
+  border-radius: var(--anvil-radius);
+}
+
+@keyframes anvil-flash {
+  0%,
+  35% {
+    background-color: var(--anvil-flash-weak);
+    box-shadow: 0 0 0 2px var(--anvil-flash);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+
+@keyframes anvil-flash-row {
+  0%,
+  35% {
+    background-color: var(--anvil-flash-weak);
+    box-shadow: inset 3px 0 0 var(--anvil-flash);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 3px 0 0 transparent;
+  }
+}
+
+.anvil-flash {
+  animation: anvil-flash 1.6s ease-out;
+}
+
+.anvil-row-item.anvil-flash,
+.anvil-row-root.anvil-flash {
+  animation-name: anvil-flash-row;
+}
+
+/* Undo / redo history, shown on hover or focus of the buttons. */
+.anvil-history {
+  position: relative;
+  display: inline-flex;
+}
+
+.anvil-history-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 60;
+  padding-top: 6px; /* no gap, so the pointer can move from the button to the list */
+}
+
+.anvil-history-panel {
+  width: max-content;
+  min-width: 240px;
+  max-width: min(380px, calc(100vw - 32px));
+  padding: 6px;
+  background: var(--anvil-surface);
+  border: 1px solid var(--anvil-border);
+  border-radius: 8px;
+  box-shadow: var(--anvil-shadow);
+  font-size: 13px;
+}
+
+.anvil-history-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 8px 6px;
+  color: var(--anvil-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.anvil-history-title kbd {
+  font-family: var(--anvil-mono);
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.anvil-history-panel ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.anvil-history-panel li button {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--anvil-text);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+/* Clicking a step also undoes (or redoes) the steps above it, so those light up too. */
+.anvil-history-panel li:hover button,
+.anvil-history-panel li:has(~ li:hover) button,
+.anvil-history-panel li:focus-within button,
+.anvil-history-panel li:has(~ li:focus-within) button {
+  background: var(--anvil-hover);
+}
+
+.anvil-history-hint {
+  margin-top: 4px;
+  padding: 6px 8px 2px;
+  border-top: 1px solid var(--anvil-border);
+  color: var(--anvil-muted);
+  font-size: 11.5px;
 }

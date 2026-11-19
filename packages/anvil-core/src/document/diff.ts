@@ -1,0 +1,268 @@
+/**
+ * What changed between two versions of a document, and a short description of
+ * it ("Changed text of “How did you sleep?”"). Used for the undo / redo history
+ * and to point at the value an undo or redo changed.
+ */
+import type { EditorDocument, EditorItem } from './model';
+
+export interface ItemChange {
+  uid: string;
+  /** The item's own elements that differ, e.g. `['text', 'extension']`. */
+  elements: string[];
+  /** URLs of the extensions that differ, when `extension` changed. */
+  extensionUrls: string[];
+}
+
+export interface DocumentChange {
+  /** Questionnaire-level elements that differ (items aside). */
+  root: { elements: string[]; extensionUrls: string[] };
+  /** Items only in the later version (not counting items nested in other added items). */
+  added: string[];
+  /** Items only in the earlier version (not counting items nested in other removed items). */
+  removed: string[];
+  /** Items that changed parent or position among their siblings. */
+  moved: string[];
+  /** Items in both versions whose own data differs. */
+  changed: ItemChange[];
+}
+
+interface Placed {
+  item: EditorItem;
+  parent: string | null;
+}
+
+function placeAll(doc: EditorDocument): Map<string, Placed> {
+  const out = new Map<string, Placed>();
+  const visit = (items: EditorItem[], parent: string | null) => {
+    for (const item of items) {
+      out.set(item.uid, { item, parent });
+      visit(item.children, item.uid);
+    }
+  };
+  visit(doc.items, null);
+  return out;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/** URLs whose extensions differ between two extension lists. */
+function changedExtensionUrls(a: unknown, b: unknown): string[] {
+  const group = (list: unknown) => {
+    const map = new Map<string, unknown[]>();
+    for (const ext of Array.isArray(list) ? list : []) {
+      const url = isObject(ext) && typeof ext.url === 'string' ? ext.url : '';
+      map.set(url, [...(map.get(url) ?? []), ext]);
+    }
+    return map;
+  };
+  const ga = group(a);
+  const gb = group(b);
+  return [...new Set([...ga.keys(), ...gb.keys()])].filter((url) => !same(ga.get(url) ?? [], gb.get(url) ?? []));
+}
+
+function diffElements(a: Record<string, unknown>, b: Record<string, unknown>): { elements: string[]; extensionUrls: string[] } {
+  if (a === b) return { elements: [], extensionUrls: [] };
+  const elements = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !same(a[k], b[k]));
+  const extensionUrls = elements.includes('extension') ? changedExtensionUrls(a.extension, b.extension) : [];
+  return { elements, extensionUrls };
+}
+
+/** Positions in `a` that are not part of a longest common subsequence with `b`. */
+function outOfOrder(a: string[], b: string[]): string[] {
+  const n = a.length;
+  const m = b.length;
+  const table: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      table[i]![j] = a[i] === b[j] ? table[i + 1]![j + 1]! + 1 : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
+    }
+  }
+  const keep = new Set<string>();
+  for (let i = 0, j = 0; i < n && j < m; ) {
+    if (a[i] === b[j]) {
+      keep.add(a[i]!);
+      i++;
+      j++;
+    } else if (table[i + 1]![j]! >= table[i]![j + 1]!) i++;
+    else j++;
+  }
+  return b.filter((uid) => !keep.has(uid));
+}
+
+export function diffDocuments(before: EditorDocument, after: EditorDocument): DocumentChange {
+  const a = placeAll(before);
+  const b = placeAll(after);
+  const added = [...b.keys()].filter((uid) => !a.has(uid) && !(b.get(uid)!.parent !== null && !a.has(b.get(uid)!.parent!)));
+  const removed = [...a.keys()].filter((uid) => !b.has(uid) && !(a.get(uid)!.parent !== null && !b.has(a.get(uid)!.parent!)));
+
+  const moved = new Set<string>();
+  for (const [uid, placed] of b) {
+    const old = a.get(uid);
+    if (old && old.parent !== placed.parent) moved.add(uid);
+  }
+  // Within each parent, items whose order among the items in both versions changed.
+  const childrenOf = (doc: EditorDocument, places: Map<string, Placed>, parent: string | null) =>
+    parent === null ? doc.items : (places.get(parent)?.item.children ?? []);
+  for (const parent of [null, ...b.keys()]) {
+    if (parent !== null && !a.has(parent)) continue;
+    const common = (list: EditorItem[], other: Map<string, Placed>) =>
+      list.map((i) => i.uid).filter((uid) => other.get(uid)?.parent === parent && !moved.has(uid));
+    const before_ = common(childrenOf(before, a, parent), b);
+    const after_ = common(childrenOf(after, b, parent), a);
+    if (before_.join() !== after_.join()) for (const uid of outOfOrder(before_, after_)) moved.add(uid);
+  }
+
+  const changed: ItemChange[] = [];
+  for (const [uid, placed] of b) {
+    const old = a.get(uid);
+    if (!old || old.item.data === placed.item.data) continue;
+    const diff = diffElements(old.item.data as Record<string, unknown>, placed.item.data as Record<string, unknown>);
+    if (diff.elements.length > 0) changed.push({ uid, ...diff });
+  }
+
+  return {
+    root: diffElements(before.data as Record<string, unknown>, after.data as Record<string, unknown>),
+    added,
+    removed,
+    moved: [...moved],
+    changed,
+  };
+}
+
+const ITEM_ELEMENT_LABELS: Record<string, string> = {
+  linkId: 'link ID',
+  text: 'text',
+  prefix: 'prefix',
+  type: 'type',
+  required: 'required flag',
+  repeats: 'repeats flag',
+  readOnly: 'read-only flag',
+  maxLength: 'maximum length',
+  code: 'codes',
+  definition: 'definition',
+  answerOption: 'answer options',
+  answerValueSet: 'answer value set',
+  initial: 'initial value',
+  enableWhen: 'conditions',
+  enableBehavior: 'condition logic',
+  extension: 'extensions',
+  modifierExtension: 'modifier extensions',
+};
+
+const ROOT_ELEMENT_LABELS: Record<string, string> = {
+  id: 'id',
+  url: 'URL',
+  version: 'version',
+  name: 'name',
+  title: 'title',
+  status: 'status',
+  experimental: 'experimental flag',
+  subjectType: 'subject type',
+  date: 'date',
+  publisher: 'publisher',
+  description: 'description',
+  purpose: 'purpose',
+  copyright: 'copyright',
+  approvalDate: 'approval date',
+  lastReviewDate: 'last review date',
+  language: 'language',
+  code: 'codes',
+  contained: 'value sets',
+  extension: 'extensions',
+  modifierExtension: 'modifier extensions',
+};
+
+const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0]!.toLowerCase() + s.slice(1) : s);
+const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** How an item is named in descriptions: its text in quotes, else its linkId. */
+export function itemName(item: EditorItem | undefined): string {
+  if (!item) return 'an item';
+  const text = typeof item.data.text === 'string' ? item.data.text.trim().replace(/\s+/g, ' ') : '';
+  const name = text || item.data.linkId;
+  if (!name) return 'an item';
+  return `“${name.length > 32 ? `${name.slice(0, 31).trimEnd()}…` : name}”`;
+}
+
+export interface DescribeOptions {
+  /** A readable name for an extension URL, e.g. from the plugin registry. */
+  extensionLabel?: (url: string) => string | undefined;
+}
+
+function fieldList(elements: string[], urls: string[], labels: Record<string, string>, options: DescribeOptions): string {
+  const names = [
+    ...new Set(
+      elements.flatMap((e) =>
+        e === 'extension' && urls.length > 0 ? urls.map((u) => lowerFirst(options.extensionLabel?.(u) ?? 'an extension')) : [labels[e] ?? e],
+      ),
+    ),
+  ];
+  if (names.length === 1) return names[0]!;
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.length} fields`;
+}
+
+/** A short, past-tense description of the change from `before` to `after`. */
+export function describeChange(before: EditorDocument, after: EditorDocument, options: DescribeOptions = {}): string {
+  const change = diffDocuments(before, after);
+  const a = placeAll(before);
+  const b = placeAll(after);
+  const parts: string[] = [];
+  const count = (n: number, one: string) => (n === 1 ? one : `${n} items`);
+
+  if (change.added.length > 0) parts.push(`added ${count(change.added.length, itemName(b.get(change.added[0]!)?.item))}`);
+  if (change.removed.length > 0) parts.push(`deleted ${count(change.removed.length, itemName(a.get(change.removed[0]!)?.item))}`);
+  if (change.moved.length > 0) parts.push(`moved ${count(change.moved.length, itemName(b.get(change.moved[0]!)?.item))}`);
+  if (change.changed.length > 0) {
+    // A rename also updates the conditions that refer to the item; those are not the point.
+    const main = change.changed.filter((c) => c.elements.some((e) => e !== 'enableWhen'));
+    const list = main.length > 0 ? main : change.changed;
+    if (list.length === 1) {
+      const c = list[0]!;
+      parts.push(`changed ${fieldList(c.elements, c.extensionUrls, ITEM_ELEMENT_LABELS, options)} of ${itemName(b.get(c.uid)?.item)}`);
+    } else parts.push(`changed ${list.length} items`);
+  }
+  if (change.root.elements.length > 0) {
+    parts.push(`changed ${fieldList(change.root.elements, change.root.extensionUrls, ROOT_ELEMENT_LABELS, options)} of the questionnaire`);
+  }
+  return parts.length > 0 ? upperFirst(parts.join(', ')) : 'No visible change';
+}
+
+/** Where to point after a change: the item to select, its changed elements, and outline rows to highlight. */
+export interface ChangeFocus {
+  /** Item to select (`null`: the questionnaire itself); undefined keeps the selection. */
+  select?: string | null;
+  elements: string[];
+  extensionUrls: string[];
+  /** Outline rows that changed. */
+  rows: string[];
+}
+
+/**
+ * What to show the user after the document went from `from` to `to` (e.g. by an
+ * undo). `selected` is the current selection: it stays when it is one of the
+ * changed items (when two neighbours swap, either one could be "the moved one").
+ */
+export function focusOfChange(from: EditorDocument, to: EditorDocument, selected?: string | null): ChangeFocus {
+  const change = diffDocuments(from, to);
+  const placedTo = placeAll(to);
+  const placedFrom = placeAll(from);
+  const main = change.changed.filter((c) => c.elements.some((e) => e !== 'enableWhen'));
+  const rows = [...new Set([...change.changed.map((c) => c.uid), ...change.added, ...change.moved])].filter((uid) => placedTo.has(uid));
+  const own = selected ? change.changed.find((c) => c.uid === selected) : undefined;
+  if (own) return { select: own.uid, elements: own.elements, extensionUrls: own.extensionUrls, rows };
+  if (selected && main.length === 0 && rows.includes(selected)) return { select: selected, elements: [], extensionUrls: [], rows };
+  const first = main[0] ?? change.changed[0];
+  if (first) return { select: first.uid, elements: first.elements, extensionUrls: first.extensionUrls, rows };
+  const shown = change.added[0] ?? change.moved[0];
+  if (shown) return { select: shown, elements: [], extensionUrls: [], rows };
+  if (change.root.elements.length > 0) return { select: null, ...change.root, rows };
+  // Only removals: point at what contained the removed item.
+  const parent = change.removed.map((uid) => placedFrom.get(uid)?.parent).find((p) => p !== undefined);
+  if (parent && placedTo.has(parent)) return { select: parent, elements: [], extensionUrls: [], rows: [parent] };
+  return { elements: [], extensionUrls: [], rows };
+}

@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, FileText, IndentDecrease, IndentIncrease, Trash2 } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { findItem } from '../document/tree';
 import { ITEM_TYPE_LABELS } from '../fhir/constants';
 import { ITEM_TYPE_ICONS } from '../plugins/core/templates';
@@ -8,6 +8,7 @@ import { useDocument, useEditor, useSelection } from '../store/context';
 import * as actions from './actions';
 import { cx, IconButton } from './controls';
 import { ErrorBoundary } from './ErrorBoundary';
+import { fieldMatchesFlash, flashElement, useFlash } from './flash';
 import { AddItemMenu } from './Outline';
 
 /** Keeps a crashing plugin field from taking the whole editor down. */
@@ -25,6 +26,36 @@ function FieldBoundary({ id, children }: { id: string; children: ReactNode }) {
     </ErrorBoundary>
   );
 }
+
+/**
+ * Wraps one inspector field. It is highlighted when the last undo or redo changed
+ * what the field shows (its `elements` or `extensionUrls`) on this item.
+ */
+function FieldSlot({
+  field,
+  uid,
+  claimedUrls,
+  children,
+}: {
+  field: ItemField | QuestionnaireField;
+  uid: string | null;
+  claimedUrls: ReadonlySet<string>;
+  children: ReactNode;
+}) {
+  const flash = useFlash();
+  const ref = useRef<HTMLDivElement>(null);
+  const flashId = flash && flash.uid === uid && fieldMatchesFlash(field, flash, claimedUrls) ? flash.id : undefined;
+  useEffect(() => {
+    if (flashId !== undefined && ref.current) flashElement(ref.current, { scroll: true });
+  }, [flashId]);
+  return (
+    <div ref={ref} className="anvil-field-slot" data-field={field.id}>
+      <FieldBoundary id={field.id}>{children}</FieldBoundary>
+    </div>
+  );
+}
+
+const claimed = (fields: ReadonlyArray<{ extensionUrls?: string[] }>) => new Set(fields.flatMap((f) => f.extensionUrls ?? []));
 
 interface SectionGroup<F> {
   section: SectionDefinition;
@@ -74,6 +105,7 @@ function ItemInspector({ uid, sectionState }: { uid: string; sectionState: Retur
   const template = registry.templateFor(item.data);
   const Icon = template?.icon ?? ITEM_TYPE_ICONS[item.data.type] ?? FileText;
   const update: ItemFieldProps['update'] = (recipe, options) => store.updateItem(uid, recipe, options);
+  const claimedUrls = claimed(fields);
   return (
     <>
       <div className="anvil-inspector-header">
@@ -103,9 +135,9 @@ function ItemInspector({ uid, sectionState }: { uid: string; sectionState: Retur
           {list.map((f) => {
             const Field = f.component;
             return (
-              <FieldBoundary key={f.id} id={f.id}>
+              <FieldSlot key={f.id} field={f} uid={uid} claimedUrls={claimedUrls}>
                 <Field item={item.data} uid={uid} document={doc} update={update} registry={registry} />
-              </FieldBoundary>
+              </FieldSlot>
             );
           })}
         </Section>
@@ -119,6 +151,7 @@ function QuestionnaireInspector({ sectionState }: { sectionState: ReturnType<typ
   const { store, registry } = useEditor();
   const fields = registry.questionnaireFieldsFor(doc.data, doc);
   const groups = groupBySection<QuestionnaireField>(registry.sectionsFor('questionnaire'), fields, 'questionnaire');
+  const claimedUrls = claimed(fields);
   return (
     <>
       <div className="anvil-inspector-header">
@@ -133,9 +166,9 @@ function QuestionnaireInspector({ sectionState }: { sectionState: ReturnType<typ
           {list.map((f) => {
             const Field = f.component;
             return (
-              <FieldBoundary key={f.id} id={f.id}>
+              <FieldSlot key={f.id} field={f} uid={null} claimedUrls={claimedUrls}>
                 <Field data={doc.data} document={doc} update={(recipe, options) => store.updateRoot(recipe, options)} registry={registry} />
-              </FieldBoundary>
+              </FieldSlot>
             );
           })}
         </Section>

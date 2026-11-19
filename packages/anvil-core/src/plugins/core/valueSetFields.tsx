@@ -112,7 +112,7 @@ export function ValueSetEditor({ index, removable = false }: { index: number; re
           <IconButton
             icon={Trash2}
             label="Remove value set"
-            onClick={() => store.update((doc) => removeContained(doc, index))}
+            onClick={() => store.update((doc) => removeContained(doc, index), { label: `Removed the value set ${id ? localReference(id) : index + 1}` })}
           />
         )}
       </div>
@@ -233,7 +233,7 @@ export function ValueSetsField({ data }: QuestionnaireFieldProps) {
         </p>
       )}
       <div>
-        <Button size="sm" icon={Plus} onClick={() => store.update((doc) => void addValueSet(doc))}>
+        <Button size="sm" icon={Plus} onClick={() => store.update((doc) => void addValueSet(doc), { label: 'Added a value set' })}>
           Add value set
         </Button>
       </div>

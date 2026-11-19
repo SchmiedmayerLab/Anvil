@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight, CircleAlert, Copy, FileText, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import { itemName } from '../document/diff';
 import type { EditorItem } from '../document/model';
 import { findItem, isDescendant, moveItem } from '../document/tree';
 import { ITEM_TYPE_LABELS } from '../fhir/constants';
@@ -8,6 +9,7 @@ import type { ItemTemplate } from '../plugins/types';
 import { useDocument, useEditor, useSelection, useValidation } from '../store/context';
 import * as actions from './actions';
 import { Button, cx, IconButton } from './controls';
+import { flashElement, useFlash } from './flash';
 
 const DRAG_TYPE = 'application/x-anvil-item';
 
@@ -121,6 +123,20 @@ export function Outline() {
   const treeRef = useRef<HTMLDivElement>(null);
   const rows = useMemo(() => visibleRows(doc.items, collapsed), [doc.items, collapsed]);
 
+  // Highlight the rows an undo or redo changed (the root row for questionnaire-level changes).
+  const flash = useFlash();
+  useEffect(() => {
+    if (!flash) return;
+    for (const uid of flash.rows) {
+      const el = rowRefs.current.get(uid);
+      if (el) flashElement(el);
+    }
+    if (flash.uid === null && flash.elements.length > 0) {
+      const root = treeRef.current?.closest('.anvil-outline')?.querySelector<HTMLElement>('.anvil-row-root');
+      if (root) flashElement(root);
+    }
+  }, [flash]);
+
   // Keep the selected row visible, and expand collapsed ancestors of a selection made elsewhere.
   useEffect(() => {
     if (!selection) return;
@@ -204,7 +220,7 @@ export function Outline() {
       if (position === 'inside') moveItem(d, uid, { parentUid: row.item.uid, index: row.item.children.length });
       else if (position === 'after' && expanded) moveItem(d, uid, { parentUid: row.item.uid, index: 0 });
       else moveItem(d, uid, { parentUid: row.parentUid, index: position === 'before' ? row.index : row.index + 1 });
-    });
+    }, { label: `Moved ${itemName(findItem(doc, uid)?.item)}` });
     if (position === 'inside') toggle(row.item.uid, true);
   };
 

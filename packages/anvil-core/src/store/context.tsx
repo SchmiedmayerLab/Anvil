@@ -7,7 +7,14 @@ import { countIssues, validateQuestionnaire } from '../validation';
 import { issueIsAt, type Severity, type ValidationIssue } from '../validation/types';
 import type { EditorState, EditorStore } from './store';
 
-export interface Notice {
+export interface NoticeOptions {
+  /** A new notice with the same key replaces the old one (e.g. repeated undos). */
+  key?: string;
+  /** A button on the notice, e.g. "Redo" after an undo. */
+  action?: { label: string; run: () => void };
+}
+
+export interface Notice extends NoticeOptions {
   id: number;
   kind: 'success' | 'error' | 'info';
   message: string;
@@ -16,7 +23,7 @@ export interface Notice {
 interface EditorContextValue {
   store: EditorStore;
   registry: PluginRegistry;
-  notify: (kind: Notice['kind'], message: string) => void;
+  notify: (kind: Notice['kind'], message: string, options?: NoticeOptions) => void;
 }
 
 const EditorContext = createContext<EditorContextValue | null>(null);

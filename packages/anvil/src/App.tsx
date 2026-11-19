@@ -14,7 +14,7 @@ function LoadExampleButton() {
       variant="ghost"
       icon={BookOpen}
       onClick={() => {
-        store.load(exampleQuestionnaire);
+        store.load(exampleQuestionnaire, 'Loaded the example questionnaire');
         notify('success', 'Loaded the example questionnaire (undo to go back)');
       }}
     >

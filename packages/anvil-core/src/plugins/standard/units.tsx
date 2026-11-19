@@ -7,6 +7,7 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { EditorDocument, ItemData } from '../../document/model';
+import { itemName } from '../../document/diff';
 import { findItem } from '../../document/tree';
 import { addValueSet } from '../../document/valueSets';
 import { getExtension, getExtensionValue, removeExtension, setExtensionValue } from '../../fhir/extensions';
@@ -223,7 +224,7 @@ function UnitValueSetField({ item, uid, update, document }: ItemFieldProps) {
             const vs = doc.data.contained!.at(-1);
             if (isValueSet(vs)) vs.compose = { include: [{ system: UCUM_SYSTEM, concept: [] }] };
             setExtensionValue(loc.item.data, UNIT_VALUE_SET_URL, 'Canonical', localReference(vsId));
-          })
+          }, { label: `Created a unit value set for ${itemName({ uid, data: item, children: [] })}` })
         }
       />
       {local && isValueSet(local.resource) && <ValueSetEditor index={local.index} />}

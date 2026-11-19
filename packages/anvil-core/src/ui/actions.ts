@@ -1,4 +1,5 @@
 /** Editing commands shared by the outline, the inspector header and keyboard shortcuts. */
+import { itemName } from '../document/diff';
 import type { EditorItem } from '../document/model';
 import { itemFromFhir } from '../document/model';
 import { collectLinkIds, duplicateItem, findItem, indentItem, insertItem, outdentItem, removeItem, shiftItem, uniqueLinkId, walkItems } from '../document/tree';
@@ -62,15 +63,26 @@ export function deleteItem(store: EditorStore, uid: string): void {
   store.select(next?.uid ?? null);
 }
 
+/** The history label for an action on an item, e.g. "Moved “Weight” up". */
+const labelFor = (store: EditorStore, uid: string, what: (name: string) => string) =>
+  what(itemName(findItem(store.getState().document, uid)?.item));
+
 export function duplicate(store: EditorStore, uid: string): void {
   let copy: string | undefined;
-  store.update((doc) => {
-    copy = duplicateItem(doc, uid);
-  });
+  store.update(
+    (doc) => {
+      copy = duplicateItem(doc, uid);
+    },
+    { label: labelFor(store, uid, (n) => `Duplicated ${n}`) },
+  );
   if (copy) store.select(copy);
 }
 
-export const moveUp = (store: EditorStore, uid: string) => store.update((doc) => void shiftItem(doc, uid, -1));
-export const moveDown = (store: EditorStore, uid: string) => store.update((doc) => void shiftItem(doc, uid, 1));
-export const indent = (store: EditorStore, uid: string) => store.update((doc) => void indentItem(doc, uid));
-export const outdent = (store: EditorStore, uid: string) => store.update((doc) => void outdentItem(doc, uid));
+export const moveUp = (store: EditorStore, uid: string) =>
+  store.update((doc) => void shiftItem(doc, uid, -1), { label: labelFor(store, uid, (n) => `Moved ${n} up`) });
+export const moveDown = (store: EditorStore, uid: string) =>
+  store.update((doc) => void shiftItem(doc, uid, 1), { label: labelFor(store, uid, (n) => `Moved ${n} down`) });
+export const indent = (store: EditorStore, uid: string) =>
+  store.update((doc) => void indentItem(doc, uid), { label: labelFor(store, uid, (n) => `Nested ${n} in the item above`) });
+export const outdent = (store: EditorStore, uid: string) =>
+  store.update((doc) => void outdentItem(doc, uid), { label: labelFor(store, uid, (n) => `Moved ${n} out of its group`) });

@@ -11,6 +11,7 @@ export * from './document/tree';
 export * from './document/io';
 export * from './document/codes';
 export * from './document/valueSets';
+export * from './document/diff';
 
 // Validation
 export * from './validation';
@@ -41,7 +42,7 @@ export {
 } from './plugins/standard';
 
 // State
-export { createEditorStore, type EditorState, type EditorStore } from './store/store';
+export { createEditorStore, type EditorState, type EditorStore, type HistoryMove, type HistoryStep } from './store/store';
 export {
   useEditor,
   useEditorState,
@@ -52,6 +53,7 @@ export {
   useItemIssues,
   type ValidationResult,
   type Notice,
+  type NoticeOptions,
 } from './store/context';
 
 // UI

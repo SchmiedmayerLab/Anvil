@@ -1,5 +1,6 @@
 import { ClipboardPaste, Copy, Download, FilePlus, FileUp, Redo2, Undo2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { describeChange, focusOfChange } from '../document/diff';
 import { createEmptyQuestionnaire, toQuestionnaire } from '../document/model';
 import { parseQuestionnaireJson, serializeQuestionnaire, suggestFileName } from '../document/io';
 import type { Questionnaire } from '../fhir/types';
@@ -7,10 +8,11 @@ import { corePlugin } from '../plugins/core';
 import { createRegistry } from '../plugins/registry';
 import { standardExtensionsPlugin } from '../plugins/standard';
 import type { AnvilPlugin } from '../plugins/types';
-import { EditorProvider, useEditor, useEditorState, useValidation, type Notice } from '../store/context';
-import { createEditorStore, type EditorStore } from '../store/store';
+import { EditorProvider, useEditor, useEditorState, useValidation, type Notice, type NoticeOptions } from '../store/context';
+import { createEditorStore, type EditorStore, type HistoryStep } from '../store/store';
 import { Button, cx, IconButton } from './controls';
 import { PaneBoundary } from './ErrorBoundary';
+import { FlashContext, type Flash } from './flash';
 import { Inspector } from './Inspector';
 import { Outline } from './Outline';
 import { copyText, SidePanel, type SidePanelTab } from './SidePanel';
@@ -97,12 +99,33 @@ export function AnvilEditor({
   );
   const [notices, setNotices] = useState<Notice[]>([]);
   const nextNotice = useRef(1);
-  const notify = useCallback((kind: Notice['kind'], message: string) => {
+  const notify = useCallback((kind: Notice['kind'], message: string, options: NoticeOptions = {}) => {
     const id = nextNotice.current++;
-    setNotices((n) => [...n.slice(-3), { id, kind, message }]);
-    setTimeout(() => setNotices((n) => n.filter((x) => x.id !== id)), kind === 'error' ? 8000 : 3500);
+    setNotices((n) => [...n.filter((x) => !options.key || x.key !== options.key).slice(-3), { ...options, id, kind, message }]);
+    setTimeout(() => setNotices((n) => n.filter((x) => x.id !== id)), kind === 'error' ? 8000 : options.action ? 5000 : 3500);
   }, []);
   const context = useMemo(() => ({ store, registry, notify }), [store, registry, notify]);
+
+  // After an undo or redo: select what changed, highlight it, and say what it was.
+  const [flash, setFlash] = useState<Flash | null>(null);
+  useEffect(() => {
+    let last = store.getState().lastHistoryMove?.id;
+    return store.subscribe(() => {
+      const move = store.getState().lastHistoryMove;
+      if (!move || move.id === last) return;
+      last = move.id;
+      const focus = focusOfChange(move.from, move.to, store.getState().selection);
+      if (focus.select !== undefined && focus.select !== store.getState().selection) store.select(focus.select);
+      setFlash({ id: move.id, uid: focus.select, elements: focus.elements, extensionUrls: focus.extensionUrls, rows: focus.rows });
+      const n = move.steps.length;
+      const what = n === 1 ? describeStep(move.steps[0]!, registry) : `${n} changes`;
+      const undo = move.kind === 'undo';
+      notify('info', `${undo ? 'Undid' : 'Redid'}: ${what}`, {
+        key: 'history',
+        action: { label: undo ? 'Redo' : 'Undo', run: () => (undo ? store.redo(n) : store.undo(n)) },
+      });
+    });
+  }, [store, registry, notify]);
 
   // Persist and report changes.
   const onChangeRef = useRef(onChange);
@@ -130,14 +153,31 @@ export function AnvilEditor({
 
   return (
     <EditorProvider value={context}>
-      <EditorLayout brand={brand} toolbarActions={toolbarActions} className={className} />
+      <FlashContext.Provider value={flash}>
+        <EditorLayout brand={brand} toolbarActions={toolbarActions} className={className} />
+      </FlashContext.Provider>
       <div className="anvil-notices" role="status" aria-live="polite">
-        {notices.map((n) => (
-          <div key={n.id} className={cx('anvil-notice', `anvil-notice-${n.kind}`)}>
-            <span>{n.message}</span>
-            <IconButton icon={X} label="Dismiss" onClick={() => setNotices((list) => list.filter((x) => x.id !== n.id))} />
-          </div>
-        ))}
+        {notices.map((n) => {
+          const dismiss = () => setNotices((list) => list.filter((x) => x.id !== n.id));
+          return (
+            <div key={n.id} className={cx('anvil-notice', `anvil-notice-${n.kind}`)}>
+              <span>{n.message}</span>
+              {n.action && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    n.action!.run();
+                    dismiss();
+                  }}
+                >
+                  {n.action.label}
+                </Button>
+              )}
+              <IconButton icon={X} label="Dismiss" onClick={dismiss} />
+            </div>
+          );
+        })}
       </div>
     </EditorProvider>
   );
@@ -161,7 +201,7 @@ function EditorLayout({ brand, toolbarActions, className }: Pick<AnvilEditorProp
         setChoices(result.questionnaires);
         return undefined;
       }
-      store.load(result.questionnaires[0]!);
+      store.load(result.questionnaires[0]!, `Imported ${source}`);
       notify('success', `Imported ${source}`);
       return undefined;
     },
@@ -233,7 +273,7 @@ function EditorLayout({ brand, toolbarActions, className }: Pick<AnvilEditorProp
           questionnaires={choices}
           onClose={() => setChoices(null)}
           onChoose={(q) => {
-            store.load(q);
+            store.load(q, `Imported ${q.title ?? q.name ?? q.id ?? 'a questionnaire'} from a Bundle`);
             setChoices(null);
             notify('success', `Imported ${q.title ?? q.name ?? q.id ?? 'questionnaire'} from the Bundle`);
           }}
@@ -283,7 +323,7 @@ function Toolbar({
           icon={FilePlus}
           onClick={() => {
             if (store.getState().document.items.length > 0 && !window.confirm('Start a new questionnaire? (Undo brings the current one back.)')) return;
-            store.load(createEmptyQuestionnaire());
+            store.load(createEmptyQuestionnaire(), 'Started a new questionnaire');
           }}
         >
           New
@@ -329,8 +369,8 @@ function Toolbar({
           Copy JSON
         </Button>
         <span className="anvil-toolbar-sep" />
-        <IconButton icon={Undo2} label="Undo (⌘Z)" disabled={!canUndo} onClick={() => store.undo()} />
-        <IconButton icon={Redo2} label="Redo (⇧⌘Z)" disabled={!canRedo} onClick={() => store.redo()} />
+        <HistoryButton kind="undo" enabled={canUndo} />
+        <HistoryButton kind="redo" enabled={canRedo} />
         {actions}
       </div>
       <div className="anvil-toolbar-group anvil-toolbar-end">
@@ -347,6 +387,85 @@ function Toolbar({
         </button>
       </div>
     </header>
+  );
+}
+
+/** How a history step reads: its label, else a description of what it changed. */
+function describeStep(step: HistoryStep, registry: ReturnType<typeof useEditor>['registry']): string {
+  return step.label ?? describeChange(step.before, step.after, { extensionLabel: (url) => registry.extensions.get(url)?.label });
+}
+
+const HISTORY_SHOWN = 15;
+
+/** Undo or redo button; hovering or focusing it lists the steps, and clicking one goes back (or forward) to it. */
+function HistoryButton({ kind, enabled }: { kind: 'undo' | 'redo'; enabled: boolean }) {
+  const { store, registry } = useEditor();
+  const [open, setOpen] = useState(false);
+  // Re-render while open so the list follows the history.
+  useEditorState((s) => s.document);
+  const undo = kind === 'undo';
+  const steps = open && enabled ? store.getHistory()[kind] : [];
+  const shortcut = undo ? '⌘Z' : '⇧⌘Z';
+  return (
+    <div
+      className="anvil-history"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+      onFocus={() => setOpen(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') setOpen(false);
+      }}
+    >
+      <button
+        type="button"
+        aria-label={`${undo ? 'Undo' : 'Redo'} (${shortcut})`}
+        aria-haspopup="menu"
+        aria-expanded={open && enabled}
+        className="anvil-btn anvil-icon-btn anvil-btn-ghost"
+        disabled={!enabled}
+        onClick={() => (undo ? store.undo() : store.redo())}
+      >
+        {undo ? <Undo2 size={15} /> : <Redo2 size={15} />}
+      </button>
+      {steps.length > 0 && (
+        <div className="anvil-history-menu">
+          <div className="anvil-history-panel" role="menu" aria-label={undo ? 'Undo history' : 'Redo history'}>
+            <div className="anvil-history-title">
+              <span>{undo ? 'Undo' : 'Redo'}</span>
+              <kbd>{shortcut}</kbd>
+            </div>
+            <ol>
+              {steps.slice(0, HISTORY_SHOWN).map((step, i) => {
+                const label = describeStep(step, registry);
+                return (
+                  <li key={i}>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      title={label}
+                      onClick={() => {
+                        if (undo) store.undo(i + 1);
+                        else store.redo(i + 1);
+                        setOpen(false);
+                      }}
+                    >
+                      {label}
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+            <div className="anvil-history-hint">
+              {steps.length > HISTORY_SHOWN ? `${steps.length - HISTORY_SHOWN} older not shown · ` : ''}
+              Click a step to {undo ? 'undo' : 'redo'} it and everything above it
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

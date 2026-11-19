@@ -5,6 +5,28 @@ import { findItem } from '../document/tree';
 import type { Questionnaire } from '../fhir/types';
 import type { UpdateOptions } from '../plugins/types';
 
+/** One change in the undo / redo history. */
+export interface HistoryStep {
+  /** The document before the change. */
+  before: EditorDocument;
+  /** The document after the change. */
+  after: EditorDocument;
+  /** The label the change was made with, if any (see `UpdateOptions.label`). */
+  label?: string;
+}
+
+/** The most recent undo or redo, so views can show what it changed. */
+export interface HistoryMove {
+  /** Increases with every undo or redo. */
+  id: number;
+  kind: 'undo' | 'redo';
+  /** The steps undone or redone, in the order they were applied. */
+  steps: HistoryStep[];
+  /** The document before and after the undo or redo. */
+  from: EditorDocument;
+  to: EditorDocument;
+}
+
 export interface EditorState {
   document: EditorDocument;
   /** uid of the selected item, or `null` when the questionnaire itself is selected. */
@@ -13,6 +35,8 @@ export interface EditorState {
   canRedo: boolean;
   /** Bumped by `load`, so views can reset local state (e.g. preview answers). */
   revision: number;
+  /** The last undo or redo; cleared by the next change. */
+  lastHistoryMove?: HistoryMove;
 }
 
 export interface EditorStore {
@@ -23,10 +47,14 @@ export interface EditorStore {
   updateItem(uid: string, recipe: (draft: Draft<ItemData>) => void, options?: UpdateOptions): void;
   updateRoot(recipe: (draft: Draft<RootData>) => void, options?: UpdateOptions): void;
   select(uid: string | null): void;
-  /** Replace the whole document (undoable). */
-  load(input: EditorDocument | Questionnaire): void;
-  undo(): void;
-  redo(): void;
+  /** Replace the whole document (undoable). `label` names the step in the history. */
+  load(input: EditorDocument | Questionnaire, label?: string): void;
+  /** Undo the last `steps` changes (default 1). */
+  undo(steps?: number): void;
+  /** Redo the next `steps` undone changes (default 1). */
+  redo(steps?: number): void;
+  /** Undoable steps (most recent first) and redoable steps (next first). */
+  getHistory(): { undo: HistoryStep[]; redo: HistoryStep[] };
 }
 
 const HISTORY_LIMIT = 200;
@@ -40,7 +68,8 @@ export function createEditorStore(initial: EditorDocument | Questionnaire): Edit
   const toDoc = (input: EditorDocument | Questionnaire) => (isQuestionnaire(input) ? fromQuestionnaire(input) : input);
 
   // History entries keep the revision so undoing an import also resets views keyed on it.
-  type Entry = { document: EditorDocument; revision: number };
+  // `label` names the change between this entry and the next state.
+  type Entry = { document: EditorDocument; revision: number; label?: string };
   let past: Entry[] = [];
   let future: Entry[] = [];
   let lastCoalesce: { key: string; at: number } | undefined;
@@ -60,12 +89,50 @@ export function createEditorStore(initial: EditorDocument | Questionnaire): Edit
       now - lastCoalesce.at < COALESCE_MS &&
       past.length > 0;
     if (!coalesce) {
-      past = [...past, { document: state.document, revision: state.revision }].slice(-HISTORY_LIMIT);
+      past = [...past, { document: state.document, revision: state.revision, label: options.label }].slice(-HISTORY_LIMIT);
+    } else if (options.label !== undefined) {
+      past = [...past.slice(0, -1), { ...past.at(-1)!, label: options.label }];
     }
     lastCoalesce = options.coalesce !== undefined ? { key: options.coalesce, at: now } : undefined;
     future = [];
     const selection = state.selection && findItem(next, state.selection) ? state.selection : null;
     state = { document: next, selection, canUndo: true, canRedo: false, revision };
+    emit();
+  };
+
+  let moves = 0;
+  /** Move `steps` entries from one stack to the other; returns the steps passed, oldest change first. */
+  const travel = (kind: 'undo' | 'redo', steps: number) => {
+    const from = state.document;
+    const passed: HistoryStep[] = [];
+    for (let i = 0; i < steps; i++) {
+      if (kind === 'undo') {
+        const prev = past.at(-1);
+        if (!prev) break;
+        past = past.slice(0, -1);
+        future = [{ document: state.document, revision: state.revision, label: prev.label }, ...future];
+        passed.unshift({ before: prev.document, after: state.document, label: prev.label });
+        state = { ...state, document: prev.document, revision: prev.revision };
+      } else {
+        const next = future[0];
+        if (!next) break;
+        future = future.slice(1);
+        past = [...past, { document: state.document, revision: state.revision, label: next.label }];
+        passed.push({ before: state.document, after: next.document, label: next.label });
+        state = { ...state, document: next.document, revision: next.revision };
+      }
+    }
+    if (passed.length === 0) return;
+    lastCoalesce = undefined;
+    const selection = state.selection && findItem(state.document, state.selection) ? state.selection : null;
+    moves += 1;
+    state = {
+      ...state,
+      selection,
+      canUndo: past.length > 0,
+      canRedo: future.length > 0,
+      lastHistoryMove: { id: moves, kind, steps: passed, from, to: state.document },
+    };
     emit();
   };
 
@@ -102,29 +169,30 @@ export function createEditorStore(initial: EditorDocument | Questionnaire): Edit
       lastCoalesce = undefined;
       emit();
     },
-    load(input) {
+    load(input, label = 'Opened a questionnaire') {
       state = { ...state, selection: null };
-      setDocument(toDoc(input), {}, state.revision + 1);
+      setDocument(toDoc(input), { label }, state.revision + 1);
     },
-    undo() {
-      const prev = past.at(-1);
-      if (!prev) return;
-      past = past.slice(0, -1);
-      future = [{ document: state.document, revision: state.revision }, ...future];
-      lastCoalesce = undefined;
-      const selection = state.selection && findItem(prev.document, state.selection) ? state.selection : null;
-      state = { ...state, ...prev, selection, canUndo: past.length > 0, canRedo: true };
-      emit();
+    undo(steps = 1) {
+      travel('undo', steps);
     },
-    redo() {
-      const next = future[0];
-      if (!next) return;
-      future = future.slice(1);
-      past = [...past, { document: state.document, revision: state.revision }];
-      lastCoalesce = undefined;
-      const selection = state.selection && findItem(next.document, state.selection) ? state.selection : null;
-      state = { ...state, ...next, selection, canUndo: true, canRedo: future.length > 0 };
-      emit();
+    redo(steps = 1) {
+      travel('redo', steps);
+    },
+    getHistory() {
+      const undo: HistoryStep[] = [];
+      let after = state.document;
+      for (let i = past.length - 1; i >= 0; i--) {
+        undo.push({ before: past[i]!.document, after, label: past[i]!.label });
+        after = past[i]!.document;
+      }
+      const redo: HistoryStep[] = [];
+      let before = state.document;
+      for (const entry of future) {
+        redo.push({ before, after: entry.document, label: entry.label });
+        before = entry.document;
+      }
+      return { undo, redo };
     },
   };
   return store;

@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Library, Plus, Trash2 } from 'lucide-react';
 import { useId, useState } from 'react';
 import { convertStringOptionsToCodes, hasStringOptions, type CodeConversion } from '../../document/codes';
+import { itemName } from '../../document/diff';
 import { findItem } from '../../document/tree';
 import { addValueSet, canMoveOptionsToValueSet, moveOptionsToValueSet, type ValueSetMove } from '../../document/valueSets';
 import type { ItemData } from '../../document/model';
@@ -53,6 +54,7 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
   const system = commonSystem(options);
   const systemId = useId();
   const { store, notify } = useEditor();
+  const name = itemName({ uid, data: item, children: [] });
 
   if (types.length === 0 && options.length === 0) return null;
 
@@ -74,14 +76,14 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
 
   const convertToCodes = () => {
     let result: CodeConversion | undefined;
-    store.update((doc) => void (result = convertStringOptionsToCodes(doc, uid)));
+    store.update((doc) => void (result = convertStringOptionsToCodes(doc, uid)), { label: `Converted the options of ${name} to codes` });
     setPickedType(undefined);
     if (result && result.options > 0) notify('success', describeConversion(result));
   };
 
   const moveToValueSet = () => {
     let moved: ValueSetMove | undefined;
-    store.update((doc) => void (moved = moveOptionsToValueSet(doc, uid)));
+    store.update((doc) => void (moved = moveOptionsToValueSet(doc, uid)), { label: `Moved the options of ${name} into a shared value set` });
     if (!moved) return;
     const converted = moved.conversion.options > 0 ? ' (text options became codes)' : '';
     notify('success', `Moved ${moved.options === 1 ? '1 option' : `${moved.options} options`} into the value set #${moved.id}${converted}. Other questions can pick it now.`);
@@ -258,11 +260,14 @@ export function AnswerValueSetField({ item, uid, update, document }: ItemFieldPr
           update((d) => void (v === undefined ? delete d.answerValueSet : (d.answerValueSet = v)), { coalesce: `${uid}:answerValueSet` })
         }
         onCreate={() =>
-          store.update((doc) => {
-            const loc = findItem(doc, uid);
-            if (!loc) return;
-            loc.item.data.answerValueSet = localReference(addValueSet(doc, loc.item.data.linkId || 'answers'));
-          })
+          store.update(
+            (doc) => {
+              const loc = findItem(doc, uid);
+              if (!loc) return;
+              loc.item.data.answerValueSet = localReference(addValueSet(doc, loc.item.data.linkId || 'answers'));
+            },
+            { label: `Created a value set for ${itemName({ uid, data: item, children: [] })}` },
+          )
         }
       />
       {local && isValueSet(local.resource) && <ValueSetEditor index={local.index} />}
