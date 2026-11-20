@@ -122,3 +122,14 @@ describe('deleting an item', () => {
     expect(linkIds(store)).toEqual(['sleep', 'no-text']);
   });
 });
+
+describe('item header', () => {
+  it('has no move up / down buttons (items move by dragging in the outline)', () => {
+    const store = createEditorStore(q);
+    act(() => store.select(store.getState().document.items[2]!.uid));
+    const { getByRole } = render(<AnvilEditor store={store} />);
+    const header = within(getByRole('main', { name: 'Properties' }));
+    expect(header.queryByRole('button', { name: /Move up|Move down/ })).toBeNull();
+    expect(header.getByRole('button', { name: /Duplicate/ })).toBeTruthy();
+  });
+});

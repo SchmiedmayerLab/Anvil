@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, FileText, IndentDecrease, IndentIncrease, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Copy, FileText, IndentDecrease, IndentIncrease, Trash2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { findItem } from '../document/tree';
 import { ITEM_TYPE_LABELS } from '../fhir/constants';
@@ -107,8 +107,6 @@ function ItemInspector({ uid, sectionState }: { uid: string; sectionState: Retur
               onPick={(t) => actions.addItem(store, t, { parentUid: uid })}
             />
           )}
-          <IconButton icon={ArrowUp} label="Move up (⌥↑)" disabled={loc.index === 0} onClick={() => actions.moveUp(store, uid)} />
-          <IconButton icon={ArrowDown} label="Move down (⌥↓)" disabled={loc.index === loc.siblings.length - 1} onClick={() => actions.moveDown(store, uid)} />
           <IconButton icon={IndentIncrease} label="Nest in previous item (⌥→)" disabled={loc.index === 0} onClick={() => actions.indent(store, uid)} />
           <IconButton icon={IndentDecrease} label="Move out of parent (⌥←)" disabled={!loc.parent} onClick={() => actions.outdent(store, uid)} />
           <IconButton icon={Copy} label="Duplicate (⌘D)" onClick={() => actions.duplicate(store, uid)} />
