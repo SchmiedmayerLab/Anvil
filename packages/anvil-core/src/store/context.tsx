@@ -1,12 +1,20 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
 
-import { createContext, useCallback, useContext, useDeferredValue, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useDeferredValue,
+  useMemo,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import type { EditorDocument, EditorItem } from '../document/model';
 import { toQuestionnaire } from '../document/model';
 import { findItem, itemAtPath } from '../document/tree';

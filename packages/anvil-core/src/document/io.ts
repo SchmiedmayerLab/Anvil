@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -11,8 +11,7 @@ import type { Questionnaire } from '../fhir/types';
 import { isObject } from '../json';
 
 export type ImportResult =
-  | { ok: true; questionnaires: Questionnaire[]; source: 'Questionnaire' | 'Bundle' }
-  | { ok: false; error: string };
+  { ok: true; questionnaires: Questionnaire[]; source: 'Questionnaire' | 'Bundle' } | { ok: false; error: string };
 
 /** Line and column (1-based) of a character offset in a string. */
 function lineCol(text: string, offset: number): { line: number; column: number } {
@@ -88,7 +87,8 @@ export function describeShapeProblem(value: unknown, where = 'Questionnaire', wi
     const problem = checkText(value[key], `${where}.${key}`);
     if (problem) return problem;
   }
-  if (value.subjectType !== undefined && !Array.isArray(value.subjectType)) return `${where}.subjectType must be an array`;
+  if (value.subjectType !== undefined && !Array.isArray(value.subjectType))
+    return `${where}.subjectType must be an array`;
   if (!withItems) return undefined;
   const listProblem = checkList(value.item, `${where}.item`);
   if (listProblem) return listProblem;
@@ -225,7 +225,8 @@ function canonicalizeValueSet(vs: Record<string, unknown>): Record<string, unkno
     compose[key] = compose[key].map((inc: unknown) => {
       if (!isObject(inc)) return inc;
       const include = canonicalizeElement(inc, 'ValueSetInclude');
-      if (Array.isArray(include.concept)) include.concept = include.concept.map((c) => (isObject(c) ? canonicalizeElement(c, 'ValueSetConcept') : c));
+      if (Array.isArray(include.concept))
+        include.concept = include.concept.map((c) => (isObject(c) ? canonicalizeElement(c, 'ValueSetConcept') : c));
       return include;
     });
   }
@@ -237,7 +238,9 @@ function canonicalizeValueSet(vs: Record<string, unknown>): Record<string, unkno
 export function canonicalizeQuestionnaire(q: Questionnaire): Questionnaire {
   const out = canonicalizeElement(q as unknown as Record<string, unknown>, 'Questionnaire');
   if (Array.isArray(out.contained)) {
-    out.contained = out.contained.map((r) => (isObject(r) && r.resourceType === 'ValueSet' ? canonicalizeValueSet(r) : r));
+    out.contained = out.contained.map((r) =>
+      isObject(r) && r.resourceType === 'ValueSet' ? canonicalizeValueSet(r) : r,
+    );
   }
   if (Array.isArray(out.item)) out.item = out.item.map((x) => (isObject(x) ? canonicalizeItem(x) : x));
   return out as unknown as Questionnaire;

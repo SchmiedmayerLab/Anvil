@@ -2,25 +2,43 @@
   "name": "anvil-workspace",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@10.30.2",
-  "engines": {
-    "node": ">=22"
+  "description": "Browser-based FHIR R4 Questionnaire editor",
+  "author": "Schmiedmayer Lab",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SchmiedmayerLab/anvil.git"
   },
+  "engines": {
+    "node": ">=24",
+    "npm": ">=12"
+  },
+  "packageManager": "npm@12.0.2",
+  "workspaces": [
+    "packages/anvil-core",
+    "packages/anvil"
+  ],
   "scripts": {
-    "dev": "pnpm --filter anvil dev",
-    "build": "pnpm --filter anvil build",
-    "preview": "pnpm --filter anvil preview",
-    "test": "pnpm -r test",
-    "test:coverage": "pnpm -r test:coverage",
-    "typecheck": "pnpm -r typecheck",
+    "dev": "npm run dev -w anvil",
+    "build": "npm run build -w anvil",
+    "preview": "npm run preview -w anvil",
+    "test": "npm run test --workspaces --if-present",
+    "test:coverage": "npm run test:coverage --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint .",
-    "check": "pnpm typecheck && pnpm lint && pnpm test"
+    "lint:ci": "eslint --max-warnings 0 .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "audit": "npm audit --omit=dev --audit-level=moderate",
+    "check": "npm run format:check && npm run typecheck && npm run lint && npm test",
+    "pages:build": "npm run build -w anvil -- --outDir ../../deploy --emptyOutDir"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.15.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.14.0",
+    "prettier": "^3.10.1",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.73.0"
   }

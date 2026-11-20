@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -29,7 +29,10 @@ export function codeFromText(text: string): string {
  */
 export function hasStringOptions(item: ItemData): boolean {
   if (item.type !== 'choice' && item.type !== 'open-choice') return false;
-  return Array.isArray(item.answerOption) && item.answerOption.some((o) => isObject<QuestionnaireAnswerOption>(o) && typeof o.valueString === 'string');
+  return (
+    Array.isArray(item.answerOption) &&
+    item.answerOption.some((o) => isObject<QuestionnaireAnswerOption>(o) && typeof o.valueString === 'string')
+  );
 }
 
 export interface CodeConversion {
@@ -85,7 +88,10 @@ export function convertStringOptionsToCodes(doc: EditorDocument, uid: string): C
   });
 
   for (const init of Array.isArray(data.initial) ? data.initial : []) {
-    const coding = isObject<{ valueString?: unknown }>(init) && typeof init.valueString === 'string' ? byText.get(init.valueString) : undefined;
+    const coding =
+      isObject<{ valueString?: unknown }>(init) && typeof init.valueString === 'string'
+        ? byText.get(init.valueString)
+        : undefined;
     if (!coding) continue;
     const primitive = (init as Record<string, unknown>)._valueString;
     delete init.valueString;

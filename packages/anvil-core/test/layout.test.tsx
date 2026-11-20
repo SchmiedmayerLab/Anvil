@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -28,7 +28,12 @@ const q: Questionnaire = {
       ],
     },
     { linkId: 'no-text', type: 'string' },
-    { linkId: 'why', type: 'string', text: 'Why?', enableWhen: [{ question: 'slept-well', operator: '=', answerBoolean: false }] },
+    {
+      linkId: 'why',
+      type: 'string',
+      text: 'Why?',
+      enableWhen: [{ question: 'slept-well', operator: '=', answerBoolean: false }],
+    },
   ],
 };
 
@@ -88,7 +93,8 @@ describe('side panel', () => {
 });
 
 describe('deleting an item', () => {
-  const linkIds = (store: ReturnType<typeof createEditorStore>) => toQuestionnaire(store.getState().document).item!.map((i) => i.linkId);
+  const linkIds = (store: ReturnType<typeof createEditorStore>) =>
+    toQuestionnaire(store.getState().document).item!.map((i) => i.linkId);
   // jsdom cannot open a <dialog> (no showModal), so find it and its buttons directly.
   const dialogNamed = async (name: string) => {
     await act(async () => {});
@@ -152,7 +158,14 @@ describe('type dropdown', () => {
     expect(options).toContain('Boolean');
     expect(options).toContain('Date & time');
     expect(options.some((o) => o?.includes('('))).toBe(false);
-    expect([...select.querySelectorAll('optgroup')].map((g) => g.label)).toEqual(['Structure', 'Text', 'Choice', 'Numbers', 'Date & time', 'Other']);
+    expect([...select.querySelectorAll('optgroup')].map((g) => g.label)).toEqual([
+      'Structure',
+      'Text',
+      'Choice',
+      'Numbers',
+      'Date & time',
+      'Other',
+    ]);
     expect(select.value).toBe('string');
   });
 });

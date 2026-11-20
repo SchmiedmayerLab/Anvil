@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -35,7 +35,10 @@ export function flashPath(scope: string | null, path: string): string {
  * changed `paths`: for each path the most specific element that contains it,
  * e.g. the row of a value set code that came back. Also the paths nothing shows.
  */
-export function matchFlashPaths(container: ParentNode, paths: readonly string[]): { targets: HTMLElement[]; unmatched: string[] } {
+export function matchFlashPaths(
+  container: ParentNode,
+  paths: readonly string[],
+): { targets: HTMLElement[]; unmatched: string[] } {
   const marked = [...container.querySelectorAll<HTMLElement>('[data-flash-path]')];
   const targets = new Set<HTMLElement>();
   const unmatched: string[] = [];

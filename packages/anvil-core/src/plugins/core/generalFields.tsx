@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -55,7 +55,11 @@ export function LinkIdField({ item, uid, document }: ItemFieldProps) {
       label="Link ID"
       htmlFor={id}
       issues={issues}
-      hint={dependents > 0 ? `${dependents === 1 ? '1 condition refers' : `${dependents} conditions refer`} to this item; renaming updates them.` : undefined}
+      hint={
+        dependents > 0
+          ? `${dependents === 1 ? '1 condition refers' : `${dependents} conditions refer`} to this item; renaming updates them.`
+          : undefined
+      }
     >
       <TextInput
         id={id}
@@ -138,13 +142,19 @@ export function TextField({ item, uid, update }: ItemFieldProps) {
   }, [uid]);
   return (
     <div ref={ref}>
-      <Field label={item.type === 'display' ? 'Text' : item.type === 'group' ? 'Heading' : 'Question'} htmlFor={id} issues={issues}>
+      <Field
+        label={item.type === 'display' ? 'Text' : item.type === 'group' ? 'Heading' : 'Question'}
+        htmlFor={id}
+        issues={issues}
+      >
         <TextInput
           id={id}
           multiline
           rows={2}
           value={item.text}
-          onChange={(v) => update((d) => void (v === undefined ? delete d.text : (d.text = v)), { coalesce: `${uid}:text` })}
+          onChange={(v) =>
+            update((d) => void (v === undefined ? delete d.text : (d.text = v)), { coalesce: `${uid}:text` })
+          }
         />
       </Field>
     </div>
@@ -158,7 +168,9 @@ export function PrefixField({ item, uid, update }: ItemFieldProps) {
       <TextInput
         id={id}
         value={item.prefix}
-        onChange={(v) => update((d) => void (v === undefined ? delete d.prefix : (d.prefix = v)), { coalesce: `${uid}:prefix` })}
+        onChange={(v) =>
+          update((d) => void (v === undefined ? delete d.prefix : (d.prefix = v)), { coalesce: `${uid}:prefix` })
+        }
       />
     </Field>
   );
@@ -202,7 +214,11 @@ export function MaxLengthField({ item, uid, update }: ItemFieldProps) {
         integer
         min={1}
         value={item.maxLength}
-        onChange={(v) => update((d) => void (v === undefined ? delete d.maxLength : (d.maxLength = v)), { coalesce: `${uid}:maxLength` })}
+        onChange={(v) =>
+          update((d) => void (v === undefined ? delete d.maxLength : (d.maxLength = v)), {
+            coalesce: `${uid}:maxLength`,
+          })
+        }
       />
     </Field>
   );
@@ -223,7 +239,11 @@ export function DefinitionField({ item, uid, update }: ItemFieldProps) {
         value={item.definition}
         pattern={FHIR_PATTERNS.uri}
         patternMessage="A URI cannot contain spaces"
-        onChange={(v) => update((d) => void (v === undefined ? delete d.definition : (d.definition = v)), { coalesce: `${uid}:definition` })}
+        onChange={(v) =>
+          update((d) => void (v === undefined ? delete d.definition : (d.definition = v)), {
+            coalesce: `${uid}:definition`,
+          })
+        }
       />
     </Field>
   );
@@ -251,9 +271,18 @@ export function CodingListEditor({
         <div key={i} className="anvil-row" data-flash-path={flashBase ? `${flashBase}[${i}]` : undefined}>
           <CodingInput
             value={c}
-            onChange={(next) => onChange(list.map((x, j) => (j === i ? (next ?? {}) : x)), true)}
+            onChange={(next) =>
+              onChange(
+                list.map((x, j) => (j === i ? (next ?? {}) : x)),
+                true,
+              )
+            }
           />
-          <IconButton icon={Trash2} label="Remove code" onClick={() => onChange(list.filter((_, j) => j !== i).length ? list.filter((_, j) => j !== i) : undefined)} />
+          <IconButton
+            icon={Trash2}
+            label="Remove code"
+            onClick={() => onChange(list.filter((_, j) => j !== i).length ? list.filter((_, j) => j !== i) : undefined)}
+          />
         </div>
       ))}
       <div>
@@ -273,7 +302,10 @@ export function ItemCodeField({ item, uid, update }: ItemFieldProps) {
       flashBase={flashPath(uid, 'code')}
       value={item.code}
       onChange={(v, coalesce) =>
-        update((d) => void (v === undefined ? delete d.code : (d.code = v)), coalesce ? { coalesce: `${uid}:code` } : undefined)
+        update(
+          (d) => void (v === undefined ? delete d.code : (d.code = v)),
+          coalesce ? { coalesce: `${uid}:code` } : undefined,
+        )
       }
     />
   );

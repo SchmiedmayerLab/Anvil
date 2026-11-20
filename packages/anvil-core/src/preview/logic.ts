@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -54,7 +54,7 @@ export function evaluateCondition(condition: QuestionnaireEnableWhen, answers: A
   const given = answers.get(condition.question) ?? [];
   const key = choiceKeys(condition, 'answer')[0];
   if (condition.operator === 'exists') {
-    return (given.length > 0) === (condition.answerBoolean ?? true);
+    return given.length > 0 === (condition.answerBoolean ?? true);
   }
   if (!key || given.length === 0) return false;
   const type = key.slice('answer'.length);

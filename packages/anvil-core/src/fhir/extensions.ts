@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -36,12 +36,7 @@ export function getExtensionValue<T = unknown>(
  * Keeps the extension's position and any other properties (e.g. `id`) it had.
  * Removes the `extension` array when it becomes empty.
  */
-export function setExtensionValue(
-  el: Element,
-  url: string,
-  valueType: string,
-  value: unknown,
-): void {
+export function setExtensionValue(el: Element, url: string, valueType: string, value: unknown): void {
   const list = el.extension ?? [];
   const index = list.findIndex((e) => e.url === url);
   if (value === undefined || value === null || value === '') {

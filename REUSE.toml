@@ -1,7 +1,7 @@
 #
-# This source file is part of the Anvil project
+# This source file is part of the Anvil open-source project
 #
-# SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+# SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 #
 # SPDX-License-Identifier: MIT
 #
@@ -13,11 +13,11 @@ version = 1
 path = [
   "**/package.json",
   "**/tsconfig*.json",
-  "pnpm-lock.yaml",
+  "package-lock.json",
   ".nvmrc",
   "packages/anvil/src/examples/*.json",
   "packages/anvil-core/test/fixtures/*.json",
 ]
 precedence = "aggregate"
-SPDX-FileCopyrightText = "2026 Stanford University and the project authors"
+SPDX-FileCopyrightText = "2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)"
 SPDX-License-Identifier = "MIT"

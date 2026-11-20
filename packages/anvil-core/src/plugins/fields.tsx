@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -31,9 +31,7 @@ import { issueIsAt } from '../validation/types';
 import { Checkbox, Field, Select, ValueInput } from '../ui/controls';
 import type { ItemField, ItemFieldProps, QuestionnaireField, QuestionnaireFieldProps, UpdateOptions } from './types';
 
-export type ExtensionOption =
-  | { value: string | number; label: string }
-  | (Coding & { label?: string });
+export type ExtensionOption = { value: string | number; label: string } | (Coding & { label?: string });
 
 export interface ExtensionFieldOptions {
   id: string;
@@ -58,7 +56,9 @@ export interface ExtensionFieldOptions {
 }
 
 function optionKey(o: ExtensionOption): string {
-  return 'value' in o && o.value !== undefined && !('code' in o) ? String(o.value) : `${(o as Coding).system ?? ''}|${(o as Coding).code ?? ''}`;
+  return 'value' in o && o.value !== undefined && !('code' in o)
+    ? String(o.value)
+    : `${(o as Coding).system ?? ''}|${(o as Coding).code ?? ''}`;
 }
 
 function optionLabel(o: ExtensionOption): string {
@@ -80,14 +80,31 @@ interface EditorProps {
   update: (recipe: (draft: Draft<Element>) => void, options?: UpdateOptions) => void;
 }
 
-function ExtensionValueEditor({ element, url, label, hint, valueType, options, booleanStyle, issuesFor, coalesceKey, update }: EditorProps) {
+function ExtensionValueEditor({
+  element,
+  url,
+  label,
+  hint,
+  valueType,
+  options,
+  booleanStyle,
+  issuesFor,
+  coalesceKey,
+  update,
+}: EditorProps) {
   const id = useId();
   const raw = getExtensionValue(element, url);
-  const storedType = choiceKeys(element.extension?.find((e) => e.url === url), 'value')[0]?.slice(5);
+  const storedType = choiceKeys(
+    element.extension?.find((e) => e.url === url),
+    'value',
+  )[0]?.slice(5);
   const index = element.extension?.findIndex((e) => e.url === url) ?? -1;
   const issues = useItemIssues(issuesFor, 'extension').filter((i) => index >= 0 && issueIsAt(i, `extension[${index}]`));
   const set = (value: unknown, coalesce = false) =>
-    update((draft) => setExtensionValue(draft, url, valueType, value), coalesce ? { coalesce: coalesceKey } : undefined);
+    update(
+      (draft) => setExtensionValue(draft, url, valueType, value),
+      coalesce ? { coalesce: coalesceKey } : undefined,
+    );
 
   if (valueType === 'Boolean' && booleanStyle !== 'select') {
     return <Checkbox checked={raw === true} onChange={(v) => set(v)} label={label} hint={hint} />;
@@ -95,7 +112,8 @@ function ExtensionValueEditor({ element, url, label, hint, valueType, options, b
 
   let input;
   if (options && (valueType === 'Coding' || valueType === 'CodeableConcept')) {
-    const coding = valueType === 'Coding' ? (raw as Coding | undefined) : (raw as CodeableConcept | undefined)?.coding?.[0];
+    const coding =
+      valueType === 'Coding' ? (raw as Coding | undefined) : (raw as CodeableConcept | undefined)?.coding?.[0];
     const current = coding ? `${coding.system ?? ''}|${coding.code ?? ''}` : undefined;
     input = (
       <Select
@@ -129,7 +147,10 @@ function ExtensionValueEditor({ element, url, label, hint, valueType, options, b
     input = <ValueInput aria-label={label} type={valueType} value={raw} onChange={(v) => set(v, true)} />;
   }
 
-  const typeMismatch = storedType && storedType !== valueType ? `Stored as value${storedType}; editing replaces it with value${valueType}` : undefined;
+  const typeMismatch =
+    storedType && storedType !== valueType
+      ? `Stored as value${storedType}; editing replaces it with value${valueType}`
+      : undefined;
   return (
     <Field label={label} hint={hint} htmlFor={id} issues={issues} error={typeMismatch}>
       {input}
@@ -144,7 +165,8 @@ function appliesToItem(appliesTo: ExtensionFieldOptions['appliesTo'], item: Item
 
 /** A field that edits one extension on the selected item. */
 export function extensionField(options: ExtensionFieldOptions): ItemField {
-  const resolveType = (item: ItemData) => (typeof options.valueType === 'function' ? options.valueType(item) : options.valueType);
+  const resolveType = (item: ItemData) =>
+    typeof options.valueType === 'function' ? options.valueType(item) : options.valueType;
   function Component({ item, uid, update }: ItemFieldProps) {
     const valueType = resolveType(item);
     if (!valueType) return null;
@@ -175,7 +197,9 @@ export function extensionField(options: ExtensionFieldOptions): ItemField {
 }
 
 /** A field that edits one extension on the questionnaire itself. */
-export function questionnaireExtensionField(options: Omit<ExtensionFieldOptions, 'appliesTo' | 'valueType'> & { valueType: string }): QuestionnaireField {
+export function questionnaireExtensionField(
+  options: Omit<ExtensionFieldOptions, 'appliesTo' | 'valueType'> & { valueType: string },
+): QuestionnaireField {
   function Component({ data, update }: QuestionnaireFieldProps) {
     return (
       <ExtensionValueEditor

@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -74,7 +74,10 @@ export function containedValueSets(root: { contained?: unknown }): Array<{ index
 }
 
 /** The contained resource a `#id` reference points at. */
-export function resolveContained(root: { contained?: unknown }, ref: unknown): { index: number; resource: Record<string, unknown> } | undefined {
+export function resolveContained(
+  root: { contained?: unknown },
+  ref: unknown,
+): { index: number; resource: Record<string, unknown> } | undefined {
   if (!isLocalReference(ref) || !Array.isArray(root.contained)) return undefined;
   const id = ref.slice(1);
   const index = root.contained.findIndex((r) => isObject(r) && r.id === id);
@@ -122,7 +125,12 @@ export function valueSetCodings(vs: ValueSet): Coding[] {
 
 /** A name for a value set in pickers: its title, else its id. */
 export function valueSetLabel(vs: ValueSet): string {
-  return (typeof vs.title === 'string' && vs.title) || (typeof vs.name === 'string' && vs.name) || vs.id || 'Untitled value set';
+  return (
+    (typeof vs.title === 'string' && vs.title) ||
+    (typeof vs.name === 'string' && vs.name) ||
+    vs.id ||
+    'Untitled value set'
+  );
 }
 
 /**
@@ -131,10 +139,19 @@ export function valueSetLabel(vs: ValueSet): string {
  * `Reference.reference`, and a value set's `compose.include.valueSet` list.
  * Free text such as a prefix "#1" is never a reference.
  */
-export const LOCAL_REFERENCE_KEYS: ReadonlySet<string> = new Set(['answerValueSet', 'valueCanonical', 'reference', 'valueSet']);
+export const LOCAL_REFERENCE_KEYS: ReadonlySet<string> = new Set([
+  'answerValueSet',
+  'valueCanonical',
+  'reference',
+  'valueSet',
+]);
 
 /** Every `#id` reference in `value` (see LOCAL_REFERENCE_KEYS), skipping the given top-level keys. */
-export function findLocalReferences(value: unknown, path: string, skip: readonly string[] = []): Array<{ ref: string; path: string }> {
+export function findLocalReferences(
+  value: unknown,
+  path: string,
+  skip: readonly string[] = [],
+): Array<{ ref: string; path: string }> {
   const out: Array<{ ref: string; path: string }> = [];
   const visit = (v: unknown, p: string, top: boolean) => {
     if (Array.isArray(v)) v.forEach((x, i) => visit(x, `${p}[${i}]`, false));

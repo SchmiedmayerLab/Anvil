@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -38,7 +38,12 @@ const q: Questionnaire = {
       text: 'More',
       item: [
         { linkId: 'sleep', type: 'boolean', text: 'Slept well?' },
-        { linkId: 'why', type: 'string', text: 'Why not?', enableWhen: [{ question: 'sleep', operator: '=', answerBoolean: false }] },
+        {
+          linkId: 'why',
+          type: 'string',
+          text: 'Why not?',
+          enableWhen: [{ question: 'sleep', operator: '=', answerBoolean: false }],
+        },
       ],
     },
   ],
@@ -49,7 +54,12 @@ const change = (recipe: (d: EditorDocument) => void) => produce(doc, (d) => void
 
 describe('describing changes', () => {
   it('names the field and the item', () => {
-    expect(describeChange(doc, change((d) => void (d.items[0]!.data.text = 'Mood?')))).toBe('Changed text of “Mood?”');
+    expect(
+      describeChange(
+        doc,
+        change((d) => void (d.items[0]!.data.text = 'Mood?')),
+      ),
+    ).toBe('Changed text of “Mood?”');
     expect(
       describeChange(
         doc,
@@ -59,13 +69,33 @@ describe('describing changes', () => {
         }),
       ),
     ).toBe('Changed text and prefix of “Mood?”');
-    expect(describeChange(doc, change((d) => void (d.data.title = 'Other')))).toBe('Changed title of the questionnaire');
+    expect(
+      describeChange(
+        doc,
+        change((d) => void (d.data.title = 'Other')),
+      ),
+    ).toBe('Changed title of the questionnaire');
   });
 
   it('describes structure changes', () => {
-    expect(describeChange(change((d) => void removeItem(d, d.items[0]!.uid)), doc)).toBe('Added “How do you feel?”');
-    expect(describeChange(doc, change((d) => void removeItem(d, d.items[1]!.uid)))).toBe('Deleted “More”');
-    expect(describeChange(doc, change((d) => void moveItem(d, d.items[0]!.uid, { parentUid: d.items[1]!.uid, index: 2 })))).toBe('Moved “How do you feel?”');
+    expect(
+      describeChange(
+        change((d) => void removeItem(d, d.items[0]!.uid)),
+        doc,
+      ),
+    ).toBe('Added “How do you feel?”');
+    expect(
+      describeChange(
+        doc,
+        change((d) => void removeItem(d, d.items[1]!.uid)),
+      ),
+    ).toBe('Deleted “More”');
+    expect(
+      describeChange(
+        doc,
+        change((d) => void moveItem(d, d.items[0]!.uid, { parentUid: d.items[1]!.uid, index: 2 })),
+      ),
+    ).toBe('Moved “How do you feel?”');
   });
 
   it('ignores the conditions a rename updates, and names extensions', () => {
@@ -76,17 +106,30 @@ describe('describing changes', () => {
     expect(describeChange(doc, renamed)).toBe('Changed link ID of “Slept well?”');
     const url = 'http://hl7.org/fhir/StructureDefinition/questionnaire-hidden';
     const hidden = change((d) => setExtensionValue(d.items[0]!.data, url, 'Boolean', true));
-    expect(describeChange(doc, hidden, { extensionLabel: (u) => (u === url ? 'Hidden' : undefined) })).toBe('Changed hidden of “How do you feel?”');
+    expect(describeChange(doc, hidden, { extensionLabel: (u) => (u === url ? 'Hidden' : undefined) })).toBe(
+      'Changed hidden of “How do you feel?”',
+    );
   });
 
   it('points at what changed', () => {
     const edited = change((d) => void (d.items[1]!.children[1]!.data.text = 'Why?'));
     const why = doc.items[1]!.children[1]!.uid;
-    expect(focusOfChange(doc, edited)).toEqual({ select: why, elements: ['text'], extensionUrls: [], paths: [`${why}/text`], rows: [why] });
+    expect(focusOfChange(doc, edited)).toEqual({
+      select: why,
+      elements: ['text'],
+      extensionUrls: [],
+      paths: [`${why}/text`],
+      rows: [why],
+    });
     // Undoing an "add": the item is gone, so point at its group.
     const removed = change((d) => void removeItem(d, d.items[1]!.children[0]!.uid));
     expect(focusOfChange(doc, removed)).toMatchObject({ select: doc.items[1]!.uid, rows: [doc.items[1]!.uid] });
-    expect(focusOfChange(doc, change((d) => void (d.data.title = 'x')))).toMatchObject({ select: null, elements: ['title'] });
+    expect(
+      focusOfChange(
+        doc,
+        change((d) => void (d.data.title = 'x')),
+      ),
+    ).toMatchObject({ select: null, elements: ['title'] });
   });
 });
 
@@ -105,7 +148,10 @@ describe('store history', () => {
     store.undo(2);
     expect(toQuestionnaire(store.getState().document).title).toBe('Check-in');
     expect(store.getState().document.items[0]!.uid).toBe(uid);
-    expect(store.getState().lastHistoryMove).toMatchObject({ kind: 'undo', steps: [{ label: 'Moved “A” down' }, { label: 'Renamed the questionnaire' }] });
+    expect(store.getState().lastHistoryMove).toMatchObject({
+      kind: 'undo',
+      steps: [{ label: 'Moved “A” down' }, { label: 'Renamed the questionnaire' }],
+    });
     expect(store.getHistory().redo.map((s) => s.label)).toEqual(['Moved “A” down', 'Renamed the questionnaire']);
 
     store.redo(5);
@@ -141,7 +187,11 @@ describe('undo and redo in the editor', () => {
     expect(items.map((i) => i.textContent)).toEqual(['Changed prefix of “A”', 'Changed text of “A”']);
 
     fireEvent.click(items[1]!);
-    expect(store.getState().document.items[0]!.data).toEqual({ linkId: 'mood', type: 'string', text: 'How do you feel?' });
+    expect(store.getState().document.items[0]!.data).toEqual({
+      linkId: 'mood',
+      type: 'string',
+      text: 'How do you feel?',
+    });
     expect(store.getState().canUndo).toBe(false);
   });
 
@@ -183,7 +233,9 @@ describe('highlighting the exact row an undo brings back', () => {
         resourceType: 'ValueSet',
         id: 'vs',
         status: 'active',
-        compose: { include: [{ system: 'http://example.org/s', concept: [{ code: 'x' }, { code: 'y' }, { code: 'z' }] }] },
+        compose: {
+          include: [{ system: 'http://example.org/s', concept: [{ code: 'x' }, { code: 'y' }, { code: 'z' }] }],
+        },
       },
     ],
     item: [
@@ -192,9 +244,13 @@ describe('highlighting the exact row an undo brings back', () => {
     ],
   };
   const removeCode = (d: EditorDocument) =>
-    void (d.data.contained![0] as unknown as { compose: { include: Array<{ concept: unknown[] }> } }).compose.include[0]!.concept.splice(1, 1);
+    void (
+      d.data.contained![0] as unknown as { compose: { include: Array<{ concept: unknown[] }> } }
+    ).compose.include[0]!.concept.splice(1, 1);
   const flashed = (container: HTMLElement) =>
-    [...container.querySelectorAll('.anvil-inspector .anvil-flash')].map((el) => el.getAttribute('data-flash-path') ?? el.getAttribute('data-field'));
+    [...container.querySelectorAll('.anvil-inspector .anvil-flash')].map(
+      (el) => el.getAttribute('data-flash-path') ?? el.getAttribute('data-field'),
+    );
 
   it('finds the path of an entry that came back', () => {
     const base = fromQuestionnaire(vsQ);
@@ -243,11 +299,21 @@ describe('naming value set changes', () => {
     const q2: Questionnaire = {
       resourceType: 'Questionnaire',
       status: 'draft',
-      contained: [{ resourceType: 'ValueSet', id: 'freq', status: 'active', compose: { include: [{ system: 's', concept: [{ code: 'a' }] }] } }],
+      contained: [
+        {
+          resourceType: 'ValueSet',
+          id: 'freq',
+          status: 'active',
+          compose: { include: [{ system: 's', concept: [{ code: 'a' }] }] },
+        },
+      ],
       item: [{ linkId: 'c', type: 'choice', answerValueSet: '#freq' }],
     };
     const base = fromQuestionnaire(q2);
-    const edited = produce(base, (d) => void ((d.data.contained![0] as unknown as { title: string }).title = 'Frequency'));
+    const edited = produce(
+      base,
+      (d) => void ((d.data.contained![0] as unknown as { title: string }).title = 'Frequency'),
+    );
     expect(describeChange(base, edited)).toBe('Changed value set #freq');
   });
 });
@@ -257,8 +323,21 @@ describe('highlighting codes', () => {
     const q3: Questionnaire = {
       resourceType: 'Questionnaire',
       status: 'draft',
-      code: [{ system: 'http://loinc.org', code: '1' }, { system: 'http://loinc.org', code: '2' }],
-      item: [{ linkId: 'a', type: 'string', text: 'A', code: [{ system: 'http://loinc.org', code: 'x' }, { system: 'http://loinc.org', code: 'y' }] }],
+      code: [
+        { system: 'http://loinc.org', code: '1' },
+        { system: 'http://loinc.org', code: '2' },
+      ],
+      item: [
+        {
+          linkId: 'a',
+          type: 'string',
+          text: 'A',
+          code: [
+            { system: 'http://loinc.org', code: 'x' },
+            { system: 'http://loinc.org', code: 'y' },
+          ],
+        },
+      ],
     };
     const store = createEditorStore(q3);
     const uid = store.getState().document.items[0]!.uid;
@@ -267,7 +346,10 @@ describe('highlighting codes', () => {
     store.updateRoot((d) => void d.code!.splice(0, 1));
     const { container } = render(<AnvilEditor store={store} />);
     const undo = () => fireEvent.click(container.querySelector('button[aria-label="Undo (⌘Z)"]')!);
-    const flashed = () => [...container.querySelectorAll('.anvil-inspector .anvil-flash')].map((el) => el.getAttribute('data-flash-path') ?? el.getAttribute('data-field'));
+    const flashed = () =>
+      [...container.querySelectorAll('.anvil-inspector .anvil-flash')].map(
+        (el) => el.getAttribute('data-flash-path') ?? el.getAttribute('data-field'),
+      );
 
     undo();
     expect(flashed()).toEqual(['root/code[0]']);

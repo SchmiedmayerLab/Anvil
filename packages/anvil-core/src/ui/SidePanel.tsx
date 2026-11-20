@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -38,7 +38,8 @@ function JsonPanel() {
     if (draft === null) return;
     const result = parseQuestionnaireJson(draft);
     if (!result.ok) return setError(result.error);
-    if (result.questionnaires.length !== 1) return setError('Paste a single Questionnaire here; use Import for Bundles.');
+    if (result.questionnaires.length !== 1)
+      return setError('Paste a single Questionnaire here; use Import for Bundles.');
     store.load(result.questionnaires[0]!);
     setDraft(null);
     setError(undefined);
@@ -117,7 +118,11 @@ function IssuesPanel() {
         const where = uid ? (issue.linkId ?? issue.path) : 'Questionnaire';
         return (
           <li key={i}>
-            <button type="button" className={cx('anvil-issue', `anvil-sev-${issue.severity}`)} onClick={() => store.select(uid ?? null)}>
+            <button
+              type="button"
+              className={cx('anvil-issue', `anvil-sev-${issue.severity}`)}
+              onClick={() => store.select(uid ?? null)}
+            >
               <Icon size={14} />
               <span className="anvil-issue-body">
                 <span>{issue.message}</span>
@@ -133,7 +138,15 @@ function IssuesPanel() {
   );
 }
 
-export function SidePanel({ tab, onTab, onClose }: { tab: SidePanelTab; onTab: (tab: SidePanelTab) => void; onClose?: () => void }) {
+export function SidePanel({
+  tab,
+  onTab,
+  onClose,
+}: {
+  tab: SidePanelTab;
+  onTab: (tab: SidePanelTab) => void;
+  onClose?: () => void;
+}) {
   const { counts } = useValidation();
   const tabs: Array<{ id: SidePanelTab; label: string; badge?: number }> = [
     { id: 'preview', label: 'Preview' },
@@ -144,12 +157,25 @@ export function SidePanel({ tab, onTab, onClose }: { tab: SidePanelTab; onTab: (
     <aside className="anvil-side" aria-label="Preview, JSON and issues">
       <div className="anvil-tabs" role="tablist">
         {tabs.map((t) => (
-          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={cx('anvil-tab', tab === t.id && 'anvil-tab-active')} onClick={() => onTab(t.id)}>
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            className={cx('anvil-tab', tab === t.id && 'anvil-tab-active')}
+            onClick={() => onTab(t.id)}
+          >
             {t.label}
-            {t.badge ? <span className={cx('anvil-badge', counts.error > 0 ? 'anvil-sev-error' : 'anvil-sev-warning')}>{t.badge}</span> : null}
+            {t.badge ? (
+              <span className={cx('anvil-badge', counts.error > 0 ? 'anvil-sev-error' : 'anvil-sev-warning')}>
+                {t.badge}
+              </span>
+            ) : null}
           </button>
         ))}
-        {onClose && <IconButton icon={PanelRightClose} label="Close panel" className="anvil-tabs-close" onClick={onClose} />}
+        {onClose && (
+          <IconButton icon={PanelRightClose} label="Close panel" className="anvil-tabs-close" onClick={onClose} />
+        )}
       </div>
       <div className="anvil-tab-body" role="tabpanel">
         {tab === 'preview' && <Preview />}

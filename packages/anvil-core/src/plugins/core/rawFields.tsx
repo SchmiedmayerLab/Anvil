@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -19,7 +19,16 @@ import type { Element, Extension } from '../../fhir/types';
 import { choiceKeys, defaultValueFor, FHIR_PATTERNS, isKnownSuffix } from '../../fhir/values';
 import { useEditor, useItemIssues } from '../../store/context';
 import { issueIsAt } from '../../validation/types';
-import { Button, Field, IconButton, IssueMessages, JsonValueInput, Select, TextInput, ValueInput } from '../../ui/controls';
+import {
+  Button,
+  Field,
+  IconButton,
+  IssueMessages,
+  JsonValueInput,
+  Select,
+  TextInput,
+  ValueInput,
+} from '../../ui/controls';
 import type { PluginRegistry } from '../registry';
 import type { ItemFieldProps, QuestionnaireFieldProps, UpdateOptions } from '../types';
 import { isObject } from '../../json';
@@ -81,7 +90,10 @@ function ExtensionList({ element, target, registry, issuesFor, coalescePrefix, u
             registry={registry}
             issues={issues.filter((i) => issueIsAt(i, `extension[${index}]`))}
             onChange={(next, coalesce) =>
-              update((d) => void (d.extension![index] = next), coalesce ? { coalesce: `${coalescePrefix}:ext:${index}` } : undefined)
+              update(
+                (d) => void (d.extension![index] = next),
+                coalesce ? { coalesce: `${coalescePrefix}:ext:${index}` } : undefined,
+              )
             }
             onRemove={() =>
               update((d) => {
@@ -147,7 +159,12 @@ function ExtensionCard({
       {simple && type ? (
         <div className="anvil-extension-value">
           <span className="anvil-type-tag">{type}</span>
-          <ValueInput aria-label={def?.label ?? ext.url} type={type} value={ext[valueKeys[0]!]} onChange={(v) => onChange({ ...ext, [valueKeys[0]!]: v }, true)} />
+          <ValueInput
+            aria-label={def?.label ?? ext.url}
+            type={type}
+            value={ext[valueKeys[0]!]}
+            onChange={(v) => onChange({ ...ext, [valueKeys[0]!]: v }, true)}
+          />
         </div>
       ) : (
         <JsonValueInput value={ext} onChange={(v) => onChange(v as Extension, true)} rows={5} />
@@ -181,13 +198,23 @@ function AddExtensionForm({
   const validUrl = !!url && FHIR_PATTERNS.uri.test(url);
   return (
     <div className="anvil-add-extension">
-      <TextInput aria-label="Extension URL" placeholder="Extension URL" monospace value={url} onChange={setUrl} autoFocus />
+      <TextInput
+        aria-label="Extension URL"
+        placeholder="Extension URL"
+        monospace
+        value={url}
+        onChange={setUrl}
+        autoFocus
+      />
       {known.length > 0 && (
         <Select
           aria-label="Known extensions"
           value={def ? def.url : undefined}
           emptyLabel="…or pick a known extension"
-          options={known.map((d) => ({ value: d.url, label: `${d.label}${existing.has(d.url) ? ' (already added)' : ''}` }))}
+          options={known.map((d) => ({
+            value: d.url,
+            label: `${d.label}${existing.has(d.url) ? ' (already added)' : ''}`,
+          }))}
           onChange={(v) => {
             setUrl(v);
             setType(undefined);
@@ -258,7 +285,10 @@ export function ItemJsonField({ item, uid }: ItemFieldProps) {
   const { store } = useEditor();
   const [error, setError] = useState<string>();
   return (
-    <Field label="Item JSON" hint="Every element of this item except its nested items. Edits apply as soon as the JSON is valid.">
+    <Field
+      label="Item JSON"
+      hint="Every element of this item except its nested items. Edits apply as soon as the JSON is valid."
+    >
       <JsonValueInput
         value={item}
         rows={12}
