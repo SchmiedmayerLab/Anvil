@@ -243,3 +243,28 @@ describe('naming value set changes', () => {
     expect(describeChange(base, edited)).toBe('Changed value set #freq');
   });
 });
+
+describe('highlighting codes', () => {
+  it('flashes the code that came back on an item and on the questionnaire', () => {
+    const q3: Questionnaire = {
+      resourceType: 'Questionnaire',
+      status: 'draft',
+      code: [{ system: 'http://loinc.org', code: '1' }, { system: 'http://loinc.org', code: '2' }],
+      item: [{ linkId: 'a', type: 'string', text: 'A', code: [{ system: 'http://loinc.org', code: 'x' }, { system: 'http://loinc.org', code: 'y' }] }],
+    };
+    const store = createEditorStore(q3);
+    const uid = store.getState().document.items[0]!.uid;
+    act(() => store.select(uid));
+    store.updateItem(uid, (d) => void d.code!.splice(1, 1));
+    store.updateRoot((d) => void d.code!.splice(0, 1));
+    const { container } = render(<AnvilEditor store={store} />);
+    const undo = () => fireEvent.click(container.querySelector('button[aria-label="Undo (⌘Z)"]')!);
+    const flashed = () => [...container.querySelectorAll('.anvil-inspector .anvil-flash')].map((el) => el.getAttribute('data-flash-path') ?? el.getAttribute('data-field'));
+
+    undo();
+    expect(flashed()).toEqual(['root/code[0]']);
+    undo();
+    expect(store.getState().selection).toBe(uid);
+    expect(flashed()).toEqual([`${uid}/code[1]`]);
+  });
+});

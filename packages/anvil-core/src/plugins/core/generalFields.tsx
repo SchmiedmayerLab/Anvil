@@ -7,6 +7,7 @@ import type { Coding, QuestionnaireItemType } from '../../fhir/types';
 import { FHIR_PATTERNS } from '../../fhir/values';
 import { useEditor, useItemIssues } from '../../store/context';
 import { Button, Checkbox, CodingInput, Field, IconButton, NumberInput, Select, TextInput } from '../../ui/controls';
+import { flashPath } from '../../ui/flash';
 import type { ItemFieldProps } from '../types';
 
 /** Event name the outline dispatches to focus the text field of a new item. */
@@ -225,17 +226,20 @@ export function CodingListEditor({
   hint,
   value,
   onChange,
+  flashBase,
 }: {
   label: string;
   hint?: string;
   value: Coding[] | undefined;
   onChange: (value: Coding[] | undefined, coalesce?: boolean) => void;
+  /** Where the list sits, e.g. `flashPath(uid, 'code')`, so an undo can highlight a single row. */
+  flashBase?: string;
 }) {
   const list = value ?? [];
   return (
     <Field label={label} hint={hint}>
       {list.map((c, i) => (
-        <div key={i} className="anvil-row">
+        <div key={i} className="anvil-row" data-flash-path={flashBase ? `${flashBase}[${i}]` : undefined}>
           <CodingInput
             value={c}
             onChange={(next) => onChange(list.map((x, j) => (j === i ? (next ?? {}) : x)), true)}
@@ -257,6 +261,7 @@ export function ItemCodeField({ item, uid, update }: ItemFieldProps) {
     <CodingListEditor
       label="Codes"
       hint="Terminology codes for the question, e.g. LOINC"
+      flashBase={flashPath(uid, 'code')}
       value={item.code}
       onChange={(v, coalesce) =>
         update((d) => void (v === undefined ? delete d.code : (d.code = v)), coalesce ? { coalesce: `${uid}:code` } : undefined)

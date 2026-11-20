@@ -5,6 +5,7 @@ import { FHIR_PATTERNS } from '../../fhir/values';
 import { useItemIssues } from '../../store/context';
 import { Checkbox, Field, Select, TextInput } from '../../ui/controls';
 import type { QuestionnaireField, QuestionnaireFieldProps } from '../types';
+import { flashPath } from '../../ui/flash';
 import { CodingListEditor } from './generalFields';
 
 type StringKey =
@@ -122,6 +123,7 @@ function QuestionnaireCodeField({ data, update }: QuestionnaireFieldProps) {
     <CodingListEditor
       label="Codes"
       hint="Concepts that describe the whole questionnaire, e.g. a LOINC panel code"
+      flashBase={flashPath(null, 'code')}
       value={data.code}
       onChange={(v, coalesce) => update((d) => void (v === undefined ? delete d.code : (d.code = v)), coalesce ? { coalesce: 'root:code' } : undefined)}
     />
