@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Library, Plus, Trash2 } from 'lucide-react';
+import { Library, Plus, Trash2 } from 'lucide-react';
 import { useId, useState } from 'react';
 import { convertStringOptionsToCodes, hasStringOptions, type CodeConversion } from '../../document/codes';
 import { itemName } from '../../document/diff';
@@ -13,6 +13,7 @@ import { useEditor, useItemIssues } from '../../store/context';
 import { Button, Field, IconButton, IssueMessages, Select, TextInput, ValueInput } from '../../ui/controls';
 import type { ItemFieldProps } from '../types';
 import { ValueSetEditor, ValueSetPicker } from './valueSetFields';
+import { DragHandle, moveInArray, ReorderList } from '../../ui/reorder';
 
 /** The value type new answer options get: Coding for choice items, the item's own type otherwise. */
 function optionTypesFor(item: ItemData): ValueType[] {
@@ -124,13 +125,14 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
           />
         </div>
       )}
-      <ol className="anvil-option-list">
-        {options.map((option, i) => {
+      <ReorderList className="anvil-option-list" count={options.length} onMove={(from, to) => setOptions((list) => moveInArray(list, from, to))}>
+        {(reorder) => options.map((option, i) => {
           const choice = getChoice(option, 'value');
           const rowIssues = issues.filter((x) => x.path.includes(`answerOption[${i}]`));
           return (
-            <li key={i} className="anvil-option">
+            <li key={i} {...reorder.rowProps(i, 'anvil-option')}>
               <div className="anvil-option-main">
+                <DragHandle label={`Move option ${i + 1}`} {...reorder.handleProps(i)} />
                 {choice?.type === 'Coding' ? (
                   <>
                     <TextInput
@@ -183,18 +185,6 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
                   <span>default</span>
                 </label>
                 <div className="anvil-row-actions">
-                  <IconButton
-                    icon={ArrowUp}
-                    label="Move option up"
-                    disabled={i === 0}
-                    onClick={() => setOptions((list) => void list.splice(i - 1, 0, list.splice(i, 1)[0]!))}
-                  />
-                  <IconButton
-                    icon={ArrowDown}
-                    label="Move option down"
-                    disabled={i === options.length - 1}
-                    onClick={() => setOptions((list) => void list.splice(i + 1, 0, list.splice(i, 1)[0]!))}
-                  />
                   <IconButton icon={Trash2} label="Remove option" onClick={() => setOptions((list) => void list.splice(i, 1))} />
                 </div>
               </div>
@@ -218,7 +208,7 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
             </li>
           );
         })}
-      </ol>
+      </ReorderList>
       <div className="anvil-row anvil-row-wrap">
         <Button size="sm" icon={Plus} onClick={addOption}>
           Add option

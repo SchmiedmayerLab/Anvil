@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useId, useState } from 'react';
 import { addValueSet, itemsReferencing, removeContained, renameContainedReferences } from '../../document/valueSets';
 import {
@@ -14,6 +14,7 @@ import {
 import { FHIR_PATTERNS } from '../../fhir/values';
 import { useDocument, useEditor, useItemIssues } from '../../store/context';
 import { Button, Field, IconButton, IssueMessages, Select, TextInput } from '../../ui/controls';
+import { DragHandle, moveInArray, ReorderList } from '../../ui/reorder';
 import type { ValidationIssue } from '../../validation/types';
 import type { QuestionnaireFieldProps } from '../types';
 
@@ -148,12 +149,13 @@ export function ValueSetEditor({ index, removable = false }: { index: number; re
               />
             </div>
             <IssueMessages issues={includeIssues.filter((i) => !/\.concept\[\d+\]/.test(i.path))} />
-            <ol className="anvil-option-list">
-              {concepts.map((concept, k) => {
+            <ReorderList className="anvil-option-list" count={concepts.length} onMove={(from, to) => editConcepts(j, (list) => moveInArray(list, from, to))}>
+              {(reorder) => concepts.map((concept, k) => {
                 const c = isObject(concept) ? (concept as ValueSetConcept) : {};
                 return (
-                  <li key={k} className="anvil-option">
+                  <li key={k} {...reorder.rowProps(k, 'anvil-option')}>
                     <div className="anvil-option-main">
+                      <DragHandle label={`Move code ${k + 1}`} {...reorder.handleProps(k)} />
                       <TextInput
                         aria-label={`Code ${k + 1}`}
                         placeholder="code"
@@ -180,18 +182,6 @@ export function ValueSetEditor({ index, removable = false }: { index: number; re
                         }
                       />
                       <div className="anvil-row-actions">
-                        <IconButton
-                          icon={ArrowUp}
-                          label="Move code up"
-                          disabled={k === 0}
-                          onClick={() => editConcepts(j, (list) => void list.splice(k - 1, 0, list.splice(k, 1)[0]!))}
-                        />
-                        <IconButton
-                          icon={ArrowDown}
-                          label="Move code down"
-                          disabled={k === concepts.length - 1}
-                          onClick={() => editConcepts(j, (list) => void list.splice(k + 1, 0, list.splice(k, 1)[0]!))}
-                        />
                         <IconButton icon={Trash2} label="Remove code" onClick={() => editConcepts(j, (list) => void list.splice(k, 1))} />
                       </div>
                     </div>
@@ -199,7 +189,7 @@ export function ValueSetEditor({ index, removable = false }: { index: number; re
                   </li>
                 );
               })}
-            </ol>
+            </ReorderList>
             <div>
               <Button size="sm" icon={Plus} onClick={() => editConcepts(j, (list) => void list.push({ code: '' }))}>
                 Add code

@@ -4,7 +4,7 @@
  * questionnaire-unitValueSet (a value set of units, for example one contained
  * in the questionnaire).
  */
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { EditorDocument, ItemData } from '../../document/model';
 import { itemName } from '../../document/diff';
@@ -17,6 +17,7 @@ import { FHIR_PATTERNS } from '../../fhir/values';
 import { DefaultControl } from '../../preview/controls';
 import { useEditor, useItemIssues } from '../../store/context';
 import { Button, Field, IconButton, IssueMessages, TextInput } from '../../ui/controls';
+import { DragHandle, moveInArray, ReorderList } from '../../ui/reorder';
 import { issueIsAt, itemIssue, type ValidationContext, type ValidationIssue } from '../../validation/types';
 import { ValueSetEditor, ValueSetPicker } from '../core/valueSetFields';
 import type { ItemFieldProps, PreviewItemProps } from '../types';
@@ -97,10 +98,13 @@ function UnitOptionsField({ item, uid, update }: ItemFieldProps) {
       const ext: Extension = { url: UNIT_OPTION_URL, valueCoding: { ...(system ? { system } : {}), code: '' } };
       list.splice(last === undefined ? list.length : last + 1, 0, ext);
     });
-  const move = (from: number, to: number) =>
+  /** Reorder the units among themselves; other extensions keep their places. */
+  const moveUnit = (from: number, to: number) =>
     update((d) => {
-      const list = d.extension!;
-      [list[from], list[to]] = [list[to]!, list[from]!];
+      const slots = unitOptionIndices(d);
+      const units = slots.map((n) => d.extension![n]!);
+      moveInArray(units, from, to);
+      slots.forEach((n, k) => void (d.extension![n] = units[k]!));
     });
 
   return (
@@ -137,12 +141,13 @@ function UnitOptionsField({ item, uid, update }: ItemFieldProps) {
           />
         </div>
       )}
-      <ol className="anvil-option-list">
-        {indices.map((n, k) => {
+      <ReorderList className="anvil-option-list" count={indices.length} onMove={moveUnit}>
+        {(reorder) => indices.map((n, k) => {
           const unit = units[k]!;
           return (
-            <li key={n} className="anvil-option">
+            <li key={n} {...reorder.rowProps(k, 'anvil-option')}>
               <div className="anvil-option-main">
+                <DragHandle label={`Move unit ${k + 1}`} {...reorder.handleProps(k)} />
                 <TextInput
                   aria-label={`Unit ${k + 1} code`}
                   placeholder="code, e.g. kg"
@@ -171,8 +176,6 @@ function UnitOptionsField({ item, uid, update }: ItemFieldProps) {
                   }
                 />
                 <div className="anvil-row-actions">
-                  <IconButton icon={ArrowUp} label="Move unit up" disabled={k === 0} onClick={() => move(n, indices[k - 1]!)} />
-                  <IconButton icon={ArrowDown} label="Move unit down" disabled={k === indices.length - 1} onClick={() => move(n, indices[k + 1]!)} />
                   <IconButton
                     icon={Trash2}
                     label="Remove unit"
@@ -189,7 +192,7 @@ function UnitOptionsField({ item, uid, update }: ItemFieldProps) {
             </li>
           );
         })}
-      </ol>
+      </ReorderList>
       <div>
         <Button size="sm" icon={Plus} onClick={add}>
           Add unit

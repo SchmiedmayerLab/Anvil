@@ -901,8 +901,52 @@ textarea.anvil-input {
   gap: 6px;
 }
 
-.anvil-option-main > .anvil-input:first-child {
+/* The first input (the code) is narrower than the display text after it. */
+.anvil-option-main > input.anvil-input:first-of-type {
   flex: 0 0 30%;
+}
+
+/* Drag-to-reorder rows (answer options, value set codes, units). */
+.anvil-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 28px;
+  margin-right: -2px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--anvil-muted);
+  cursor: grab;
+}
+
+.anvil-drag-handle:hover {
+  background: var(--anvil-hover);
+  color: var(--anvil-text);
+}
+
+.anvil-drag-handle:active {
+  cursor: grabbing;
+}
+
+.anvil-drag-handle:focus-visible {
+  outline: 2px solid var(--anvil-accent);
+  outline-offset: -2px;
+}
+
+.anvil-sort-before {
+  box-shadow: 0 -2px 0 var(--anvil-accent);
+}
+
+.anvil-sort-after {
+  box-shadow: 0 2px 0 var(--anvil-accent);
+}
+
+.anvil-sort-dragging {
+  opacity: 0.45;
 }
 
 .anvil-option-main > .anvil-input {
