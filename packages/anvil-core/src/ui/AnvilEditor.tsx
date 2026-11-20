@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 import { Braces, ClipboardPaste, Copy, Download, FilePlus, FileUp, Play, Redo2, Undo2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { describeChange, focusOfChange } from '../document/diff';

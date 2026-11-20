@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 import { ChevronDown, ChevronRight, Copy, FileText, IndentDecrease, IndentIncrease, Trash2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { findItem, whyCannotIndent, whyCannotOutdent } from '../document/tree';

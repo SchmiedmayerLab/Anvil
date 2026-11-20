@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 import { AnvilEditor, Button, useEditor } from 'anvil-core';
 import { BookOpen } from 'lucide-react';
 import example from './examples/wellbeing-check-in.json';

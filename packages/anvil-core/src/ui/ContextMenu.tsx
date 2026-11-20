@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 /**
  * A context menu: opens at a point, stays on screen, has submenus, and works
  * with the keyboard (arrows, Enter, Escape) as well as the mouse.

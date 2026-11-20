@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 /** Helpers for JSON whose shape is not guaranteed (imports can contain anything). */
 
 /** A plain JSON object (not null, not an array). Pass `T` to narrow to a known shape. */

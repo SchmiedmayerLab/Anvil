@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 /** Editing commands shared by the outline, the inspector header and keyboard shortcuts. */
 import { itemName } from '../document/diff';
 import type { EditorItem } from '../document/model';

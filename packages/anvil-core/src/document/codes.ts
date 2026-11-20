@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 import type { Coding, QuestionnaireAnswerOption } from '../fhir/types';
 import type { EditorDocument, ItemData } from './model';
 import { findItem, walkItems } from './tree';

@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 import { computeEnabled, evaluateCondition, fromQuestionnaire, initialAnswers, type Questionnaire } from '../src';
 import sample from './fixtures/sample.json';
 

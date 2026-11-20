@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 /**
  * Questionnaire rules: the FHIR R4 invariants (que-0 … que-13) plus checks
  * that catch mistakes FHIR allows but that break forms in practice.

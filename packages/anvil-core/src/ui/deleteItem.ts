@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 import { useCallback } from 'react';
 import { itemName } from '../document/diff';
 import { findItem, walkItems } from '../document/tree';

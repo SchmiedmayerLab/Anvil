@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { produce } from 'immer';
 import {

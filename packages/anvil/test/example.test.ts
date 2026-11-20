@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 import { createRegistry, defaultPlugins, prepareForExport, validateQuestionnaire, type Questionnaire } from 'anvil-core';
 import example from '../src/examples/wellbeing-check-in.json';
 import { appPlugins } from '../src/plugins';

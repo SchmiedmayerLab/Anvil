@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 /**
  * Structural validation: element names, cardinality and primitive formats,
  * following the FHIR R4 Questionnaire StructureDefinition.

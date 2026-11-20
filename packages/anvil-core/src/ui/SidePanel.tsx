@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 import { Check, CircleAlert, CircleCheck, Copy, Info, PanelRightClose, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toQuestionnaire } from '../document/model';

@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import {
   AnvilEditor,

@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 import { isQuestionType, MAX_LENGTH_ITEM_TYPES } from '../../fhir/constants';
 import { definePlugin, type SectionDefinition } from '../types';
 import { AnswerOptionsField, answerOptionsApply, AnswerValueSetField, InitialValuesField } from './answerFields';

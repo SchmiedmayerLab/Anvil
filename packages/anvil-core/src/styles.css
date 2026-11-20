@@ -1,3 +1,11 @@
+/*
+ * This source file is part of the Anvil project
+ *
+ * SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
 /* anvil-core editor styles. Every class is prefixed "anvil-"; theme through the custom properties below. */
 
 .anvil-editor,

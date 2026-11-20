@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 /**
  * What changed between two versions of a document, and a short description of
  * it ("Changed text of “How did you sleep?”"). Used for the undo / redo history

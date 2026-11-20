@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 /**
  * TypeScript types for the parts of FHIR R4 (4.0.1) that a Questionnaire uses.
  *

@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 import { RotateCcw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { EditorItem } from '../document/model';

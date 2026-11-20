@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 /**
  * Common extensions from the FHIR R4 core specification and SDC: item
  * controls, value limits, hidden items, slider steps, units and so on.

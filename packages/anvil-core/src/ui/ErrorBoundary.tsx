@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { useDocument, useEditor } from '../store/context';
 import { Button } from './controls';

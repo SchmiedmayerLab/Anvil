@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 /**
  * Drag-to-reorder for short lists in the inspector (answer options, value set
  * codes, units). Rows are dragged by a handle; the handle also moves its row

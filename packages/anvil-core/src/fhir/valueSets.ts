@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 /**
  * ValueSets contained in a Questionnaire: answer lists defined once inside the
  * questionnaire and referenced from items as `#id` (answerValueSet, or

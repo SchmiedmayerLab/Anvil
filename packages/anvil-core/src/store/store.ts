@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 import { produce, type Draft } from 'immer';
 import type { EditorDocument, ItemData, RootData } from '../document/model';
 import { fromQuestionnaire } from '../document/model';

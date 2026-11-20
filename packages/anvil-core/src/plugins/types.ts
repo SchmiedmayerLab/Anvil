@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 import type { Draft } from 'immer';
 import type { ComponentType } from 'react';
 import type { EditorDocument, ItemData, RootData } from '../document/model';

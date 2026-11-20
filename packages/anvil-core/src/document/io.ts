@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 import { ELEMENT_ORDER } from '../fhir/constants';
 import type { Questionnaire } from '../fhir/types';
 import { isObject } from '../json';

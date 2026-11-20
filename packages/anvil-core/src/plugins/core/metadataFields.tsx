@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 import { useId } from 'react';
 import type { RootData } from '../../document/model';
 import { PUBLICATION_STATUSES } from '../../fhir/constants';

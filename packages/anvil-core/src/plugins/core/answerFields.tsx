@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 import { Library, Plus, Trash2 } from 'lucide-react';
 import { useId, useState } from 'react';
 import { convertStringOptionsToCodes, hasStringOptions, type CodeConversion } from '../../document/codes';

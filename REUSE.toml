@@ -1,0 +1,23 @@
+#
+# This source file is part of the Anvil project
+#
+# SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+#
+# SPDX-License-Identifier: MIT
+#
+
+# Licensing for files that cannot carry a comment header.
+version = 1
+
+[[annotations]]
+path = [
+  "**/package.json",
+  "**/tsconfig*.json",
+  "pnpm-lock.yaml",
+  ".nvmrc",
+  "packages/anvil/src/examples/*.json",
+  "packages/anvil-core/test/fixtures/*.json",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Stanford University and the project authors"
+SPDX-License-Identifier = "MIT"

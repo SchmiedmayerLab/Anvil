@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 /**
  * Builders for the most common kind of plugin field: one that edits a single
  * extension. A plugin can add a field with one call instead of writing a

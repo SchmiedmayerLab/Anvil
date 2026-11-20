@@ -1,3 +1,11 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
 /**
  * Briefly highlights what an undo or redo changed: the inspector fields that
  * show the changed elements and the outline rows of the changed items.
