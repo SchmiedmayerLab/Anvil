@@ -2,13 +2,14 @@ import { Eraser, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ItemData } from '../../document/model';
 import { findDependents, findItem, renameLinkIdReferences } from '../../document/tree';
-import { ANSWER_LIST_ITEM_TYPES, ITEM_TYPE_LABELS, MAX_LENGTH_ITEM_TYPES, QUESTIONNAIRE_ITEM_TYPES } from '../../fhir/constants';
+import { ANSWER_LIST_ITEM_TYPES, ITEM_TYPE_LABELS, MAX_LENGTH_ITEM_TYPES } from '../../fhir/constants';
 import type { Coding, QuestionnaireItemType } from '../../fhir/types';
 import { FHIR_PATTERNS } from '../../fhir/values';
 import { useEditor, useItemIssues } from '../../store/context';
 import { Button, Checkbox, CodingInput, Field, IconButton, NumberInput, Select, TextInput } from '../../ui/controls';
 import { flashPath } from '../../ui/flash';
 import type { ItemFieldProps } from '../types';
+import { ITEM_TYPE_CATEGORIES, ITEM_TYPE_ORDER } from './templates';
 
 /** Event name the outline dispatches to focus the text field of a new item. */
 export const FOCUS_TEXT_EVENT = 'anvil:focus-item-text';
@@ -99,7 +100,7 @@ export function TypeField({ item, uid, update }: ItemFieldProps) {
       <Select
         id={id}
         value={item.type}
-        options={QUESTIONNAIRE_ITEM_TYPES.map((t) => ({ value: t, label: `${ITEM_TYPE_LABELS[t]} (${t})` }))}
+        options={ITEM_TYPE_ORDER.map((t) => ({ value: t, label: ITEM_TYPE_LABELS[t], group: ITEM_TYPE_CATEGORIES[t] }))}
         onChange={(t) => t && update((d) => void (d.type = t))}
       />
       {stale.length > 0 && (

@@ -133,3 +133,18 @@ describe('item header', () => {
     expect(header.getByRole('button', { name: /Duplicate/ })).toBeTruthy();
   });
 });
+
+describe('type dropdown', () => {
+  it('lists each type once by name, grouped like the Add item menu', () => {
+    const store = createEditorStore(q);
+    act(() => store.select(store.getState().document.items[2]!.uid));
+    const { getByLabelText } = render(<AnvilEditor store={store} />);
+    const select = getByLabelText('Type') as HTMLSelectElement;
+    const options = [...select.options].map((o) => o.textContent);
+    expect(options).toContain('Boolean');
+    expect(options).toContain('Date & time');
+    expect(options.some((o) => o?.includes('('))).toBe(false);
+    expect([...select.querySelectorAll('optgroup')].map((g) => g.label)).toEqual(['Structure', 'Text', 'Choice', 'Numbers', 'Date & time', 'Other']);
+    expect(select.value).toBe('string');
+  });
+});

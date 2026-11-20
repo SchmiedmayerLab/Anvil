@@ -17,7 +17,7 @@ import { ItemExtensionsField, ItemJsonField, QuestionnaireExtensionsField, Quest
 import { coreItemTemplates } from './templates';
 import { ValueSetsField } from './valueSetFields';
 
-export { ITEM_TYPE_ICONS } from './templates';
+export { ITEM_TYPE_CATEGORIES, ITEM_TYPE_ICONS, ITEM_TYPE_ORDER } from './templates';
 export { FOCUS_TEXT_EVENT, CodingListEditor, inapplicableElements } from './generalFields';
 export { ValueSetEditor, ValueSetPicker, ValueSetsField, type ValueSetPickerProps } from './valueSetFields';
 

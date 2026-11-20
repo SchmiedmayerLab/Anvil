@@ -24,6 +24,8 @@ export {
   corePlugin,
   CORE_SECTIONS,
   ITEM_TYPE_ICONS,
+  ITEM_TYPE_CATEGORIES,
+  ITEM_TYPE_ORDER,
   CodingListEditor,
   ValueSetEditor,
   ValueSetPicker,

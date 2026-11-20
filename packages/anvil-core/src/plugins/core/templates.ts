@@ -59,7 +59,8 @@ const DESCRIPTIONS: Record<QuestionnaireItemType, string> = {
   quantity: 'A number with a unit',
 };
 
-const CATEGORIES: Record<QuestionnaireItemType, string> = {
+/** The heading each item type sits under, in the Add item menu and the Type dropdown. */
+export const ITEM_TYPE_CATEGORIES: Record<QuestionnaireItemType, string> = {
   group: 'Structure',
   display: 'Structure',
   string: 'Text',
@@ -78,7 +79,8 @@ const CATEGORIES: Record<QuestionnaireItemType, string> = {
   reference: 'Other',
 };
 
-const ORDER: QuestionnaireItemType[] = [
+/** Item types in the order the Add item menu and the Type dropdown list them. */
+export const ITEM_TYPE_ORDER: readonly QuestionnaireItemType[] = [
   'group',
   'display',
   'string',
@@ -97,12 +99,12 @@ const ORDER: QuestionnaireItemType[] = [
   'reference',
 ];
 
-export const coreItemTemplates: ItemTemplate[] = ORDER.map((type, i) => ({
+export const coreItemTemplates: ItemTemplate[] = ITEM_TYPE_ORDER.map((type, i) => ({
   id: `core.${type}`,
   label: ITEM_TYPE_LABELS[type],
   description: DESCRIPTIONS[type],
   icon: ITEM_TYPE_ICONS[type],
-  category: CATEGORIES[type],
+  category: ITEM_TYPE_CATEGORIES[type],
   order: i,
   create: ({ linkId }) => ({ linkId, type }),
 }));
