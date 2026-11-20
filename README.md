@@ -1,14 +1,19 @@
 <!--
 
-This source file is part of the Anvil project
+This source file is part of the Anvil open-source project
 
-SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 
 SPDX-License-Identifier: MIT
 
 -->
 
 # Anvil
+
+[![Build and Test](https://github.com/SchmiedmayerLab/anvil/actions/workflows/build-and-test.yml/badge.svg)](https://github.com/SchmiedmayerLab/anvil/actions/workflows/build-and-test.yml)
+[![Deployment](https://github.com/SchmiedmayerLab/anvil/actions/workflows/deployment.yml/badge.svg)](https://github.com/SchmiedmayerLab/anvil/actions/workflows/deployment.yml)
+[![CodeQL](https://github.com/SchmiedmayerLab/anvil/actions/workflows/codeql.yml/badge.svg)](https://github.com/SchmiedmayerLab/anvil/actions/workflows/codeql.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE.md)
 
 A web-based editor for [FHIR R4 Questionnaires](https://hl7.org/fhir/R4/questionnaire.html). It runs entirely in the browser: no server, no backend. You can import JSON, edit, validate, preview and export.
 
@@ -158,9 +163,9 @@ Anvil's own additions go in [`packages/anvil/src/plugins`](packages/anvil/src/pl
 
 ### GitHub Pages
 
-[`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) builds and publishes the app on every push to `main`; it can also be started by hand from the Actions tab.
+[`.github/workflows/deployment.yml`](.github/workflows/deployment.yml) runs the Build and Test workflow and then publishes the app to GitHub Pages whenever a GitHub release is published; it can also be started by hand from the Actions tab. It uses the organization's shared `npm-pages.yml` workflow, which runs `npm run pages:build` and uploads `deploy/`.
 
-One-time setup: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+One-time setup: **Settings → Pages → Build and deployment → Source: GitHub Actions**, and allow release tags to deploy in **Settings → Environments → github-pages**.
 
 ### S3
 
@@ -169,3 +174,22 @@ scripts/deploy-s3.sh <bucket> [prefix]
 ```
 
 The script builds the app and syncs it to `s3://<bucket>/<prefix>/` with the AWS CLI, using your usual AWS credentials (`AWS_PROFILE` and so on). Files under `assets/` have hashed names and are cached for a year; `index.html` is always revalidated. Serve the bucket with S3 static website hosting or through CloudFront, with `index.html` as the default root object.
+
+## Contributing
+
+Contributions to this project are welcome. Please make sure to read the [contribution guidelines](https://github.com/SchmiedmayerLab/.github/blob/main/CONTRIBUTING.md) and the [contributor covenant code of conduct](https://github.com/SchmiedmayerLab/.github/blob/main/CODE_OF_CONDUCT.md) first. You can find a list of contributors in the [CONTRIBUTORS.md](CONTRIBUTORS.md) file.
+
+## License
+
+This project is licensed under the MIT License. See [LICENSE.md](LICENSE.md) for more information.
+
+## Citation
+
+If you use this software, please cite it using the metadata in [CITATION.cff](CITATION.cff), which GitHub surfaces through the [_Cite this repository_](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-citation-files) button.
+
+## Our Research
+
+For more information, visit the [Schmiedmayer Lab GitHub organization](https://github.com/SchmiedmayerLab).
+
+![Schmiedmayer Lab](https://raw.githubusercontent.com/SchmiedmayerLab/.github/main/assets/footer-light.png#gh-light-mode-only)
+![Schmiedmayer Lab](https://raw.githubusercontent.com/SchmiedmayerLab/.github/main/assets/footer-dark.png#gh-dark-mode-only)
