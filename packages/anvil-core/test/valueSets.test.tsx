@@ -82,8 +82,17 @@ describe('contained value sets: validation', () => {
       ...base,
       contained: [
         frequency,
-        { resourceType: 'ValueSet', id: 'unused', status: 'active', compose: { include: [{ system: 's', concept: [{ code: 'a' }] }] } },
-        { resourceType: 'ValueSet', id: 'broken', compose: { include: [{ concept: [{ display: 'No code' }, { code: 'x' }, { code: 'x' }] }] } },
+        {
+          resourceType: 'ValueSet',
+          id: 'unused',
+          status: 'active',
+          compose: { include: [{ system: 's', concept: [{ code: 'a' }] }] },
+        },
+        {
+          resourceType: 'ValueSet',
+          id: 'broken',
+          compose: { include: [{ concept: [{ display: 'No code' }, { code: 'x' }, { code: 'x' }] }] },
+        },
         { resourceType: 'ValueSet', id: 'frequency', status: 'active', compose: { include: [] } },
       ],
       item: [...base.item!, { linkId: 'b', type: 'choice', text: 'B', answerValueSet: '#broken' }],
@@ -102,9 +111,14 @@ describe('contained value sets: validation', () => {
   });
 
   it('reports references to value sets that do not exist, but not text that starts with #', () => {
-    const q: Questionnaire = { ...base, item: [...base.item!, { linkId: 'x', type: 'choice', prefix: '#1', text: 'X', answerValueSet: '#missing' }] };
+    const q: Questionnaire = {
+      ...base,
+      item: [...base.item!, { linkId: 'x', type: 'choice', prefix: '#1', text: 'X', answerValueSet: '#missing' }],
+    };
     const issues = validateQuestionnaire(q).filter((i) => i.code === 'anvil.answerValueSet.unresolved');
-    expect(issues).toEqual([expect.objectContaining({ path: 'Questionnaire.item[2].answerValueSet', itemPath: [2], linkId: 'x' })]);
+    expect(issues).toEqual([
+      expect.objectContaining({ path: 'Questionnaire.item[2].answerValueSet', itemPath: [2], linkId: 'x' }),
+    ]);
     expect(problems(q).filter((p) => p.includes('prefix'))).toEqual([]);
   });
 
@@ -113,11 +127,20 @@ describe('contained value sets: validation', () => {
       ...base,
       item: [
         ...base.item!,
-        { linkId: 'more', type: 'string', text: 'More', enableWhen: [{ question: 'stress', operator: '=', answerCoding: { system: 'http://example.org/frequency', code } }] },
+        {
+          linkId: 'more',
+          type: 'string',
+          text: 'More',
+          enableWhen: [
+            { question: 'stress', operator: '=', answerCoding: { system: 'http://example.org/frequency', code } },
+          ],
+        },
       ],
     });
     expect(problems(condition('often'))).toEqual([]);
-    expect(problems(condition('daily'))).toEqual(['warning anvil.enableWhen.no-such-option Questionnaire.item[2].enableWhen[0].answerCoding']);
+    expect(problems(condition('daily'))).toEqual([
+      'warning anvil.enableWhen.no-such-option Questionnaire.item[2].enableWhen[0].answerCoding',
+    ]);
   });
 });
 
@@ -125,7 +148,15 @@ describe('contained value sets: editing helpers', () => {
   it('renames references in answerValueSet and extensions', () => {
     const q: Questionnaire = {
       ...base,
-      item: [...base.item!, { linkId: 'h', type: 'quantity', text: 'H', extension: [{ url: `${SD}/questionnaire-unitValueSet`, valueCanonical: '#frequency' }] }],
+      item: [
+        ...base.item!,
+        {
+          linkId: 'h',
+          type: 'quantity',
+          text: 'H',
+          extension: [{ url: `${SD}/questionnaire-unitValueSet`, valueCanonical: '#frequency' }],
+        },
+      ],
     };
     const doc = fromQuestionnaire(q);
     expect(itemsReferencing(doc, 'frequency')).toHaveLength(2);
@@ -138,19 +169,30 @@ describe('contained value sets: editing helpers', () => {
   it('adds value sets with unique ids and exports them in FHIR key order', () => {
     const doc = produce(fromQuestionnaire(base), (d) => {
       expect(addValueSet(d, 'frequency')).toBe('frequency-2');
-      d.data.contained!.push({ compose: { include: [{ concept: [{ display: 'D', code: 'c' }], system: 's' }] }, status: 'active', id: 'z', resourceType: 'ValueSet' });
+      d.data.contained!.push({
+        compose: { include: [{ concept: [{ display: 'D', code: 'c' }], system: 's' }] },
+        status: 'active',
+        id: 'z',
+        resourceType: 'ValueSet',
+      });
     });
     const json = JSON.parse(serializeQuestionnaire(toQuestionnaire(doc))) as Questionnaire;
     const last = json.contained!.at(-1)!;
     expect(Object.keys(last)).toEqual(['resourceType', 'id', 'status', 'compose']);
-    expect(JSON.stringify(last)).toBe('{"resourceType":"ValueSet","id":"z","status":"active","compose":{"include":[{"system":"s","concept":[{"code":"c","display":"D"}]}]}}');
+    expect(JSON.stringify(last)).toBe(
+      '{"resourceType":"ValueSet","id":"z","status":"active","compose":{"include":[{"system":"s","concept":[{"code":"c","display":"D"}]}]}}',
+    );
   });
 
   it('lists value set codes as answer choices and unit choices', () => {
     const doc = fromQuestionnaire(base);
     expect(optionEntries(doc.items[0]!.data, doc).map((e) => e.label)).toEqual(['Never', 'Often']);
     expect(unitChoices(doc.items[1]!.data).map((u) => u.code)).toEqual(['kg', '[lb_av]']);
-    const viaValueSet = { linkId: 'h', type: 'quantity' as const, extension: [{ url: `${SD}/questionnaire-unitValueSet`, valueCanonical: '#frequency' }] };
+    const viaValueSet = {
+      linkId: 'h',
+      type: 'quantity' as const,
+      extension: [{ url: `${SD}/questionnaire-unitValueSet`, valueCanonical: '#frequency' }],
+    };
     expect(unitChoices(viaValueSet, doc).map((u) => u.code)).toEqual(['never', 'often']);
   });
 });
@@ -167,11 +209,22 @@ describe('moving answer options into a shared value set', () => {
         text: 'How did you sleep?',
         answerOption: [
           { valueCoding: { system: 'http://example.org/sleep', code: 'well', display: 'Well' } },
-          { valueCoding: { system: 'http://example.org/sleep', code: 'poorly', display: 'Poorly' }, initialSelected: true, extension: [ordinal] },
+          {
+            valueCoding: { system: 'http://example.org/sleep', code: 'poorly', display: 'Poorly' },
+            initialSelected: true,
+            extension: [ordinal],
+          },
           { valueCoding: { system: 'http://example.org/other', code: 'na', display: 'Not sure' } },
         ],
       },
-      { linkId: 'why', type: 'string', text: 'Why?', enableWhen: [{ question: 'sleep', operator: '=', answerCoding: { system: 'http://example.org/sleep', code: 'poorly' } }] },
+      {
+        linkId: 'why',
+        type: 'string',
+        text: 'Why?',
+        enableWhen: [
+          { question: 'sleep', operator: '=', answerCoding: { system: 'http://example.org/sleep', code: 'poorly' } },
+        ],
+      },
     ],
   };
 
@@ -216,12 +269,34 @@ describe('moving answer options into a shared value set', () => {
       resourceType: 'Questionnaire',
       status: 'draft',
       item: [
-        { linkId: 'c', type: 'choice', text: 'Pick', answerOption: [{ valueString: 'Yes please' }, { valueString: 'No' }] },
-        { linkId: 'd', type: 'display', text: 'Shown for no', enableWhen: [{ question: 'c', operator: '=', answerString: 'No' }] },
+        {
+          linkId: 'c',
+          type: 'choice',
+          text: 'Pick',
+          answerOption: [{ valueString: 'Yes please' }, { valueString: 'No' }],
+        },
+        {
+          linkId: 'd',
+          type: 'display',
+          text: 'Shown for no',
+          enableWhen: [{ question: 'c', operator: '=', answerString: 'No' }],
+        },
       ],
     };
     const out = toQuestionnaire(produce(fromQuestionnaire(q), (d) => void moveOptionsToValueSet(d, d.items[0]!.uid)));
-    expect(out.contained![0]).toMatchObject({ id: 'c', compose: { include: [{ concept: [{ code: 'yes-please', display: 'Yes please' }, { code: 'no', display: 'No' }] }] } });
+    expect(out.contained![0]).toMatchObject({
+      id: 'c',
+      compose: {
+        include: [
+          {
+            concept: [
+              { code: 'yes-please', display: 'Yes please' },
+              { code: 'no', display: 'No' },
+            ],
+          },
+        ],
+      },
+    });
     expect(out.item![1]!.enableWhen).toEqual([{ question: 'c', operator: '=', answerCoding: { code: 'no' } }]);
   });
 
@@ -230,7 +305,14 @@ describe('moving answer options into a shared value set', () => {
     expect(canMoveOptionsToValueSet(doc.items[0]!.data)).toBe(true);
     expect(canMoveOptionsToValueSet({ linkId: 'i', type: 'choice', answerOption: [{ valueInteger: 1 }] })).toBe(false);
     expect(canMoveOptionsToValueSet({ linkId: 'i', type: 'integer', answerOption: [{ valueInteger: 1 }] })).toBe(false);
-    expect(canMoveOptionsToValueSet({ linkId: 'v', type: 'choice', answerValueSet: '#x', answerOption: [{ valueString: 'a' }] })).toBe(false);
+    expect(
+      canMoveOptionsToValueSet({
+        linkId: 'v',
+        type: 'choice',
+        answerValueSet: '#x',
+        answerOption: [{ valueString: 'a' }],
+      }),
+    ).toBe(false);
     expect(canMoveOptionsToValueSet({ linkId: 'e', type: 'choice' })).toBe(false);
   });
 
@@ -241,7 +323,11 @@ describe('moving answer options into a shared value set', () => {
     fireEvent.click(getByRole('button', { name: 'Move to shared value set' }));
     expect(toQuestionnaire(store.getState().document).item![0]!.answerValueSet).toBe('#sleep');
     expect(getByLabelText('Answer value set')).toHaveProperty('value', '#sleep');
-    expect(within(getByRole('region', { name: 'Value set sleep' })).getAllByLabelText(/^Code \d$/).map((i) => (i as HTMLInputElement).value)).toEqual(['well', 'poorly', 'na']);
+    expect(
+      within(getByRole('region', { name: 'Value set sleep' }))
+        .getAllByLabelText(/^Code \d$/)
+        .map((i) => (i as HTMLInputElement).value),
+    ).toEqual(['well', 'poorly', 'na']);
     expect(getByText(/Moved 3 options into the value set #sleep/)).toBeTruthy();
     act(() => store.undo());
     expect(toQuestionnaire(store.getState().document)).toEqual(source);
@@ -255,7 +341,12 @@ describe('units: validation', () => {
       item: [
         base.item![0]!,
         { ...base.item![1]!, initial: [{ valueQuantity: { value: 70, system: UCUM, code: 'g' } }] },
-        { linkId: 'n', type: 'decimal', text: 'N', extension: [{ url: `${SD}/questionnaire-unitOption`, valueCoding: { code: 'kg' } }] },
+        {
+          linkId: 'n',
+          type: 'decimal',
+          text: 'N',
+          extension: [{ url: `${SD}/questionnaire-unitOption`, valueCoding: { code: 'kg' } }],
+        },
         {
           linkId: 'both',
           type: 'quantity',
@@ -278,14 +369,20 @@ describe('units: validation', () => {
 
 describe('editor UI', () => {
   it('creates a value set for a question and edits it in place', () => {
-    const store = createEditorStore({ resourceType: 'Questionnaire', status: 'draft', item: [{ linkId: 'mood', type: 'choice', text: 'Mood' }] });
+    const store = createEditorStore({
+      resourceType: 'Questionnaire',
+      status: 'draft',
+      item: [{ linkId: 'mood', type: 'choice', text: 'Mood' }],
+    });
     act(() => store.select(store.getState().document.items[0]!.uid));
     const { getByLabelText, getByRole } = render(<AnvilEditor store={store} />);
 
     fireEvent.change(getByLabelText('Answer value set'), { target: { value: '__new' } });
     let out = toQuestionnaire(store.getState().document);
     expect(out.item![0]!.answerValueSet).toBe('#mood');
-    expect(out.contained).toEqual([{ resourceType: 'ValueSet', id: 'mood', status: 'active', compose: { include: [{ system: '', concept: [] }] } }]);
+    expect(out.contained).toEqual([
+      { resourceType: 'ValueSet', id: 'mood', status: 'active', compose: { include: [{ system: '', concept: [] }] } },
+    ]);
 
     const editor = within(getByRole('region', { name: 'Value set mood' }));
     fireEvent.change(editor.getByLabelText('System of code list 1'), { target: { value: 'http://example.org/mood' } });
@@ -298,12 +395,19 @@ describe('editor UI', () => {
     fireEvent.blur(id);
     out = toQuestionnaire(store.getState().document);
     expect(out.item![0]!.answerValueSet).toBe('#moods');
-    expect(out.contained![0]).toMatchObject({ id: 'moods', compose: { include: [{ system: 'http://example.org/mood', concept: [{ code: 'good', display: 'Good' }] }] } });
+    expect(out.contained![0]).toMatchObject({
+      id: 'moods',
+      compose: { include: [{ system: 'http://example.org/mood', concept: [{ code: 'good', display: 'Good' }] }] },
+    });
     expect(problems(out)).toEqual([]);
   });
 
   it('adds units with UCUM defaults', () => {
-    const store = createEditorStore({ resourceType: 'Questionnaire', status: 'draft', item: [{ linkId: 'w', type: 'quantity', text: 'Weight' }] });
+    const store = createEditorStore({
+      resourceType: 'Questionnaire',
+      status: 'draft',
+      item: [{ linkId: 'w', type: 'quantity', text: 'Weight' }],
+    });
     act(() => store.select(store.getState().document.items[0]!.uid));
     const { getByRole, getByLabelText } = render(<AnvilEditor store={store} />);
 
@@ -320,6 +424,10 @@ describe('editor UI', () => {
     fireEvent.click(getByRole('button', { name: 'Preview' }));
     expect(getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual(['Never', 'Often']);
     const unit = getByRole('combobox', { name: 'Unit' });
-    expect(within(unit).getAllByRole('option').map((o) => o.textContent)).toEqual(['kg', 'lb']);
+    expect(
+      within(unit)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['kg', 'lb']);
   });
 });

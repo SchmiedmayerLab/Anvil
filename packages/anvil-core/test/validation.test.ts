@@ -60,7 +60,12 @@ describe('validateQuestionnaire', () => {
       }),
     );
     expect(codes(issues)).toEqual(
-      expect.arrayContaining(['ext-1', 'anvil.structure.choice-type', 'anvil.structure.cardinality', 'anvil.structure.required']),
+      expect.arrayContaining([
+        'ext-1',
+        'anvil.structure.choice-type',
+        'anvil.structure.cardinality',
+        'anvil.structure.required',
+      ]),
     );
   });
 

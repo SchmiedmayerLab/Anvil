@@ -92,7 +92,9 @@ export class PluginRegistry {
   }
 
   findItemControl(system: string | undefined, code: string): ItemControlDefinition | undefined {
-    return this.itemControls.find((c) => (c.system ?? ITEM_CONTROL_SYSTEM) === (system ?? ITEM_CONTROL_SYSTEM) && c.code === code);
+    return this.itemControls.find(
+      (c) => (c.system ?? ITEM_CONTROL_SYSTEM) === (system ?? ITEM_CONTROL_SYSTEM) && c.code === code,
+    );
   }
 
   /** Extension URLs that dedicated fields edit (and the generic list therefore hides). */

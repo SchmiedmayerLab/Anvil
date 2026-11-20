@@ -23,14 +23,23 @@ import {
 
 afterEach(cleanup);
 
-const withItem = (item: Record<string, unknown>) => JSON.stringify({ resourceType: 'Questionnaire', status: 'draft', item: [item] });
+const withItem = (item: Record<string, unknown>) =>
+  JSON.stringify({ resourceType: 'Questionnaire', status: 'draft', item: [item] });
 
 describe('import rejects shapes the editor cannot show', () => {
   it.each([
-    ['extension', { linkId: 'a', type: 'string', extension: { url: 'x', valueString: 'y' } }, /item\[0\]\.extension must be an array/],
+    [
+      'extension',
+      { linkId: 'a', type: 'string', extension: { url: 'x', valueString: 'y' } },
+      /item\[0\]\.extension must be an array/,
+    ],
     ['enableWhen', { linkId: 'a', type: 'string', enableWhen: { question: 'b' } }, /enableWhen must be an array/],
     ['initial', { linkId: 'a', type: 'string', initial: 'x' }, /initial must be an array/],
-    ['answerOption entries', { linkId: 'a', type: 'choice', answerOption: [null] }, /answerOption\[0\] must be an object/],
+    [
+      'answerOption entries',
+      { linkId: 'a', type: 'choice', answerOption: [null] },
+      /answerOption\[0\] must be an object/,
+    ],
     ['text', { linkId: 'a', type: 'string', text: { de: 'Hallo' } }, /text must be a string/],
   ])('%s', (_, item, message) => {
     const result = parseQuestionnaireJson(withItem(item));
@@ -49,7 +58,14 @@ describe('validation of arbitrary JSON', () => {
       resourceType: 'Questionnaire',
       status: 'draft',
       item: [
-        { linkId: 'a', type: 'choice', text: 'A', answerOption: [null, { valueString: 'x' }], enableWhen: [null], initial: [null] },
+        {
+          linkId: 'a',
+          type: 'choice',
+          text: 'A',
+          answerOption: [null, { valueString: 'x' }],
+          enableWhen: [null],
+          initial: [null],
+        },
       ],
     });
     expect(issues.some((i) => i.code === 'anvil.validator-crashed')).toBe(false);
@@ -58,7 +74,15 @@ describe('validation of arbitrary JSON', () => {
 });
 
 describe('store', () => {
-  const q: Questionnaire = { resourceType: 'Questionnaire', status: 'draft', title: 'T', item: [{ linkId: 'a', type: 'display', text: 'Hi' }, { linkId: 'b', type: 'string', text: 'B' }] };
+  const q: Questionnaire = {
+    resourceType: 'Questionnaire',
+    status: 'draft',
+    title: 'T',
+    item: [
+      { linkId: 'a', type: 'display', text: 'Hi' },
+      { linkId: 'b', type: 'string', text: 'B' },
+    ],
+  };
 
   it('accepts recipes that return a value', () => {
     const store = createEditorStore(q);
@@ -88,7 +112,15 @@ describe('store', () => {
 
 describe('enableWhen', () => {
   it('"!=" holds only when no answer equals the value', () => {
-    const answers = new Map([['q', [{ type: 'String', value: 'a' }, { type: 'String', value: 'b' }]]]);
+    const answers = new Map([
+      [
+        'q',
+        [
+          { type: 'String', value: 'a' },
+          { type: 'String', value: 'b' },
+        ],
+      ],
+    ]);
     expect(evaluateCondition({ question: 'q', operator: '!=', answerString: 'a' }, answers)).toBe(false);
     expect(evaluateCondition({ question: 'q', operator: '!=', answerString: 'c' }, answers)).toBe(true);
   });
@@ -111,7 +143,13 @@ describe('<AnvilEditor>', () => {
     walkItems(store.getState().document.items, (i) => void uids.set(i.data.linkId, i.uid));
     const row = (linkId: string) => container.querySelector(`.anvil-row-item[data-uid="${uids.get(linkId)}"]`)!;
     // jsdom has no layout, so every drop position resolves to "after".
-    const dataTransfer = { setData: () => {}, getData: () => '', types: [] as string[], effectAllowed: '', dropEffect: '' };
+    const dataTransfer = {
+      setData: () => {},
+      getData: () => '',
+      types: [] as string[],
+      effectAllowed: '',
+      dropEffect: '',
+    };
     fireEvent.dragStart(row('x'), { dataTransfer });
     fireEvent.dragOver(row('g'), { dataTransfer });
     fireEvent.drop(row('g'), { dataTransfer });

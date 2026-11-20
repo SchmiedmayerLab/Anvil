@@ -35,7 +35,10 @@ export function flashPath(scope: string | null, path: string): string {
  * changed `paths`: for each path the most specific element that contains it,
  * e.g. the row of a value set code that came back. Also the paths nothing shows.
  */
-export function matchFlashPaths(container: ParentNode, paths: readonly string[]): { targets: HTMLElement[]; unmatched: string[] } {
+export function matchFlashPaths(
+  container: ParentNode,
+  paths: readonly string[],
+): { targets: HTMLElement[]; unmatched: string[] } {
   const marked = [...container.querySelectorAll<HTMLElement>('[data-flash-path]')];
   const targets = new Set<HTMLElement>();
   const unmatched: string[] = [];

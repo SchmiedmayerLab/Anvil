@@ -38,8 +38,18 @@ describe('references between contained resources', () => {
     resourceType: 'Questionnaire',
     status: 'draft',
     contained: [
-      { resourceType: 'ValueSet', id: 'yesno', status: 'active', compose: { include: [{ system: 's', concept: [{ code: 'y' }, { code: 'n' }] }] } },
-      { resourceType: 'ValueSet', id: 'yesno-unknown', status: 'active', compose: { include: [{ valueSet: ['#yesno'] }, { system: 's', concept: [{ code: 'u' }] }] } },
+      {
+        resourceType: 'ValueSet',
+        id: 'yesno',
+        status: 'active',
+        compose: { include: [{ system: 's', concept: [{ code: 'y' }, { code: 'n' }] }] },
+      },
+      {
+        resourceType: 'ValueSet',
+        id: 'yesno-unknown',
+        status: 'active',
+        compose: { include: [{ valueSet: ['#yesno'] }, { system: 's', concept: [{ code: 'u' }] }] },
+      },
     ],
     item: [{ linkId: 'q', type: 'choice', text: 'Q', answerValueSet: '#yesno-unknown' }],
   };
@@ -52,11 +62,21 @@ describe('references between contained resources', () => {
     const self: Questionnaire = {
       resourceType: 'Questionnaire',
       status: 'draft',
-      contained: [{ resourceType: 'ValueSet', id: 'loop', status: 'active', compose: { include: [{ valueSet: ['#loop', '#nope'] }] } }],
+      contained: [
+        {
+          resourceType: 'ValueSet',
+          id: 'loop',
+          status: 'active',
+          compose: { include: [{ valueSet: ['#loop', '#nope'] }] },
+        },
+      ],
       item: [{ linkId: 'q', type: 'string', text: 'Q' }],
     };
     expect(problems(self)).toEqual(
-      expect.arrayContaining(['dom-3 Questionnaire.contained[0]', 'anvil.reference.unresolved Questionnaire.contained[0].compose.include[0].valueSet[1]']),
+      expect.arrayContaining([
+        'dom-3 Questionnaire.contained[0]',
+        'anvil.reference.unresolved Questionnaire.contained[0].compose.include[0].valueSet[1]',
+      ]),
     );
   });
 
@@ -72,7 +92,9 @@ describe('references between contained resources', () => {
 describe('keeping option data', () => {
   it('moves ids, modifier extensions and every extension into the value set', () => {
     const ordinal = { url: 'http://hl7.org/fhir/StructureDefinition/ordinalValue', valueDecimal: 1 };
-    const xhtml = { extension: [{ url: 'http://hl7.org/fhir/StructureDefinition/rendering-xhtml', valueString: '<b>A</b>' }] };
+    const xhtml = {
+      extension: [{ url: 'http://hl7.org/fhir/StructureDefinition/rendering-xhtml', valueString: '<b>A</b>' }],
+    };
     const mod = { url: 'http://example.org/mod', valueBoolean: true };
     const q: Questionnaire = {
       resourceType: 'Questionnaire',
@@ -81,20 +103,52 @@ describe('keeping option data', () => {
         {
           linkId: 'c',
           type: 'choice',
-          answerOption: [{ id: 'opt-a', modifierExtension: [mod], valueCoding: { system: 's', code: 'a', display: 'A', _display: xhtml, extension: [ordinal], userSelected: true } }],
+          answerOption: [
+            {
+              id: 'opt-a',
+              modifierExtension: [mod],
+              valueCoding: {
+                system: 's',
+                code: 'a',
+                display: 'A',
+                _display: xhtml,
+                extension: [ordinal],
+                userSelected: true,
+              },
+            },
+          ],
         },
       ],
     };
-    const out = toQuestionnaire(produce(fromQuestionnaire(q), (d) => void moveOptionsToValueSet(d as EditorDocument, d.items[0]!.uid)));
+    const out = toQuestionnaire(
+      produce(fromQuestionnaire(q), (d) => void moveOptionsToValueSet(d as EditorDocument, d.items[0]!.uid)),
+    );
     expect(out.contained![0]).toMatchObject({
-      compose: { include: [{ system: 's', concept: [{ id: 'opt-a', extension: [ordinal], modifierExtension: [mod], code: 'a', display: 'A', _display: xhtml }] }] },
+      compose: {
+        include: [
+          {
+            system: 's',
+            concept: [
+              { id: 'opt-a', extension: [ordinal], modifierExtension: [mod], code: 'a', display: 'A', _display: xhtml },
+            ],
+          },
+        ],
+      },
     });
   });
 
   it('keeps extensions on text options when converting them to codes', () => {
-    const xhtml = { extension: [{ url: 'http://hl7.org/fhir/StructureDefinition/rendering-xhtml', valueString: '<i>Yes</i>' }] };
-    const q: Questionnaire = { resourceType: 'Questionnaire', status: 'draft', item: [{ linkId: 'c', type: 'choice', answerOption: [{ valueString: 'Yes', _valueString: xhtml }] }] };
-    const out = toQuestionnaire(produce(fromQuestionnaire(q), (d) => void convertStringOptionsToCodes(d as EditorDocument, d.items[0]!.uid)));
+    const xhtml = {
+      extension: [{ url: 'http://hl7.org/fhir/StructureDefinition/rendering-xhtml', valueString: '<i>Yes</i>' }],
+    };
+    const q: Questionnaire = {
+      resourceType: 'Questionnaire',
+      status: 'draft',
+      item: [{ linkId: 'c', type: 'choice', answerOption: [{ valueString: 'Yes', _valueString: xhtml }] }],
+    };
+    const out = toQuestionnaire(
+      produce(fromQuestionnaire(q), (d) => void convertStringOptionsToCodes(d as EditorDocument, d.items[0]!.uid)),
+    );
     expect(out.item![0]!.answerOption).toEqual([{ valueCoding: { code: 'yes', display: 'Yes', _display: xhtml } }]);
   });
 });
@@ -104,8 +158,18 @@ describe('value set ids', () => {
     resourceType: 'Questionnaire',
     status: 'draft',
     contained: [
-      { resourceType: 'ValueSet', id: 'a', status: 'active', compose: { include: [{ system: 's', concept: [{ code: 'x' }] }] } },
-      { resourceType: 'ValueSet', id: 'b', status: 'active', compose: { include: [{ system: 's', concept: [{ code: 'y' }] }] } },
+      {
+        resourceType: 'ValueSet',
+        id: 'a',
+        status: 'active',
+        compose: { include: [{ system: 's', concept: [{ code: 'x' }] }] },
+      },
+      {
+        resourceType: 'ValueSet',
+        id: 'b',
+        status: 'active',
+        compose: { include: [{ system: 's', concept: [{ code: 'y' }] }] },
+      },
     ],
     item: [
       { linkId: 'q1', type: 'choice', answerValueSet: '#a' },
@@ -147,7 +211,10 @@ describe('undo focus after a rename', () => {
       renameLinkIdReferences(d as EditorDocument, 'a', 'a2');
     });
     // Undoing with B selected still shows A's link ID.
-    expect(focusOfChange(after, before, before.items[1]!.uid)).toMatchObject({ select: before.items[0]!.uid, elements: ['linkId'] });
+    expect(focusOfChange(after, before, before.items[1]!.uid)).toMatchObject({
+      select: before.items[0]!.uid,
+      elements: ['linkId'],
+    });
   });
 });
 
@@ -163,7 +230,12 @@ describe('convert to codes with a duplicate linkId', () => {
       ],
     };
     let result;
-    const out = toQuestionnaire(produce(fromQuestionnaire(q), (d) => void (result = convertStringOptionsToCodes(d as EditorDocument, d.items[0]!.uid))));
+    const out = toQuestionnaire(
+      produce(
+        fromQuestionnaire(q),
+        (d) => void (result = convertStringOptionsToCodes(d as EditorDocument, d.items[0]!.uid)),
+      ),
+    );
     expect(result).toMatchObject({ options: 1, conditions: 0 });
     expect(out.item![2]!.enableWhen).toEqual([{ question: 'dup', operator: '=', answerString: 'Yes' }]);
   });
@@ -171,7 +243,11 @@ describe('convert to codes with a duplicate linkId', () => {
 
 describe('history list from the keyboard', () => {
   it('opens with ↓, moves with the arrows and closes with Escape', async () => {
-    const store = createEditorStore({ resourceType: 'Questionnaire', status: 'draft', item: [{ linkId: 'a', type: 'string', text: 'A' }] });
+    const store = createEditorStore({
+      resourceType: 'Questionnaire',
+      status: 'draft',
+      item: [{ linkId: 'a', type: 'string', text: 'A' }],
+    });
     const uid = store.getState().document.items[0]!.uid;
     store.updateItem(uid, (d) => void (d.text = 'B'));
     store.updateItem(uid, (d) => void (d.prefix = '1.'));

@@ -36,12 +36,7 @@ export function getExtensionValue<T = unknown>(
  * Keeps the extension's position and any other properties (e.g. `id`) it had.
  * Removes the `extension` array when it becomes empty.
  */
-export function setExtensionValue(
-  el: Element,
-  url: string,
-  valueType: string,
-  value: unknown,
-): void {
+export function setExtensionValue(el: Element, url: string, valueType: string, value: unknown): void {
   const list = el.extension ?? [];
   const index = list.findIndex((e) => e.url === url);
   if (value === undefined || value === null || value === '') {

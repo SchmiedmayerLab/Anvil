@@ -38,12 +38,24 @@ export function useDeleteItem(): (uid: string) => Promise<void> {
       });
       const nested = inside.size - 1;
       const parts: string[] = [];
-      if (nested > 0) parts.push(nested === 1 ? 'The item nested in it is deleted too.' : `The ${nested} items nested in it are deleted too.`);
+      if (nested > 0)
+        parts.push(
+          nested === 1 ? 'The item nested in it is deleted too.' : `The ${nested} items nested in it are deleted too.`,
+        );
       if (conditions > 0) {
-        parts.push(conditions === 1 ? 'A condition on another item depends on it and will stop working.' : `${conditions} conditions on other items depend on it and will stop working.`);
+        parts.push(
+          conditions === 1
+            ? 'A condition on another item depends on it and will stop working.'
+            : `${conditions} conditions on other items depend on it and will stop working.`,
+        );
       }
       parts.push('Undo (⌘Z) brings it back.');
-      const ok = await confirm({ title: `Delete ${itemName(loc.item)}?`, message: parts.join(' '), confirmLabel: 'Delete', danger: true });
+      const ok = await confirm({
+        title: `Delete ${itemName(loc.item)}?`,
+        message: parts.join(' '),
+        confirmLabel: 'Delete',
+        danger: true,
+      });
       if (ok) actions.deleteItem(store, uid);
     },
     [store, confirm],

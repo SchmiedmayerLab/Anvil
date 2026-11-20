@@ -13,7 +13,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   // .claude/ holds local agent worktrees (other checkouts of this repo).
-  { ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', '.claude/**'] },
+  { ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', '.claude/**', 'deploy/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -29,5 +29,9 @@ export default tseslint.config(
   {
     files: ['scripts/**/*.{js,mjs}', '*.config.{js,ts}'],
     languageOptions: { globals: { ...globals.node } },
+  },
+  {
+    files: ['**/*.cjs'],
+    languageOptions: { sourceType: 'commonjs', globals: { ...globals.node } },
   },
 );

@@ -36,14 +36,7 @@ type PrimitiveKind =
   | 'dateTime'
   | 'time';
 
-type ComplexKind =
-  | 'Extension'
-  | 'Coding'
-  | 'Item'
-  | 'EnableWhen'
-  | 'AnswerOption'
-  | 'Initial'
-  | 'object';
+type ComplexKind = 'Extension' | 'Coding' | 'Item' | 'EnableWhen' | 'AnswerOption' | 'Initial' | 'object';
 
 interface ElementSpec {
   type: PrimitiveKind | ComplexKind;

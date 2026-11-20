@@ -6,7 +6,15 @@
 // SPDX-License-Identifier: MIT
 //
 
-import { createContext, useCallback, useContext, useDeferredValue, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useDeferredValue,
+  useMemo,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import type { EditorDocument, EditorItem } from '../document/model';
 import { toQuestionnaire } from '../document/model';
 import { findItem, itemAtPath } from '../document/tree';

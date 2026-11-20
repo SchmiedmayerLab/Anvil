@@ -60,7 +60,13 @@ const acmePlugin = definePlugin({
     (ctx) =>
       ctx.items
         .filter((v) => v.item.type === 'integer' && !getExtensionValue(v.item, LABEL_URL))
-        .map((v) => ({ severity: 'warning' as const, code: 'acme.label', message: 'Integer without slider label', path: v.path, itemPath: v.itemPath })),
+        .map((v) => ({
+          severity: 'warning' as const,
+          code: 'acme.label',
+          message: 'Integer without slider label',
+          path: v.path,
+          itemPath: v.itemPath,
+        })),
   ],
 });
 
@@ -93,7 +99,10 @@ describe('plugin registry', () => {
   });
 
   it('lets a later plugin replace a field by id', () => {
-    const replaced = createRegistry([corePlugin, definePlugin({ id: 'x', itemFields: [{ id: 'core.prefix', section: 'general', component: () => null }] })]);
+    const replaced = createRegistry([
+      corePlugin,
+      definePlugin({ id: 'x', itemFields: [{ id: 'core.prefix', section: 'general', component: () => null }] }),
+    ]);
     expect(replaced.itemFields.filter((f) => f.id === 'core.prefix')).toHaveLength(1);
     expect(replaced.itemFields.find((f) => f.id === 'core.prefix')!.component).not.toBe(
       corePlugin.itemFields!.find((f) => f.id === 'core.prefix')!.component,

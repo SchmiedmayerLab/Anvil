@@ -7,7 +7,16 @@
 //
 
 import { Braces, ClipboardPaste, Copy, Download, FilePlus, FileUp, Play, Redo2, Undo2, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { describeChange, focusOfChange } from '../document/diff';
 import type { EditorDocument } from '../document/model';
 import { createEmptyQuestionnaire, toQuestionnaire } from '../document/model';
@@ -17,7 +26,15 @@ import { corePlugin } from '../plugins/core';
 import { createRegistry, type PluginRegistry } from '../plugins/registry';
 import { standardExtensionsPlugin } from '../plugins/standard';
 import type { AnvilPlugin } from '../plugins/types';
-import { EditorProvider, useEditor, useEditorState, useValidation, type ConfirmOptions, type Notice, type NoticeOptions } from '../store/context';
+import {
+  EditorProvider,
+  useEditor,
+  useEditorState,
+  useValidation,
+  type ConfirmOptions,
+  type Notice,
+  type NoticeOptions,
+} from '../store/context';
 import { createEditorStore, type EditorStore, type HistoryStep } from '../store/store';
 import { Button, cx, IconButton } from './controls';
 import { PaneBoundary } from './ErrorBoundary';
@@ -72,7 +89,8 @@ function writePersisted(key: string, q: Questionnaire) {
 function isTextEntry(el: Element | null): boolean {
   if (!el) return false;
   if (el instanceof HTMLTextAreaElement || (el as HTMLElement).isContentEditable) return true;
-  if (el instanceof HTMLInputElement) return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image'].includes(el.type);
+  if (el instanceof HTMLInputElement)
+    return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image'].includes(el.type);
   return false;
 }
 
@@ -100,7 +118,9 @@ export function AnvilEditor({
   className,
 }: AnvilEditorProps) {
   const [store] = useState(
-    () => externalStore ?? createEditorStore(readPersisted(persistKey) ?? initialQuestionnaire ?? createEmptyQuestionnaire()),
+    () =>
+      externalStore ??
+      createEditorStore(readPersisted(persistKey) ?? initialQuestionnaire ?? createEmptyQuestionnaire()),
   );
   const registry = useMemo(
     () => createRegistry(includeDefaultPlugins ? [...defaultPlugins, ...plugins] : plugins),
@@ -110,8 +130,14 @@ export function AnvilEditor({
   const nextNotice = useRef(1);
   const notify = useCallback((kind: Notice['kind'], message: string, options: NoticeOptions = {}) => {
     const id = nextNotice.current++;
-    setNotices((n) => [...n.filter((x) => !options.key || x.key !== options.key).slice(-3), { ...options, id, kind, message }]);
-    setTimeout(() => setNotices((n) => n.filter((x) => x.id !== id)), kind === 'error' ? 8000 : options.action ? 5000 : 3500);
+    setNotices((n) => [
+      ...n.filter((x) => !options.key || x.key !== options.key).slice(-3),
+      { ...options, id, kind, message },
+    ]);
+    setTimeout(
+      () => setNotices((n) => n.filter((x) => x.id !== id)),
+      kind === 'error' ? 8000 : options.action ? 5000 : 3500,
+    );
   }, []);
   // One confirmation at a time; a new one answers an open one with "no".
   const [confirmation, setConfirmation] = useState<ConfirmOptions | null>(null);
@@ -142,7 +168,14 @@ export function AnvilEditor({
       last = move.id;
       const focus = focusOfChange(move.from, move.to, store.getState().selection);
       if (focus.select !== undefined && focus.select !== store.getState().selection) store.select(focus.select);
-      setFlash({ id: move.id, uid: focus.select, elements: focus.elements, extensionUrls: focus.extensionUrls, paths: focus.paths, rows: focus.rows });
+      setFlash({
+        id: move.id,
+        uid: focus.select,
+        elements: focus.elements,
+        extensionUrls: focus.extensionUrls,
+        paths: focus.paths,
+        rows: focus.rows,
+      });
       const n = move.steps.length;
       const what = n === 1 ? describeStep(move.steps[0]!, registry) : `${n} changes`;
       const undo = move.kind === 'undo';
@@ -220,7 +253,8 @@ const SIDE_TABS: readonly SidePanelTab[] = ['preview', 'json', 'issues'];
 function readSide(key: string | undefined): SideState {
   try {
     const saved = key ? (JSON.parse(window.localStorage.getItem(key) ?? 'null') as Partial<SideState> | null) : null;
-    if (saved && typeof saved.open === 'boolean' && SIDE_TABS.includes(saved.tab as SidePanelTab)) return saved as SideState;
+    if (saved && typeof saved.open === 'boolean' && SIDE_TABS.includes(saved.tab as SidePanelTab))
+      return saved as SideState;
   } catch {
     // Unreadable or blocked storage: use the default.
   }
@@ -228,7 +262,12 @@ function readSide(key: string | undefined): SideState {
   return { open: false, tab: 'preview' };
 }
 
-function EditorLayout({ brand, toolbarActions, className, persistKey }: Pick<AnvilEditorProps, 'brand' | 'toolbarActions' | 'className' | 'persistKey'>) {
+function EditorLayout({
+  brand,
+  toolbarActions,
+  className,
+  persistKey,
+}: Pick<AnvilEditorProps, 'brand' | 'toolbarActions' | 'className' | 'persistKey'>) {
   const { store, notify } = useEditor();
   const sideKey = persistKey ? `${persistKey}:panel` : undefined;
   const [side, setSide] = useState<SideState>(() => readSide(sideKey));
@@ -241,7 +280,8 @@ function EditorLayout({ brand, toolbarActions, className, persistKey }: Pick<Anv
     }
   }, [side, sideKey]);
   /** Show `tab`, or close the panel when that tab is already showing. */
-  const toggleSide = (tab: SidePanelTab) => setSide((s) => (s.open && s.tab === tab ? { ...s, open: false } : { open: true, tab }));
+  const toggleSide = (tab: SidePanelTab) =>
+    setSide((s) => (s.open && s.tab === tab ? { ...s, open: false } : { open: true, tab }));
   const [pasteOpen, setPasteOpen] = useState(false);
   const [choices, setChoices] = useState<Questionnaire[] | null>(null);
   const [dropping, setDropping] = useState(false);
@@ -278,7 +318,11 @@ function EditorLayout({ brand, toolbarActions, className, persistKey }: Pick<Anv
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
       const target = e.target instanceof Element ? e.target : null;
-      const inEditor = !target || target === document.body || target === document.documentElement || !!rootRef.current?.contains(target);
+      const inEditor =
+        !target ||
+        target === document.body ||
+        target === document.documentElement ||
+        !!rootRef.current?.contains(target);
       if (!inEditor || isTextEntry(target)) return;
       const key = e.key.toLowerCase();
       if (key === 'z' && !e.shiftKey) store.undo();
@@ -327,12 +371,18 @@ function EditorLayout({ brand, toolbarActions, className, persistKey }: Pick<Anv
         </PaneBoundary>
         {side.open && (
           <PaneBoundary name="This panel">
-            <SidePanel tab={side.tab} onTab={(tab) => setSide({ open: true, tab })} onClose={() => setSide((s) => ({ ...s, open: false }))} />
+            <SidePanel
+              tab={side.tab}
+              onTab={(tab) => setSide({ open: true, tab })}
+              onClose={() => setSide((s) => ({ ...s, open: false }))}
+            />
           </PaneBoundary>
         )}
       </div>
       {dropping && <div className="anvil-drop-overlay">Drop a Questionnaire JSON file to open it</div>}
-      {pasteOpen && <PasteDialog onClose={() => setPasteOpen(false)} onImport={(text) => importText(text, 'pasted JSON')} />}
+      {pasteOpen && (
+        <PasteDialog onClose={() => setPasteOpen(false)} onImport={(text) => importText(text, 'pasted JSON')} />
+      )}
       {choices && (
         <ChooseDialog
           questionnaires={choices}
@@ -373,7 +423,9 @@ function Toolbar({
   const exportJson = () => serializeQuestionnaire(toQuestionnaire(store.getState().document));
   const confirmIfInvalid = (verb: string) =>
     counts.error === 0 ||
-    window.confirm(`This questionnaire has ${counts.error} validation error${counts.error === 1 ? '' : 's'}. ${verb} anyway?`);
+    window.confirm(
+      `This questionnaire has ${counts.error} validation error${counts.error === 1 ? '' : 's'}. ${verb} anyway?`,
+    );
 
   return (
     <header className="anvil-toolbar">
@@ -389,7 +441,11 @@ function Toolbar({
           variant="ghost"
           icon={FilePlus}
           onClick={() => {
-            if (store.getState().document.items.length > 0 && !window.confirm('Start a new questionnaire? (Undo brings the current one back.)')) return;
+            if (
+              store.getState().document.items.length > 0 &&
+              !window.confirm('Start a new questionnaire? (Undo brings the current one back.)')
+            )
+              return;
             store.load(createEmptyQuestionnaire(), 'Started a new questionnaire');
           }}
         >
@@ -441,18 +497,38 @@ function Toolbar({
         {actions}
       </div>
       <div className="anvil-toolbar-group anvil-toolbar-end">
-        <PanelToggle tab="preview" icon={Play} label="Preview" hint="Try the questionnaire as a respondent would" side={side} onToggle={onToggleSide} />
-        <PanelToggle tab="json" icon={Braces} label="JSON" hint="Show the questionnaire's FHIR JSON" side={side} onToggle={onToggleSide} />
+        <PanelToggle
+          tab="preview"
+          icon={Play}
+          label="Preview"
+          hint="Try the questionnaire as a respondent would"
+          side={side}
+          onToggle={onToggleSide}
+        />
+        <PanelToggle
+          tab="json"
+          icon={Braces}
+          label="JSON"
+          hint="Show the questionnaire's FHIR JSON"
+          side={side}
+          onToggle={onToggleSide}
+        />
         <button
           type="button"
-          className={cx('anvil-status', counts.error > 0 ? 'anvil-sev-error' : counts.warning > 0 ? 'anvil-sev-warning' : 'anvil-sev-ok')}
+          className={cx(
+            'anvil-status',
+            counts.error > 0 ? 'anvil-sev-error' : counts.warning > 0 ? 'anvil-sev-warning' : 'anvil-sev-ok',
+          )}
           aria-pressed={side.open && side.tab === 'issues'}
           title={side.open && side.tab === 'issues' ? 'Hide the issues' : 'Show the issues'}
           onClick={() => onToggleSide('issues')}
         >
           {counts.error === 0 && counts.warning === 0
             ? 'Valid'
-            : [counts.error && `${counts.error} error${counts.error === 1 ? '' : 's'}`, counts.warning && `${counts.warning} warning${counts.warning === 1 ? '' : 's'}`]
+            : [
+                counts.error && `${counts.error} error${counts.error === 1 ? '' : 's'}`,
+                counts.warning && `${counts.warning} warning${counts.warning === 1 ? '' : 's'}`,
+              ]
                 .filter(Boolean)
                 .join(' · ')}
         </button>
@@ -479,7 +555,14 @@ function PanelToggle({
 }) {
   const showing = side.open && side.tab === tab;
   return (
-    <Button size="sm" variant={showing ? 'default' : 'ghost'} icon={icon} aria-pressed={showing} title={showing ? 'Close the panel' : hint} onClick={() => onToggle(tab)}>
+    <Button
+      size="sm"
+      variant={showing ? 'default' : 'ghost'}
+      icon={icon}
+      aria-pressed={showing}
+      title={showing ? 'Close the panel' : hint}
+      onClick={() => onToggle(tab)}
+    >
       {label}
     </Button>
   );
@@ -487,14 +570,19 @@ function PanelToggle({
 
 // Descriptions of history steps, by the document after the step. The open history list
 // re-renders on every edit, and describing a step means diffing two documents.
-const stepDescriptions = new WeakMap<EditorDocument, { before: EditorDocument; registry: PluginRegistry; text: string }>();
+const stepDescriptions = new WeakMap<
+  EditorDocument,
+  { before: EditorDocument; registry: PluginRegistry; text: string }
+>();
 
 /** How a history step reads: its label, else a description of what it changed. */
 function describeStep(step: HistoryStep, registry: PluginRegistry): string {
   if (step.label) return step.label;
   const cached = stepDescriptions.get(step.after);
   if (cached && cached.before === step.before && cached.registry === registry) return cached.text;
-  const text = describeChange(step.before, step.after, { extensionLabel: (url) => registry.extensions.get(url)?.label });
+  const text = describeChange(step.before, step.after, {
+    extensionLabel: (url) => registry.extensions.get(url)?.label,
+  });
   stepDescriptions.set(step.after, { before: step.before, registry, text });
   return text;
 }
@@ -600,7 +688,17 @@ function HistoryButton({ kind, enabled }: { kind: 'undo' | 'redo'; enabled: bool
   );
 }
 
-function Dialog({ title, onClose, children, className }: { title: string; onClose: () => void; children: ReactNode; className?: string }) {
+function Dialog({
+  title,
+  onClose,
+  children,
+  className,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  className?: string;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -625,7 +723,12 @@ function ConfirmDialog({ options, onSettle }: { options: ConfirmOptions; onSettl
       {options.message && <p className="anvil-confirm-message">{options.message}</p>}
       <div className="anvil-dialog-actions">
         <Button onClick={() => onSettle(false)}>Cancel</Button>
-        <Button variant="primary" className={options.danger ? 'anvil-btn-destructive' : undefined} data-autofocus onClick={() => onSettle(true)}>
+        <Button
+          variant="primary"
+          className={options.danger ? 'anvil-btn-destructive' : undefined}
+          data-autofocus
+          onClick={() => onSettle(true)}
+        >
           {options.confirmLabel ?? 'OK'}
         </Button>
       </div>
@@ -670,7 +773,15 @@ function PasteDialog({ onClose, onImport }: { onClose: () => void; onImport: (te
   );
 }
 
-function ChooseDialog({ questionnaires, onChoose, onClose }: { questionnaires: Questionnaire[]; onChoose: (q: Questionnaire) => void; onClose: () => void }) {
+function ChooseDialog({
+  questionnaires,
+  onChoose,
+  onClose,
+}: {
+  questionnaires: Questionnaire[];
+  onChoose: (q: Questionnaire) => void;
+  onClose: () => void;
+}) {
   return (
     <Dialog title="Choose a Questionnaire" onClose={onClose}>
       <p className="anvil-field-hint">The Bundle contains {questionnaires.length} Questionnaires.</p>
@@ -679,7 +790,9 @@ function ChooseDialog({ questionnaires, onChoose, onClose }: { questionnaires: Q
           <li key={i}>
             <button type="button" className="anvil-choice" onClick={() => onChoose(q)}>
               <strong>{q.title ?? q.name ?? `Questionnaire ${i + 1}`}</strong>
-              <span className="anvil-muted">{[q.url, q.version, `${q.item?.length ?? 0} items`].filter(Boolean).join(' · ')}</span>
+              <span className="anvil-muted">
+                {[q.url, q.version, `${q.item?.length ?? 0} items`].filter(Boolean).join(' · ')}
+              </span>
             </button>
           </li>
         ))}

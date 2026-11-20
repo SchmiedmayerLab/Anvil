@@ -140,7 +140,8 @@ export function whyCannotIndent(doc: EditorDocument, uid: string): string | unde
   const loc = findItem(doc, uid);
   if (!loc) return 'The item no longer exists';
   if (loc.index === 0) return 'There is no item above it at this level';
-  if (loc.siblings[loc.index - 1]!.data.type === 'display') return 'The item above is a display item, and display items cannot contain other items';
+  if (loc.siblings[loc.index - 1]!.data.type === 'display')
+    return 'The item above is a display item, and display items cannot contain other items';
   return undefined;
 }
 

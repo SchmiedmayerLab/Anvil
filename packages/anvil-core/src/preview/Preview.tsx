@@ -44,7 +44,15 @@ function PreviewItem({ item, answers, setAnswers, enabled, showDisabled, depth }
   const renderer = registry.previewRendererFor(data);
   const select = () => store.select(item.uid);
   const children = item.children.map((child) => (
-    <PreviewItem key={child.uid} item={child} answers={answers} setAnswers={setAnswers} enabled={enabled} showDisabled={showDisabled} depth={depth + 1} />
+    <PreviewItem
+      key={child.uid}
+      item={child}
+      answers={answers}
+      setAnswers={setAnswers}
+      enabled={enabled}
+      showDisabled={showDisabled}
+      depth={depth + 1}
+    />
   ));
 
   const className = cx('anvil-pv-item', `anvil-pv-${data.type}`, !isEnabled && 'anvil-pv-disabled');
@@ -61,7 +69,12 @@ function PreviewItem({ item, answers, setAnswers, enabled, showDisabled, depth }
     <>
       {data.prefix && <span className="anvil-pv-prefix">{data.prefix} </span>}
       {data.text ?? <span className="anvil-muted">{data.linkId}</span>}
-      {data.required && <span className="anvil-pv-required" aria-label="required"> *</span>}
+      {data.required && (
+        <span className="anvil-pv-required" aria-label="required">
+          {' '}
+          *
+        </span>
+      )}
     </>
   );
   const Control = renderer?.component ?? DefaultControl;
@@ -125,7 +138,11 @@ export function Preview() {
   return (
     <div className="anvil-preview">
       <div className="anvil-panel-toolbar">
-        <Checkbox label="Show hidden by conditions" checked={showDisabled} onChange={(v) => setShowDisabled(v === true)} />
+        <Checkbox
+          label="Show hidden by conditions"
+          checked={showDisabled}
+          onChange={(v) => setShowDisabled(v === true)}
+        />
         <Button size="sm" icon={RotateCcw} onClick={() => setAnswerMap(initialAnswerMap(doc.items))}>
           Reset answers
         </Button>
@@ -134,7 +151,15 @@ export function Preview() {
         {doc.data.title && <h2 className="anvil-pv-title">{doc.data.title}</h2>}
         {doc.items.length === 0 && <p className="anvil-muted">Add items to see them here.</p>}
         {doc.items.map((item) => (
-          <PreviewItem key={item.uid} item={item} answers={answers} setAnswers={setAnswers} enabled={enabled} showDisabled={showDisabled} depth={0} />
+          <PreviewItem
+            key={item.uid}
+            item={item}
+            answers={answers}
+            setAnswers={setAnswers}
+            enabled={enabled}
+            showDisabled={showDisabled}
+            depth={0}
+          />
         ))}
       </form>
     </div>

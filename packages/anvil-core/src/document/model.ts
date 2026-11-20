@@ -6,12 +6,7 @@
 // SPDX-License-Identifier: MIT
 //
 
-import type {
-  Questionnaire,
-  QuestionnaireFields,
-  QuestionnaireItem,
-  QuestionnaireItemFields,
-} from '../fhir/types';
+import type { Questionnaire, QuestionnaireFields, QuestionnaireItem, QuestionnaireItemFields } from '../fhir/types';
 
 /** An item's own FHIR data, without its children. */
 export type ItemData = QuestionnaireItemFields;

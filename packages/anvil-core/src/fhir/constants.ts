@@ -48,15 +48,7 @@ export const ITEM_TYPE_LABELS: Record<QuestionnaireItemType, string> = {
 
 export const PUBLICATION_STATUSES = ['draft', 'active', 'retired', 'unknown'] as const;
 
-export const ENABLE_WHEN_OPERATORS: readonly EnableWhenOperator[] = [
-  'exists',
-  '=',
-  '!=',
-  '>',
-  '<',
-  '>=',
-  '<=',
-];
+export const ENABLE_WHEN_OPERATORS: readonly EnableWhenOperator[] = ['exists', '=', '!=', '>', '<', '>=', '<='];
 
 /** Items that carry an answer (everything except `group` and `display`). */
 export function isQuestionType(type: QuestionnaireItemType | string | undefined): boolean {

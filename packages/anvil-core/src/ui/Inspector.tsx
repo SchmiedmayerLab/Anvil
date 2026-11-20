@@ -48,22 +48,41 @@ function FieldSlot({ field, children }: { field: ItemField | QuestionnaireField;
   );
 }
 
-const claimed = (fields: ReadonlyArray<{ extensionUrls?: string[] }>) => new Set(fields.flatMap((f) => f.extensionUrls ?? []));
+const claimed = (fields: ReadonlyArray<{ extensionUrls?: string[] }>) =>
+  new Set(fields.flatMap((f) => f.extensionUrls ?? []));
 
 interface SectionGroup<F> {
   section: SectionDefinition;
   fields: F[];
 }
 
-function groupBySection<F extends { section: string }>(sections: SectionDefinition[], fields: F[], target: 'item' | 'questionnaire'): Array<SectionGroup<F>> {
-  const groups: Array<SectionGroup<F>> = sections.map((section) => ({ section, fields: fields.filter((f) => f.section === section.id) }));
+function groupBySection<F extends { section: string }>(
+  sections: SectionDefinition[],
+  fields: F[],
+  target: 'item' | 'questionnaire',
+): Array<SectionGroup<F>> {
+  const groups: Array<SectionGroup<F>> = sections.map((section) => ({
+    section,
+    fields: fields.filter((f) => f.section === section.id),
+  }));
   const known = new Set(sections.map((s) => s.id));
   const orphans = fields.filter((f) => !known.has(f.section));
-  if (orphans.length > 0) groups.push({ section: { id: '__other', label: 'Other', order: 85, target }, fields: orphans });
+  if (orphans.length > 0)
+    groups.push({ section: { id: '__other', label: 'Other', order: 85, target }, fields: orphans });
   return groups.filter((g) => g.fields.length > 0).sort((a, b) => (a.section.order ?? 100) - (b.section.order ?? 100));
 }
 
-function Section({ section, open, onToggle, children }: { section: SectionDefinition; open: boolean; onToggle: () => void; children: ReactNode }) {
+function Section({
+  section,
+  open,
+  onToggle,
+  children,
+}: {
+  section: SectionDefinition;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
   return (
     <section className={cx('anvil-section', !open && 'anvil-section-closed')} data-section={section.id}>
       <button type="button" className="anvil-section-header" aria-expanded={open} onClick={onToggle}>
@@ -136,7 +155,12 @@ function ItemInspector({ uid, sectionState }: { uid: string; sectionState: Retur
         </div>
       </div>
       {groups.map(({ section, fields: list }) => (
-        <Section key={section.id} section={section} open={sectionState.isOpen(section)} onToggle={() => sectionState.toggle(section)}>
+        <Section
+          key={section.id}
+          section={section}
+          open={sectionState.isOpen(section)}
+          onToggle={() => sectionState.toggle(section)}
+        >
           {list.map((f) => {
             const Field = f.component;
             return (
@@ -166,12 +190,22 @@ function QuestionnaireInspector({ sectionState }: { sectionState: ReturnType<typ
         </div>
       </div>
       {groups.map(({ section, fields: list }) => (
-        <Section key={section.id} section={section} open={sectionState.isOpen(section)} onToggle={() => sectionState.toggle(section)}>
+        <Section
+          key={section.id}
+          section={section}
+          open={sectionState.isOpen(section)}
+          onToggle={() => sectionState.toggle(section)}
+        >
           {list.map((f) => {
             const Field = f.component;
             return (
               <FieldSlot key={f.id} field={f}>
-                <Field data={doc.data} document={doc} update={(recipe, options) => store.updateRoot(recipe, options)} registry={registry} />
+                <Field
+                  data={doc.data}
+                  document={doc}
+                  update={(recipe, options) => store.updateRoot(recipe, options)}
+                  registry={registry}
+                />
               </FieldSlot>
             );
           })}
@@ -199,10 +233,14 @@ function useInspectorFlash(container: RefObject<HTMLElement | null>, selection: 
     const { targets, unmatched } = matchFlashPaths(root, flash.paths);
     if (flash.uid !== undefined && flash.uid === selection) {
       const item = selection ? findItem(doc, selection)?.item : undefined;
-      const fields: Array<ItemField | QuestionnaireField> = item ? registry.itemFieldsFor(item.data, doc) : registry.questionnaireFieldsFor(doc.data, doc);
+      const fields: Array<ItemField | QuestionnaireField> = item
+        ? registry.itemFieldsFor(item.data, doc)
+        : registry.questionnaireFieldsFor(doc.data, doc);
       // Elements whose changes no marked element showed (all of them when the change has no paths).
       const scope = `${selection ?? 'root'}/`;
-      const left = new Set(unmatched.filter((p) => p.startsWith(scope)).map((p) => /^[^.[]+/.exec(p.slice(scope.length))?.[0]));
+      const left = new Set(
+        unmatched.filter((p) => p.startsWith(scope)).map((p) => /^[^.[]+/.exec(p.slice(scope.length))?.[0]),
+      );
       const all = flash.paths.length === 0;
       const rest: Flash = {
         ...flash,

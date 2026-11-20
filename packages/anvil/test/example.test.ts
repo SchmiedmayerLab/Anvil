@@ -6,7 +6,13 @@
 // SPDX-License-Identifier: MIT
 //
 
-import { createRegistry, defaultPlugins, prepareForExport, validateQuestionnaire, type Questionnaire } from 'anvil-core';
+import {
+  createRegistry,
+  defaultPlugins,
+  prepareForExport,
+  validateQuestionnaire,
+  type Questionnaire,
+} from 'anvil-core';
 import example from '../src/examples/wellbeing-check-in.json';
 import { appPlugins } from '../src/plugins';
 

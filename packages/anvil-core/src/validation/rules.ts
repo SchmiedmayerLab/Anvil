@@ -52,7 +52,13 @@ function checkLinkIds(ctx: ValidationContext): ValidationIssue[] {
     if (visits.length < 2) continue;
     for (const v of visits) {
       issues.push(
-        itemIssue(v, 'error', 'que-2', `linkId "${linkId}" is used by ${visits.length} items; linkIds must be unique`, 'linkId'),
+        itemIssue(
+          v,
+          'error',
+          'que-2',
+          `linkId "${linkId}" is used by ${visits.length} items; linkIds must be unique`,
+          'linkId',
+        ),
       );
     }
   }
@@ -93,7 +99,11 @@ function checkItemInvariants(ctx: ValidationContext): ValidationIssue[] {
       add('que-10', `Maximum length cannot be set on a ${type} item`, 'maxLength');
     }
     if (nonEmpty(item.answerOption) && nonEmpty(item.initial)) {
-      add('que-11', 'An item with answer options marks defaults with "initially selected", not initial values', 'initial');
+      add(
+        'que-11',
+        'An item with answer options marks defaults with "initially selected", not initial values',
+        'initial',
+      );
     }
     if (item.repeats !== true && Array.isArray(item.initial) && item.initial.length > 1) {
       add('que-13', 'Only repeating items can have more than one initial value', 'initial');
@@ -115,7 +125,13 @@ function checkValues(ctx: ValidationContext): ValidationIssue[] {
         const t = key.slice(5) as ValueType;
         if (!allowed.includes(t)) {
           issues.push(
-            itemIssue(v, 'error', 'anvil.initial.type', `A ${item.type} item cannot have a value${t} initial value`, `initial[${i}].${key}`),
+            itemIssue(
+              v,
+              'error',
+              'anvil.initial.type',
+              `A ${item.type} item cannot have a value${t} initial value`,
+              `initial[${i}].${key}`,
+            ),
           );
         }
       }
@@ -133,24 +149,48 @@ function checkValues(ctx: ValidationContext): ValidationIssue[] {
         const expected = allowedInitialTypes(item.type);
         if (!expected.includes(t as ValueType)) {
           issues.push(
-            itemIssue(v, 'error', 'anvil.answerOption.type', `Answer options of a ${item.type} item cannot be value${t}`, `answerOption[${i}].${key}`),
+            itemIssue(
+              v,
+              'error',
+              'anvil.answerOption.type',
+              `Answer options of a ${item.type} item cannot be value${t}`,
+              `answerOption[${i}].${key}`,
+            ),
           );
         }
       }
       if (t === 'Coding' && !(value as { code?: string })?.code) {
-        issues.push(itemIssue(v, 'warning', 'anvil.answerOption.code', 'Answer option has no code', `answerOption[${i}].valueCoding`));
+        issues.push(
+          itemIssue(
+            v,
+            'warning',
+            'anvil.answerOption.code',
+            'Answer option has no code',
+            `answerOption[${i}].valueCoding`,
+          ),
+        );
       }
       if (seen.some((s) => s.type === t && valuesEqual(t, s.value, value))) {
-        issues.push(itemIssue(v, 'warning', 'anvil.answerOption.duplicate', 'Duplicate answer option', `answerOption[${i}]`));
+        issues.push(
+          itemIssue(v, 'warning', 'anvil.answerOption.duplicate', 'Duplicate answer option', `answerOption[${i}]`),
+        );
       }
       seen.push({ type: t, value });
     });
 
     if (options.length > 1 && item.repeats !== true) {
-      const selected = objectsOf<{ initialSelected?: unknown }>(options).filter((o) => o.initialSelected === true).length;
+      const selected = objectsOf<{ initialSelected?: unknown }>(options).filter(
+        (o) => o.initialSelected === true,
+      ).length;
       if (selected > 1) {
         issues.push(
-          itemIssue(v, 'error', 'anvil.answerOption.initialSelected', 'Only repeating items can have more than one initially selected option', 'answerOption'),
+          itemIssue(
+            v,
+            'error',
+            'anvil.answerOption.initialSelected',
+            'Only repeating items can have more than one initially selected option',
+            'answerOption',
+          ),
         );
       }
     }
@@ -164,7 +204,15 @@ function checkEnableWhen(ctx: ValidationContext): ValidationIssue[] {
   for (const v of ctx.items) {
     const conditions = Array.isArray(v.item.enableWhen) ? v.item.enableWhen : [];
     if (conditions.length > 1 && !has(v.item.enableBehavior)) {
-      issues.push(itemIssue(v, 'error', 'que-12', 'With more than one condition, choose whether all or any must hold', 'enableBehavior'));
+      issues.push(
+        itemIssue(
+          v,
+          'error',
+          'que-12',
+          'With more than one condition, choose whether all or any must hold',
+          'enableBehavior',
+        ),
+      );
     }
     conditions.forEach((ew, i) => {
       if (typeof ew !== 'object' || ew === null) return;
@@ -172,30 +220,66 @@ function checkEnableWhen(ctx: ValidationContext): ValidationIssue[] {
       const answerKey = choiceKeys(ew, 'answer')[0];
       const answerType = answerKey?.slice('answer'.length) as ValueType | undefined;
       if (ew.operator === 'exists' && answerKey && answerKey !== 'answerBoolean') {
-        issues.push(itemIssue(v, 'error', 'que-7', 'The "exists" operator needs a true/false answer', `${sub}.${answerKey}`));
+        issues.push(
+          itemIssue(v, 'error', 'que-7', 'The "exists" operator needs a true/false answer', `${sub}.${answerKey}`),
+        );
       }
       if (typeof ew.question !== 'string' || !ew.question) return; // reported by the structure check
       const targets = ctx.itemsByLinkId.get(ew.question);
       if (!targets) {
-        issues.push(itemIssue(v, 'error', 'anvil.enableWhen.unknown-question', `Condition refers to "${ew.question}", which is not a linkId in this questionnaire`, `${sub}.question`));
+        issues.push(
+          itemIssue(
+            v,
+            'error',
+            'anvil.enableWhen.unknown-question',
+            `Condition refers to "${ew.question}", which is not a linkId in this questionnaire`,
+            `${sub}.question`,
+          ),
+        );
         return;
       }
       const target = targets[0]!.item;
       if (target === v.item) {
-        issues.push(itemIssue(v, 'warning', 'anvil.enableWhen.self', 'Condition refers to the item itself', `${sub}.question`));
+        issues.push(
+          itemIssue(v, 'warning', 'anvil.enableWhen.self', 'Condition refers to the item itself', `${sub}.question`),
+        );
       }
       if (!isQuestionType(target.type)) {
-        issues.push(itemIssue(v, 'error', 'anvil.enableWhen.not-a-question', `Condition refers to "${ew.question}", a ${target.type} item that has no answer`, `${sub}.question`));
+        issues.push(
+          itemIssue(
+            v,
+            'error',
+            'anvil.enableWhen.not-a-question',
+            `Condition refers to "${ew.question}", a ${target.type} item that has no answer`,
+            `${sub}.question`,
+          ),
+        );
         return;
       }
       if (!answerType || ew.operator === 'exists') return;
       const allowed = allowedEnableWhenAnswerTypes(target.type as QuestionnaireItemType);
       if (!allowed.includes(answerType)) {
-        issues.push(itemIssue(v, 'warning', 'anvil.enableWhen.answer-type', `"${ew.question}" is a ${target.type} question; comparing it with a ${answerType} never matches`, `${sub}.${answerKey}`));
+        issues.push(
+          itemIssue(
+            v,
+            'warning',
+            'anvil.enableWhen.answer-type',
+            `"${ew.question}" is a ${target.type} question; comparing it with a ${answerType} never matches`,
+            `${sub}.${answerKey}`,
+          ),
+        );
         return;
       }
       if (!operatorsForAnswerType(answerType).includes(ew.operator)) {
-        issues.push(itemIssue(v, 'warning', 'anvil.enableWhen.operator', `Operator "${ew.operator}" cannot compare ${answerType} values`, `${sub}.operator`));
+        issues.push(
+          itemIssue(
+            v,
+            'warning',
+            'anvil.enableWhen.operator',
+            `Operator "${ew.operator}" cannot compare ${answerType} values`,
+            `${sub}.operator`,
+          ),
+        );
       }
       const options = objectsOf<QuestionnaireAnswerOption>(target.answerOption);
       if (options.length > 0 && target.type === 'choice' && (ew.operator === '=' || ew.operator === '!=')) {
@@ -204,15 +288,34 @@ function checkEnableWhen(ctx: ValidationContext): ValidationIssue[] {
           return k?.slice(5) === answerType && valuesEqual(answerType, o[k], ew[answerKey!]);
         });
         if (!match) {
-          issues.push(itemIssue(v, 'warning', 'anvil.enableWhen.no-such-option', `The answer is not one of "${ew.question}"'s answer options`, `${sub}.${answerKey}`));
+          issues.push(
+            itemIssue(
+              v,
+              'warning',
+              'anvil.enableWhen.no-such-option',
+              `The answer is not one of "${ew.question}"'s answer options`,
+              `${sub}.${answerKey}`,
+            ),
+          );
         }
       }
-      const valueSet = target.type === 'choice' && options.length === 0 ? resolveValueSet(ctx.questionnaire, target.answerValueSet) : undefined;
+      const valueSet =
+        target.type === 'choice' && options.length === 0
+          ? resolveValueSet(ctx.questionnaire, target.answerValueSet)
+          : undefined;
       const codes = valueSet ? valueSetCodings(valueSet) : [];
       if (codes.length > 0 && (ew.operator === '=' || ew.operator === '!=')) {
         const match = answerType === 'Coding' && codes.some((c) => valuesEqual('Coding', c, ew.answerCoding));
         if (!match) {
-          issues.push(itemIssue(v, 'warning', 'anvil.enableWhen.no-such-option', `The answer is not in "${ew.question}"'s value set ${String(target.answerValueSet)}`, `${sub}.${answerKey}`));
+          issues.push(
+            itemIssue(
+              v,
+              'warning',
+              'anvil.enableWhen.no-such-option',
+              `The answer is not in "${ew.question}"'s value set ${String(target.answerValueSet)}`,
+              `${sub}.${answerKey}`,
+            ),
+          );
         }
       }
     });
@@ -224,7 +327,12 @@ function checkEnableWhen(ctx: ValidationContext): ValidationIssue[] {
 function checkAuthoring(ctx: ValidationContext): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   if (ctx.items.length === 0) {
-    issues.push({ severity: 'info', code: 'anvil.empty', path: 'Questionnaire.item', message: 'The questionnaire has no items yet' });
+    issues.push({
+      severity: 'info',
+      code: 'anvil.empty',
+      path: 'Questionnaire.item',
+      message: 'The questionnaire has no items yet',
+    });
   }
   for (const v of ctx.items) {
     const { item } = v;
@@ -234,11 +342,31 @@ function checkAuthoring(ctx: ValidationContext): ValidationIssue[] {
     if (item.type === 'display' && !item.text) {
       issues.push(itemIssue(v, 'warning', 'anvil.item.no-text', 'Display item has no text', 'text'));
     }
-    if ((item.type === 'choice' || item.type === 'open-choice') && !nonEmpty(item.answerOption) && !has(item.answerValueSet)) {
-      issues.push(itemIssue(v, 'warning', 'anvil.choice.no-options', 'Choice question has no answer options or answer value set', 'answerOption'));
+    if (
+      (item.type === 'choice' || item.type === 'open-choice') &&
+      !nonEmpty(item.answerOption) &&
+      !has(item.answerValueSet)
+    ) {
+      issues.push(
+        itemIssue(
+          v,
+          'warning',
+          'anvil.choice.no-options',
+          'Choice question has no answer options or answer value set',
+          'answerOption',
+        ),
+      );
     }
   }
   return issues;
 }
 
-export const CORE_RULES = [checkName, checkLinkIds, checkItemInvariants, checkValues, checkEnableWhen, checkContained, checkAuthoring];
+export const CORE_RULES = [
+  checkName,
+  checkLinkIds,
+  checkItemInvariants,
+  checkValues,
+  checkEnableWhen,
+  checkContained,
+  checkAuthoring,
+];

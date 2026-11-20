@@ -64,7 +64,9 @@ export const COMMON_UCUM_UNITS: ReadonlyArray<{ code: string; display: string }>
 
 /** Positions of the unitOption extensions in the item's extension list. */
 function unitOptionIndices(item: ItemData): number[] {
-  return (Array.isArray(item.extension) ? item.extension : []).flatMap((e, i) => (e?.url === UNIT_OPTION_URL ? [i] : []));
+  return (Array.isArray(item.extension) ? item.extension : []).flatMap((e, i) =>
+    e?.url === UNIT_OPTION_URL ? [i] : [],
+  );
 }
 
 export function hasUnits(item: ItemData): boolean {
@@ -119,7 +121,11 @@ function UnitOptionsField({ item, uid, update }: ItemFieldProps) {
   return (
     <Field
       label="Units"
-      hint={indices.length === 0 ? 'Without units, respondents can type any unit. UCUM codes such as kg or [lb_av] work best.' : undefined}
+      hint={
+        indices.length === 0
+          ? 'Without units, respondents can type any unit. UCUM codes such as kg or [lb_av] work best.'
+          : undefined
+      }
       issues={issues.filter((i) => i.code === 'std.unit.both' || i.code === 'std.unit.type')}
     >
       <datalist id={listId}>
@@ -151,56 +157,58 @@ function UnitOptionsField({ item, uid, update }: ItemFieldProps) {
         </div>
       )}
       <ReorderList className="anvil-option-list" count={indices.length} onMove={moveUnit}>
-        {(reorder) => indices.map((n, k) => {
-          const unit = units[k]!;
-          return (
-            <li key={n} {...reorder.rowProps(k, 'anvil-option')} data-flash-path={flashPath(uid, `extension[${n}]`)}>
-              <div className="anvil-option-main">
-                <DragHandle label={`Move unit ${k + 1}`} {...reorder.handleProps(k)} />
-                <TextInput
-                  aria-label={`Unit ${k + 1} code`}
-                  placeholder="code, e.g. kg"
-                  monospace
-                  list={listId}
-                  value={unit.code}
-                  onChange={(v) =>
-                    editUnit(n, (c) => {
-                      if (v === undefined) delete c.code;
-                      else c.code = v;
-                      // Picking a suggestion fills in its display text.
-                      const known = COMMON_UCUM_UNITS.find((u) => u.code === v);
-                      if (known && !c.display && (c.system ?? UCUM_SYSTEM) === UCUM_SYSTEM) c.display = known.display;
-                    })
-                  }
-                />
-                <TextInput
-                  aria-label={`Unit ${k + 1} display`}
-                  placeholder="shown as"
-                  value={unit.display}
-                  onChange={(v) =>
-                    editUnit(n, (c) => {
-                      if (v === undefined) delete c.display;
-                      else c.display = v;
-                    })
-                  }
-                />
-                <div className="anvil-row-actions">
-                  <IconButton
-                    icon={Trash2}
-                    label="Remove unit"
-                    onClick={() =>
-                      update((d) => {
-                        d.extension!.splice(n, 1);
-                        if (d.extension!.length === 0) delete d.extension;
+        {(reorder) =>
+          indices.map((n, k) => {
+            const unit = units[k]!;
+            return (
+              <li key={n} {...reorder.rowProps(k, 'anvil-option')} data-flash-path={flashPath(uid, `extension[${n}]`)}>
+                <div className="anvil-option-main">
+                  <DragHandle label={`Move unit ${k + 1}`} {...reorder.handleProps(k)} />
+                  <TextInput
+                    aria-label={`Unit ${k + 1} code`}
+                    placeholder="code, e.g. kg"
+                    monospace
+                    list={listId}
+                    value={unit.code}
+                    onChange={(v) =>
+                      editUnit(n, (c) => {
+                        if (v === undefined) delete c.code;
+                        else c.code = v;
+                        // Picking a suggestion fills in its display text.
+                        const known = COMMON_UCUM_UNITS.find((u) => u.code === v);
+                        if (known && !c.display && (c.system ?? UCUM_SYSTEM) === UCUM_SYSTEM) c.display = known.display;
                       })
                     }
                   />
+                  <TextInput
+                    aria-label={`Unit ${k + 1} display`}
+                    placeholder="shown as"
+                    value={unit.display}
+                    onChange={(v) =>
+                      editUnit(n, (c) => {
+                        if (v === undefined) delete c.display;
+                        else c.display = v;
+                      })
+                    }
+                  />
+                  <div className="anvil-row-actions">
+                    <IconButton
+                      icon={Trash2}
+                      label="Remove unit"
+                      onClick={() =>
+                        update((d) => {
+                          d.extension!.splice(n, 1);
+                          if (d.extension!.length === 0) delete d.extension;
+                        })
+                      }
+                    />
+                  </div>
                 </div>
-              </div>
-              <IssueMessages issues={issues.filter((i) => issueIsAt(i, `extension[${n}]`))} />
-            </li>
-          );
-        })}
+                <IssueMessages issues={issues.filter((i) => issueIsAt(i, `extension[${n}]`))} />
+              </li>
+            );
+          })
+        }
       </ReorderList>
       <div>
         <Button size="sm" icon={Plus} onClick={add}>
@@ -219,24 +227,38 @@ function UnitValueSetField({ item, uid, update, document }: ItemFieldProps) {
   const issues = useItemIssues(uid).filter((i) => at >= 0 && issueIsAt(i, `extension[${at}]`));
   const local = resolveContained(document.data, value);
   return (
-    <Field label="Unit value set" htmlFor={id} hint={local ? undefined : 'Instead of listing units, take them from a value set'} issues={issues}>
+    <Field
+      label="Unit value set"
+      htmlFor={id}
+      hint={local ? undefined : 'Instead of listing units, take them from a value set'}
+      issues={issues}
+    >
       <ValueSetPicker
         id={id}
         value={value}
         onChange={(v) =>
-          update((d) => (v === undefined ? removeExtension(d, UNIT_VALUE_SET_URL) : setExtensionValue(d, UNIT_VALUE_SET_URL, 'Canonical', v)), {
-            coalesce: `${uid}:unitValueSet`,
-          })
+          update(
+            (d) =>
+              v === undefined
+                ? removeExtension(d, UNIT_VALUE_SET_URL)
+                : setExtensionValue(d, UNIT_VALUE_SET_URL, 'Canonical', v),
+            {
+              coalesce: `${uid}:unitValueSet`,
+            },
+          )
         }
         onCreate={() =>
-          store.update((doc) => {
-            const loc = findItem(doc, uid);
-            if (!loc) return;
-            const vsId = addValueSet(doc, `${loc.item.data.linkId || 'item'}-units`);
-            const vs = doc.data.contained!.at(-1);
-            if (isValueSet(vs)) vs.compose = { include: [{ system: UCUM_SYSTEM, concept: [] }] };
-            setExtensionValue(loc.item.data, UNIT_VALUE_SET_URL, 'Canonical', localReference(vsId));
-          }, { label: `Created a unit value set for ${itemName({ uid, data: item, children: [] })}` })
+          store.update(
+            (doc) => {
+              const loc = findItem(doc, uid);
+              if (!loc) return;
+              const vsId = addValueSet(doc, `${loc.item.data.linkId || 'item'}-units`);
+              const vs = doc.data.contained!.at(-1);
+              if (isValueSet(vs)) vs.compose = { include: [{ system: UCUM_SYSTEM, concept: [] }] };
+              setExtensionValue(loc.item.data, UNIT_VALUE_SET_URL, 'Canonical', localReference(vsId));
+            },
+            { label: `Created a unit value set for ${itemName({ uid, data: item, children: [] })}` },
+          )
         }
       />
       {local && isValueSet(local.resource) && <ValueSetEditor index={local.index} />}
@@ -272,11 +294,21 @@ export function validateUnits(ctx: ValidationContext): ValidationIssue[] {
     if (indices.length === 0 && vsAt < 0) continue;
     const first = `extension[${indices[0] ?? vsAt}]`;
     if (item.type !== 'quantity') {
-      issues.push(itemIssue(v, 'warning', 'std.unit.type', `Units only apply to quantity questions, not ${item.type}`, first));
+      issues.push(
+        itemIssue(v, 'warning', 'std.unit.type', `Units only apply to quantity questions, not ${item.type}`, first),
+      );
       continue;
     }
     if (indices.length > 0 && vsAt >= 0) {
-      issues.push(itemIssue(v, 'warning', 'std.unit.both', 'Use either a list of units or a unit value set, not both', `extension[${vsAt}]`));
+      issues.push(
+        itemIssue(
+          v,
+          'warning',
+          'std.unit.both',
+          'Use either a list of units or a unit value set, not both',
+          `extension[${vsAt}]`,
+        ),
+      );
     }
     const seen = new Set<string>();
     for (const n of indices) {
@@ -286,7 +318,10 @@ export function validateUnits(ctx: ValidationContext): ValidationIssue[] {
         continue;
       }
       const key = `${c.system ?? ''}|${c.code}`;
-      if (seen.has(key)) issues.push(itemIssue(v, 'warning', 'std.unitOption.duplicate', `Unit "${c.code}" is listed twice`, `extension[${n}]`));
+      if (seen.has(key))
+        issues.push(
+          itemIssue(v, 'warning', 'std.unitOption.duplicate', `Unit "${c.code}" is listed twice`, `extension[${n}]`),
+        );
       seen.add(key);
     }
     const units = unitChoices(item, { data: ctx.questionnaire, items: [] });
@@ -294,8 +329,19 @@ export function validateUnits(ctx: ValidationContext): ValidationIssue[] {
     (Array.isArray(item.initial) ? item.initial : []).forEach((init, i) => {
       const q = init?.valueQuantity as Quantity | undefined;
       if (!q || typeof q !== 'object' || (!q.code && !q.unit)) return;
-      const known = units.some((u) => (q.code ? u.code === q.code && (!q.system || !u.system || q.system === u.system) : unitLabel(u) === q.unit));
-      if (!known) issues.push(itemIssue(v, 'warning', 'std.unit.initial', 'The initial value uses a unit that is not one of the units', `initial[${i}]`));
+      const known = units.some((u) =>
+        q.code ? u.code === q.code && (!q.system || !u.system || q.system === u.system) : unitLabel(u) === q.unit,
+      );
+      if (!known)
+        issues.push(
+          itemIssue(
+            v,
+            'warning',
+            'std.unit.initial',
+            'The initial value uses a unit that is not one of the units',
+            `initial[${i}]`,
+          ),
+        );
     });
   }
   return issues;
@@ -315,7 +361,12 @@ export function QuantityWithUnitsControl(props: PreviewItemProps) {
     setAnswers(
       value === undefined
         ? []
-        : [{ type: 'Quantity', value: { value, unit: unitLabel(unit), ...(unit.system ? { system: unit.system } : {}), code: unit.code } }],
+        : [
+            {
+              type: 'Quantity',
+              value: { value, unit: unitLabel(unit), ...(unit.system ? { system: unit.system } : {}), code: unit.code },
+            },
+          ],
     );
   return (
     <span className="anvil-pv-quantity-input">

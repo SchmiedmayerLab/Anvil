@@ -11,7 +11,12 @@ import { useId, useState } from 'react';
 import { convertStringOptionsToCodes, hasStringOptions, type CodeConversion } from '../../document/codes';
 import { itemName } from '../../document/diff';
 import { findItem } from '../../document/tree';
-import { addValueSet, canMoveOptionsToValueSet, moveOptionsToValueSet, type ValueSetMove } from '../../document/valueSets';
+import {
+  addValueSet,
+  canMoveOptionsToValueSet,
+  moveOptionsToValueSet,
+  type ValueSetMove,
+} from '../../document/valueSets';
 import type { ItemData } from '../../document/model';
 import { allowedInitialTypes, ANSWER_LIST_ITEM_TYPES, ANSWER_OPTION_VALUE_TYPES } from '../../fhir/constants';
 import type { Coding, QuestionnaireAnswerOption, ValueType } from '../../fhir/types';
@@ -69,11 +74,14 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
   if (types.length === 0 && options.length === 0) return null;
 
   const setOptions = (fn: (draft: QuestionnaireAnswerOption[]) => void, merge = false) =>
-    update((d) => {
-      d.answerOption ??= [];
-      fn(d.answerOption);
-      if (d.answerOption.length === 0) delete d.answerOption;
-    }, merge ? coalesce : undefined);
+    update(
+      (d) => {
+        d.answerOption ??= [];
+        fn(d.answerOption);
+        if (d.answerOption.length === 0) delete d.answerOption;
+      },
+      merge ? coalesce : undefined,
+    );
 
   // The item's type may have changed since the type was picked.
   const addType = [pickedType, presentType].find((t) => t !== undefined && types.includes(t)) ?? types[0] ?? 'Coding';
@@ -86,28 +94,41 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
 
   const convertToCodes = () => {
     let result: CodeConversion | undefined;
-    store.update((doc) => void (result = convertStringOptionsToCodes(doc, uid)), { label: `Converted the options of ${name} to codes` });
+    store.update((doc) => void (result = convertStringOptionsToCodes(doc, uid)), {
+      label: `Converted the options of ${name} to codes`,
+    });
     setPickedType(undefined);
     if (result && result.options > 0) notify('success', describeConversion(result));
   };
 
   const moveToValueSet = () => {
     let moved: ValueSetMove | undefined;
-    store.update((doc) => void (moved = moveOptionsToValueSet(doc, uid)), { label: `Moved the options of ${name} into a shared value set` });
+    store.update((doc) => void (moved = moveOptionsToValueSet(doc, uid)), {
+      label: `Moved the options of ${name} into a shared value set`,
+    });
     if (!moved) return;
     const converted = moved.conversion.options > 0 ? ' (text options became codes)' : '';
-    notify('success', `Moved ${moved.options === 1 ? '1 option' : `${moved.options} options`} into the value set #${moved.id}${converted}. Other questions can pick it now.`);
+    notify(
+      'success',
+      `Moved ${moved.options === 1 ? '1 option' : `${moved.options} options`} into the value set #${moved.id}${converted}. Other questions can pick it now.`,
+    );
   };
 
   return (
     <Field
       label="Answer options"
       issues={issues.filter((i) => !/answerOption\[\d+\]/.test(i.path))}
-      hint={item.type !== 'choice' && item.type !== 'open-choice' ? `Restricts the ${item.type} answer to these values` : undefined}
+      hint={
+        item.type !== 'choice' && item.type !== 'open-choice'
+          ? `Restricts the ${item.type} answer to these values`
+          : undefined
+      }
     >
       {hasStringOptions(item) && (
         <div className="anvil-callout anvil-callout-info">
-          <span>Text options have no code: responses store the text itself, so rewording an option changes the answer.</span>
+          <span>
+            Text options have no code: responses store the text itself, so rewording an option changes the answer.
+          </span>
           <Button size="sm" onClick={convertToCodes}>
             Convert to codes
           </Button>
@@ -134,89 +155,103 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
           />
         </div>
       )}
-      <ReorderList className="anvil-option-list" count={options.length} onMove={(from, to) => setOptions((list) => moveInArray(list, from, to))}>
-        {(reorder) => options.map((option, i) => {
-          const choice = getChoice(option, 'value');
-          const rowIssues = issues.filter((x) => x.path.includes(`answerOption[${i}]`));
-          return (
-            <li key={i} {...reorder.rowProps(i, 'anvil-option')} data-flash-path={flashPath(uid, `answerOption[${i}]`)}>
-              <div className="anvil-option-main">
-                <DragHandle label={`Move option ${i + 1}`} {...reorder.handleProps(i)} />
-                {choice?.type === 'Coding' ? (
-                  <>
-                    <TextInput
-                      aria-label={`Option ${i + 1} code`}
-                      placeholder="code"
-                      monospace
-                      value={(choice.value as Coding | undefined)?.code}
-                      onChange={(v) =>
+      <ReorderList
+        className="anvil-option-list"
+        count={options.length}
+        onMove={(from, to) => setOptions((list) => moveInArray(list, from, to))}
+      >
+        {(reorder) =>
+          options.map((option, i) => {
+            const choice = getChoice(option, 'value');
+            const rowIssues = issues.filter((x) => x.path.includes(`answerOption[${i}]`));
+            return (
+              <li
+                key={i}
+                {...reorder.rowProps(i, 'anvil-option')}
+                data-flash-path={flashPath(uid, `answerOption[${i}]`)}
+              >
+                <div className="anvil-option-main">
+                  <DragHandle label={`Move option ${i + 1}`} {...reorder.handleProps(i)} />
+                  {choice?.type === 'Coding' ? (
+                    <>
+                      <TextInput
+                        aria-label={`Option ${i + 1} code`}
+                        placeholder="code"
+                        monospace
+                        value={(choice.value as Coding | undefined)?.code}
+                        onChange={(v) =>
+                          setOptions((list) => {
+                            const c = (list[i]!.valueCoding ??= {});
+                            if (v === undefined) delete c.code;
+                            else c.code = v;
+                          }, true)
+                        }
+                      />
+                      <TextInput
+                        aria-label={`Option ${i + 1} display`}
+                        placeholder="display text"
+                        value={(choice.value as Coding | undefined)?.display}
+                        onChange={(v) =>
+                          setOptions((list) => {
+                            const c = (list[i]!.valueCoding ??= {});
+                            if (v === undefined) delete c.display;
+                            else c.display = v;
+                          }, true)
+                        }
+                      />
+                    </>
+                  ) : choice ? (
+                    <ValueInput
+                      aria-label={`Option ${i + 1}`}
+                      type={choice.type}
+                      value={choice.value}
+                      onChange={(v) => setOptions((list) => setChoice(list[i]!, 'value', choice.type, v), true)}
+                    />
+                  ) : (
+                    <span className="anvil-muted">No value</span>
+                  )}
+                  <label className="anvil-option-default" title="Initially selected">
+                    <input
+                      type="checkbox"
+                      checked={option.initialSelected === true}
+                      onChange={(e) =>
                         setOptions((list) => {
-                          const c = (list[i]!.valueCoding ??= {});
-                          if (v === undefined) delete c.code;
-                          else c.code = v;
-                        }, true)
+                          if (e.target.checked) list[i]!.initialSelected = true;
+                          else delete list[i]!.initialSelected;
+                        })
                       }
                     />
-                    <TextInput
-                      aria-label={`Option ${i + 1} display`}
-                      placeholder="display text"
-                      value={(choice.value as Coding | undefined)?.display}
-                      onChange={(v) =>
-                        setOptions((list) => {
-                          const c = (list[i]!.valueCoding ??= {});
-                          if (v === undefined) delete c.display;
-                          else c.display = v;
-                        }, true)
-                      }
+                    <span>default</span>
+                  </label>
+                  <div className="anvil-row-actions">
+                    <IconButton
+                      icon={Trash2}
+                      label="Remove option"
+                      onClick={() => setOptions((list) => void list.splice(i, 1))}
                     />
-                  </>
-                ) : choice ? (
-                  <ValueInput
-                    aria-label={`Option ${i + 1}`}
-                    type={choice.type}
-                    value={choice.value}
-                    onChange={(v) => setOptions((list) => setChoice(list[i]!, 'value', choice.type, v), true)}
-                  />
-                ) : (
-                  <span className="anvil-muted">No value</span>
-                )}
-                <label className="anvil-option-default" title="Initially selected">
-                  <input
-                    type="checkbox"
-                    checked={option.initialSelected === true}
-                    onChange={(e) =>
+                  </div>
+                </div>
+                {choice?.type === 'Coding' && system === null && (
+                  <TextInput
+                    aria-label={`Option ${i + 1} system`}
+                    className="anvil-option-system"
+                    monospace
+                    placeholder="system"
+                    value={(choice.value as Coding | undefined)?.system}
+                    onChange={(v) =>
                       setOptions((list) => {
-                        if (e.target.checked) list[i]!.initialSelected = true;
-                        else delete list[i]!.initialSelected;
-                      })
+                        const c = (list[i]!.valueCoding ??= {});
+                        if (v === undefined) delete c.system;
+                        else c.system = v;
+                      }, true)
                     }
                   />
-                  <span>default</span>
-                </label>
-                <div className="anvil-row-actions">
-                  <IconButton icon={Trash2} label="Remove option" onClick={() => setOptions((list) => void list.splice(i, 1))} />
-                </div>
-              </div>
-              {choice?.type === 'Coding' && system === null && (
-                <TextInput
-                  aria-label={`Option ${i + 1} system`}
-                  className="anvil-option-system"
-                  monospace
-                  placeholder="system"
-                  value={(choice.value as Coding | undefined)?.system}
-                  onChange={(v) =>
-                    setOptions((list) => {
-                      const c = (list[i]!.valueCoding ??= {});
-                      if (v === undefined) delete c.system;
-                      else c.system = v;
-                    }, true)
-                  }
-                />
-              )}
-              <IssueMessages issues={rowIssues} />
-            </li>
-          );
-        })}
+                )}
+                <IssueMessages issues={rowIssues} />
+              </li>
+            );
+          })
+        }
       </ReorderList>
       <div className="anvil-row anvil-row-wrap">
         <Button size="sm" icon={Plus} onClick={addOption}>
@@ -232,7 +267,13 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
           />
         )}
         {canMoveOptionsToValueSet(item) && (
-          <Button size="sm" variant="ghost" icon={Library} title="Put these options in a value set that other questions can use too" onClick={moveToValueSet}>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={Library}
+            title="Put these options in a value set that other questions can use too"
+            onClick={moveToValueSet}
+          >
             Move to shared value set
           </Button>
         )}
@@ -256,7 +297,9 @@ export function AnswerValueSetField({ item, uid, update, document }: ItemFieldPr
         id={id}
         value={item.answerValueSet}
         onChange={(v) =>
-          update((d) => void (v === undefined ? delete d.answerValueSet : (d.answerValueSet = v)), { coalesce: `${uid}:answerValueSet` })
+          update((d) => void (v === undefined ? delete d.answerValueSet : (d.answerValueSet = v)), {
+            coalesce: `${uid}:answerValueSet`,
+          })
         }
         onCreate={() =>
           store.update(
@@ -325,7 +368,9 @@ export function InitialValuesField({ item, uid, update }: ItemFieldProps) {
           <Button
             size="sm"
             icon={Plus}
-            onClick={() => update((d) => void (d.initial ??= []).push({ [`value${addType}`]: defaultValueFor(addType) }))}
+            onClick={() =>
+              update((d) => void (d.initial ??= []).push({ [`value${addType}`]: defaultValueFor(addType) }))
+            }
           >
             {initial.length === 0 ? 'Set initial value' : 'Add initial value'}
           </Button>

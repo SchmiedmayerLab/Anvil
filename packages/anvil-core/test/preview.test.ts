@@ -34,8 +34,12 @@ describe('enableWhen evaluation', () => {
 
   it('matches codings by system and code', () => {
     const answers = new Map([['c', [{ type: 'Coding', value: { system: 's', code: 'a', display: 'A' } }]]]);
-    expect(evaluateCondition({ question: 'c', operator: '=', answerCoding: { system: 's', code: 'a' } }, answers)).toBe(true);
-    expect(evaluateCondition({ question: 'c', operator: '=', answerCoding: { system: 't', code: 'a' } }, answers)).toBe(false);
+    expect(evaluateCondition({ question: 'c', operator: '=', answerCoding: { system: 's', code: 'a' } }, answers)).toBe(
+      true,
+    );
+    expect(evaluateCondition({ question: 'c', operator: '=', answerCoding: { system: 't', code: 'a' } }, answers)).toBe(
+      false,
+    );
   });
 
   it('enables items from answers, ignoring answers of disabled items', () => {
@@ -56,6 +60,8 @@ describe('enableWhen evaluation', () => {
     expect(initialAnswers(doc.items[1]!.data)).toEqual([
       { type: 'Coding', value: { system: 'http://example.org/mood', code: 'ok', display: 'OK' } },
     ]);
-    expect(initialAnswers({ linkId: 'x', type: 'string', initial: [{ valueString: 'hi' }] })).toEqual([{ type: 'String', value: 'hi' }]);
+    expect(initialAnswers({ linkId: 'x', type: 'string', initial: [{ valueString: 'hi' }] })).toEqual([
+      { type: 'String', value: 'hi' },
+    ]);
   });
 });

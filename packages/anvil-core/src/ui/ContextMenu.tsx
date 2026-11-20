@@ -72,7 +72,10 @@ function MenuList({ entries, at, label, onDone, onBack }: ListProps) {
       left = at.x + width + MARGIN <= vw ? at.x : at.x - width;
       top = at.y + height + MARGIN <= vh ? at.y : at.y - height;
     }
-    setPosition({ left: Math.max(MARGIN, Math.min(left, vw - width - MARGIN)), top: Math.max(MARGIN, Math.min(top, vh - height - MARGIN)) });
+    setPosition({
+      left: Math.max(MARGIN, Math.min(left, vw - width - MARGIN)),
+      top: Math.max(MARGIN, Math.min(top, vh - height - MARGIN)),
+    });
     menuItems(el)[0]?.focus();
   }, [at]);
 
@@ -115,8 +118,14 @@ function MenuList({ entries, at, label, onDone, onBack }: ListProps) {
         onContextMenu={(e) => e.preventDefault()}
       >
         {entries.map((entry) => {
-          if (entry.kind === 'separator') return <div key={entry.id} className="anvil-menu-separator" role="separator" />;
-          if (entry.kind === 'heading') return <div key={entry.id} className="anvil-menu-heading">{entry.label}</div>;
+          if (entry.kind === 'separator')
+            return <div key={entry.id} className="anvil-menu-separator" role="separator" />;
+          if (entry.kind === 'heading')
+            return (
+              <div key={entry.id} className="anvil-menu-heading">
+                {entry.label}
+              </div>
+            );
           const Icon = entry.icon;
           return (
             <button
@@ -128,7 +137,11 @@ function MenuList({ entries, at, label, onDone, onBack }: ListProps) {
               disabled={entry.disabled}
               aria-haspopup={entry.submenu ? 'menu' : undefined}
               aria-expanded={entry.submenu ? open?.id === entry.id : undefined}
-              className={cx('anvil-menu-item', entry.danger && 'anvil-menu-danger', open?.id === entry.id && 'anvil-menu-open')}
+              className={cx(
+                'anvil-menu-item',
+                entry.danger && 'anvil-menu-danger',
+                open?.id === entry.id && 'anvil-menu-open',
+              )}
               onMouseEnter={(e) => {
                 // Hovering moves the keyboard focus too, so arrows continue from there.
                 if (!entry.disabled) e.currentTarget.focus();

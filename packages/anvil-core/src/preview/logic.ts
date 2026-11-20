@@ -54,7 +54,7 @@ export function evaluateCondition(condition: QuestionnaireEnableWhen, answers: A
   const given = answers.get(condition.question) ?? [];
   const key = choiceKeys(condition, 'answer')[0];
   if (condition.operator === 'exists') {
-    return (given.length > 0) === (condition.answerBoolean ?? true);
+    return given.length > 0 === (condition.answerBoolean ?? true);
   }
   if (!key || given.length === 0) return false;
   const type = key.slice('answer'.length);

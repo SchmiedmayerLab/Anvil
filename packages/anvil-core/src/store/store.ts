@@ -97,7 +97,9 @@ export function createEditorStore(initial: EditorDocument | Questionnaire): Edit
       now - lastCoalesce.at < COALESCE_MS &&
       past.length > 0;
     if (!coalesce) {
-      past = [...past, { document: state.document, revision: state.revision, label: options.label }].slice(-HISTORY_LIMIT);
+      past = [...past, { document: state.document, revision: state.revision, label: options.label }].slice(
+        -HISTORY_LIMIT,
+      );
     } else if (options.label !== undefined) {
       past = [...past.slice(0, -1), { ...past.at(-1)!, label: options.label }];
     }

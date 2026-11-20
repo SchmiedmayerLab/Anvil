@@ -34,8 +34,12 @@ export function checkContained(ctx: ValidationContext): ValidationIssue[] {
   // (a value set can include another one). `from` is the index of the resource making it.
   const refs: Array<{ ref: string; path: string; visit?: ItemVisit; from?: number }> = [
     ...findLocalReferences(q, 'Questionnaire', ['item', 'contained']),
-    ...ctx.items.flatMap((visit) => findLocalReferences(visit.item, visit.path, ['item']).map((r) => ({ ...r, visit }))),
-    ...contained.flatMap((resource, i) => findLocalReferences(resource, `Questionnaire.contained[${i}]`).map((r) => ({ ...r, from: i }))),
+    ...ctx.items.flatMap((visit) =>
+      findLocalReferences(visit.item, visit.path, ['item']).map((r) => ({ ...r, visit })),
+    ),
+    ...contained.flatMap((resource, i) =>
+      findLocalReferences(resource, `Questionnaire.contained[${i}]`).map((r) => ({ ...r, from: i })),
+    ),
   ];
 
   const idCounts = new Map<string, number>();
@@ -48,20 +52,31 @@ export function checkContained(ctx: ValidationContext): ValidationIssue[] {
       issues.push({ severity, code, message, path: sub ? `${path}.${sub}` : path });
     const isValueSet = resource.resourceType === 'ValueSet';
     const id = nonEmptyString(resource.id) ? resource.id : undefined;
-    const name = isValueSet ? `Value set ${id ? `"${id}"` : `#${i + 1}`}` : `Contained ${String(resource.resourceType ?? 'resource')} ${id ? `"${id}"` : `#${i + 1}`}`;
+    const name = isValueSet
+      ? `Value set ${id ? `"${id}"` : `#${i + 1}`}`
+      : `Contained ${String(resource.resourceType ?? 'resource')} ${id ? `"${id}"` : `#${i + 1}`}`;
 
-    if (!nonEmptyString(resource.resourceType)) root('error', 'anvil.contained.resourceType', 'A contained resource needs a resourceType', 'resourceType');
+    if (!nonEmptyString(resource.resourceType))
+      root('error', 'anvil.contained.resourceType', 'A contained resource needs a resourceType', 'resourceType');
     if (!id) {
       root('error', 'anvil.contained.id', `${name} needs an id, so questions can refer to it`, 'id');
     } else {
-      if (!FHIR_PATTERNS.id.test(id)) root('error', 'anvil.contained.id-format', `"${id}" is not a valid id: use up to 64 letters, digits, "-" and "."`, 'id');
-      if ((idCounts.get(id) ?? 0) > 1) root('error', 'anvil.contained.duplicate-id', `Id "${id}" is used by more than one contained resource`, 'id');
+      if (!FHIR_PATTERNS.id.test(id))
+        root(
+          'error',
+          'anvil.contained.id-format',
+          `"${id}" is not a valid id: use up to 64 letters, digits, "-" and "."`,
+          'id',
+        );
+      if ((idCounts.get(id) ?? 0) > 1)
+        root('error', 'anvil.contained.duplicate-id', `Id "${id}" is used by more than one contained resource`, 'id');
       // A reference from the resource itself does not count.
       if (!refs.some((r) => r.ref === `#${id}` && r.from !== i)) {
         root('error', 'dom-3', `${name} is not used: FHIR requires every contained resource to be referenced`);
       }
     }
-    if (resource.contained !== undefined) root('error', 'dom-2', `${name} cannot contain resources itself`, 'contained');
+    if (resource.contained !== undefined)
+      root('error', 'dom-2', `${name} cannot contain resources itself`, 'contained');
     if (isObject(resource.meta) && (resource.meta.versionId !== undefined || resource.meta.lastUpdated !== undefined)) {
       root('error', 'dom-4', `${name} cannot have meta.versionId or meta.lastUpdated`, 'meta');
     }
@@ -69,27 +84,45 @@ export function checkContained(ctx: ValidationContext): ValidationIssue[] {
 
     if (!nonEmptyString(resource.status)) root('error', 'anvil.valueSet.status', `${name} needs a status`, 'status');
     else if (!(VALUE_SET_STATUSES as readonly string[]).includes(resource.status)) {
-      root('error', 'anvil.valueSet.status', `"${resource.status}" is not a value set status (${VALUE_SET_STATUSES.join(', ')})`, 'status');
+      root(
+        'error',
+        'anvil.valueSet.status',
+        `"${resource.status}" is not a value set status (${VALUE_SET_STATUSES.join(', ')})`,
+        'status',
+      );
     }
     const compose = isObject(resource.compose) ? resource.compose : undefined;
     const includes = objectsOf<ValueSetInclude>(compose?.include);
-    if (compose && includes.length === 0) root('error', 'anvil.valueSet.include', `${name} needs at least one code list in compose.include`, 'compose');
+    if (compose && includes.length === 0)
+      root('error', 'anvil.valueSet.include', `${name} needs at least one code list in compose.include`, 'compose');
     let other = false; // includes that reference value sets or filters: codes the editor cannot list
     includes.forEach((include, j) => {
       const at = `compose.include[${j}]`;
       const hasValueSets = Array.isArray(include.valueSet) && include.valueSet.length > 0;
       if (hasValueSets || (Array.isArray(include.filter) && include.filter.length > 0)) other = true;
-      if (!nonEmptyString(include.system) && !hasValueSets) root('error', 'vsd-1', `Codes in ${name.toLowerCase()} need a system`, `${at}.system`);
+      if (!nonEmptyString(include.system) && !hasValueSets)
+        root('error', 'vsd-1', `Codes in ${name.toLowerCase()} need a system`, `${at}.system`);
       const seen = new Set<string>();
       objectsOf<ValueSetConcept>(include.concept).forEach((concept, k) => {
         if (!nonEmptyString(concept.code)) {
-          root('error', 'anvil.valueSet.code', `Code ${k + 1} in ${name.toLowerCase()} has no code`, `${at}.concept[${k}].code`);
+          root(
+            'error',
+            'anvil.valueSet.code',
+            `Code ${k + 1} in ${name.toLowerCase()} has no code`,
+            `${at}.concept[${k}].code`,
+          );
         } else if (seen.has(concept.code)) {
-          root('warning', 'anvil.valueSet.duplicate', `Code "${concept.code}" is listed twice in ${name.toLowerCase()}`, `${at}.concept[${k}]`);
+          root(
+            'warning',
+            'anvil.valueSet.duplicate',
+            `Code "${concept.code}" is listed twice in ${name.toLowerCase()}`,
+            `${at}.concept[${k}]`,
+          );
         } else seen.add(concept.code);
       });
     });
-    if (!other && valueSetCodings(resource as unknown as ValueSet).length === 0) root('warning', 'anvil.valueSet.empty', `${name} has no codes yet`);
+    if (!other && valueSetCodings(resource as unknown as ValueSet).length === 0)
+      root('warning', 'anvil.valueSet.empty', `${name} has no codes yet`);
   });
 
   for (const r of refs) {
@@ -102,10 +135,14 @@ export function checkContained(ctx: ValidationContext): ValidationIssue[] {
         ? { code: 'anvil.answerValueSet.unresolved', message: `There is no value set "${id}" in this questionnaire` }
         : { code: 'anvil.reference.unresolved', message: `"${r.ref}" does not match any contained resource` };
     } else if (isAnswerValueSet && isObject(target) && target.resourceType !== 'ValueSet') {
-      problem = { code: 'anvil.answerValueSet.not-a-value-set', message: `"${id}" is a ${String(target.resourceType)}, not a value set` };
+      problem = {
+        code: 'anvil.answerValueSet.not-a-value-set',
+        message: `"${id}" is a ${String(target.resourceType)}, not a value set`,
+      };
     }
     if (!problem) continue;
-    if (r.visit) issues.push(itemIssue(r.visit, 'error', problem.code, problem.message, r.path.slice(r.visit.path.length + 1)));
+    if (r.visit)
+      issues.push(itemIssue(r.visit, 'error', problem.code, problem.message, r.path.slice(r.visit.path.length + 1)));
     else issues.push({ severity: 'error', code: problem.code, message: problem.message, path: r.path });
   }
   return issues;

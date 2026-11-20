@@ -34,7 +34,10 @@ const lowerHalf = (e: DragEvent<HTMLElement>) => {
  * `from` so it ends up at index `to`. Put `listRef` on the list, spread
  * `rows.rowProps(i)` on each row and `rows.handleProps(i)` on its `<DragHandle>`.
  */
-export function useReorder<T extends HTMLElement = HTMLOListElement>(count: number, onMove: (from: number, to: number) => void) {
+export function useReorder<T extends HTMLElement = HTMLOListElement>(
+  count: number,
+  onMove: (from: number, to: number) => void,
+) {
   const listRef = useRef<T>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
 
@@ -84,7 +87,9 @@ export function useReorder<T extends HTMLElement = HTMLOListElement>(count: numb
       if (target < 0 || target >= count || target === index) return;
       onMove(index, target);
       // The rows re-render in their new order; keep the focus on the moved row's handle.
-      requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>(`[data-reorder-handle="${target}"]`)?.focus());
+      requestAnimationFrame(() =>
+        listRef.current?.querySelector<HTMLElement>(`[data-reorder-handle="${target}"]`)?.focus(),
+      );
     },
   });
 
@@ -126,7 +131,13 @@ export function moveInArray<T>(list: T[], from: number, to: number): void {
 /** The grip a row is dragged by. Focus it and press ↑ ↓ to move the row with the keyboard. */
 export function DragHandle({ label, ...props }: { label: string } & ReturnType<Reorder['handleProps']>) {
   return (
-    <button type="button" className="anvil-drag-handle" aria-label={label} title={`${label}: drag, or press ↑ ↓`} {...props}>
+    <button
+      type="button"
+      className="anvil-drag-handle"
+      aria-label={label}
+      title={`${label}: drag, or press ↑ ↓`}
+      {...props}
+    >
       <GripVertical size={14} />
     </button>
   );

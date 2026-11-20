@@ -21,16 +21,16 @@ npm run dev     # http://localhost:5173
 
 Other scripts, run from the repository root:
 
-| Command               | What it does                                                         |
-| --------------------- | -------------------------------------------------------------------- |
-| `npm run build`       | Production build of the app → `packages/anvil/dist`                  |
-| `npm run preview`     | Serve that build locally                                             |
+| Command               | What it does                                                              |
+| --------------------- | ------------------------------------------------------------------------- |
+| `npm run build`       | Production build of the app → `packages/anvil/dist`                       |
+| `npm run preview`     | Serve that build locally                                                  |
 | `npm test`            | Unit and component tests (Vitest), with coverage in `packages/*/coverage` |
-| `npm run typecheck`   | TypeScript in every package                                          |
-| `npm run lint`        | ESLint                                                               |
-| `npm run format`      | Format every file with Prettier (`format:check` only checks)         |
-| `npm run check`       | Formatting, types, lint and tests                                    |
-| `npm run pages:build` | Build the GitHub Pages site into `deploy/`                           |
+| `npm run typecheck`   | TypeScript in every package                                               |
+| `npm run lint`        | ESLint                                                                    |
+| `npm run format`      | Format every file with Prettier (`format:check` only checks)              |
+| `npm run check`       | Formatting, types, lint and tests                                         |
+| `npm run pages:build` | Build the GitHub Pages site into `deploy/`                                |
 
 Needs Node 24+ and npm 12 (the exact version is pinned in `packageManager`).
 
@@ -40,8 +40,8 @@ Needs Node 24+ and npm 12 (the exact version is pinned in `packageManager`).
 - **Export**: download or copy the JSON. Empty values are removed and keys follow FHIR element order. Elements the editor doesn't know survive the round trip unchanged.
 - **Outline**: drag items to reorder or nest them, or use the keyboard (↑↓ select, ⌥↑↓ move, ⌥←→ nest). Right-click an item for the rest: add an item below or inside, duplicate, move, copy its link ID or JSON, delete. Deleting asks first and says what goes with it.
 - **Inspector**: every R4 item element, including answer options, initial values, conditions (`enableWhen`) and extensions. List rows reorder by their drag handle (or ↑↓ on the focused handle). Renaming a `linkId` updates the conditions that point at it.
-- **Coded answers**: *Convert to codes* turns text answer options into coded ones and updates the conditions that used them. *Move to shared value set* moves a question's options into a value set other questions can use.
-- **Value sets**: define ValueSets inside the questionnaire (`contained`) and point questions at them (`answerValueSet: "#id"`). Edit them in the questionnaire's *Value sets* section or right on a question that uses one; renaming one updates every reference.
+- **Coded answers**: _Convert to codes_ turns text answer options into coded ones and updates the conditions that used them. _Move to shared value set_ moves a question's options into a value set other questions can use.
+- **Value sets**: define ValueSets inside the questionnaire (`contained`) and point questions at them (`answerValueSet: "#id"`). Edit them in the questionnaire's _Value sets_ section or right on a question that uses one; renaming one updates every reference.
 - **Units**: quantity questions list the units they accept (`questionnaire-unitOption`, UCUM by default, with suggestions) or take them from a value set (`questionnaire-unitValueSet`).
 - **Undo and redo**: every edit can be undone. Hovering the buttons lists the steps, and clicking one goes back (or forward) to it. After an undo or redo the changed item is selected, the changed value flashes, and a notice says what changed, with a button to reverse it.
 - **Validate**: checks run on every change and cover:
@@ -52,7 +52,8 @@ Needs Node 24+ and npm 12 (the exact version is pinned in `packageManager`).
   - common mistakes, such as a choice question with no options or units on a non-quantity question.
 
   Issues show next to the field, in the outline and in the Issues tab.
-- **Preview and JSON**: a side panel, opened from the toolbar's *Preview* and *JSON* buttons or the validation status. The preview is a fillable form that applies `enableWhen` live and honours the standard item controls, value set answers and unit pickers. The JSON tab lets you edit the raw JSON and apply it. The panel starts closed, and the editor remembers whether you left it open.
+
+- **Preview and JSON**: a side panel, opened from the toolbar's _Preview_ and _JSON_ buttons or the validation status. The preview is a fillable form that applies `enableWhen` live and honours the standard item controls, value set answers and unit pickers. The JSON tab lets you edit the raw JSON and apply it. The panel starts closed, and the editor remembers whether you left it open.
 - **Autosave**: the current questionnaire is kept in the browser's localStorage.
 
 ## Repository layout
@@ -71,18 +72,18 @@ packages/
 
 Everything in the inspector comes from plugins, including the built-in fields: `corePlugin` provides the R4 elements and `standardExtensionsPlugin` provides the common FHIR/SDC extensions. A plugin can contribute any of these:
 
-| Key                   | Purpose                                                                 |
-| --------------------- | ----------------------------------------------------------------------- |
-| `sections`            | Inspector sections (for an item or for the questionnaire)               |
-| `itemFields`          | Fields in the item inspector; React components or `extensionField(…)`   |
-| `questionnaireFields` | Fields in the questionnaire inspector                                   |
-| `itemControls`        | Codes offered in the *Item control* picker, from any code system        |
-| `itemTemplates`       | Entries in the *Add item* menu, e.g. a preconfigured slider             |
-| `extensions`          | Labels for extension URLs in the generic extensions list               |
-| `validators`          | Extra validation rules                                                  |
-| `previewRenderers`    | How matching items render in the preview                                |
+| Key                   | Purpose                                                               |
+| --------------------- | --------------------------------------------------------------------- |
+| `sections`            | Inspector sections (for an item or for the questionnaire)             |
+| `itemFields`          | Fields in the item inspector; React components or `extensionField(…)` |
+| `questionnaireFields` | Fields in the questionnaire inspector                                 |
+| `itemControls`        | Codes offered in the _Item control_ picker, from any code system      |
+| `itemTemplates`       | Entries in the _Add item_ menu, e.g. a preconfigured slider           |
+| `extensions`          | Labels for extension URLs in the generic extensions list              |
+| `validators`          | Extra validation rules                                                |
+| `previewRenderers`    | How matching items render in the preview                              |
 
-Plugins apply in order. When a later plugin registers something with the same id, it replaces the earlier entry, which is how you override a built-in field. Fields that edit an extension declare its URL (`extensionUrls`); the generic *Extensions* list then hides that URL, so the extension isn't edited in two places.
+Plugins apply in order. When a later plugin registers something with the same id, it replaces the earlier entry, which is how you override a built-in field. Fields that edit an extension declare its URL (`extensionUrls`); the generic _Extensions_ list then hides that URL, so the extension isn't edited in two places.
 
 ```tsx
 import { definePlugin, extensionField, getExtensionValue } from 'anvil-core';
@@ -93,7 +94,12 @@ export const acmePlugin = definePlugin({
 
   // Extra codes for the questionnaire-itemControl extension.
   itemControls: [
-    { system: 'https://acme.org/fhir/CodeSystem/item-control', code: 'mood-scale', display: 'Mood scale', appliesTo: ['integer'] },
+    {
+      system: 'https://acme.org/fhir/CodeSystem/item-control',
+      code: 'mood-scale',
+      display: 'Mood scale',
+      appliesTo: ['integer'],
+    },
   ],
 
   // A field for a custom extension, in one call.
@@ -112,8 +118,18 @@ export const acmePlugin = definePlugin({
   validators: [
     (ctx) =>
       ctx.items
-        .filter((v) => v.item.type === 'integer' && !getExtensionValue(v.item, 'https://acme.org/fhir/StructureDefinition/slider-label'))
-        .map((v) => ({ severity: 'warning' as const, code: 'acme.label', message: 'Add a slider label', path: v.path, itemPath: v.itemPath })),
+        .filter(
+          (v) =>
+            v.item.type === 'integer' &&
+            !getExtensionValue(v.item, 'https://acme.org/fhir/StructureDefinition/slider-label'),
+        )
+        .map((v) => ({
+          severity: 'warning' as const,
+          code: 'acme.label',
+          message: 'Add a slider label',
+          path: v.path,
+          itemPath: v.itemPath,
+        })),
   ],
 });
 ```
