@@ -28,8 +28,8 @@ prefix="${prefix%/}"
 dest="s3://${bucket}/${prefix:+${prefix}/}"
 
 cd "$(dirname "$0")/.."
-pnpm install --frozen-lockfile
-pnpm build
+npm ci
+npm run build
 
 dist="packages/anvil/dist"
 

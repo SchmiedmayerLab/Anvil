@@ -13,7 +13,7 @@ version = 1
 path = [
   "**/package.json",
   "**/tsconfig*.json",
-  "pnpm-lock.yaml",
+  "package-lock.json",
   ".nvmrc",
   "packages/anvil/src/examples/*.json",
   "packages/anvil-core/test/fixtures/*.json",

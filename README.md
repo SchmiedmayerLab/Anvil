@@ -15,23 +15,24 @@ A web-based editor for [FHIR R4 Questionnaires](https://hl7.org/fhir/R4/question
 ## Quick start
 
 ```bash
-pnpm install
-pnpm dev        # http://localhost:5173
+npm install
+npm run dev     # http://localhost:5173
 ```
 
 Other scripts, run from the repository root:
 
-| Command          | What it does                                     |
-| ---------------- | ------------------------------------------------ |
-| `pnpm build`     | Production build of the app → `packages/anvil/dist` |
-| `pnpm preview`   | Serve that build locally                         |
-| `pnpm test`      | Unit and component tests (Vitest)                |
-| `pnpm test:coverage` | The tests with a coverage report (`packages/*/coverage`) |
-| `pnpm typecheck` | TypeScript in every package                      |
-| `pnpm lint`      | ESLint                                           |
-| `pnpm check`     | All three checks                                 |
+| Command               | What it does                                                         |
+| --------------------- | -------------------------------------------------------------------- |
+| `npm run build`       | Production build of the app → `packages/anvil/dist`                  |
+| `npm run preview`     | Serve that build locally                                             |
+| `npm test`            | Unit and component tests (Vitest), with coverage in `packages/*/coverage` |
+| `npm run typecheck`   | TypeScript in every package                                          |
+| `npm run lint`        | ESLint                                                               |
+| `npm run format`      | Format every file with Prettier (`format:check` only checks)         |
+| `npm run check`       | Formatting, types, lint and tests                                    |
+| `npm run pages:build` | Build the GitHub Pages site into `deploy/`                           |
 
-Needs Node 22+ and pnpm 10 (`corepack enable` picks the pinned version).
+Needs Node 24+ and npm 12 (the exact version is pinned in `packageManager`).
 
 ## What it does
 
@@ -137,7 +138,7 @@ Anvil's own additions go in [`packages/anvil/src/plugins`](packages/anvil/src/pl
 
 ## Deployment
 
-`pnpm build` produces a static site in `packages/anvil/dist`. Asset URLs are relative and the app has no client-side routes, so the same build works at a domain root or under any sub-path. No rewrites or server configuration are needed.
+`npm run build` produces a static site in `packages/anvil/dist`. Asset URLs are relative and the app has no client-side routes, so the same build works at a domain root or under any sub-path. No rewrites or server configuration are needed.
 
 ### GitHub Pages
 
