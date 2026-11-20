@@ -1,0 +1,26 @@
+#
+# This source file is part of the Anvil project
+#
+# SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+#
+# SPDX-License-Identifier: MIT
+#
+
+version: 2
+multi-ecosystem-groups:
+  weekly-dependencies:
+    schedule:
+      interval: weekly
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    patterns: ['*']
+    multi-ecosystem-group: weekly-dependencies
+  - package-ecosystem: npm
+    directory: /
+    patterns: ['*']
+    multi-ecosystem-group: weekly-dependencies
+    ignore:
+      # typescript-eslint currently supports TypeScript below 6.1.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']

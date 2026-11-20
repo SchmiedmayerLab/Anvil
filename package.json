@@ -11,6 +11,7 @@
     "build": "pnpm --filter anvil build",
     "preview": "pnpm --filter anvil preview",
     "test": "pnpm -r test",
+    "test:coverage": "pnpm -r test:coverage",
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",
     "check": "pnpm typecheck && pnpm lint && pnpm test"

@@ -1,3 +1,13 @@
+<!--
+
+This source file is part of the Anvil project
+
+SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+
+SPDX-License-Identifier: MIT
+
+-->
+
 # Anvil
 
 A web-based editor for [FHIR R4 Questionnaires](https://hl7.org/fhir/R4/questionnaire.html). It runs entirely in the browser: no server, no backend. You can import JSON, edit, validate, preview and export.
@@ -16,6 +26,7 @@ Other scripts, run from the repository root:
 | `pnpm build`     | Production build of the app → `packages/anvil/dist` |
 | `pnpm preview`   | Serve that build locally                         |
 | `pnpm test`      | Unit and component tests (Vitest)                |
+| `pnpm test:coverage` | The tests with a coverage report (`packages/*/coverage`) |
 | `pnpm typecheck` | TypeScript in every package                      |
 | `pnpm lint`      | ESLint                                           |
 | `pnpm check`     | All three checks                                 |
