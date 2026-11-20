@@ -56,6 +56,20 @@ describe('side panel', () => {
     expect(queryByRole('complementary', { name: 'Preview, JSON and issues' })).toBeNull();
   });
 
+  it('opens on the JSON from its own toolbar button', () => {
+    const { getByRole, queryByRole } = render(<AnvilEditor store={createEditorStore(q)} />);
+    const json = getByRole('button', { name: 'JSON' });
+    fireEvent.click(json);
+    expect(json.getAttribute('aria-pressed')).toBe('true');
+    expect(getByRole('tab', { name: 'JSON' }).getAttribute('aria-selected')).toBe('true');
+    // Switching to the preview keeps the panel open; the JSON button is no longer pressed.
+    fireEvent.click(getByRole('button', { name: 'Preview' }));
+    expect(json.getAttribute('aria-pressed')).toBe('false');
+    expect(getByRole('tab', { name: 'Preview' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(getByRole('button', { name: 'Preview' }));
+    expect(queryByRole('complementary', { name: 'Preview, JSON and issues' })).toBeNull();
+  });
+
   it('remembers whether it was open', () => {
     const first = render(<AnvilEditor store={createEditorStore(q)} persistKey="t" />);
     fireEvent.click(first.getByRole('button', { name: 'Preview' }));

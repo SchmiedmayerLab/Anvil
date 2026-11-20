@@ -1,5 +1,5 @@
-import { ClipboardPaste, Copy, Download, FilePlus, FileUp, Play, Redo2, Undo2, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Braces, ClipboardPaste, Copy, Download, FilePlus, FileUp, Play, Redo2, Undo2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { describeChange, focusOfChange } from '../document/diff';
 import { createEmptyQuestionnaire, toQuestionnaire } from '../document/model';
 import { parseQuestionnaireJson, serializeQuestionnaire, suggestFileName } from '../document/io';
@@ -432,16 +432,8 @@ function Toolbar({
         {actions}
       </div>
       <div className="anvil-toolbar-group anvil-toolbar-end">
-        <Button
-          size="sm"
-          variant={side.open && side.tab === 'preview' ? 'default' : 'ghost'}
-          icon={Play}
-          aria-pressed={side.open && side.tab === 'preview'}
-          title={side.open && side.tab === 'preview' ? 'Hide the preview' : 'Try the questionnaire as a respondent would'}
-          onClick={() => onToggleSide('preview')}
-        >
-          Preview
-        </Button>
+        <PanelToggle tab="preview" icon={Play} label="Preview" hint="Try the questionnaire as a respondent would" side={side} onToggle={onToggleSide} />
+        <PanelToggle tab="json" icon={Braces} label="JSON" hint="Show the questionnaire's FHIR JSON" side={side} onToggle={onToggleSide} />
         <button
           type="button"
           className={cx('anvil-status', counts.error > 0 ? 'anvil-sev-error' : counts.warning > 0 ? 'anvil-sev-warning' : 'anvil-sev-ok')}
@@ -457,6 +449,30 @@ function Toolbar({
         </button>
       </div>
     </header>
+  );
+}
+
+/** Toolbar button that opens the side panel on one tab, or closes it when that tab is showing. */
+function PanelToggle({
+  tab,
+  icon,
+  label,
+  hint,
+  side,
+  onToggle,
+}: {
+  tab: SidePanelTab;
+  icon: ComponentType<{ size?: number }>;
+  label: string;
+  hint: string;
+  side: SideState;
+  onToggle: (tab: SidePanelTab) => void;
+}) {
+  const showing = side.open && side.tab === tab;
+  return (
+    <Button size="sm" variant={showing ? 'default' : 'ghost'} icon={icon} aria-pressed={showing} title={showing ? 'Close the panel' : hint} onClick={() => onToggle(tab)}>
+      {label}
+    </Button>
   );
 }
 
