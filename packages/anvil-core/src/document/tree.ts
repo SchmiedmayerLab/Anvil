@@ -127,12 +127,28 @@ export function shiftItem(doc: EditorDocument, uid: string, delta: -1 | 1): bool
   return true;
 }
 
-/** Make an item the last child of its previous sibling (unless that is a display item, which cannot have children). */
-export function indentItem(doc: EditorDocument, uid: string): boolean {
+/** Why an item cannot be nested in the item above it, or undefined when it can. */
+export function whyCannotIndent(doc: EditorDocument, uid: string): string | undefined {
   const loc = findItem(doc, uid);
-  if (!loc || loc.index === 0) return false;
+  if (!loc) return 'The item no longer exists';
+  if (loc.index === 0) return 'There is no item above it at this level';
+  if (loc.siblings[loc.index - 1]!.data.type === 'display') return 'The item above is a display item, and display items cannot contain other items';
+  return undefined;
+}
+
+/** Why an item cannot move out of its parent, or undefined when it can. */
+export function whyCannotOutdent(doc: EditorDocument, uid: string): string | undefined {
+  const loc = findItem(doc, uid);
+  if (!loc) return 'The item no longer exists';
+  if (!loc.parent) return 'It is already at the top level';
+  return undefined;
+}
+
+/** Make an item the last child of its previous sibling (see `whyCannotIndent`). */
+export function indentItem(doc: EditorDocument, uid: string): boolean {
+  if (whyCannotIndent(doc, uid)) return false;
+  const loc = findItem(doc, uid)!;
   const newParent = loc.siblings[loc.index - 1]!;
-  if (newParent.data.type === 'display') return false;
   loc.siblings.splice(loc.index, 1);
   newParent.children.push(loc.item);
   return true;
@@ -141,7 +157,7 @@ export function indentItem(doc: EditorDocument, uid: string): boolean {
 /** Move an item out of its parent, placing it right after the parent. */
 export function outdentItem(doc: EditorDocument, uid: string): boolean {
   const loc = findItem(doc, uid);
-  if (!loc || !loc.parent) return false;
+  if (!loc?.parent) return false; // see whyCannotOutdent
   const parentLoc = findItem(doc, loc.parent.uid)!;
   loc.siblings.splice(loc.index, 1);
   parentLoc.siblings.splice(parentLoc.index + 1, 0, loc.item);

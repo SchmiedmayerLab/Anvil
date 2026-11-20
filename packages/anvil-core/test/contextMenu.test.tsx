@@ -35,7 +35,7 @@ describe('outline context menu', () => {
     expect(store.getState().selection).toBe(uids.get('mood'));
     const menu = getByRole('menu', { name: 'Actions for “Mood?”' });
     expect(within(menu).getByRole('menuitem', { name: /Move up/ })).toHaveProperty('disabled', true);
-    expect(within(menu).getByRole('menuitem', { name: /Move out of group/ })).toHaveProperty('disabled', true);
+    expect(within(menu).getByRole('menuitem', { name: /Move out of parent item/ })).toHaveProperty('disabled', true);
 
     fireEvent.click(within(menu).getByRole('menuitem', { name: /Move down/ }));
     expect(linkIds()).toEqual(['sleep', 'mood']);
@@ -106,5 +106,39 @@ describe('outline context menu', () => {
     fireEvent.contextMenu(root);
     fireEvent.click(within(getByRole('menu')).getByRole('menuitem', { name: 'Expand all' }));
     expect(getByRole('treeitem', { name: /Hours\?/ })).toBeTruthy();
+  });
+});
+
+describe('nesting rules', () => {
+  const withDisplay: Questionnaire = {
+    resourceType: 'Questionnaire',
+    status: 'draft',
+    item: [
+      { linkId: 'intro', type: 'display', text: 'Intro' },
+      { linkId: 'q1', type: 'boolean', text: 'Question?' },
+    ],
+  };
+
+  it('agree between the header, the menu and the keyboard when the item above is a display item', () => {
+    const store = createEditorStore(withDisplay);
+    const uid = store.getState().document.items[1]!.uid;
+    act(() => store.select(uid));
+    const { getByRole, getByText, container } = render(<AnvilEditor store={store} />);
+    const reason = 'The item above is a display item, and display items cannot contain other items';
+
+    const header = within(getByRole('main', { name: 'Properties' })).getByRole('button', { name: 'Nest in item above (⌥→)' });
+    expect(header).toHaveProperty('disabled', true);
+    expect(header.getAttribute('title')).toBe(reason);
+
+    const row = container.querySelector<HTMLElement>(`.anvil-row-item[data-uid="${uid}"]`)!;
+    fireEvent.contextMenu(row);
+    const item = within(getByRole('menu')).getByRole('menuitem', { name: /Nest in item above/ });
+    expect(item).toHaveProperty('disabled', true);
+    expect(item.getAttribute('title')).toBe(reason);
+    fireEvent.keyDown(item, { key: 'Escape' });
+
+    fireEvent.keyDown(row, { key: 'ArrowRight', altKey: true });
+    expect(getByText('Can’t nest it: the item above is a display item, and display items cannot contain other items.')).toBeTruthy();
+    expect(toQuestionnaire(store.getState().document).item!.map((i) => i.linkId)).toEqual(['intro', 'q1']);
   });
 });

@@ -85,4 +85,4 @@ export const moveDown = (store: EditorStore, uid: string) =>
 export const indent = (store: EditorStore, uid: string) =>
   store.update((doc) => void indentItem(doc, uid), { label: labelFor(store, uid, (n) => `Nested ${n} in the item above`) });
 export const outdent = (store: EditorStore, uid: string) =>
-  store.update((doc) => void outdentItem(doc, uid), { label: labelFor(store, uid, (n) => `Moved ${n} out of its group`) });
+  store.update((doc) => void outdentItem(doc, uid), { label: labelFor(store, uid, (n) => `Moved ${n} out of its parent item`) });

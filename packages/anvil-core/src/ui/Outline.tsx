@@ -21,7 +21,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEven
 import { itemName } from '../document/diff';
 import { prepareForExport } from '../document/io';
 import { itemToFhir, type EditorItem } from '../document/model';
-import { findItem, isDescendant, moveItem, walkItems } from '../document/tree';
+import { findItem, isDescendant, moveItem, walkItems, whyCannotIndent, whyCannotOutdent } from '../document/tree';
 import { ITEM_TYPE_LABELS } from '../fhir/constants';
 import { ITEM_TYPE_ICONS } from '../plugins/core/templates';
 import type { ItemTemplate } from '../plugins/types';
@@ -218,8 +218,15 @@ export function Outline() {
     let handled = true;
     if (e.key === 'ArrowDown' && e.altKey && row) actions.moveDown(store, row.item.uid);
     else if (e.key === 'ArrowUp' && e.altKey && row) actions.moveUp(store, row.item.uid);
-    else if (e.key === 'ArrowRight' && e.altKey && row) actions.indent(store, row.item.uid);
-    else if (e.key === 'ArrowLeft' && e.altKey && row) actions.outdent(store, row.item.uid);
+    else if (e.key === 'ArrowRight' && e.altKey && row) {
+      const why = whyCannotIndent(doc, row.item.uid);
+      if (why) notify('info', `Can’t nest it: ${why.charAt(0).toLowerCase()}${why.slice(1)}.`, { key: 'nest' });
+      else actions.indent(store, row.item.uid);
+    } else if (e.key === 'ArrowLeft' && e.altKey && row) {
+      const why = whyCannotOutdent(doc, row.item.uid);
+      if (why) notify('info', `Can’t move it out: ${why.charAt(0).toLowerCase()}${why.slice(1)}.`, { key: 'nest' });
+      else actions.outdent(store, row.item.uid);
+    }
     else if (e.key === 'ArrowDown') store.select(rows[Math.min(i + 1, rows.length - 1)]?.item.uid ?? null);
     else if (e.key === 'ArrowUp') store.select(i <= 0 ? null : rows[i - 1]!.item.uid);
     else if (e.key === 'ArrowRight' && row && row.item.children.length > 0) {
@@ -422,7 +429,8 @@ export function Outline() {
     const loc = findItem(doc, uid);
     if (!loc) return [];
     const { item } = loc;
-    const above = loc.siblings[loc.index - 1];
+    const cannotIndent = whyCannotIndent(doc, uid);
+    const cannotOutdent = whyCannotOutdent(doc, uid);
     const hasChildren = item.children.length > 0;
     const isCollapsed = collapsed.has(uid);
     return [
@@ -444,10 +452,19 @@ export function Outline() {
         label: 'Nest in item above',
         icon: IndentIncrease,
         shortcut: '⌥→',
-        disabled: !above || above.data.type === 'display',
+        disabled: !!cannotIndent,
+        title: cannotIndent,
         onSelect: () => actions.indent(store, uid),
       },
-      { id: 'outdent', label: 'Move out of group', icon: IndentDecrease, shortcut: '⌥←', disabled: !loc.parent, onSelect: () => actions.outdent(store, uid) },
+      {
+        id: 'outdent',
+        label: 'Move out of parent item',
+        icon: IndentDecrease,
+        shortcut: '⌥←',
+        disabled: !!cannotOutdent,
+        title: cannotOutdent,
+        onSelect: () => actions.outdent(store, uid),
+      },
       ...(hasChildren
         ? [{ id: 'toggle', label: isCollapsed ? 'Expand' : 'Collapse', icon: isCollapsed ? ChevronsUpDown : ChevronsDownUp, onSelect: () => toggle(uid) }]
         : []),

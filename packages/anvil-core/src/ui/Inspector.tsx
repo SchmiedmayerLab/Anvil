@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight, Copy, FileText, IndentDecrease, IndentIncrease, Trash2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { findItem } from '../document/tree';
+import { findItem, whyCannotIndent, whyCannotOutdent } from '../document/tree';
 import { ITEM_TYPE_LABELS } from '../fhir/constants';
 import { ITEM_TYPE_ICONS } from '../plugins/core/templates';
 import type { ItemField, ItemFieldProps, QuestionnaireField, SectionDefinition } from '../plugins/types';
@@ -86,6 +86,8 @@ function ItemInspector({ uid, sectionState }: { uid: string; sectionState: Retur
   const loc = findItem(doc, uid);
   if (!loc) return null;
   const { item } = loc;
+  const cannotIndent = whyCannotIndent(doc, uid);
+  const cannotOutdent = whyCannotOutdent(doc, uid);
   const fields = registry.itemFieldsFor(item.data, doc);
   const groups = groupBySection<ItemField>(registry.sectionsFor('item'), fields, 'item');
   const template = registry.templateFor(item.data);
@@ -107,8 +109,20 @@ function ItemInspector({ uid, sectionState }: { uid: string; sectionState: Retur
               onPick={(t) => actions.addItem(store, t, { parentUid: uid })}
             />
           )}
-          <IconButton icon={IndentIncrease} label="Nest in previous item (⌥→)" disabled={loc.index === 0} onClick={() => actions.indent(store, uid)} />
-          <IconButton icon={IndentDecrease} label="Move out of parent (⌥←)" disabled={!loc.parent} onClick={() => actions.outdent(store, uid)} />
+          <IconButton
+            icon={IndentIncrease}
+            label="Nest in item above (⌥→)"
+            disabled={!!cannotIndent}
+            title={cannotIndent ?? 'Nest in item above (⌥→)'}
+            onClick={() => actions.indent(store, uid)}
+          />
+          <IconButton
+            icon={IndentDecrease}
+            label="Move out of parent item (⌥←)"
+            disabled={!!cannotOutdent}
+            title={cannotOutdent ?? 'Move out of parent item (⌥←)'}
+            onClick={() => actions.outdent(store, uid)}
+          />
           <IconButton icon={Copy} label="Duplicate (⌘D)" onClick={() => actions.duplicate(store, uid)} />
           <IconButton icon={Trash2} label="Delete" variant="danger" onClick={() => void deleteItem(uid)} />
         </div>
