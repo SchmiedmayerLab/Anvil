@@ -26,16 +26,21 @@ Needs Node 22+ and pnpm 10 (`corepack enable` picks the pinned version).
 
 - **Import**: open a `.json` file, drop it on the window, or paste JSON. It accepts a `Questionnaire`, or a `Bundle` and lets you pick one of its Questionnaires.
 - **Export**: download or copy the JSON. Empty values are removed and keys follow FHIR element order. Elements the editor doesn't know survive the round trip unchanged.
-- **Edit**: an outline with drag and drop and keyboard moves, plus an inspector for every R4 item element: answer options, initial values, conditions (`enableWhen`) and extensions. Renaming a `linkId` updates the conditions that point at it. Every edit can be undone.
+- **Outline**: drag items to reorder or nest them, or use the keyboard (↑↓ select, ⌥↑↓ move, ⌥←→ nest). Right-click an item for the rest: add an item below or inside, duplicate, move, copy its link ID or JSON, delete. Deleting asks first and says what goes with it.
+- **Inspector**: every R4 item element, including answer options, initial values, conditions (`enableWhen`) and extensions. List rows reorder by their drag handle (or ↑↓ on the focused handle). Renaming a `linkId` updates the conditions that point at it.
+- **Coded answers**: *Convert to codes* turns text answer options into coded ones and updates the conditions that used them. *Move to shared value set* moves a question's options into a value set other questions can use.
+- **Value sets**: define ValueSets inside the questionnaire (`contained`) and point questions at them (`answerValueSet: "#id"`). Edit them in the questionnaire's *Value sets* section or right on a question that uses one; renaming one updates every reference.
+- **Units**: quantity questions list the units they accept (`questionnaire-unitOption`, UCUM by default, with suggestions) or take them from a value set (`questionnaire-unitValueSet`).
+- **Undo and redo**: every edit can be undone. Hovering the buttons lists the steps, and clicking one goes back (or forward) to it. After an undo or redo the changed item is selected, the changed value flashes, and a notice says what changed, with a button to reverse it.
 - **Validate**: checks run on every change and cover:
   - structure: element names, cardinality, primitive formats;
   - the Questionnaire invariants `que-0` … `que-13`;
-  - broken `enableWhen` references and mismatched answer types;
-  - common mistakes, such as a choice question with no options.
+  - contained resources and value sets (`dom-2`, `dom-3`, `dom-4`, `vsd-1`, statuses, missing or duplicate codes);
+  - broken `enableWhen` references, mismatched answer types and answers that are not among the options or in the value set;
+  - common mistakes, such as a choice question with no options or units on a non-quantity question.
 
   Issues show next to the field, in the outline and in the Issues tab.
-- **Preview**: a fillable form that applies `enableWhen` live and honours the standard item controls.
-- **JSON tab**: edit the raw JSON and apply it.
+- **Preview and JSON**: a side panel, opened from the toolbar's *Preview* and *JSON* buttons or the validation status. The preview is a fillable form that applies `enableWhen` live and honours the standard item controls, value set answers and unit pickers. The JSON tab lets you edit the raw JSON and apply it. The panel starts closed, and the editor remembers whether you left it open.
 - **Autosave**: the current questionnaire is kept in the browser's localStorage.
 
 ## Repository layout
@@ -107,7 +112,15 @@ Then pass it to the editor:
 <AnvilEditor plugins={[acmePlugin]} />
 ```
 
-A field component receives `{ item, uid, document, update, registry }`. `update` takes an immer recipe: `update((draft) => { draft.text = 'Hi'; })`. For text inputs, pass `{ coalesce: someKey }` so typing a word becomes one undo step. The inspector's controls (`Field`, `TextInput`, `NumberInput`, `Select`, `Checkbox`, `ValueInput`, `CodingInput`, …) are exported, so plugin fields can match the built-in ones. A field that throws shows an error box in its place; the rest of the editor keeps working.
+A field component receives `{ item, uid, document, update, registry }`. `update` takes an immer recipe: `update((draft) => { draft.text = 'Hi'; })`. For text inputs, pass `{ coalesce: someKey }` so typing a word becomes one undo step. The inspector's controls (`Field`, `TextInput`, `NumberInput`, `Select`, `Checkbox`, `ValueInput`, `CodingInput`, `ValueSetPicker`, `DragHandle`, …) are exported, so plugin fields can match the built-in ones. A field that throws shows an error box in its place; the rest of the editor keeps working.
+
+Undo and redo work for plugin fields without extra code: steps are named from what changed. Three optional hooks make them better:
+
+- `update(recipe, { label: 'Set the slider label' })` names the step in the undo history.
+- `elements: ['text']` on a field definition (or `extensionUrls`) lets an undo highlight that field when it changes those elements.
+- ``data-flash-path={flashPath(uid, `answerOption[${i}]`)}`` on a list row lets an undo highlight just that row.
+
+`useEditor()` also gives fields `notify(kind, message)` for notices and `confirm({ title, message })` for a confirmation dialog.
 
 Anvil's own additions go in [`packages/anvil/src/plugins`](packages/anvil/src/plugins/index.ts).
 

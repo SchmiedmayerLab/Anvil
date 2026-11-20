@@ -63,6 +63,9 @@ export {
 export { AnvilEditor, defaultPlugins, type AnvilEditorProps } from './ui/AnvilEditor';
 export * from './ui/controls';
 export * as editorActions from './ui/actions';
+export { flashPath } from './ui/flash';
+export { DragHandle, moveInArray, ReorderList, useReorder, type Reorder } from './ui/reorder';
+export { ContextMenu, type ContextMenuProps, type MenuEntry } from './ui/ContextMenu';
 
 // Preview
 export { Preview } from './preview/Preview';
