@@ -1,0 +1,24 @@
+//
+// This source file is part of the Anvil project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+//
+// SPDX-License-Identifier: MIT
+//
+
+import { definePlugin, type AnvilPlugin } from 'anvil-core';
+
+/**
+ * Anvil's own additions to the generic editor in anvil-core: custom item
+ * controls, extension fields, item templates, validators and preview
+ * renderers. See the anvil-core README for the plugin API.
+ *
+ * Empty for now; our custom extensions get added here.
+ */
+export const anvilPlugin = definePlugin({
+  id: 'anvil',
+  name: 'Anvil',
+});
+
+/** Every plugin the app adds on top of anvil-core's defaults. */
+export const appPlugins: readonly AnvilPlugin[] = [anvilPlugin];

@@ -1,0 +1,284 @@
+{
+  "resourceType": "Questionnaire",
+  "id": "wellbeing-check-in",
+  "contained": [
+    {
+      "resourceType": "ValueSet",
+      "id": "frequency",
+      "title": "How often",
+      "status": "active",
+      "compose": {
+        "include": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/frequency",
+            "concept": [
+              {
+                "code": "never",
+                "display": "Never"
+              },
+              {
+                "code": "sometimes",
+                "display": "Sometimes"
+              },
+              {
+                "code": "often",
+                "display": "Often"
+              },
+              {
+                "code": "always",
+                "display": "Always"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "url": "http://example.org/fhir/Questionnaire/wellbeing-check-in",
+  "version": "0.1.0",
+  "name": "WellbeingCheckIn",
+  "title": "Wellbeing check-in",
+  "status": "draft",
+  "experimental": true,
+  "subjectType": [
+    "Patient"
+  ],
+  "date": "2026-11-17",
+  "description": "An example questionnaire that shows groups, answer options, item controls and conditions.",
+  "item": [
+    {
+      "linkId": "intro",
+      "text": "This short check-in takes about two minutes.",
+      "type": "display"
+    },
+    {
+      "linkId": "today",
+      "text": "Today",
+      "type": "group",
+      "item": [
+        {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/questionnaire-item-control",
+                    "code": "slider",
+                    "display": "Slider"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueInteger": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueInteger": 10
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-sliderStepValue",
+              "valueInteger": 1
+            }
+          ],
+          "linkId": "mood-score",
+          "prefix": "1.",
+          "text": "How would you rate your mood today?",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "linkId": "slept-well",
+          "prefix": "2.",
+          "text": "How did you sleep last night?",
+          "type": "choice",
+          "required": true,
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "http://example.org/fhir/CodeSystem/sleep",
+                "code": "well",
+                "display": "Well"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "http://example.org/fhir/CodeSystem/sleep",
+                "code": "ok",
+                "display": "OK"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "http://example.org/fhir/CodeSystem/sleep",
+                "code": "poorly",
+                "display": "Poorly"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "sleep-hours",
+          "prefix": "2a.",
+          "text": "About how many hours did you sleep?",
+          "type": "decimal",
+          "enableWhen": [
+            {
+              "question": "slept-well",
+              "operator": "=",
+              "answerCoding": {
+                "system": "http://example.org/fhir/CodeSystem/sleep",
+                "code": "poorly"
+              }
+            }
+          ]
+        },
+        {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "kg",
+                "display": "kg"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "[lb_av]",
+                "display": "lb"
+              }
+            }
+          ],
+          "linkId": "weight",
+          "prefix": "3.",
+          "text": "What is your weight today?",
+          "type": "quantity"
+        }
+      ]
+    },
+    {
+      "linkId": "feelings",
+      "text": "Feelings",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "felt-stressed",
+          "text": "How often did you feel stressed this week?",
+          "type": "choice",
+          "answerValueSet": "#frequency"
+        },
+        {
+          "linkId": "felt-lonely",
+          "text": "How often did you feel lonely this week?",
+          "type": "choice",
+          "answerValueSet": "#frequency"
+        }
+      ]
+    },
+    {
+      "linkId": "symptoms",
+      "text": "Symptoms",
+      "type": "group",
+      "item": [
+        {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/questionnaire-item-control",
+                    "code": "check-box",
+                    "display": "Check-box"
+                  }
+                ]
+              }
+            }
+          ],
+          "linkId": "symptom-list",
+          "text": "Which of these did you notice this week?",
+          "type": "open-choice",
+          "repeats": true,
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "http://example.org/fhir/CodeSystem/symptom",
+                "code": "headache",
+                "display": "Headache"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "http://example.org/fhir/CodeSystem/symptom",
+                "code": "tiredness",
+                "display": "Tiredness"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "http://example.org/fhir/CodeSystem/symptom",
+                "code": "trouble-concentrating",
+                "display": "Trouble concentrating"
+              }
+            }
+          ],
+          "item": [
+            {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/questionnaire-item-control",
+                        "code": "help",
+                        "display": "Help-Button"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "linkId": "symptom-help",
+              "text": "Pick all that apply, or type your own under “Other”.",
+              "type": "display"
+            }
+          ]
+        },
+        {
+          "linkId": "talk-to-someone",
+          "text": "Would you like someone from the care team to contact you?",
+          "type": "boolean"
+        },
+        {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/entryFormat",
+              "valueString": "e.g. weekdays after 5pm"
+            }
+          ],
+          "linkId": "contact-time",
+          "text": "When is a good time to call?",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "talk-to-someone",
+              "operator": "=",
+              "answerBoolean": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
