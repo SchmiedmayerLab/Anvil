@@ -4,6 +4,7 @@
  * extensions such as questionnaire-unitValueSet).
  */
 import type { Coding } from './types';
+import { isObject, objectsOf } from '../json';
 
 export interface ValueSetConcept {
   code?: string;
@@ -43,14 +44,7 @@ export interface ValueSet {
 
 export const VALUE_SET_STATUSES = ['draft', 'active', 'retired', 'unknown'] as const;
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** The object entries of a list that may hold anything. */
-export function objectsOf<T>(list: unknown): T[] {
-  return Array.isArray(list) ? list.filter((x): x is T => isObject(x)) : [];
-}
+export { objectsOf } from '../json';
 
 export function isValueSet(resource: unknown): resource is ValueSet {
   return isObject(resource) && resource.resourceType === 'ValueSet';
@@ -125,10 +119,11 @@ export function valueSetLabel(vs: ValueSet): string {
 
 /**
  * Keys whose string values can be a reference to a contained resource: an item's
- * answerValueSet, canonical extension values (e.g. questionnaire-unitValueSet) and
- * `Reference.reference`. Free text such as a prefix "#1" is never a reference.
+ * answerValueSet, canonical extension values (e.g. questionnaire-unitValueSet),
+ * `Reference.reference`, and a value set's `compose.include.valueSet` list.
+ * Free text such as a prefix "#1" is never a reference.
  */
-export const LOCAL_REFERENCE_KEYS: ReadonlySet<string> = new Set(['answerValueSet', 'valueCanonical', 'reference']);
+export const LOCAL_REFERENCE_KEYS: ReadonlySet<string> = new Set(['answerValueSet', 'valueCanonical', 'reference', 'valueSet']);
 
 /** Every `#id` reference in `value` (see LOCAL_REFERENCE_KEYS), skipping the given top-level keys. */
 export function findLocalReferences(value: unknown, path: string, skip: readonly string[] = []): Array<{ ref: string; path: string }> {
@@ -139,7 +134,12 @@ export function findLocalReferences(value: unknown, path: string, skip: readonly
       for (const [k, x] of Object.entries(v)) {
         if (top && skip.includes(k)) continue;
         if (LOCAL_REFERENCE_KEYS.has(k) && isLocalReference(x)) out.push({ ref: x, path: `${p}.${k}` });
-        else visit(x, `${p}.${k}`, false);
+        else if (LOCAL_REFERENCE_KEYS.has(k) && Array.isArray(x) && x.some(isLocalReference)) {
+          // A list of canonicals, e.g. a value set's compose.include.valueSet.
+          x.forEach((r, i) => {
+            if (isLocalReference(r)) out.push({ ref: r, path: `${p}.${k}[${i}]` });
+          });
+        } else visit(x, `${p}.${k}`, false);
       }
     }
   };
@@ -155,10 +155,18 @@ export function replaceLocalReferences(value: unknown, from: string, to: string,
     else if (isObject(v)) {
       for (const k of Object.keys(v)) {
         if (top && skip.includes(k)) continue;
-        if (LOCAL_REFERENCE_KEYS.has(k) && v[k] === from) {
+        const x = v[k];
+        if (LOCAL_REFERENCE_KEYS.has(k) && x === from) {
           v[k] = to;
           count += 1;
-        } else visit(v[k], false);
+        } else if (LOCAL_REFERENCE_KEYS.has(k) && Array.isArray(x) && x.includes(from)) {
+          x.forEach((r, i) => {
+            if (r === from) {
+              x[i] = to;
+              count += 1;
+            }
+          });
+        } else visit(x, false);
       }
     }
   };

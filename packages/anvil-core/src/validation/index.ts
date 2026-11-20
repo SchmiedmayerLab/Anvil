@@ -2,13 +2,10 @@ import type { Questionnaire, QuestionnaireItem } from '../fhir/types';
 import { CORE_RULES } from './rules';
 import { checkStructure } from './structure';
 import type { ItemVisit, Severity, ValidationContext, ValidationIssue, Validator } from './types';
+import { isObject } from '../json';
 
 export * from './types';
 export { checkStructure } from './structure';
-
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
 
 /** Build the context validators get: every item with its location, and a linkId index. */
 export function buildValidationContext(questionnaire: Questionnaire): ValidationContext {

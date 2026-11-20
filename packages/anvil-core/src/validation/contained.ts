@@ -13,10 +13,7 @@ import {
 } from '../fhir/valueSets';
 import { FHIR_PATTERNS } from '../fhir/values';
 import { itemIssue, type ItemVisit, type ValidationContext, type ValidationIssue } from './types';
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+import { isObject } from '../json';
 
 const nonEmptyString = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 
@@ -25,10 +22,12 @@ export function checkContained(ctx: ValidationContext): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const contained = Array.isArray(q.contained) ? q.contained : [];
 
-  // References from the questionnaire's own elements and its items (not from inside `contained`).
-  const refs: Array<{ ref: string; path: string; visit?: ItemVisit }> = [
+  // References from the questionnaire's own elements, its items and other contained resources
+  // (a value set can include another one). `from` is the index of the resource making it.
+  const refs: Array<{ ref: string; path: string; visit?: ItemVisit; from?: number }> = [
     ...findLocalReferences(q, 'Questionnaire', ['item', 'contained']),
     ...ctx.items.flatMap((visit) => findLocalReferences(visit.item, visit.path, ['item']).map((r) => ({ ...r, visit }))),
+    ...contained.flatMap((resource, i) => findLocalReferences(resource, `Questionnaire.contained[${i}]`).map((r) => ({ ...r, from: i }))),
   ];
 
   const idCounts = new Map<string, number>();
@@ -49,7 +48,8 @@ export function checkContained(ctx: ValidationContext): ValidationIssue[] {
     } else {
       if (!FHIR_PATTERNS.id.test(id)) root('error', 'anvil.contained.id-format', `"${id}" is not a valid id: use up to 64 letters, digits, "-" and "."`, 'id');
       if ((idCounts.get(id) ?? 0) > 1) root('error', 'anvil.contained.duplicate-id', `Id "${id}" is used by more than one contained resource`, 'id');
-      if (!refs.some((r) => r.ref === `#${id}`)) {
+      // A reference from the resource itself does not count.
+      if (!refs.some((r) => r.ref === `#${id}` && r.from !== i)) {
         root('error', 'dom-3', `${name} is not used: FHIR requires every contained resource to be referenced`);
       }
     }

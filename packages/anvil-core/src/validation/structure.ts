@@ -12,6 +12,7 @@ import {
 } from '../fhir/constants';
 import { choiceKeys, FHIR_PATTERNS, isKnownSuffix } from '../fhir/values';
 import type { Severity, ValidationIssue } from './types';
+import { isObject } from '../json';
 
 type PrimitiveKind =
   | 'string'
@@ -167,10 +168,6 @@ const CHOICE_TYPE_KIND: Record<string, PrimitiveKind | ComplexKind> = {
   UnsignedInt: 'integer',
   Coding: 'Coding',
 };
-
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
 
 /** Why a primitive value is invalid, or undefined when it is fine. */
 function checkPrimitive(kind: PrimitiveKind, value: unknown, codes?: readonly string[]): string | undefined {

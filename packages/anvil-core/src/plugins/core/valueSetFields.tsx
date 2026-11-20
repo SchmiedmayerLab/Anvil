@@ -18,17 +18,14 @@ import { flashPath } from '../../ui/flash';
 import { DragHandle, moveInArray, ReorderList } from '../../ui/reorder';
 import type { ValidationIssue } from '../../validation/types';
 import type { QuestionnaireFieldProps } from '../types';
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+import { isObject } from '../../json';
 
 /** Issues under `path` (the path itself, or anything inside it). */
 const under = (issues: ValidationIssue[], path: string) => issues.filter((i) => i.path === path || i.path.startsWith(`${path}.`) || i.path.startsWith(`${path}[`));
 
 /** The id of a contained resource, edited on blur so references follow a rename. */
 function ContainedIdInput({ index, value }: { index: number; value: string | undefined }) {
-  const { store } = useEditor();
+  const { store, notify } = useEditor();
   const [draft, setDraft] = useState(value);
   const [shown, setShown] = useState(value);
   // Adopt outside changes (undo, JSON edits).
@@ -38,17 +35,33 @@ function ContainedIdInput({ index, value }: { index: number; value: string | und
   }
   const commit = () => {
     const next = (draft ?? '').trim() || undefined;
+    if (next === value) return setDraft(next);
+    // Questions refer to the value set by its id, so it cannot go away or clash with another one.
+    const contained = store.getState().document.data.contained ?? [];
+    const problem =
+      next === undefined && value
+        ? 'A value set needs an id; questions refer to it by its id.'
+        : next !== undefined && contained.some((r, i) => i !== index && isObject(r) && r.id === next)
+          ? `Another contained resource already has the id “${next}”.`
+          : undefined;
+    if (problem) {
+      setDraft(value);
+      notify('error', problem);
+      return;
+    }
     setDraft(next);
-    if (next === value) return;
-    store.update((doc) => {
-      const target = doc.data.contained?.[index];
-      if (!isObject(target)) return;
-      if (next === undefined) delete target.id;
-      else target.id = next;
-      // References follow the rename, unless another resource still has the old id.
-      const stillUsed = doc.data.contained?.some((r) => isObject(r) && r.id === value);
-      if (value && next && !stillUsed) renameContainedReferences(doc, value, next);
-    });
+    store.update(
+      (doc) => {
+        const target = doc.data.contained?.[index];
+        if (!isObject(target)) return;
+        if (next === undefined) delete target.id;
+        else target.id = next;
+        // References follow the rename, unless another resource still has the old id.
+        const stillUsed = doc.data.contained?.some((r) => isObject(r) && r.id === value);
+        if (value && next && !stillUsed) renameContainedReferences(doc, value, next);
+      },
+      value && next ? { label: `Renamed value set #${value} to #${next}` } : undefined,
+    );
   };
   return (
     <TextInput

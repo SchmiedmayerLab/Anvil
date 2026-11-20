@@ -10,6 +10,7 @@ import {
 import { convertStringOptionsToCodes, type CodeConversion } from './codes';
 import type { EditorDocument, EditorItem, ItemData, RootData } from './model';
 import { findItem, walkItems } from './tree';
+import { isObject } from '../json';
 
 /** Items whose own data refers to the contained resource `id` (answerValueSet, unitValueSet, …). */
 export function itemsReferencing(doc: EditorDocument, id: string): EditorItem[] {
@@ -26,7 +27,8 @@ export function renameContainedReferences(doc: EditorDocument, from: string, to:
   if (!from || !to || from === to) return 0;
   const a = localReference(from);
   const b = localReference(to);
-  let count = replaceLocalReferences(doc.data, a, b, ['contained']);
+  // Includes references from other contained resources, e.g. a value set that includes this one.
+  let count = replaceLocalReferences(doc.data, a, b);
   walkItems(doc.items, (item) => void (count += replaceLocalReferences(item.data, a, b)));
   return count;
 }
@@ -61,10 +63,6 @@ export function removeContained(doc: EditorDocument, index: number): void {
   if (doc.data.contained.length === 0) delete doc.data.contained;
 }
 
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /**
  * Whether the item's answer options can move into a shared value set: a choice
@@ -110,10 +108,19 @@ export function moveOptionsToValueSet(doc: EditorDocument, uid: string): ValueSe
       include = { ...(coding.system ? { system: coding.system } : {}), ...(coding.version ? { version: coding.version } : {}), concept: [] };
       includes.push(include);
     }
+    // Keep everything a concept can hold: the option's id and (modifier) extensions, the
+    // coding's own extensions, and extensions on its code and display. Only Coding.userSelected
+    // has no place in a value set.
+    const c = coding as Coding & Record<string, unknown>;
+    const extension = [...(Array.isArray(option.extension) ? option.extension : []), ...(Array.isArray(c.extension) ? c.extension : [])];
     const concept: ValueSetConcept = {
-      ...(Array.isArray(option.extension) && option.extension.length > 0 ? { extension: option.extension } : {}),
+      ...(option.id !== undefined ? { id: option.id } : c.id !== undefined ? { id: c.id } : {}),
+      ...(extension.length > 0 ? { extension } : {}),
+      ...(Array.isArray(option.modifierExtension) && option.modifierExtension.length > 0 ? { modifierExtension: option.modifierExtension } : {}),
       ...(coding.code !== undefined ? { code: coding.code } : {}),
+      ...(c._code !== undefined ? { _code: c._code } : {}),
       ...(coding.display !== undefined ? { display: coding.display } : {}),
+      ...(c._display !== undefined ? { _display: c._display } : {}),
     };
     include.concept!.push(concept);
     if (option.initialSelected === true) initial.push({ ...coding });

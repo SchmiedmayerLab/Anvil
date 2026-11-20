@@ -14,6 +14,7 @@ import { issueIsAt } from '../../validation/types';
 import { Button, Field, IconButton, IssueMessages, JsonValueInput, Select, TextInput, ValueInput } from '../../ui/controls';
 import type { PluginRegistry } from '../registry';
 import type { ItemFieldProps, QuestionnaireFieldProps, UpdateOptions } from '../types';
+import { isObject } from '../../json';
 
 /** Value types the generic editor can show as a form input instead of JSON. */
 const SIMPLE_TYPES = [
@@ -243,10 +244,6 @@ export function QuestionnaireExtensionsField({ data, registry, update }: Questio
       update={update as ExtensionListProps['update']}
     />
   );
-}
-
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
 export function ItemJsonField({ item, uid }: ItemFieldProps) {

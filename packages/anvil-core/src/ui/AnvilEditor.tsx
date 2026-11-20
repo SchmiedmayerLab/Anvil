@@ -1,11 +1,12 @@
 import { Braces, ClipboardPaste, Copy, Download, FilePlus, FileUp, Play, Redo2, Undo2, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { describeChange, focusOfChange } from '../document/diff';
+import type { EditorDocument } from '../document/model';
 import { createEmptyQuestionnaire, toQuestionnaire } from '../document/model';
 import { parseQuestionnaireJson, serializeQuestionnaire, suggestFileName } from '../document/io';
 import type { Questionnaire } from '../fhir/types';
 import { corePlugin } from '../plugins/core';
-import { createRegistry } from '../plugins/registry';
+import { createRegistry, type PluginRegistry } from '../plugins/registry';
 import { standardExtensionsPlugin } from '../plugins/standard';
 import type { AnvilPlugin } from '../plugins/types';
 import { EditorProvider, useEditor, useEditorState, useValidation, type ConfirmOptions, type Notice, type NoticeOptions } from '../store/context';
@@ -476,9 +477,18 @@ function PanelToggle({
   );
 }
 
+// Descriptions of history steps, by the document after the step. The open history list
+// re-renders on every edit, and describing a step means diffing two documents.
+const stepDescriptions = new WeakMap<EditorDocument, { before: EditorDocument; registry: PluginRegistry; text: string }>();
+
 /** How a history step reads: its label, else a description of what it changed. */
-function describeStep(step: HistoryStep, registry: ReturnType<typeof useEditor>['registry']): string {
-  return step.label ?? describeChange(step.before, step.after, { extensionLabel: (url) => registry.extensions.get(url)?.label });
+function describeStep(step: HistoryStep, registry: PluginRegistry): string {
+  if (step.label) return step.label;
+  const cached = stepDescriptions.get(step.after);
+  if (cached && cached.before === step.before && cached.registry === registry) return cached.text;
+  const text = describeChange(step.before, step.after, { extensionLabel: (url) => registry.extensions.get(url)?.label });
+  stepDescriptions.set(step.after, { before: step.before, registry, text });
+  return text;
 }
 
 const HISTORY_SHOWN = 15;
@@ -487,23 +497,50 @@ const HISTORY_SHOWN = 15;
 function HistoryButton({ kind, enabled }: { kind: 'undo' | 'redo'; enabled: boolean }) {
   const { store, registry } = useEditor();
   const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
   // Re-render while open so the list follows the history.
   useEditorState((s) => s.document);
+  const entries = () => [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+  // Set by ↓ on the button: focus the first step once the list has rendered.
+  const focusFirst = useRef(false);
+  useEffect(() => {
+    if (!focusFirst.current) return;
+    const first = entries()[0];
+    if (first) {
+      focusFirst.current = false;
+      first.focus();
+    }
+  });
+  /** Keyboard use of the list, like a menu: ↓ from the button opens it, arrows move, Escape closes. */
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const list = entries();
+    const i = list.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'Escape') {
+      setOpen(false);
+      ref.current?.querySelector<HTMLElement>('button')?.focus();
+    } else if (e.key === 'ArrowDown' && i < 0) {
+      focusFirst.current = true;
+      setOpen(true);
+    } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && i >= 0) {
+      list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]?.focus();
+    } else if (e.key === 'Home' && i >= 0) list[0]?.focus();
+    else if (e.key === 'End' && i >= 0) list.at(-1)?.focus();
+    else return;
+    e.preventDefault();
+  };
   const undo = kind === 'undo';
   const steps = open && enabled ? store.getHistory()[kind] : [];
   const shortcut = undo ? '⌘Z' : '⇧⌘Z';
   return (
     <div
+      ref={ref}
       className="anvil-history"
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
-      onFocus={() => setOpen(true)}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
       }}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') setOpen(false);
-      }}
+      onKeyDown={onKeyDown}
     >
       <button
         type="button"

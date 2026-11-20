@@ -16,13 +16,10 @@ import { resolveValueSet, valueSetCodings } from '../fhir/valueSets';
 import { choiceKeys, valuesEqual } from '../fhir/values';
 import { checkContained } from './contained';
 import { itemIssue, type ValidationContext, type ValidationIssue } from './types';
+import { objectsOf } from '../json';
 
 const has = (v: unknown) => v !== undefined && v !== null;
 const nonEmpty = (v: unknown) => Array.isArray(v) && v.length > 0;
-/** The object entries of a list that may hold anything (the input can be arbitrary JSON). */
-function objects<T>(list: unknown): T[] {
-  return Array.isArray(list) ? list.filter((x): x is T => typeof x === 'object' && x !== null && !Array.isArray(x)) : [];
-}
 
 /** que-0: `name` should be usable as a machine identifier. */
 function checkName(ctx: ValidationContext): ValidationIssue[] {
@@ -142,7 +139,7 @@ function checkValues(ctx: ValidationContext): ValidationIssue[] {
     });
 
     if (options.length > 1 && item.repeats !== true) {
-      const selected = objects<{ initialSelected?: unknown }>(options).filter((o) => o.initialSelected === true).length;
+      const selected = objectsOf<{ initialSelected?: unknown }>(options).filter((o) => o.initialSelected === true).length;
       if (selected > 1) {
         issues.push(
           itemIssue(v, 'error', 'anvil.answerOption.initialSelected', 'Only repeating items can have more than one initially selected option', 'answerOption'),
@@ -192,7 +189,7 @@ function checkEnableWhen(ctx: ValidationContext): ValidationIssue[] {
       if (!operatorsForAnswerType(answerType).includes(ew.operator)) {
         issues.push(itemIssue(v, 'warning', 'anvil.enableWhen.operator', `Operator "${ew.operator}" cannot compare ${answerType} values`, `${sub}.operator`));
       }
-      const options = objects<QuestionnaireAnswerOption>(target.answerOption);
+      const options = objectsOf<QuestionnaireAnswerOption>(target.answerOption);
       if (options.length > 0 && target.type === 'choice' && (ew.operator === '=' || ew.operator === '!=')) {
         const match = options.some((o) => {
           const k = choiceKeys(o, 'value')[0];

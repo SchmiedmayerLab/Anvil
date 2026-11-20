@@ -5,6 +5,7 @@
  */
 import { findLocalReferences } from '../fhir/valueSets';
 import type { EditorDocument, EditorItem } from './model';
+import { isObject } from '../json';
 
 export interface ItemChange {
   uid: string;
@@ -47,10 +48,6 @@ function placeAll(doc: EditorDocument): Map<string, Placed> {
   };
   visit(doc.items, null);
   return out;
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -129,24 +126,7 @@ function diffElements(a: Record<string, unknown>, b: Record<string, unknown>): {
 
 /** Positions in `a` that are not part of a longest common subsequence with `b`. */
 function outOfOrder(a: string[], b: string[]): string[] {
-  const n = a.length;
-  const m = b.length;
-  const table: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
-  for (let i = n - 1; i >= 0; i--) {
-    for (let j = m - 1; j >= 0; j--) {
-      table[i]![j] = a[i] === b[j] ? table[i + 1]![j + 1]! + 1 : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
-    }
-  }
-  const keep = new Set<string>();
-  for (let i = 0, j = 0; i < n && j < m; ) {
-    if (a[i] === b[j]) {
-      keep.add(a[i]!);
-      i++;
-      j++;
-    } else if (table[i + 1]![j]! >= table[i]![j + 1]!) i++;
-    else j++;
-  }
-  return b.filter((uid) => !keep.has(uid));
+  return unmatchedIndices(a, b).map((j) => b[j]!);
 }
 
 export function diffDocuments(before: EditorDocument, after: EditorDocument): DocumentChange {
@@ -333,7 +313,9 @@ export function focusOfChange(from: EditorDocument, to: EditorDocument, selected
   });
   const none = { elements: [], extensionUrls: [], paths: rootPaths, rows };
 
-  const own = selected ? change.changed.find((c) => c.uid === selected) : undefined;
+  // Stay on the selected item when it changed, unless its only change was a follow-up
+  // (conditions renamed along with another item's linkId) and the real change is elsewhere.
+  const own = selected ? (main.find((c) => c.uid === selected) ?? (main.length === 0 ? change.changed.find((c) => c.uid === selected) : undefined)) : undefined;
   if (own) return forItem(own);
   if (selected && main.length === 0 && rows.includes(selected)) return { ...none, select: selected };
   const first = main[0] ?? change.changed[0];

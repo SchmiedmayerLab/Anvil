@@ -1,6 +1,7 @@
 import type { Coding, QuestionnaireAnswerOption } from '../fhir/types';
 import type { EditorDocument, ItemData } from './model';
 import { findItem, walkItems } from './tree';
+import { isObject } from '../json';
 
 /** A FHIR code made from display text: "Trouble concentrating" → "trouble-concentrating". Empty if nothing usable is left. */
 export function codeFromText(text: string): string {
@@ -12,10 +13,6 @@ export function codeFromText(text: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 64)
     .replace(/-+$/, '');
-}
-
-function isObject<T>(value: unknown): value is T {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**
@@ -71,20 +68,29 @@ export function convertStringOptionsToCodes(doc: EditorDocument, uid: string): C
       coding = { ...(system ? { system } : {}), code, ...(text.trim() ? { display: text } : {}) };
       byText.set(text, coding);
     }
+    // Extensions on the text itself (`_valueString`, e.g. rendering-xhtml) move to the display.
+    const primitive = option._valueString;
     delete option.valueString;
-    option.valueCoding = { ...coding };
+    delete option._valueString;
+    option.valueCoding = { ...coding, ...(primitive !== undefined ? { _display: primitive } : {}) };
     result.options += 1;
   });
 
   for (const init of Array.isArray(data.initial) ? data.initial : []) {
     const coding = isObject<{ valueString?: unknown }>(init) && typeof init.valueString === 'string' ? byText.get(init.valueString) : undefined;
     if (!coding) continue;
+    const primitive = (init as Record<string, unknown>)._valueString;
     delete init.valueString;
-    init.valueCoding = { ...coding };
+    delete (init as Record<string, unknown>)._valueString;
+    init.valueCoding = { ...coding, ...(primitive !== undefined ? { _display: primitive } : {}) };
     result.initial += 1;
   }
 
-  if (data.linkId) {
+  // Conditions refer to the item by linkId. With a duplicate linkId (a que-2 error) they may
+  // mean the other item, so leave them alone rather than guess.
+  let sameLinkId = 0;
+  walkItems(doc.items, (other) => void (other.data.linkId === data.linkId && (sameLinkId += 1)));
+  if (data.linkId && sameLinkId === 1) {
     walkItems(doc.items, (other) => {
       for (const ew of Array.isArray(other.data.enableWhen) ? other.data.enableWhen : []) {
         if (!isObject<typeof ew>(ew) || ew.question !== data.linkId || typeof ew.answerString !== 'string') continue;

@@ -1,5 +1,6 @@
 import { ELEMENT_ORDER } from '../fhir/constants';
 import type { Questionnaire } from '../fhir/types';
+import { isObject } from '../json';
 
 export type ImportResult =
   | { ok: true; questionnaires: Questionnaire[]; source: 'Questionnaire' | 'Bundle' }
@@ -21,10 +22,6 @@ function describeJsonError(text: string, err: unknown): string {
     return `Invalid JSON at line ${line}, column ${column}: ${message}`;
   }
   return `Invalid JSON: ${message}`;
-}
-
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
 function checkList(value: unknown, path: string): string | undefined {
