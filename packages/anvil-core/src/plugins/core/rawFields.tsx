@@ -67,6 +67,7 @@ function ExtensionList({ element, target, registry, issuesFor, coalescePrefix, u
         {visible.map(({ ext, index }) => (
           <ExtensionCard
             key={index}
+            flashPath={`${coalescePrefix}/extension[${index}]`}
             ext={ext}
             registry={registry}
             issues={issues.filter((i) => issueIsAt(i, `extension[${index}]`))}
@@ -110,7 +111,10 @@ function ExtensionCard({
   issues,
   onChange,
   onRemove,
+  flashPath,
 }: {
+  /** Marks the card for the undo / redo highlight. */
+  flashPath?: string;
   ext: Extension;
   registry: PluginRegistry;
   issues: ReturnType<typeof useItemIssues>;
@@ -123,7 +127,7 @@ function ExtensionCard({
   const simple = valueKeys.length === 1 && otherKeys.length === 0 && SIMPLE_TYPES.includes(valueKeys[0]!.slice(5));
   const type = valueKeys[0]?.slice(5);
   return (
-    <li className="anvil-extension">
+    <li className="anvil-extension" data-flash-path={flashPath}>
       <div className="anvil-extension-head">
         <div className="anvil-extension-title">
           {def && <strong>{def.label}</strong>}

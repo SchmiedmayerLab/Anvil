@@ -73,12 +73,8 @@ describe('describing changes', () => {
 
   it('points at what changed', () => {
     const edited = change((d) => void (d.items[1]!.children[1]!.data.text = 'Why?'));
-    expect(focusOfChange(doc, edited)).toEqual({
-      select: doc.items[1]!.children[1]!.uid,
-      elements: ['text'],
-      extensionUrls: [],
-      rows: [doc.items[1]!.children[1]!.uid],
-    });
+    const why = doc.items[1]!.children[1]!.uid;
+    expect(focusOfChange(doc, edited)).toEqual({ select: why, elements: ['text'], extensionUrls: [], paths: [`${why}/text`], rows: [why] });
     // Undoing an "add": the item is gone, so point at its group.
     const removed = change((d) => void removeItem(d, d.items[1]!.children[0]!.uid));
     expect(focusOfChange(doc, removed)).toMatchObject({ select: doc.items[1]!.uid, rows: [doc.items[1]!.uid] });
@@ -167,5 +163,83 @@ describe('undo and redo in the editor', () => {
     fireEvent.click(container.querySelector('button[aria-label="Undo (⌘Z)"]')!);
     expect(store.getState().selection).toBeNull();
     expect(container.querySelector('[data-field="core.q.title"]')!.classList).toContain('anvil-flash');
+  });
+});
+
+describe('highlighting the exact row an undo brings back', () => {
+  const vsQ: Questionnaire = {
+    resourceType: 'Questionnaire',
+    status: 'draft',
+    contained: [
+      {
+        resourceType: 'ValueSet',
+        id: 'vs',
+        status: 'active',
+        compose: { include: [{ system: 'http://example.org/s', concept: [{ code: 'x' }, { code: 'y' }, { code: 'z' }] }] },
+      },
+    ],
+    item: [
+      { linkId: 'c', type: 'choice', text: 'Pick', answerValueSet: '#vs' },
+      { linkId: 'o', type: 'choice', text: 'Options', answerOption: [{ valueString: 'a' }, { valueString: 'b' }] },
+    ],
+  };
+  const removeCode = (d: EditorDocument) =>
+    void (d.data.contained![0] as unknown as { compose: { include: Array<{ concept: unknown[] }> } }).compose.include[0]!.concept.splice(1, 1);
+  const flashed = (container: HTMLElement) =>
+    [...container.querySelectorAll('.anvil-inspector .anvil-flash')].map((el) => el.getAttribute('data-flash-path') ?? el.getAttribute('data-field'));
+
+  it('finds the path of an entry that came back', () => {
+    const base = fromQuestionnaire(vsQ);
+    const without = produce(base, (d) => removeCode(d as EditorDocument));
+    expect(focusOfChange(without, base).paths).toEqual(['root/contained[0].compose.include[0].concept[1]']);
+    // When an entry goes away, the list it was in.
+    expect(focusOfChange(base, without).paths).toEqual(['root/contained[0].compose.include[0].concept']);
+  });
+
+  it('flashes the code row, not the whole value sets field', () => {
+    const store = createEditorStore(vsQ);
+    store.update((d) => removeCode(d as EditorDocument));
+    const { container } = render(<AnvilEditor store={store} />);
+    fireEvent.click(container.querySelector('button[aria-label="Undo (⌘Z)"]')!);
+    expect(store.getState().selection).toBeNull();
+    expect(flashed(container)).toEqual(['root/contained[0].compose.include[0].concept[1]']);
+  });
+
+  it('stays on the question whose value set changed and flashes the row there', () => {
+    const store = createEditorStore(vsQ);
+    const uid = store.getState().document.items[0]!.uid;
+    act(() => store.select(uid));
+    store.update((d) => removeCode(d as EditorDocument));
+    const { container } = render(<AnvilEditor store={store} />);
+    fireEvent.click(container.querySelector('button[aria-label="Undo (⌘Z)"]')!);
+    expect(store.getState().selection).toBe(uid);
+    expect(flashed(container)).toEqual(['root/contained[0].compose.include[0].concept[1]']);
+  });
+
+  it('flashes the answer option that came back', () => {
+    const store = createEditorStore(vsQ);
+    const uid = store.getState().document.items[1]!.uid;
+    act(() => store.select(uid));
+    store.updateItem(uid, (d) => void d.answerOption!.splice(0, 1));
+    const { container } = render(<AnvilEditor store={store} />);
+    fireEvent.click(container.querySelector('button[aria-label="Undo (⌘Z)"]')!);
+    expect(flashed(container)).toEqual([`${uid}/answerOption[0]`]);
+    // Redo removes it again: nothing row-sized to point at, so the whole field flashes.
+    fireEvent.click(container.querySelector('button[aria-label="Redo (⇧⌘Z)"]')!);
+    expect(flashed(container)).toEqual(['core.answerOption']);
+  });
+});
+
+describe('naming value set changes', () => {
+  it('names the value set an edit happened in', () => {
+    const q2: Questionnaire = {
+      resourceType: 'Questionnaire',
+      status: 'draft',
+      contained: [{ resourceType: 'ValueSet', id: 'freq', status: 'active', compose: { include: [{ system: 's', concept: [{ code: 'a' }] }] } }],
+      item: [{ linkId: 'c', type: 'choice', answerValueSet: '#freq' }],
+    };
+    const base = fromQuestionnaire(q2);
+    const edited = produce(base, (d) => void ((d.data.contained![0] as unknown as { title: string }).title = 'Frequency'));
+    expect(describeChange(base, edited)).toBe('Changed value set #freq');
   });
 });

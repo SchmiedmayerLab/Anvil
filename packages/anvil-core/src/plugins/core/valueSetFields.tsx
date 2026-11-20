@@ -14,6 +14,7 @@ import {
 import { FHIR_PATTERNS } from '../../fhir/values';
 import { useDocument, useEditor, useItemIssues } from '../../store/context';
 import { Button, Field, IconButton, IssueMessages, Select, TextInput } from '../../ui/controls';
+import { flashPath } from '../../ui/flash';
 import { DragHandle, moveInArray, ReorderList } from '../../ui/reorder';
 import type { ValidationIssue } from '../../validation/types';
 import type { QuestionnaireFieldProps } from '../types';
@@ -77,30 +78,35 @@ export function ValueSetEditor({ index, removable = false }: { index: number; re
 
   const id = typeof vs.id === 'string' ? vs.id : undefined;
   const uses = id ? itemsReferencing(document, id).length : 0;
-  const edit = (recipe: (draft: ValueSet) => void, coalesce?: string) =>
+  const name = id ? localReference(id) : `value set ${index + 1}`;
+  const edit = (recipe: (draft: ValueSet) => void, coalesce?: string, label?: string) =>
     store.update(
       (doc) => {
         const target = doc.data.contained?.[index];
         if (isValueSet(target)) recipe(target as ValueSet);
       },
-      coalesce ? { coalesce: `vs:${index}:${coalesce}` } : undefined,
+      { ...(coalesce ? { coalesce: `vs:${index}:${coalesce}` } : {}), ...(label ? { label } : {}) },
     );
   const includes = Array.isArray(vs.compose?.include) ? vs.compose.include : [];
   /** Run `fn` on include `j`'s concept list, creating compose.include[j] when needed. */
-  const editConcepts = (j: number, fn: (concepts: ValueSetConcept[]) => void, coalesce?: string) =>
-    edit((d) => {
-      const compose = (d.compose = isObject(d.compose) ? d.compose : {});
-      const list = (compose.include = Array.isArray(compose.include) ? compose.include : []);
-      const include = (list[j] = isObject(list[j]) ? list[j] : {});
-      fn((include.concept = Array.isArray(include.concept) ? include.concept : []));
-    }, coalesce);
+  const editConcepts = (j: number, fn: (concepts: ValueSetConcept[]) => void, coalesce?: string, label?: string) =>
+    edit(
+      (d) => {
+        const compose = (d.compose = isObject(d.compose) ? d.compose : {});
+        const list = (compose.include = Array.isArray(compose.include) ? compose.include : []);
+        const include = (list[j] = isObject(list[j]) ? list[j] : {});
+        fn((include.concept = Array.isArray(include.concept) ? include.concept : []));
+      },
+      coalesce,
+      label,
+    );
   const hidden =
     includes.some((inc) => isObject(inc) && ((Array.isArray(inc.valueSet) && inc.valueSet.length > 0) || (Array.isArray(inc.filter) && inc.filter.length > 0))) ||
     (isObject(vs.expansion) && includes.length === 0);
   const own = issues.filter((i) => !/\.compose\.include\[\d+\]/.test(i.path));
 
   return (
-    <section className="anvil-valueset" aria-label={`Value set ${id ?? index + 1}`}>
+    <section className="anvil-valueset" aria-label={`Value set ${id ?? index + 1}`} data-flash-path={flashPath(null, `contained[${index}]`)}>
       <div className="anvil-valueset-head">
         <ContainedIdInput index={index} value={id} />
         <TextInput
@@ -128,7 +134,7 @@ export function ValueSetEditor({ index, removable = false }: { index: number; re
         const at = `${base}.compose.include[${j}]`;
         const includeIssues = under(issues, at);
         return (
-          <div key={j} className="anvil-valueset-include">
+          <div key={j} className="anvil-valueset-include" data-flash-path={flashPath(null, `contained[${index}].compose.include[${j}]`)}>
             <div className="anvil-inline-field">
               <label>System</label>
               <TextInput
@@ -149,11 +155,11 @@ export function ValueSetEditor({ index, removable = false }: { index: number; re
               />
             </div>
             <IssueMessages issues={includeIssues.filter((i) => !/\.concept\[\d+\]/.test(i.path))} />
-            <ReorderList className="anvil-option-list" count={concepts.length} onMove={(from, to) => editConcepts(j, (list) => moveInArray(list, from, to))}>
+            <ReorderList className="anvil-option-list" count={concepts.length} onMove={(from, to) => editConcepts(j, (list) => moveInArray(list, from, to), undefined, `Reordered the codes of ${name}`)}>
               {(reorder) => concepts.map((concept, k) => {
                 const c = isObject(concept) ? (concept as ValueSetConcept) : {};
                 return (
-                  <li key={k} {...reorder.rowProps(k, 'anvil-option')}>
+                  <li key={k} {...reorder.rowProps(k, 'anvil-option')} data-flash-path={flashPath(null, `contained[${index}].compose.include[${j}].concept[${k}]`)}>
                     <div className="anvil-option-main">
                       <DragHandle label={`Move code ${k + 1}`} {...reorder.handleProps(k)} />
                       <TextInput
@@ -182,7 +188,13 @@ export function ValueSetEditor({ index, removable = false }: { index: number; re
                         }
                       />
                       <div className="anvil-row-actions">
-                        <IconButton icon={Trash2} label="Remove code" onClick={() => editConcepts(j, (list) => void list.splice(k, 1))} />
+                        <IconButton
+                          icon={Trash2}
+                          label="Remove code"
+                          onClick={() =>
+                            editConcepts(j, (list) => void list.splice(k, 1), undefined, c.code ? `Removed code “${c.code}” from ${name}` : `Removed a code from ${name}`)
+                          }
+                        />
                       </div>
                     </div>
                     <IssueMessages issues={under(includeIssues, `${at}.concept[${k}]`)} />
@@ -191,7 +203,7 @@ export function ValueSetEditor({ index, removable = false }: { index: number; re
               })}
             </ReorderList>
             <div>
-              <Button size="sm" icon={Plus} onClick={() => editConcepts(j, (list) => void list.push({ code: '' }))}>
+              <Button size="sm" icon={Plus} onClick={() => editConcepts(j, (list) => void list.push({ code: '' }), undefined, `Added a code to ${name}`)}>
                 Add code
               </Button>
             </div>

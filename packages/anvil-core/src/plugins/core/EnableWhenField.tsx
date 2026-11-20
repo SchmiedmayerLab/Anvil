@@ -41,7 +41,10 @@ function ConditionRow({
   issues,
   onChange,
   onRemove,
+  flashPath,
 }: {
+  /** Marks the row for the undo / redo highlight. */
+  flashPath?: string;
   condition: QuestionnaireEnableWhen;
   index: number;
   questions: EditorItem[];
@@ -128,7 +131,7 @@ function ConditionRow({
   }
 
   return (
-    <li className="anvil-condition">
+    <li className="anvil-condition" data-flash-path={flashPath}>
       <div className="anvil-condition-row">
         <Select
           aria-label={`Condition ${index + 1} question`}
@@ -202,6 +205,7 @@ export function EnableWhenField({ item, uid, document, update }: ItemFieldProps)
           <ConditionRow
             key={i}
             index={i}
+            flashPath={`${uid}/enableWhen[${i}]`}
             condition={condition}
             questions={questions}
             issues={issues.filter((x) => x.path.includes(`.enableWhen[${i}]`))}

@@ -17,6 +17,7 @@ import { FHIR_PATTERNS } from '../../fhir/values';
 import { DefaultControl } from '../../preview/controls';
 import { useEditor, useItemIssues } from '../../store/context';
 import { Button, Field, IconButton, IssueMessages, TextInput } from '../../ui/controls';
+import { flashPath } from '../../ui/flash';
 import { DragHandle, moveInArray, ReorderList } from '../../ui/reorder';
 import { issueIsAt, itemIssue, type ValidationContext, type ValidationIssue } from '../../validation/types';
 import { ValueSetEditor, ValueSetPicker } from '../core/valueSetFields';
@@ -145,7 +146,7 @@ function UnitOptionsField({ item, uid, update }: ItemFieldProps) {
         {(reorder) => indices.map((n, k) => {
           const unit = units[k]!;
           return (
-            <li key={n} {...reorder.rowProps(k, 'anvil-option')}>
+            <li key={n} {...reorder.rowProps(k, 'anvil-option')} data-flash-path={flashPath(uid, `extension[${n}]`)}>
               <div className="anvil-option-main">
                 <DragHandle label={`Move unit ${k + 1}`} {...reorder.handleProps(k)} />
                 <TextInput

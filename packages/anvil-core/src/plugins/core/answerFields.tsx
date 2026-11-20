@@ -13,6 +13,7 @@ import { useEditor, useItemIssues } from '../../store/context';
 import { Button, Field, IconButton, IssueMessages, Select, TextInput, ValueInput } from '../../ui/controls';
 import type { ItemFieldProps } from '../types';
 import { ValueSetEditor, ValueSetPicker } from './valueSetFields';
+import { flashPath } from '../../ui/flash';
 import { DragHandle, moveInArray, ReorderList } from '../../ui/reorder';
 
 /** The value type new answer options get: Coding for choice items, the item's own type otherwise. */
@@ -130,7 +131,7 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
           const choice = getChoice(option, 'value');
           const rowIssues = issues.filter((x) => x.path.includes(`answerOption[${i}]`));
           return (
-            <li key={i} {...reorder.rowProps(i, 'anvil-option')}>
+            <li key={i} {...reorder.rowProps(i, 'anvil-option')} data-flash-path={flashPath(uid, `answerOption[${i}]`)}>
               <div className="anvil-option-main">
                 <DragHandle label={`Move option ${i + 1}`} {...reorder.handleProps(i)} />
                 {choice?.type === 'Coding' ? (
@@ -285,7 +286,7 @@ export function InitialValuesField({ item, uid, update }: ItemFieldProps) {
         const key = choiceKeys(init, 'value')[0];
         const type = key?.slice(5);
         return (
-          <div key={i} className="anvil-row">
+          <div key={i} className="anvil-row" data-flash-path={flashPath(uid, `initial[${i}]`)}>
             {type ? (
               <ValueInput
                 aria-label={`Initial value ${i + 1}`}

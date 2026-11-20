@@ -3,6 +3,7 @@
  * it ("Changed text of “How did you sleep?”"). Used for the undo / redo history
  * and to point at the value an undo or redo changed.
  */
+import { findLocalReferences } from '../fhir/valueSets';
 import type { EditorDocument, EditorItem } from './model';
 
 export interface ItemChange {
@@ -11,11 +12,16 @@ export interface ItemChange {
   elements: string[];
   /** URLs of the extensions that differ, when `extension` changed. */
   extensionUrls: string[];
+  /**
+   * The most specific places that differ, e.g. `answerOption[2]` for an option
+   * that came back, or `answerOption` when one went away.
+   */
+  paths: string[];
 }
 
 export interface DocumentChange {
   /** Questionnaire-level elements that differ (items aside). */
-  root: { elements: string[]; extensionUrls: string[] };
+  root: { elements: string[]; extensionUrls: string[]; paths: string[] };
   /** Items only in the later version (not counting items nested in other added items). */
   added: string[];
   /** Items only in the earlier version (not counting items nested in other removed items). */
@@ -64,11 +70,61 @@ function changedExtensionUrls(a: unknown, b: unknown): string[] {
   return [...new Set([...ga.keys(), ...gb.keys()])].filter((url) => !same(ga.get(url) ?? [], gb.get(url) ?? []));
 }
 
-function diffElements(a: Record<string, unknown>, b: Record<string, unknown>): { elements: string[]; extensionUrls: string[] } {
-  if (a === b) return { elements: [], extensionUrls: [] };
+/** Indices of `b` that are not part of a longest common subsequence with `a`. */
+function unmatchedIndices(a: readonly string[], b: readonly string[]): number[] {
+  const n = a.length;
+  const m = b.length;
+  const table: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      table[i]![j] = a[i] === b[j] ? table[i + 1]![j + 1]! + 1 : Math.max(table[i + 1]![j]!, table[i]![j + 1]!);
+    }
+  }
+  const kept = new Set<number>();
+  for (let i = 0, j = 0; i < n && j < m; ) {
+    if (a[i] === b[j]) {
+      kept.add(j);
+      i++;
+      j++;
+    } else if (table[i + 1]![j]! >= table[i]![j + 1]!) i++;
+    else j++;
+  }
+  return b.map((_, j) => j).filter((j) => !kept.has(j));
+}
+
+/**
+ * The most specific paths where `a` and `b` differ. In a list that grew,
+ * the new entries; in a list that only shrank, the list itself.
+ */
+function changedPaths(a: unknown, b: unknown, path: string, out: string[]): void {
+  if (same(a, b)) return;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length === b.length) {
+      a.forEach((x, i) => changedPaths(x, b[i], `${path}[${i}]`, out));
+      return;
+    }
+    const added = unmatchedIndices(
+      a.map((x) => JSON.stringify(x)),
+      b.map((x) => JSON.stringify(x)),
+    );
+    if (added.length > 0) for (const i of added) out.push(`${path}[${i}]`);
+    else out.push(path);
+    return;
+  }
+  if (isObject(a) && isObject(b)) {
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) changedPaths(a[k], b[k], path ? `${path}.${k}` : k, out);
+    return;
+  }
+  out.push(path);
+}
+
+function diffElements(a: Record<string, unknown>, b: Record<string, unknown>): { elements: string[]; extensionUrls: string[]; paths: string[] } {
+  if (a === b) return { elements: [], extensionUrls: [], paths: [] };
   const elements = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !same(a[k], b[k]));
   const extensionUrls = elements.includes('extension') ? changedExtensionUrls(a.extension, b.extension) : [];
-  return { elements, extensionUrls };
+  const paths: string[] = [];
+  for (const e of elements) changedPaths(a[e], b[e], e, paths);
+  return { elements, extensionUrls, paths };
 }
 
 /** Positions in `a` that are not part of a longest common subsequence with `b`. */
@@ -227,7 +283,15 @@ export function describeChange(before: EditorDocument, after: EditorDocument, op
     } else parts.push(`changed ${list.length} items`);
   }
   if (change.root.elements.length > 0) {
-    parts.push(`changed ${fieldList(change.root.elements, change.root.extensionUrls, ROOT_ELEMENT_LABELS, options)} of the questionnaire`);
+    // Edits inside one value set name it: "changed value set #frequency".
+    const indices = new Set(change.root.paths.map((p) => /^contained\[(\d+)\]/.exec(p)?.[1]));
+    const index = indices.size === 1 ? [...indices][0] : undefined;
+    const resource = index === undefined ? undefined : (after.data.contained?.[Number(index)] ?? before.data.contained?.[Number(index)]);
+    if (change.root.elements.length === 1 && resource?.resourceType === 'ValueSet' && typeof resource.id === 'string') {
+      parts.push(`changed value set #${resource.id}`);
+    } else {
+      parts.push(`changed ${fieldList(change.root.elements, change.root.extensionUrls, ROOT_ELEMENT_LABELS, options)} of the questionnaire`);
+    }
   }
   return parts.length > 0 ? upperFirst(parts.join(', ')) : 'No visible change';
 }
@@ -238,6 +302,12 @@ export interface ChangeFocus {
   select?: string | null;
   elements: string[];
   extensionUrls: string[];
+  /**
+   * The most specific changed places, scoped: `<uid>/answerOption[2]` for an
+   * item's data, `root/contained[0].compose.include[0].concept[1]` for the
+   * questionnaire's. Views mark matching elements with `data-flash-path`.
+   */
+  paths: string[];
   /** Outline rows that changed. */
   rows: string[];
 }
@@ -253,16 +323,45 @@ export function focusOfChange(from: EditorDocument, to: EditorDocument, selected
   const placedFrom = placeAll(from);
   const main = change.changed.filter((c) => c.elements.some((e) => e !== 'enableWhen'));
   const rows = [...new Set([...change.changed.map((c) => c.uid), ...change.added, ...change.moved])].filter((uid) => placedTo.has(uid));
+  const rootPaths = change.root.paths.map((p) => `root/${p}`);
+  const forItem = (c: ItemChange): ChangeFocus => ({
+    select: c.uid,
+    elements: c.elements,
+    extensionUrls: c.extensionUrls,
+    paths: [...c.paths.map((p) => `${c.uid}/${p}`), ...rootPaths],
+    rows,
+  });
+  const none = { elements: [], extensionUrls: [], paths: rootPaths, rows };
+
   const own = selected ? change.changed.find((c) => c.uid === selected) : undefined;
-  if (own) return { select: own.uid, elements: own.elements, extensionUrls: own.extensionUrls, rows };
-  if (selected && main.length === 0 && rows.includes(selected)) return { select: selected, elements: [], extensionUrls: [], rows };
+  if (own) return forItem(own);
+  if (selected && main.length === 0 && rows.includes(selected)) return { ...none, select: selected };
   const first = main[0] ?? change.changed[0];
-  if (first) return { select: first.uid, elements: first.elements, extensionUrls: first.extensionUrls, rows };
+  if (first) return forItem(first);
   const shown = change.added[0] ?? change.moved[0];
-  if (shown) return { select: shown, elements: [], extensionUrls: [], rows };
-  if (change.root.elements.length > 0) return { select: null, ...change.root, rows };
+  if (shown) return { ...none, select: shown };
+  if (change.root.elements.length > 0) {
+    // A value set edited from a question's own inspector: stay on that question.
+    if (selected && showsChangedContained(change.root.paths, placedTo.get(selected)?.item, to)) return { ...none, select: selected };
+    return { ...none, select: null, elements: change.root.elements, extensionUrls: change.root.extensionUrls };
+  }
   // Only removals: point at what contained the removed item.
   const parent = change.removed.map((uid) => placedFrom.get(uid)?.parent).find((p) => p !== undefined);
-  if (parent && placedTo.has(parent)) return { select: parent, elements: [], extensionUrls: [], rows: [parent] };
-  return { elements: [], extensionUrls: [], rows };
+  if (parent && placedTo.has(parent)) return { ...none, select: parent, rows: [parent] };
+  return none;
+}
+
+/** Whether every root change is inside contained resources that `item` refers to (`#id`). */
+function showsChangedContained(paths: string[], item: EditorItem | undefined, doc: EditorDocument): boolean {
+  if (!item || paths.length === 0) return false;
+  const contained = Array.isArray(doc.data.contained) ? doc.data.contained : [];
+  const referenced = new Set(
+    findLocalReferences(item.data, '')
+      .map((r) => contained.findIndex((c) => isObject(c) && `#${String(c.id)}` === r.ref))
+      .filter((i) => i >= 0),
+  );
+  return paths.every((p) => {
+    const m = /^contained\[(\d+)\]/.exec(p);
+    return m !== null && referenced.has(Number(m[1]));
+  });
 }

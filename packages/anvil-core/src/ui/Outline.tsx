@@ -30,7 +30,7 @@ import * as actions from './actions';
 import { ContextMenu, type MenuEntry } from './ContextMenu';
 import { Button, cx, IconButton } from './controls';
 import { useDeleteItem } from './deleteItem';
-import { flashElement, useFlash } from './flash';
+import { clearFlashes, flashElement, useFlash } from './flash';
 import { copyText } from './SidePanel';
 
 const DRAG_TYPE = 'application/x-anvil-item';
@@ -168,6 +168,7 @@ export function Outline() {
   const flash = useFlash();
   useEffect(() => {
     if (!flash) return;
+    if (treeRef.current) clearFlashes(treeRef.current);
     for (const uid of flash.rows) {
       const el = rowRefs.current.get(uid);
       if (el) flashElement(el);

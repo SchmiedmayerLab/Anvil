@@ -133,7 +133,7 @@ export function AnvilEditor({
       last = move.id;
       const focus = focusOfChange(move.from, move.to, store.getState().selection);
       if (focus.select !== undefined && focus.select !== store.getState().selection) store.select(focus.select);
-      setFlash({ id: move.id, uid: focus.select, elements: focus.elements, extensionUrls: focus.extensionUrls, rows: focus.rows });
+      setFlash({ id: move.id, uid: focus.select, elements: focus.elements, extensionUrls: focus.extensionUrls, paths: focus.paths, rows: focus.rows });
       const n = move.steps.length;
       const what = n === 1 ? describeStep(move.steps[0]!, registry) : `${n} changes`;
       const undo = move.kind === 'undo';

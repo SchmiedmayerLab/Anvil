@@ -11,8 +11,37 @@ export interface Flash {
   uid: string | null | undefined;
   elements: string[];
   extensionUrls: string[];
+  /** The most specific changed places, scoped like `<uid>/answerOption[2]` or `root/contained[0]…`. */
+  paths: string[];
   /** Outline rows to flash. */
   rows: string[];
+}
+
+/** The `data-flash-path` for something a view shows: `scope` is an item uid, or null for the questionnaire. */
+export function flashPath(scope: string | null, path: string): string {
+  return `${scope ?? 'root'}/${path}`;
+}
+
+/**
+ * The elements in `container` (marked with `data-flash-path`) that show the
+ * changed `paths`: for each path the most specific element that contains it,
+ * e.g. the row of a value set code that came back. Also the paths nothing shows.
+ */
+export function matchFlashPaths(container: ParentNode, paths: readonly string[]): { targets: HTMLElement[]; unmatched: string[] } {
+  const marked = [...container.querySelectorAll<HTMLElement>('[data-flash-path]')];
+  const targets = new Set<HTMLElement>();
+  const unmatched: string[] = [];
+  for (const path of paths) {
+    let best: HTMLElement | undefined;
+    for (const el of marked) {
+      const at = el.dataset.flashPath!;
+      const covers = path === at || path.startsWith(`${at}.`) || path.startsWith(`${at}[`);
+      if (covers && (!best || at.length > best.dataset.flashPath!.length)) best = el;
+    }
+    if (best) targets.add(best);
+    else unmatched.push(path);
+  }
+  return { targets: [...targets], unmatched };
 }
 
 export const FlashContext = createContext<Flash | null>(null);
@@ -23,6 +52,14 @@ export function useFlash(): Flash | null {
 
 export const FLASH_MS = 1600;
 const timers = new WeakMap<Element, ReturnType<typeof setTimeout>>();
+
+/** Stop every highlight inside `container`, so a new undo or redo replaces the last one's. */
+export function clearFlashes(container: ParentNode): void {
+  for (const el of container.querySelectorAll<HTMLElement>('.anvil-flash')) {
+    clearTimeout(timers.get(el));
+    el.classList.remove('anvil-flash');
+  }
+}
 
 /** (Re)start the highlight animation on an element. */
 export function flashElement(el: HTMLElement, options: { scroll?: boolean } = {}): void {

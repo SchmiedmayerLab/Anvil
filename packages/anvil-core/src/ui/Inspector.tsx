@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, FileText, IndentDecrease, IndentIncrease, Trash2 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { findItem } from '../document/tree';
 import { ITEM_TYPE_LABELS } from '../fhir/constants';
 import { ITEM_TYPE_ICONS } from '../plugins/core/templates';
@@ -9,7 +9,7 @@ import * as actions from './actions';
 import { cx, IconButton } from './controls';
 import { useDeleteItem } from './deleteItem';
 import { ErrorBoundary } from './ErrorBoundary';
-import { fieldMatchesFlash, flashElement, useFlash } from './flash';
+import { clearFlashes, fieldMatchesFlash, flashElement, matchFlashPaths, useFlash, type Flash } from './flash';
 import { AddItemMenu } from './Outline';
 
 /** Keeps a crashing plugin field from taking the whole editor down. */
@@ -32,25 +32,9 @@ function FieldBoundary({ id, children }: { id: string; children: ReactNode }) {
  * Wraps one inspector field. It is highlighted when the last undo or redo changed
  * what the field shows (its `elements` or `extensionUrls`) on this item.
  */
-function FieldSlot({
-  field,
-  uid,
-  claimedUrls,
-  children,
-}: {
-  field: ItemField | QuestionnaireField;
-  uid: string | null;
-  claimedUrls: ReadonlySet<string>;
-  children: ReactNode;
-}) {
-  const flash = useFlash();
-  const ref = useRef<HTMLDivElement>(null);
-  const flashId = flash && flash.uid === uid && fieldMatchesFlash(field, flash, claimedUrls) ? flash.id : undefined;
-  useEffect(() => {
-    if (flashId !== undefined && ref.current) flashElement(ref.current, { scroll: true });
-  }, [flashId]);
+function FieldSlot({ field, children }: { field: ItemField | QuestionnaireField; children: ReactNode }) {
   return (
-    <div ref={ref} className="anvil-field-slot" data-field={field.id}>
+    <div className="anvil-field-slot" data-field={field.id}>
       <FieldBoundary id={field.id}>{children}</FieldBoundary>
     </div>
   );
@@ -107,7 +91,6 @@ function ItemInspector({ uid, sectionState }: { uid: string; sectionState: Retur
   const template = registry.templateFor(item.data);
   const Icon = template?.icon ?? ITEM_TYPE_ICONS[item.data.type] ?? FileText;
   const update: ItemFieldProps['update'] = (recipe, options) => store.updateItem(uid, recipe, options);
-  const claimedUrls = claimed(fields);
   return (
     <>
       <div className="anvil-inspector-header">
@@ -137,7 +120,7 @@ function ItemInspector({ uid, sectionState }: { uid: string; sectionState: Retur
           {list.map((f) => {
             const Field = f.component;
             return (
-              <FieldSlot key={f.id} field={f} uid={uid} claimedUrls={claimedUrls}>
+              <FieldSlot key={f.id} field={f}>
                 <Field item={item.data} uid={uid} document={doc} update={update} registry={registry} />
               </FieldSlot>
             );
@@ -153,7 +136,6 @@ function QuestionnaireInspector({ sectionState }: { sectionState: ReturnType<typ
   const { store, registry } = useEditor();
   const fields = registry.questionnaireFieldsFor(doc.data, doc);
   const groups = groupBySection<QuestionnaireField>(registry.sectionsFor('questionnaire'), fields, 'questionnaire');
-  const claimedUrls = claimed(fields);
   return (
     <>
       <div className="anvil-inspector-header">
@@ -168,7 +150,7 @@ function QuestionnaireInspector({ sectionState }: { sectionState: ReturnType<typ
           {list.map((f) => {
             const Field = f.component;
             return (
-              <FieldSlot key={f.id} field={f} uid={null} claimedUrls={claimedUrls}>
+              <FieldSlot key={f.id} field={f}>
                 <Field data={doc.data} document={doc} update={(recipe, options) => store.updateRoot(recipe, options)} registry={registry} />
               </FieldSlot>
             );
@@ -179,11 +161,52 @@ function QuestionnaireInspector({ sectionState }: { sectionState: ReturnType<typ
   );
 }
 
+/**
+ * After an undo or redo, highlight what changed: the most specific marked
+ * element (a value set code, an answer option…), and whole fields only for
+ * changes no marked element shows.
+ */
+function useInspectorFlash(container: RefObject<HTMLElement | null>, selection: string | null) {
+  const flash = useFlash();
+  const doc = useDocument();
+  const { registry } = useEditor();
+  const handled = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const root = container.current;
+    if (!flash || !root || handled.current === flash.id) return;
+    handled.current = flash.id;
+    clearFlashes(root);
+    const { targets, unmatched } = matchFlashPaths(root, flash.paths);
+    if (flash.uid !== undefined && flash.uid === selection) {
+      const item = selection ? findItem(doc, selection)?.item : undefined;
+      const fields: Array<ItemField | QuestionnaireField> = item ? registry.itemFieldsFor(item.data, doc) : registry.questionnaireFieldsFor(doc.data, doc);
+      // Elements whose changes no marked element showed (all of them when the change has no paths).
+      const scope = `${selection ?? 'root'}/`;
+      const left = new Set(unmatched.filter((p) => p.startsWith(scope)).map((p) => /^[^.[]+/.exec(p.slice(scope.length))?.[0]));
+      const all = flash.paths.length === 0;
+      const rest: Flash = {
+        ...flash,
+        elements: all ? flash.elements : flash.elements.filter((e) => left.has(e)),
+        extensionUrls: all || left.has('extension') ? flash.extensionUrls : [],
+      };
+      const claimedUrls = claimed(fields);
+      const slots = [...root.querySelectorAll<HTMLElement>('[data-field]')];
+      for (const f of fields) {
+        if (!fieldMatchesFlash(f, rest, claimedUrls)) continue;
+        const slot = slots.find((s) => s.dataset.field === f.id);
+        if (slot) targets.push(slot);
+      }
+    }
+    targets.forEach((el, i) => flashElement(el, { scroll: i === 0 }));
+  }, [flash, selection, doc, registry, container]);
+}
+
 export function Inspector() {
   const selection = useSelection();
   const itemSections = useSectionState();
   const rootSections = useSectionState();
   const ref = useRef<HTMLElement>(null);
+  useInspectorFlash(ref, selection);
   // A newly selected item starts at the top, not at the previous item's scroll position.
   useLayoutEffect(() => {
     if (ref.current) ref.current.scrollTop = 0;
