@@ -8,4 +8,15 @@
 
 import { getEslintReactConfig } from "@schmiedmayerlab/grove-configurations";
 
-export default getEslintReactConfig({ tsconfigRootDir: import.meta.dirname });
+const config = [
+  ...getEslintReactConfig({ tsconfigRootDir: import.meta.dirname }),
+  {
+    files: ["src/FileActions.tsx"],
+    rules: {
+      // The questionnaires of a Bundle have no identity besides their position.
+      "@eslint-react/no-array-index-key": "off",
+    },
+  },
+];
+
+export default config;

@@ -21,6 +21,7 @@
   "packageManager": "npm@12.0.2",
   "workspaces": [
     "packages/anvil-core",
+    "packages/anvil-react",
     "packages/anvil"
   ],
   "scripts": {
@@ -29,13 +30,17 @@
     "preview": "npm run preview -w anvil",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "prelint": "npm run build --workspace @schmiedmayerlab/anvil-core",
     "lint": "npm run lint --workspaces --if-present",
     "lint:fix": "npm run lint:fix --workspaces --if-present",
+    "prelint:ci": "npm run build --workspace @schmiedmayerlab/anvil-core",
     "lint:ci": "npm run lint:ci --workspaces --if-present",
     "analyze": "knip --include files,dependencies,unlisted,exports --no-config-hints && knip --cycles --no-config-hints",
+    "pretest": "npm run build",
     "test": "npm run test:repository && npm run test --workspaces --if-present",
     "test:repository": "node --test scripts/*.test.mjs",
     "test:coverage": "npm run test:coverage --workspaces --if-present",
+    "pretypecheck": "npm run build --workspace @schmiedmayerlab/anvil-core",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "pack:check": "node scripts/verify-packages.mjs",
     "pack:lint": "node scripts/lint-packages.mjs",
@@ -69,6 +74,15 @@
         ]
       },
       "packages/anvil-core": {
+        "entry": [
+          "src/index.ts"
+        ],
+        "project": [
+          "src/**/*.ts",
+          "test/**/*.ts"
+        ]
+      },
+      "packages/anvil-react": {
         "entry": [
           "src/index.ts"
         ],

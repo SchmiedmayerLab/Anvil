@@ -144,6 +144,7 @@ jobs:
     with:
       coverage-files: >-
         packages/anvil-core/coverage/lcov.info,
+        packages/anvil-react/coverage/lcov.info,
         packages/anvil/coverage/lcov.info
     secrets:
       token: ${{ secrets.CODECOV_TOKEN }}

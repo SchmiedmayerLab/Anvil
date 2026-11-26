@@ -1,0 +1,189 @@
+<!--
+
+This source file is part of the Anvil open-source project
+
+SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
+
+SPDX-License-Identifier: MIT
+
+-->
+
+# Anvil React
+
+The editor for [FHIR R4 Questionnaires](https://hl7.org/fhir/R4/questionnaire.html) as a React component: an outline of the items, an inspector for every element, and a side panel with a live preview, the JSON and the validation issues.
+It is built on [`@schmiedmayerlab/anvil-core`](../anvil-core), which holds the document, and leaves storage, import and export to the application that embeds it.
+
+## Installation
+
+```bash
+npm install @schmiedmayerlab/anvil-core @schmiedmayerlab/anvil-react
+```
+
+React 19 is a peer dependency.
+Import the stylesheet once:
+
+```ts
+import "@schmiedmayerlab/anvil-react/styles.css";
+```
+
+## Usage
+
+The host creates the store and keeps it; the editor never stores anything in the browser.
+
+```tsx
+import { createEditorStore } from "@schmiedmayerlab/anvil-core";
+import { AnvilEditor } from "@schmiedmayerlab/anvil-react";
+import { useState } from "react";
+
+export const QuestionnaireEditor = ({ questionnaire, onSave }) => {
+  const [store] = useState(() => createEditorStore(questionnaire));
+  return (
+    <AnvilEditor
+      store={store}
+      onChange={(edited) => onSave(edited)}
+      toolbar={{ end: <SaveStatus /> }}
+    />
+  );
+};
+```
+
+## Host Properties
+
+| Property         | Purpose                                                                  |
+| ---------------- | ------------------------------------------------------------------------ |
+| `store`          | The store that holds the questionnaire, created with `createEditorStore` |
+| `plugins`        | Every plugin of the editor, in order; defaults to `defaultPlugins`       |
+| `onChange`       | Called with the questionnaire after every change of the document         |
+| `externalIssues` | Findings computed elsewhere for one revision of the document             |
+| `sidePanels`     | Extra side panel tabs that the host renders                              |
+| `toolbar`        | Content at the start and the end of the toolbar                          |
+
+### External Issues
+
+Findings that a host computes elsewhere, such as on a server, carry the store revision they were computed for.
+The editor shows them in the outline, the inspector and the Issues tab while that revision is current, and hides them as stale as soon as the document changes.
+An undo back to that revision shows them again.
+A finding without `itemPath` is placed at the item its `path` points into.
+
+```tsx
+const [findings, setFindings] = useState<ExternalIssues>();
+
+const check = async () => {
+  const revision = store.getState().revision;
+  const issues = await validateOnServer(store.questionnaire());
+  setFindings({ revision, issues });
+};
+
+<AnvilEditor store={store} externalIssues={findings} />;
+```
+
+Validator plugins stay synchronous and run locally on every change.
+
+### Side Panels
+
+A side panel tab renders whatever the host provides and can select an item through the store:
+
+```tsx
+const graphPanel: SidePanelDefinition = {
+  id: "graph",
+  label: "Graph",
+  render: ({ store }) => (
+    <BranchingGraph onSelect={(itemPath) => store.selectPath(itemPath)} />
+  ),
+};
+
+<AnvilEditor store={store} sidePanels={[graphPanel]} />;
+```
+
+## Plugins
+
+Everything in the inspector comes from plugins, including the built-in fields: `corePlugin` provides the R4 elements and `standardExtensionsPlugin` provides the common FHIR/SDC extensions. A plugin can contribute any of these:
+
+| Key                   | Purpose                                                               |
+| --------------------- | --------------------------------------------------------------------- |
+| `sections`            | Inspector sections (for an item or for the questionnaire)             |
+| `itemFields`          | Fields in the item inspector; React components or `extensionField(…)` |
+| `questionnaireFields` | Fields in the questionnaire inspector                                 |
+| `itemControls`        | Codes offered in the _Item control_ picker, from any code system      |
+| `itemTemplates`       | Entries in the _Add item_ menu, e.g. a preconfigured slider           |
+| `extensions`          | Labels for extension URLs in the generic extensions list              |
+| `validators`          | Extra validation rules                                                |
+| `previewRenderers`    | How matching items render in the preview                              |
+
+Plugins apply in order. When a later plugin registers something with the same id, it replaces the earlier entry, which is how you override a built-in field. Fields that edit an extension declare its URL (`extensionUrls`); the generic _Extensions_ list then hides that URL, so the extension isn't edited in two places.
+
+```tsx
+import { getExtensionValue } from "@schmiedmayerlab/anvil-core";
+import { definePlugin, extensionField } from "@schmiedmayerlab/anvil-react";
+
+export const acmePlugin = definePlugin({
+  id: "acme",
+  sections: [{ id: "acme", label: "Acme", order: 45, target: "item" }],
+
+  // Extra codes for the questionnaire-itemControl extension.
+  itemControls: [
+    {
+      system: "https://acme.org/fhir/CodeSystem/item-control",
+      code: "mood-scale",
+      display: "Mood scale",
+      appliesTo: ["integer"],
+    },
+  ],
+
+  // A field for a custom extension, in one call.
+  itemFields: [
+    extensionField({
+      id: "acme.sliderLabel",
+      section: "acme",
+      url: "https://acme.org/fhir/StructureDefinition/slider-label",
+      label: "Slider label",
+      valueType: "String",
+      appliesTo: ["integer", "decimal"],
+    }),
+    // …or any React component: ({ item, update }) => …
+  ],
+
+  validators: [
+    (ctx) =>
+      ctx.items
+        .filter(
+          (v) =>
+            v.item.type === "integer" &&
+            !getExtensionValue(
+              v.item,
+              "https://acme.org/fhir/StructureDefinition/slider-label",
+            ),
+        )
+        .map((v) => ({
+          severity: "warning" as const,
+          code: "acme.label",
+          message: "Add a slider label",
+          path: v.path,
+          itemPath: v.itemPath,
+        })),
+  ],
+});
+```
+
+Then pass it to the editor after the default plugins:
+
+```tsx
+<AnvilEditor store={store} plugins={[...defaultPlugins, acmePlugin]} />
+```
+
+A field component receives `{ item, uid, document, update, registry }`. `update` takes an immer recipe: `update((draft) => { draft.text = 'Hi'; })`. For text inputs, pass `{ coalesce: someKey }` so typing a word becomes one undo step. The inspector's controls (`Field`, `TextInput`, `NumberInput`, `Select`, `Checkbox`, `ValueInput`, `CodingInput`, `ValueSetPicker`, `DragHandle`, …) are exported, so plugin fields can match the built-in ones. A field that throws shows an error box in its place; the rest of the editor keeps working.
+
+Undo and redo work for plugin fields without extra code: steps are named from what changed. Three optional hooks make them better:
+
+- `update(recipe, { label: 'Set the slider label' })` names the step in the undo history.
+- `elements: ['text']` on a field definition (or `extensionUrls`) lets an undo highlight that field when it changes those elements.
+- ``data-flash-path={flashPath(uid, `answerOption[${i}]`)}`` on a list row lets an undo highlight just that row.
+
+`useEditor()` also gives fields `notify(kind, message)` for notices and `confirm({ title, message })` for a confirmation dialog.
+
+The standalone app adds its own plugins in [`packages/anvil/src/plugins`](../anvil/src/plugins/index.ts).
+
+## License
+
+This project is licensed under the MIT License.
+See [LICENSE](LICENSE) for more information.

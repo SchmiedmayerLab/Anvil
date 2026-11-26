@@ -17,8 +17,9 @@ Guidance for contributors working in this repository.
 | Need                                      | Source                                                                                                                          |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | Project overview and development commands | [README.md](README.md)                                                                                                          |
-| Editor library                            | [packages/anvil-core](packages/anvil-core)                                                                                      |
-| Deployed app                              | [packages/anvil](packages/anvil)                                                                                                |
+| Questionnaire logic without UI            | [packages/anvil-core](packages/anvil-core)                                                                                      |
+| React editor                              | [packages/anvil-react](packages/anvil-react)                                                                                    |
+| Standalone app                            | [packages/anvil](packages/anvil)                                                                                                |
 | Contributor attribution                   | [CONTRIBUTORS.md](CONTRIBUTORS.md)                                                                                              |
 | Pull request format                       | [Schmiedmayer Lab pull request template](https://github.com/SchmiedmayerLab/.github/blob/main/.github/pull_request_template.md) |
 
