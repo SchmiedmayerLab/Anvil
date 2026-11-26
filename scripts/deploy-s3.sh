@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# This source file is part of the Anvil project
+# This source file is part of the Anvil open-source project
 #
-# SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+# SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
 #
 # SPDX-License-Identifier: MIT
 #
@@ -28,8 +28,8 @@ prefix="${prefix%/}"
 dest="s3://${bucket}/${prefix:+${prefix}/}"
 
 cd "$(dirname "$0")/.."
-pnpm install --frozen-lockfile
-pnpm build
+npm ci
+npm run build
 
 dist="packages/anvil/dist"
 

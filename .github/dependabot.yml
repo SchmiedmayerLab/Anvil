@@ -1,7 +1,7 @@
 #
-# This source file is part of the Anvil project
+# This source file is part of the Anvil open-source project
 #
-# SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+# SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
 #
 # SPDX-License-Identifier: MIT
 #
@@ -14,13 +14,16 @@ multi-ecosystem-groups:
 updates:
   - package-ecosystem: github-actions
     directory: /
-    patterns: ['*']
+    patterns: ["*"]
     multi-ecosystem-group: weekly-dependencies
   - package-ecosystem: npm
     directory: /
-    patterns: ['*']
+    patterns: ["*"]
     multi-ecosystem-group: weekly-dependencies
     ignore:
-      # typescript-eslint currently supports TypeScript below 6.1.
+      # The typed linting stack currently supports TypeScript below 6.1.
       - dependency-name: typescript
-        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+        update-types: ["version-update:semver-major"]
+      # Anvil's supported runtime is Node.js 24.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
