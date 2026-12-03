@@ -20,6 +20,7 @@ npm install @schmiedmayerlab/anvil-core @schmiedmayerlab/anvil-react
 ```
 
 The host application needs React 19 and React DOM 19.
+For a TypeScript application, install the matching `@types/react` and `@types/react-dom` packages.
 Import the stylesheet once in the host application.
 
 ```ts
@@ -31,20 +32,23 @@ import "@schmiedmayerlab/anvil-react/styles.css";
 The host application creates the store and manages persistence.
 
 ```tsx
-import { createEditorStore } from "@schmiedmayerlab/anvil-core";
+import {
+  createEditorStore,
+  type Questionnaire,
+} from "@schmiedmayerlab/anvil-core";
 import { AnvilEditor } from "@schmiedmayerlab/anvil-react";
 import { useState } from "react";
 
-export const QuestionnaireEditor = ({ questionnaire, onSave }) => {
+export function QuestionnaireEditor({
+  questionnaire,
+  onSave,
+}: {
+  questionnaire: Questionnaire;
+  onSave: (questionnaire: Questionnaire) => void;
+}) {
   const [store] = useState(() => createEditorStore(questionnaire));
-  return (
-    <AnvilEditor
-      store={store}
-      onChange={(edited) => onSave(edited)}
-      toolbar={{ end: <SaveStatus /> }}
-    />
-  );
-};
+  return <AnvilEditor store={store} onChange={onSave} />;
+}
 ```
 
 ## Host Properties
