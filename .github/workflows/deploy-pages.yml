@@ -9,15 +9,22 @@
 name: Deploy to GitHub Pages
 
 on:
-  workflow_call:
+  release:
+    types: [published]
 
 concurrency:
   group: pages-deployment
   cancel-in-progress: false
 
 jobs:
+  validate-tag:
+    uses: ./.github/workflows/validate-release-tag.yml
+    permissions:
+      contents: read
+
   build-and-deploy:
     name: Build and Deploy to GitHub Pages
+    needs: validate-tag
     uses: SchmiedmayerLab/.github/.github/workflows/npm-pages.yml@v0.5
     permissions:
       contents: read

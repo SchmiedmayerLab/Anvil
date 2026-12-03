@@ -46,107 +46,27 @@ npm run dev        # http://localhost:5173
 
   Issues show next to the field, in the outline and in the Issues tab.
 
-- **Preview and JSON**: a side panel, opened from the toolbar's _Preview_ and _JSON_ buttons or the validation status. The preview is a fillable form that applies `enableWhen` live and honours the standard item controls, value set answers and unit pickers. The JSON tab lets you edit the raw JSON and apply it. The panel starts closed, and the editor remembers whether you left it open.
-- **Autosave**: the current questionnaire is kept in the browser's localStorage.
+- **Preview and JSON**: a side panel, opened from the toolbar's _Preview_ and _JSON_ buttons or the validation status. The preview is a fillable form that applies `enableWhen` live and honours the standard item controls, value set answers and unit pickers. The JSON tab lets you edit the raw JSON and apply it. The panel starts closed.
+- **Autosave**: the app keeps the current questionnaire in the browser's localStorage.
 
-## Repository Layout
+## Packages
 
-```
-packages/
-  anvil-core/   Generic editor library: FHIR model, import/export, validation,
-                React UI and the plugin API. Knows nothing about our own extensions.
-  anvil/        The app we deploy. Renders anvil-core's editor and adds our own
-                plugins (src/plugins). Depends on anvil-core.
-```
+| Package                                                | Use it for                                                                                                     |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| [`@schmiedmayerlab/anvil-core`](packages/anvil-core)   | The questionnaire model, import and export, validation, the plugin registry and the undo store, without any UI |
+| [`@schmiedmayerlab/anvil-react`](packages/anvil-react) | The editor UI for React applications, with host properties and plugins                                         |
+| [`anvil`](packages/anvil)                              | The standalone static app with browser storage, import and export                                              |
 
-`anvil-core` exports TypeScript source; the app's Vite build compiles it, so there is no separate library build step.
-
-## Plugins
-
-Everything in the inspector comes from plugins, including the built-in fields: `corePlugin` provides the R4 elements and `standardExtensionsPlugin` provides the common FHIR/SDC extensions. A plugin can contribute any of these:
-
-| Key                   | Purpose                                                               |
-| --------------------- | --------------------------------------------------------------------- |
-| `sections`            | Inspector sections (for an item or for the questionnaire)             |
-| `itemFields`          | Fields in the item inspector; React components or `extensionField(…)` |
-| `questionnaireFields` | Fields in the questionnaire inspector                                 |
-| `itemControls`        | Codes offered in the _Item control_ picker, from any code system      |
-| `itemTemplates`       | Entries in the _Add item_ menu, e.g. a preconfigured slider           |
-| `extensions`          | Labels for extension URLs in the generic extensions list              |
-| `validators`          | Extra validation rules                                                |
-| `previewRenderers`    | How matching items render in the preview                              |
-
-Plugins apply in order. When a later plugin registers something with the same id, it replaces the earlier entry, which is how you override a built-in field. Fields that edit an extension declare its URL (`extensionUrls`); the generic _Extensions_ list then hides that URL, so the extension isn't edited in two places.
-
-```tsx
-import { definePlugin, extensionField, getExtensionValue } from "anvil-core";
-
-export const acmePlugin = definePlugin({
-  id: "acme",
-  sections: [{ id: "acme", label: "Acme", order: 45, target: "item" }],
-
-  // Extra codes for the questionnaire-itemControl extension.
-  itemControls: [
-    {
-      system: "https://acme.org/fhir/CodeSystem/item-control",
-      code: "mood-scale",
-      display: "Mood scale",
-      appliesTo: ["integer"],
-    },
-  ],
-
-  // A field for a custom extension, in one call.
-  itemFields: [
-    extensionField({
-      id: "acme.sliderLabel",
-      section: "acme",
-      url: "https://acme.org/fhir/StructureDefinition/slider-label",
-      label: "Slider label",
-      valueType: "String",
-      appliesTo: ["integer", "decimal"],
-    }),
-    // …or any React component: ({ item, update }) => …
-  ],
-
-  validators: [
-    (ctx) =>
-      ctx.items
-        .filter(
-          (v) =>
-            v.item.type === "integer" &&
-            !getExtensionValue(
-              v.item,
-              "https://acme.org/fhir/StructureDefinition/slider-label",
-            ),
-        )
-        .map((v) => ({
-          severity: "warning" as const,
-          code: "acme.label",
-          message: "Add a slider label",
-          path: v.path,
-          itemPath: v.itemPath,
-        })),
-  ],
-});
+```mermaid
+flowchart LR
+  core["@schmiedmayerlab/anvil-core"] --> react["@schmiedmayerlab/anvil-react"]
+  react --> app["anvil app"]
+  react --> host["Other applications"]
+  fhir["@schmiedmayerlab/grove-fhir"] --> core
 ```
 
-Then pass it to the editor:
-
-```tsx
-<AnvilEditor plugins={[acmePlugin]} />
-```
-
-A field component receives `{ item, uid, document, update, registry }`. `update` takes an immer recipe: `update((draft) => { draft.text = 'Hi'; })`. For text inputs, pass `{ coalesce: someKey }` so typing a word becomes one undo step. The inspector's controls (`Field`, `TextInput`, `NumberInput`, `Select`, `Checkbox`, `ValueInput`, `CodingInput`, `ValueSetPicker`, `DragHandle`, …) are exported, so plugin fields can match the built-in ones. A field that throws shows an error box in its place; the rest of the editor keeps working.
-
-Undo and redo work for plugin fields without extra code: steps are named from what changed. Three optional hooks make them better:
-
-- `update(recipe, { label: 'Set the slider label' })` names the step in the undo history.
-- `elements: ['text']` on a field definition (or `extensionUrls`) lets an undo highlight that field when it changes those elements.
-- ``data-flash-path={flashPath(uid, `answerOption[${i}]`)}`` on a list row lets an undo highlight just that row.
-
-`useEditor()` also gives fields `notify(kind, message)` for notices and `confirm({ title, message })` for a confirmation dialog.
-
-Anvil's own additions go in [`packages/anvil/src/plugins`](packages/anvil/src/plugins/index.ts).
+The two libraries are published to npm in one coordinated version and export compiled JavaScript with type declarations.
+The [anvil-react README](packages/anvil-react/README.md) shows how to embed the editor and write plugins.
 
 ## Development
 
@@ -164,12 +84,14 @@ Run these commands from the repository root:
 | `npm run validate`      | Run the complete validation suite used before review         |
 
 ESLint and Prettier use the shared [`@schmiedmayerlab/grove-configurations`](https://github.com/SchmiedmayerLab/grove-ts/tree/main/packages/configurations).
-Use `--workspace` to target one package, for example `npm test --workspace anvil-core`.
+Use `--workspace` to target one package, for example `npm test --workspace @schmiedmayerlab/anvil-core`.
 
 ## Deployment
 
-Publishing a GitHub release from a signed tag deploys the app to GitHub Pages.
+The [npm workflow](.github/workflows/deployment.yml) publishes the public packages with Trusted Publishing after a GitHub release is published from a signed tag.
+The [Pages workflow](.github/workflows/deploy-pages.yml) deploys the standalone app independently from the same GitHub release.
 Pull requests and `main` only build and check the app.
+A manual run of the npm workflow validates package preparation.
 
 The app build is a static site in `packages/anvil/dist`.
 Asset URLs are relative and the app has no client-side routes, so the same build works at a domain root or under any sub-path, without rewrites or server configuration.
@@ -183,6 +105,22 @@ scripts/deploy-s3.sh <bucket> [prefix]
 The script builds the app and syncs it to `s3://<bucket>/<prefix>/` with the AWS CLI and your usual AWS credentials (`AWS_PROFILE` and so on).
 Files under `assets/` have hashed names and are cached for a year; `index.html` is always revalidated.
 Serve the bucket with S3 static website hosting or through CloudFront, with `index.html` as the default root object.
+
+### Releases
+
+Packages use one bare semantic version such as `0.1.0`; prerelease versions such as `0.2.0-beta.1` use the npm `next` tag.
+For the initial versions, use the shared npm workflow to validate package preparation and list the unpublished package names in `unpublishedPackages`.
+From a clean checkout of the approved release commit, verify the existing signed tag with `git verify-tag` and confirm GitHub verifies that same tag on the release commit.
+Build and inspect the exact versioned archives and verify their installation in a separate project.
+Stage the archives in an interactive npm session and approve them with two-factor authentication, core first and React second.
+The [npm staged publishing documentation](https://docs.npmjs.com/staged-publishing/) describes the staging and approval commands.
+
+After package creation, configure `deployment.yml` as the trusted publisher for both packages before the next approved release:
+
+```bash
+npm login
+npm run configure:trusted-publishing -- --packages '*'
+```
 
 ## Contributing
 

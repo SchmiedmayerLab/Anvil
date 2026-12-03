@@ -23,6 +23,9 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call:
+    secrets:
+      CODECOV_TOKEN:
+        required: false
 
 jobs:
   reuse:
@@ -144,6 +147,7 @@ jobs:
     with:
       coverage-files: >-
         packages/anvil-core/coverage/lcov.info,
+        packages/anvil-react/coverage/lcov.info,
         packages/anvil/coverage/lcov.info
     secrets:
       token: ${{ secrets.CODECOV_TOKEN }}

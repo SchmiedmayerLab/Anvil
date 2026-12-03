@@ -1,0 +1,83 @@
+{
+  "name": "@schmiedmayerlab/anvil-react",
+  "version": "0.0.0",
+  "description": "Embeddable React editor for FHIR Questionnaires",
+  "author": "Schmiedmayer Lab",
+  "license": "MIT",
+  "keywords": [
+    "anvil",
+    "fhir",
+    "questionnaire",
+    "editor"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SchmiedmayerLab/anvil.git",
+    "directory": "packages/anvil-react"
+  },
+  "bugs": {
+    "url": "https://github.com/SchmiedmayerLab/anvil/issues"
+  },
+  "homepage": "https://github.com/SchmiedmayerLab/anvil#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./styles.css": "./dist/styles.css"
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "clean": "rimraf dist coverage",
+    "lint": "eslint .",
+    "lint:ci": "eslint --max-warnings 0 .",
+    "lint:fix": "eslint . --fix",
+    "test": "vitest run --coverage",
+    "test:coverage": "vitest run --coverage",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepublishOnly": "npm run clean && npm run build"
+  },
+  "dependencies": {
+    "@schmiedmayerlab/anvil-core": "0.0.0",
+    "immer": "^11.2.10",
+    "lucide-react": "^1.74.0"
+  },
+  "peerDependencies": {
+    "react": "^19",
+    "react-dom": "^19"
+  },
+  "devDependencies": {
+    "@schmiedmayerlab/grove-configurations": "^0.1.2",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitest/coverage-v8": "^5.1.1",
+    "eslint": "^10.15.0",
+    "eslint-import-resolver-typescript": "^4.4.5",
+    "jsdom": "^31.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "rimraf": "^6.1.4",
+    "tsdown": "^0.23.7",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.1"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

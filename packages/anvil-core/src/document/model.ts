@@ -33,7 +33,7 @@ export interface EditorItem {
 }
 
 export interface EditorDocument {
-  data: RootData;
+  root: RootData;
   items: EditorItem[];
 }
 
@@ -59,7 +59,10 @@ export const itemFromFhir = (item: QuestionnaireItem): EditorItem => {
 /** Convert a FHIR Questionnaire into the editor's document form. */
 export const fromQuestionnaire = (q: Questionnaire): EditorDocument => {
   const { item, ...data } = q;
-  return { data, items: Array.isArray(item) ? item.map(itemFromFhir) : [] };
+  return {
+    root: data,
+    items: Array.isArray(item) ? item.map(itemFromFhir) : [],
+  };
 };
 
 /** Convert an editor item (and its nested items) back to FHIR. */
@@ -74,7 +77,7 @@ export const itemToFhir = (item: EditorItem): QuestionnaireItem => {
  * The result is not canonicalized; use `serializeQuestionnaire` for export.
  */
 export const toQuestionnaire = (doc: EditorDocument): Questionnaire => {
-  const out: Questionnaire = { ...doc.data };
+  const out: Questionnaire = { ...doc.root };
   if (doc.items.length > 0) out.item = doc.items.map(itemToFhir);
   return out;
 };
