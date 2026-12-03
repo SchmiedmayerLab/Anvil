@@ -34,7 +34,10 @@ import {
 const result = parseQuestionnaireJson(text);
 if (!result.ok) throw new Error(result.error);
 
-const store = createEditorStore(result.texts[0]);
+const source = result.texts[0];
+if (source === undefined) throw new Error("No questionnaire found.");
+
+const store = createEditorStore(source);
 store.updateRoot((root) => {
   root.title = "Daily check-in";
 });
