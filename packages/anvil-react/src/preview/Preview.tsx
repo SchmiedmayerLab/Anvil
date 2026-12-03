@@ -7,22 +7,66 @@
 //
 
 import {
+  allowedInitialTypes,
   computeEnabled,
+  type EditorDocument,
   type EditorItem,
   initialAnswers,
+  type ItemData,
   type PreviewAnswer,
+  resolveValueSet,
+  valuesEqual,
   walkItems,
 } from "@schmiedmayerlab/anvil-core";
 import { RotateCcw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useDocument, useEditor, useEditorState } from "../store/context";
 import { Button, Checkbox, cx } from "../ui/controls";
-import { DefaultControl } from "./controls";
+import {
+  type AnswerWithOrigin,
+  DefaultControl,
+  fromOption,
+  optionEntries,
+  type OptionEntry,
+} from "./controls";
+
+const matchesOption = (
+  answer: PreviewAnswer,
+  entries: readonly OptionEntry[],
+): boolean =>
+  entries.some(
+    (entry) =>
+      answer.type === entry.answer.type &&
+      valuesEqual(answer.type, answer.value, entry.answer.value),
+  );
+
+const reconcileOverrides = (
+  item: ItemData,
+  document: EditorDocument,
+  overrides: AnswerWithOrigin[],
+): AnswerWithOrigin[] => {
+  if (overrides.length === 0) return overrides;
+  const types = allowedInitialTypes(item.type);
+  const entries = optionEntries(item, document);
+  const restrictToOptions =
+    item.type === "choice" ||
+    item.type === "open-choice" ||
+    (item.answerOption?.length ?? 0) > 0 ||
+    resolveValueSet(document.root, item.answerValueSet) !== undefined;
+  const valid = overrides.filter((answer) => {
+    if (!types.some((type) => type === answer.type)) return false;
+    if (answer[fromOption]) return matchesOption(answer, entries);
+    if (item.type === "open-choice" && answer.type === "String") return true;
+    return !restrictToOptions || matchesOption(answer, entries);
+  });
+  if (item.repeats !== true && valid.length > 1) return valid.slice(0, 1);
+  return valid.length === overrides.length ? overrides : valid;
+};
 
 interface ItemProps {
   item: EditorItem;
   answers: ReadonlyMap<string, PreviewAnswer[]>;
-  setAnswers: (uid: string, answers: PreviewAnswer[]) => void;
+  setAnswers: (item: EditorItem, answers: PreviewAnswer[]) => void;
   enabled: Set<string>;
   showDisabled: boolean;
   depth: number;
@@ -46,7 +90,7 @@ const PreviewItem = ({
   const props = {
     item: data,
     answers: answers.get(item.uid) ?? [],
-    setAnswers: (next: PreviewAnswer[]) => setAnswers(item.uid, next),
+    setAnswers: (next: PreviewAnswer[]) => setAnswers(item, next),
     inputId,
     disabled: !isEnabled || data.readOnly === true,
     registry,
@@ -138,7 +182,7 @@ export const Preview = () => {
   const { document: doc, session } = useEditorState((state) => state);
   const [answerState, setAnswerState] = useState(() => ({
     owner: { store, session, generation: 0 },
-    overrides: new Map<string, PreviewAnswer[]>(),
+    overrides: new Map<string, AnswerWithOrigin[]>(),
   }));
   const { owner, overrides } = answerState;
   const [showDisabled, setShowDisabled] = useState(false);
@@ -149,34 +193,54 @@ export const Preview = () => {
       overrides: new Map(),
     });
 
-  // Opening a document or switching stores starts with fresh answers.
-  if (owner.store !== store || owner.session !== session) {
-    resetAnswers();
-  }
-
-  const { answersByUid, enabled } = useMemo(() => {
+  const { answersByUid, enabled, reconciled } = useMemo(() => {
     const answersByUid = new Map<string, PreviewAnswer[]>();
     const answersByLinkId = new Map<string, PreviewAnswer[]>();
+    const nextOverrides = new Map<string, AnswerWithOrigin[]>();
     walkItems(doc.items, (item) => {
-      // An empty override records an intentional clear.
-      const answers = overrides.get(item.uid) ?? initialAnswers(item.data);
+      const saved = overrides.get(item.uid);
+      const current = saved && reconcileOverrides(item.data, doc, saved);
+      if (current) nextOverrides.set(item.uid, current);
+      // An empty override still suppresses the item's defaults.
+      const answers = current ?? initialAnswers(item.data);
       if (answers.length === 0) return;
       answersByUid.set(item.uid, answers);
       if (item.data.linkId) answersByLinkId.set(item.data.linkId, answers);
     });
+    const changed =
+      nextOverrides.size !== overrides.size ||
+      [...nextOverrides].some(
+        ([uid, answers]) => overrides.get(uid) !== answers,
+      );
     return {
       answersByUid,
       enabled: computeEnabled(doc.items, answersByLinkId),
+      reconciled: changed ? nextOverrides : overrides,
     };
-  }, [doc.items, overrides]);
+  }, [doc, overrides]);
 
-  const setAnswers = (uid: string, next: PreviewAnswer[]) => {
+  // Opening a document or switching stores starts with fresh answers.
+  if (owner.store !== store || owner.session !== session) {
+    resetAnswers();
+  } else if (reconciled !== overrides) {
+    setAnswerState({ owner, overrides: reconciled });
+  }
+
+  const setAnswers = (item: EditorItem, next: AnswerWithOrigin[]) => {
     // A load can happen before React has rendered the new session.
     if (store.getState().session !== session) return;
     setAnswerState((prev) => {
       if (prev.owner !== owner) return prev;
       const map = new Map(prev.overrides);
-      map.set(uid, next);
+      const entries = optionEntries(item.data, doc);
+      map.set(
+        item.uid,
+        next.map((answer) =>
+          answer[fromOption] === undefined ?
+            { ...answer, [fromOption]: matchesOption(answer, entries) }
+          : answer,
+        ),
+      );
       return { owner, overrides: map };
     });
   };

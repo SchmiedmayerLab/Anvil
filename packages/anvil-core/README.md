@@ -47,7 +47,7 @@ const exported = serializeQuestionnaire(store.questionnaire());
 
 ## Questionnaire Types
 
-`Questionnaire`, `QuestionnaireItem` and the other FHIR types come from the schemas of [`@schmiedmayerlab/grove-fhir`](https://github.com/SchmiedmayerLab/grove-ts/tree/main/packages/fhir) (FHIR R4B, whose Questionnaire equals R4's).
+Anvil's R4 Questionnaire types are based on the R4B schemas from [`@schmiedmayerlab/grove-fhir`](https://github.com/SchmiedmayerLab/grove-ts/tree/main/packages/fhir).
 Each type also admits members it does not name, because imported resources can carry elements of later FHIR versions, and the editor keeps them through a round trip.
 
 Successful `parseQuestionnaireJson` results include the original resource text in `texts`, in the same order as `questionnaires`.
@@ -76,7 +76,8 @@ Documents created from objects use the regular FHIR serializer when exported.
 `store.questionnaire()` returns the current document as a JavaScript object, with numbers represented at JavaScript precision.
 Use `store.text()` to save or export the exact JSON.
 Its state has the document, the selection, the edited language and the undo history.
-`revision` identifies the document's content: every change gets a new revision, and an undo returns to the earlier one.
+`revision` identifies the document's content.
+Every change gets a new revision, and undo restores the earlier one.
 A host can therefore compute findings for one revision and show them exactly while it is current.
 `session` increases with every `load`, so views can reset their own state.
 Store update recipes insert JSON data properties.
@@ -92,7 +93,7 @@ An update that introduces an accessor throws before recording the change.
 | `questionnaire()`                            | The current document as a FHIR Questionnaire                      |
 | `subscribe(listener)`                        | Listen to every state change                                      |
 
-The store has no persistence; hosts subscribe to it and save where they want.
+Hosts can subscribe to store changes to implement persistence.
 
 ## Validation
 
@@ -102,7 +103,8 @@ Each `ValidationIssue` has a `severity`, a stable `code`, a `message`, a FHIRPat
 ## Plugins
 
 `Plugin<V>` describes what a plugin contributes: inspector sections and fields, item templates, item controls, extension labels, validators and preview renderers.
-`V` sets the component types of a UI layer, so the registry stays independent of any UI framework; `@schmiedmayerlab/anvil-react` sets them to React component types.
+`V` sets the component types of a UI layer.
+`@schmiedmayerlab/anvil-react` supplies React component types.
 `createRegistry(plugins)` merges plugins in order, and a later entry with the same id replaces an earlier one.
 The data and validators of the common FHIR and SDC extensions (`STANDARD_EXTENSIONS`, `STANDARD_ITEM_CONTROLS`, `validateStandardExtensions`, the unit helpers and `validateUnits`) are part of this package.
 

@@ -31,8 +31,85 @@ export const copyText = async (text: string): Promise<boolean> => {
   }
 };
 
-const usesCrlf = (text: string): boolean =>
-  text.includes("\r\n") && !/(?<!\r)\n/.test(text);
+const lineEnding = /\r\n?|\n/;
+
+const textareaText = (source: string): string => source.replace(/\r\n?/g, "\n");
+
+const sourceOffset = (source: string, offset: number): number => {
+  // CRLF occupies two source characters but one textarea character.
+  for (const { index } of source.matchAll(/\r\n/g)) {
+    if (index >= offset) break;
+    offset += 1;
+  }
+  return offset;
+};
+
+const replaceLineEndings = (
+  original: string,
+  replacement: string,
+  fallback: string,
+): string => {
+  if (!replacement.includes("\n")) return replacement;
+  const endings = new Map<string, string[]>();
+  const originalParts = original.split(/(\r\n?|\n)/);
+  // Take endings for repeated lines in their original order.
+  for (let i = originalParts.length - 2; i > 0; i -= 2) {
+    const line = originalParts[i - 1];
+    const ending = originalParts[i];
+    if (line === undefined || ending === undefined) continue;
+    const previous = endings.get(line);
+    if (previous) previous.push(ending);
+    else endings.set(line, [ending]);
+  }
+  return replacement
+    .split("\n")
+    .map((line, index, lines) =>
+      index === lines.length - 1 ?
+        line
+      : line + (endings.get(line)?.pop() ?? fallback),
+    )
+    .join("");
+};
+
+const restoreLineEndings = (
+  source: string,
+  before: string,
+  after: string,
+  caret: number,
+): string => {
+  if (before === after) return source;
+
+  const sharedLength = Math.min(before.length, after.length);
+  let prefix = 0;
+  while (prefix < sharedLength && before[prefix] === after[prefix]) prefix++;
+  let suffix = 0;
+  while (
+    suffix < sharedLength &&
+    before[before.length - 1 - suffix] === after[after.length - 1 - suffix]
+  ) {
+    suffix++;
+  }
+
+  // Use the caret to locate an edit that could fall on either side of repeated text.
+  const editStart = caret - Math.max(0, after.length - before.length);
+  const start = Math.min(prefix, Math.max(sharedLength - suffix, editStart));
+  const keptSuffix = Math.min(suffix, sharedLength - start);
+  const sourceStart = sourceOffset(source, start);
+  const sourceEnd = sourceOffset(source, before.length - keptSuffix);
+  const ending =
+    lineEnding.exec(source.slice(sourceStart))?.[0] ??
+    source
+      .slice(0, sourceStart)
+      .match(/\r\n?|\n/g)
+      ?.at(-1) ??
+    "\n";
+  const replacement = replaceLineEndings(
+    source.slice(sourceStart, sourceEnd),
+    after.slice(start, after.length - keptSuffix),
+    ending,
+  );
+  return source.slice(0, sourceStart) + replacement + source.slice(sourceEnd);
+};
 
 const JsonPanel = () => {
   const { revision, session } = useEditorState((state) => state);
@@ -42,7 +119,6 @@ const JsonPanel = () => {
     store: EditorStore;
     revision: number;
     session: number;
-    crlf: boolean;
     baseText: string;
     text: string;
   } | null>(null);
@@ -54,8 +130,9 @@ const JsonPanel = () => {
     setError(undefined);
   }
 
-  const crlf = draft?.crlf ?? usesCrlf(json);
-  const edit = (text: string, lineStyle = crlf) => {
+  const source = draft?.text ?? json;
+  const displayed = textareaText(source);
+  const edit = (text: string) => {
     const baseText = draft?.baseText ?? json;
     setPending(
       text === baseText || text === json ?
@@ -64,7 +141,6 @@ const JsonPanel = () => {
           store,
           revision: draft?.revision ?? revision,
           session,
-          crlf: lineStyle,
           baseText,
           text,
         },
@@ -144,7 +220,7 @@ const JsonPanel = () => {
         className="anvil-json-editor"
         spellCheck={false}
         aria-label="Questionnaire JSON"
-        value={draft?.text ?? json}
+        value={displayed}
         onPaste={(event) => {
           const input = event.currentTarget;
           if (
@@ -155,12 +231,11 @@ const JsonPanel = () => {
           const raw = event.clipboardData.getData("text/plain");
           if (!raw) return;
           event.preventDefault();
-          edit(raw, usesCrlf(raw));
+          edit(raw);
         }}
         onChange={(event) => {
-          // Browsers normalize textarea newlines. Preserve a uniform CRLF source on edit.
-          const raw = event.target.value;
-          edit(crlf ? raw.replaceAll("\n", "\r\n") : raw);
+          const { value, selectionEnd } = event.currentTarget;
+          edit(restoreLineEndings(source, displayed, value, selectionEnd));
         }}
       />
     </div>

@@ -19,7 +19,7 @@ import {
   within,
 } from "@testing-library/react";
 import { App } from "../src/App";
-import { persistStore, readStoredQuestionnaire } from "../src/storage";
+import { persistStore, readStoredEditor } from "../src/storage";
 
 afterEach(() => {
   cleanup();
@@ -34,15 +34,23 @@ const stored: Questionnaire = {
 };
 
 describe("browser storage", () => {
-  it("reads back a saved questionnaire", () => {
-    window.localStorage.setItem("key", JSON.stringify(stored));
-    expect(readStoredQuestionnaire("key")).toBe(JSON.stringify(stored));
+  it("restores a legacy raw questionnaire as source-backed", () => {
+    const original = ` ${JSON.stringify(stored)}\r\n`;
+    window.localStorage.setItem("key", original);
+    const restored = readStoredEditor("key");
+    expect(restored?.getState().sourceBacked).toBe(true);
+    expect(restored?.text()).toBe(original);
   });
 
   it("ignores missing and unreadable entries", () => {
-    expect(readStoredQuestionnaire("missing")).toBeUndefined();
+    expect(readStoredEditor("missing")).toBeUndefined();
     window.localStorage.setItem("broken", "{");
-    expect(readStoredQuestionnaire("broken")).toBeUndefined();
+    expect(readStoredEditor("broken")).toBeUndefined();
+    window.localStorage.setItem(
+      "broken",
+      JSON.stringify({ version: 1, input: { ...stored, item: [null] } }),
+    );
+    expect(readStoredEditor("broken")).toBeUndefined();
   });
 
   it("saves the questionnaire shortly after each change and stops when asked", () => {
@@ -54,13 +62,13 @@ describe("browser storage", () => {
     });
     expect(window.localStorage.getItem("key")).toBeNull();
     vi.advanceTimersByTime(100);
-    expect(readStoredQuestionnaire("key")).toContain('"title": "Changed"');
+    expect(readStoredEditor("key")?.questionnaire().title).toBe("Changed");
     stop();
     store.updateRoot((draft) => {
       draft.title = "Not saved";
     });
     vi.advanceTimersByTime(100);
-    expect(readStoredQuestionnaire("key")).toContain('"title": "Changed"');
+    expect(readStoredEditor("key")?.questionnaire().title).toBe("Changed");
   });
   it("keeps in-progress empty coding arrays in object-backed autosaves", () => {
     vi.useFakeTimers();
@@ -75,9 +83,9 @@ describe("browser storage", () => {
       ];
     });
     vi.advanceTimersByTime(100);
-    const saved = readStoredQuestionnaire("key");
-    expect(saved).toBeDefined();
-    expect(createEditorStore(saved ?? "").questionnaire().extension).toEqual([
+    const saved = readStoredEditor("key");
+    expect(saved?.getState().sourceBacked).toBe(false);
+    expect(saved?.questionnaire().extension).toEqual([
       { url: "https://example.org/code", valueCodeableConcept: { coding: [] } },
     ]);
     stop();
@@ -91,6 +99,33 @@ describe("the app", () => {
     render(<App />);
     expect(screen.getAllByText("Stored questionnaire").length).toBeGreaterThan(
       0,
+    );
+  });
+
+  it("keeps scoped JSON editing available after reloading an object-backed autosave", () => {
+    vi.useFakeTimers();
+    const { unmount } = render(<App />);
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Edited questionnaire" },
+    });
+    void act(() => vi.advanceTimersByTime(400));
+    unmount();
+
+    render(<App />);
+    expect(screen.getByLabelText("Title")).toHaveProperty(
+      "value",
+      "Edited questionnaire",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
+    const scopedJson = screen.getByDisplayValue<HTMLTextAreaElement>(
+      /"title": "Edited questionnaire"/,
+    );
+    fireEvent.change(scopedJson, {
+      target: { value: scopedJson.value.replace("Edited", "Scoped") },
+    });
+    expect(screen.getByLabelText("Title")).toHaveProperty(
+      "value",
+      "Scoped questionnaire",
     );
   });
 
@@ -124,7 +159,7 @@ describe("the app", () => {
     try {
       const original =
         ' {"resourceType":"Questionnaire","status":"draft","title":"\\u0041","unknown":1.00000000000000001}\r\n';
-      render(<App />);
+      const { unmount } = render(<App />);
       fireEvent.click(screen.getByRole("button", { name: "Paste" }));
       fireEvent.paste(screen.getByLabelText("Questionnaire JSON"), {
         clipboardData: {
@@ -141,7 +176,21 @@ describe("the app", () => {
         await Promise.resolve();
       });
       expect(writeText).toHaveBeenCalledWith(original);
-      expect(readStoredQuestionnaire("anvil:document")).toBe(original);
+      unmount();
+
+      render(<App />);
+      fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
+      expect(
+        screen.getAllByText(
+          "Edit this value in the full JSON panel to preserve its source text.",
+        ).length,
+      ).toBeGreaterThan(0);
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Copy JSON" }));
+        await Promise.resolve();
+      });
+      expect(writeText).toHaveBeenCalledTimes(2);
+      expect(writeText).toHaveBeenLastCalledWith(original);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -163,7 +212,7 @@ describe("the app", () => {
       screen.getByRole("button", { name: "Import", hidden: true }),
     );
     void act(() => vi.advanceTimersByTime(400));
-    expect(readStoredQuestionnaire("anvil:document")).toBe(
+    expect(readStoredEditor("anvil:document")?.text()).toBe(
       original.replace("Pasted", "Edited"),
     );
   });
@@ -182,7 +231,7 @@ describe("the app", () => {
     fireEvent.change(input, { target: { value: edited } });
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     void act(() => vi.advanceTimersByTime(400));
-    expect(readStoredQuestionnaire("anvil:document")).toBe(edited);
+    expect(readStoredEditor("anvil:document")?.text()).toBe(edited);
   });
 
   it("uses the original file text for a single-resource download", async () => {
@@ -255,7 +304,7 @@ describe("the app", () => {
       vi.advanceTimersByTime(400);
       await Promise.resolve();
     });
-    expect(readStoredQuestionnaire("anvil:document")).toBe(
+    expect(readStoredEditor("anvil:document")?.text()).toBe(
       source
         .replace('["\\u0050atient"]', '["\\u0050atient","Organization"]')
         .replace('"unit":"kg"', '"unit":"kilograms"'),
@@ -282,6 +331,6 @@ describe("the app", () => {
     );
     expect(screen.getAllByText("Second").length).toBeGreaterThan(0);
     void act(() => vi.advanceTimersByTime(400));
-    expect(readStoredQuestionnaire("anvil:document")).toBe(second);
+    expect(readStoredEditor("anvil:document")?.text()).toBe(second);
   });
 });

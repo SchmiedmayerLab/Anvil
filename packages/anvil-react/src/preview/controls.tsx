@@ -68,12 +68,9 @@ export const optionEntries = (
   });
 };
 
-const isSelected = (answers: PreviewAnswer[], entry: OptionEntry): boolean =>
-  answers.some(
-    (a) =>
-      a.type === entry.answer.type &&
-      valuesEqual(a.type, a.value, entry.answer.value),
-  );
+// Keep selection provenance with the answer through the existing control API.
+export const fromOption = Symbol("fromOption");
+export type AnswerWithOrigin = PreviewAnswer & { [fromOption]?: boolean };
 
 /** Shown in place of a choice control that has no options to offer. */
 const NoOptionsNote = ({ valueSet }: { valueSet: string | undefined }) => {
@@ -160,13 +157,18 @@ export const ChoiceControl = ({
   const entries = optionEntries(item, document);
   const multiple = item.repeats === true;
   const effective = mode ?? (multiple ? "checkbox" : "radio");
-  const optionAnswers = answers.filter((a) =>
-    entries.some((entry) => isSelected([a], entry)),
-  );
-  const otherAnswers = answers.filter(
-    (a) => !entries.some((entry) => isSelected([a], entry)),
-  );
+  const openChoice = item.type === "open-choice";
+  const isOptionAnswer = (answer: AnswerWithOrigin, entry: OptionEntry) =>
+    !(openChoice && answer.type === "String" && answer[fromOption] === false) &&
+    answer.type === entry.answer.type &&
+    valuesEqual(answer.type, answer.value, entry.answer.value);
+  const isListed = (answer: PreviewAnswer) =>
+    entries.some((entry) => isOptionAnswer(answer, entry));
+  const optionAnswers = answers.filter(isListed);
+  const otherAnswers = answers.filter((answer) => !isListed(answer));
   const other = otherAnswers.find((a) => a.type === "String");
+  const isSelected = (entry: OptionEntry) =>
+    optionAnswers.some((answer) => isOptionAnswer(answer, entry));
 
   if (entries.length === 0) {
     return <NoOptionsNote valueSet={item.answerValueSet} />;
@@ -177,13 +179,13 @@ export const ChoiceControl = ({
       setAnswers(on ? [entry.answer] : []);
       return;
     }
-    const rest = answers.filter((a) => !isSelected([a], entry));
+    const rest = answers.filter((answer) => !isOptionAnswer(answer, entry));
     setAnswers(on ? [...rest, entry.answer] : rest);
   };
 
   let control;
   if (effective === "select" || effective === "autocomplete") {
-    const selected = entries.find((entry) => isSelected(optionAnswers, entry));
+    const selected = entries.find(isSelected);
     if (effective === "autocomplete") {
       control = (
         <AutocompleteControl
@@ -203,9 +205,7 @@ export const ChoiceControl = ({
           multiple={multiple}
           value={
             multiple ?
-              entries
-                .filter((entry) => isSelected(optionAnswers, entry))
-                .map((entry) => entry.key)
+              entries.filter(isSelected).map((entry) => entry.key)
             : (selected?.key ?? "")
           }
           onChange={(event) => {
@@ -247,7 +247,7 @@ export const ChoiceControl = ({
               type={kind}
               name={inputId}
               disabled={disabled}
-              checked={isSelected(optionAnswers, entry)}
+              checked={isSelected(entry)}
               onChange={(event) => toggle(entry, event.target.checked)}
             />
             <span>{entry.label}</span>
@@ -260,7 +260,7 @@ export const ChoiceControl = ({
   return (
     <>
       {control}
-      {item.type === "open-choice" && (
+      {openChoice && (
         <input
           className="anvil-pv-input anvil-pv-other"
           placeholder="Other…"
@@ -268,11 +268,12 @@ export const ChoiceControl = ({
           value={typeof other?.value === "string" ? other.value : ""}
           onChange={(event) => {
             const keep = multiple ? optionAnswers : [];
-            setAnswers(
-              event.target.value ?
-                [...keep, { type: "String", value: event.target.value }]
-              : keep,
-            );
+            const answer: AnswerWithOrigin = {
+              type: "String",
+              value: event.target.value,
+              [fromOption]: false,
+            };
+            setAnswers(event.target.value ? [...keep, answer] : keep);
           }}
         />
       )}

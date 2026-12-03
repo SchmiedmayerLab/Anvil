@@ -170,8 +170,8 @@ const checkQuestionnaire = (
 const parseBundle = (
   bundle: Record<string, unknown>,
   text: string,
+  source: SourceNode,
 ): ImportResult => {
-  const source = readDocument(text);
   const sourceEntries =
     source.kind === "object" ? source.members.get("entry")?.node : undefined;
   const entries: unknown[] = Array.isArray(bundle.entry) ? bundle.entry : [];
@@ -217,18 +217,12 @@ export const parseQuestionnaireJson = (text: string): ImportResult => {
   let json: unknown;
   try {
     json = JSON.parse(text);
-  } catch (err) {
-    return { ok: false, error: describeJsonError(text, err) };
-  }
-  if (!isObject(json))
-    return { ok: false, error: "Expected a JSON object (a FHIR resource)." };
-
-  if (json.resourceType === "Bundle") {
-    try {
-      return parseBundle(json, text);
-    } catch (error) {
-      return { ok: false, error: describeJsonError(text, error) };
-    }
+    if (!isObject(json))
+      return { ok: false, error: "Expected a JSON object (a FHIR resource)." };
+    const source = readDocument(text);
+    if (json.resourceType === "Bundle") return parseBundle(json, text, source);
+  } catch (error) {
+    return { ok: false, error: describeJsonError(text, error) };
   }
 
   const problem = checkQuestionnaire(json, "Questionnaire");

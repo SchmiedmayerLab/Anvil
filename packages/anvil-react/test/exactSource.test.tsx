@@ -128,6 +128,86 @@ describe("exact FHIR JSON controls", () => {
     expect(store.text()).toBe(original.replace("Pasted", "Edited"));
   });
 
+  it("keeps mixed LF and CRLF through edits to the same raw draft", () => {
+    const original = `{\r\n"resourceType":"Questionnaire",\n"status":"draft",\r\n"title":"Before",\n"unknown":${precise}\r\n}\n`;
+    const store = createEditorStore(original);
+    render(<AnvilEditor store={store} />);
+    fireEvent.click(screen.getByRole("button", { name: "JSON" }));
+    const input =
+      screen.getByLabelText<HTMLTextAreaElement>("Questionnaire JSON");
+    fireEvent.change(input, {
+      target: { value: input.value.replace("Before", "After") },
+    });
+    fireEvent.change(input, {
+      target: {
+        value: input.value.replace('"status":"draft",', '"status":\n"draft",'),
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(store.text()).toBe(
+      original
+        .replace("Before", "After")
+        .replace('"status":"draft",', '"status":\r\n"draft",'),
+    );
+    act(() => store.undo());
+    expect(store.text()).toBe(original);
+  });
+
+  it("preserves unchanged interior line endings in a partial multiline paste", () => {
+    const original =
+      '{\r\n"resourceType":"Questionnaire",\r\n"status":"draft",\r\n' +
+      '"description":"Keep LF",\n"purpose":"Keep CRLF",\r\n"title":"Before"\n}\r\n';
+    const store = createEditorStore(original);
+    render(<AnvilEditor store={store} />);
+    fireEvent.click(screen.getByRole("button", { name: "JSON" }));
+    const input =
+      screen.getByLabelText<HTMLTextAreaElement>("Questionnaire JSON");
+    const start = input.value.indexOf("draft");
+    const end = input.value.indexOf("Before") + "Before".length;
+    const paste =
+      'active",\r\n"description":"Keep LF",\r\n"publisher":"New",\r\n' +
+      '"purpose":"Keep CRLF",\r\n"title":"After';
+    input.setSelectionRange(start, end);
+    expect(
+      fireEvent.paste(input, { clipboardData: { getData: () => paste } }),
+    ).toBe(true);
+    // jsdom does not apply the browser's default paste action.
+    const pastedText = paste.replaceAll("\r\n", "\n");
+    fireEvent.input(input, {
+      target: {
+        value:
+          input.value.slice(0, start) + pastedText + input.value.slice(end),
+        selectionEnd: start + pastedText.length,
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(store.text()).toBe(
+      original
+        .replace("draft", "active")
+        .replace('"purpose"', '"publisher":"New",\r\n"purpose"')
+        .replace("Before", "After"),
+    );
+  });
+
+  it("removes the selected newline when adjacent line endings differ", () => {
+    const original =
+      '{\r\n\n"resourceType":"Questionnaire",\r\n"status":"draft"\n}';
+    const store = createEditorStore(original);
+    render(<AnvilEditor store={store} />);
+    fireEvent.click(screen.getByRole("button", { name: "JSON" }));
+    const input =
+      screen.getByLabelText<HTMLTextAreaElement>("Questionnaire JSON");
+    fireEvent.change(input, {
+      target: {
+        value: input.value.slice(0, 1) + input.value.slice(2),
+        selectionStart: 1,
+        selectionEnd: 1,
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(store.text()).toBe(original.replace("\r\n", ""));
+  });
+
   it("copies the live Coding tokens when adding, retargeting and selecting a condition answer", () => {
     const first =
       '{"code":"a","display":"\\u0041","precision":1.00000000000000001}';
