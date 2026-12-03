@@ -11,32 +11,20 @@ name: Publish npm Packages
 on:
   release:
     types: [published]
-  workflow_dispatch:
-    inputs:
-      packageVersion:
-        description: Bare semantic version to validate, for example 0.1.0.
-        required: true
-        type: string
-      unpublishedPackages:
-        description: Comma-separated new package names to include in the dry run.
-        required: false
-        type: string
-        default: ""
+
+permissions:
+  contents: read
 
 concurrency:
-  group: npm-release-${{ github.event.release.tag_name || inputs.packageVersion }}
+  group: npm-release-${{ github.event.release.tag_name }}
   cancel-in-progress: false
 
 jobs:
   validate-tag:
-    if: github.event_name == 'release'
     uses: ./.github/workflows/validate-release-tag.yml
-    permissions:
-      contents: read
 
   build-and-test:
     name: Build and Test
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.validate-tag.result == 'success') }}
     needs: validate-tag
     uses: ./.github/workflows/build-and-test.yml
     permissions:
@@ -45,21 +33,8 @@ jobs:
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
-  dry-run:
-    name: Validate Packages
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.build-and-test.result == 'success' }}
-    needs: build-and-test
-    uses: SchmiedmayerLab/.github/.github/workflows/npm-publish.yml@v0.5
-    permissions:
-      contents: read
-    with:
-      packageVersion: ${{ inputs.packageVersion }}
-      bootstrapPackages: ${{ inputs.unpublishedPackages }}
-      dryRun: true
-
   publish:
     name: Publish with Trusted Publishing
-    if: github.event_name == 'release'
     needs:
       - validate-tag
       - build-and-test

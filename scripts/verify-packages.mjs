@@ -7,7 +7,7 @@
 //
 
 import { execFileSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,12 +39,19 @@ const workspaceVersions = new Map(
   publicPackages.map(({ manifest }) => [manifest.name, manifest.version]),
 );
 
+const outputDirectory = process.argv[2] && resolve(process.argv[2]);
+if (outputDirectory) await mkdir(outputDirectory, { recursive: true });
+
 const packOutput = execFileSync(
   "npm",
   [
     "pack",
     "--json",
-    "--dry-run",
+    "--ignore-scripts",
+    "--offline",
+    ...(outputDirectory ?
+      ["--pack-destination", outputDirectory]
+    : ["--dry-run"]),
     ...publicPackages.flatMap(({ workspace }) => ["--workspace", workspace]),
   ],
   {
@@ -89,6 +96,10 @@ for (const { manifest } of publicPackages) {
   const pack = packsByName.get(label);
   check(pack, `${label}: npm did not produce package metadata`);
   if (!pack) continue;
+  check(
+    pack.version === manifest.version,
+    `${label}: unexpected version ${pack.version}`,
+  );
 
   const packageFiles = new Set(pack.files.map(({ path }) => path));
   const licenseCount = pack.files.filter(

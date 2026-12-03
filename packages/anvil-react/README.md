@@ -19,8 +19,8 @@ It is built on [`@schmiedmayerlab/anvil-core`](../anvil-core), which holds the d
 npm install @schmiedmayerlab/anvil-core @schmiedmayerlab/anvil-react
 ```
 
-React 19 is a peer dependency.
-Import the stylesheet once:
+The host application needs React 19 and React DOM 19.
+Import the stylesheet once in the host application.
 
 ```ts
 import "@schmiedmayerlab/anvil-react/styles.css";
@@ -28,7 +28,7 @@ import "@schmiedmayerlab/anvil-react/styles.css";
 
 ## Usage
 
-The host creates the store and keeps it; the editor never stores anything in the browser.
+The host application creates the store and manages persistence.
 
 ```tsx
 import { createEditorStore } from "@schmiedmayerlab/anvil-core";
@@ -52,7 +52,7 @@ export const QuestionnaireEditor = ({ questionnaire, onSave }) => {
 | Property         | Purpose                                                                  |
 | ---------------- | ------------------------------------------------------------------------ |
 | `store`          | The store that holds the questionnaire, created with `createEditorStore` |
-| `plugins`        | Every plugin of the editor, in order; defaults to `defaultPlugins`       |
+| `plugins`        | Editor plugins in order (defaults to `defaultPlugins`)                   |
 | `onChange`       | Called with the questionnaire after every change of the document         |
 | `externalIssues` | Findings computed elsewhere for one revision of the document             |
 | `sidePanels`     | Extra side panel tabs that the host renders                              |
@@ -81,7 +81,7 @@ Validator plugins stay synchronous and run locally on every change.
 
 ### Side Panels
 
-A side panel tab renders whatever the host provides and can select an item through the store:
+A host can render a side panel and select items through the store.
 
 ```tsx
 const graphPanel: SidePanelDefinition = {
@@ -97,12 +97,13 @@ const graphPanel: SidePanelDefinition = {
 
 ## Plugins
 
-Everything in the inspector comes from plugins, including the built-in fields: `corePlugin` provides the R4 elements and `standardExtensionsPlugin` provides the common FHIR/SDC extensions. A plugin can contribute any of these:
+`corePlugin` provides the R4 elements, and `standardExtensionsPlugin` provides common FHIR and SDC extensions.
+Plugins can register the following entries.
 
 | Key                   | Purpose                                                               |
 | --------------------- | --------------------------------------------------------------------- |
 | `sections`            | Inspector sections (for an item or for the questionnaire)             |
-| `itemFields`          | Fields in the item inspector; React components or `extensionField(…)` |
+| `itemFields`          | React components or `extensionField(…)` entries in the item inspector |
 | `questionnaireFields` | Fields in the questionnaire inspector                                 |
 | `itemControls`        | Codes offered in the _Item control_ picker, from any code system      |
 | `itemTemplates`       | Entries in the _Add item_ menu, e.g. a preconfigured slider           |
@@ -110,7 +111,9 @@ Everything in the inspector comes from plugins, including the built-in fields: `
 | `validators`          | Extra validation rules                                                |
 | `previewRenderers`    | How matching items render in the preview                              |
 
-Plugins apply in order. When a later plugin registers something with the same id, it replaces the earlier entry, which is how you override a built-in field. Fields that edit an extension declare its URL (`extensionUrls`); the generic _Extensions_ list then hides that URL, so the extension isn't edited in two places.
+Plugins apply in order.
+A later entry with the same ID replaces the earlier entry.
+The generic _Extensions_ list hides any URL declared in a field's `extensionUrls`.
 
 ```tsx
 import { getExtensionValue } from "@schmiedmayerlab/anvil-core";
@@ -165,15 +168,20 @@ export const acmePlugin = definePlugin({
 });
 ```
 
-Then pass it to the editor after the default plugins:
+Pass the plugin to the editor after the default plugins.
 
 ```tsx
 <AnvilEditor store={store} plugins={[...defaultPlugins, acmePlugin]} />
 ```
 
-A field component receives `{ item, uid, document, update, registry }`. `update` takes an immer recipe: `update((draft) => { draft.text = 'Hi'; })`. For text inputs, pass `{ coalesce: someKey }` so typing a word becomes one undo step. The inspector's controls (`Field`, `TextInput`, `NumberInput`, `Select`, `Checkbox`, `ValueInput`, `CodingInput`, `ValueSetPicker`, `DragHandle`, …) are exported, so plugin fields can match the built-in ones. A field that throws shows an error box in its place; the rest of the editor keeps working.
+A field component receives `{ item, uid, document, update, registry }`.
+The `update` function takes an Immer recipe.
+For text inputs, pass `{ coalesce: someKey }` to group keystrokes into one undo step.
+Plugin fields can use the exported inspector controls, including `Field`, `TextInput`, and `ValueInput`.
+If a field throws, the editor displays an error in its place.
 
-Undo and redo work for plugin fields without extra code: steps are named from what changed. Three optional hooks make them better:
+The editor derives undo and redo step names from each change.
+Plugins can supply labels and highlight targets.
 
 - `update(recipe, { label: 'Set the slider label' })` names the step in the undo history.
 - `elements: ['text']` on a field definition (or `extensionUrls`) lets an undo highlight that field when it changes those elements.
