@@ -28,7 +28,8 @@ To run only the core tests, use `npm test --workspace anvil-core`.
 
 ## Deployment
 
-Publishing a stable GitHub release from a signed tag deploys the app to GitHub Pages after the release commit passes CI.
+Publishing a stable GitHub release from a verified signed tag on `main` deploys the app to GitHub Pages after the release commit passes CI.
+Use a bare semantic version and mark the GitHub release as a prerelease exactly when the version has a prerelease suffix.
 Pull requests and `main` only build and check the app.
 
 The app build is a static site in `packages/anvil/dist`.
@@ -41,5 +42,8 @@ scripts/deploy-s3.sh <bucket> [prefix]
 ```
 
 The script builds the app and syncs it to `s3://<bucket>/<prefix>/` with the AWS CLI and your usual AWS credentials (`AWS_PROFILE` and so on).
-Files under `assets/` have hashed names and are cached for a year; `index.html` is always revalidated.
+Use a prefix dedicated to this site because uploads replace files with matching keys.
+The script uploads hashed assets first and retains earlier assets for clients using a cached page.
+Hashed assets are cached for a year and `index.html` is always revalidated.
+Retire obsolete objects manually within the site prefix after their cache and rollback windows have passed.
 Serve the bucket with S3 static website hosting or through CloudFront, with `index.html` as the default root object.

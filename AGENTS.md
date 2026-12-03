@@ -14,13 +14,14 @@ Guidance for contributors working in this repository.
 
 ## Repository Map
 
-| Need                                      | Source                                                                                                                          |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Project overview and development commands | [README.md](README.md)                                                                                                          |
-| Editor library                            | [packages/anvil-core](packages/anvil-core)                                                                                      |
-| Deployed app                              | [packages/anvil](packages/anvil)                                                                                                |
-| Contributor attribution                   | [CONTRIBUTORS.md](CONTRIBUTORS.md)                                                                                              |
-| Pull request format                       | [Schmiedmayer Lab pull request template](https://github.com/SchmiedmayerLab/.github/blob/main/.github/pull_request_template.md) |
+| Need                    | Source                                                                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Project overview        | [README.md](README.md)                                                                                                          |
+| Development commands    | [Development guide](docs/development.md)                                                                                        |
+| Editor library          | [packages/anvil-core](packages/anvil-core)                                                                                      |
+| Deployed app            | [packages/anvil](packages/anvil)                                                                                                |
+| Contributor attribution | [CONTRIBUTORS.md](CONTRIBUTORS.md)                                                                                              |
+| Pull request format     | [Schmiedmayer Lab pull request template](https://github.com/SchmiedmayerLab/.github/blob/main/.github/pull_request_template.md) |
 
 ## Working Rules
 

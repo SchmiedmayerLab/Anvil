@@ -30,6 +30,7 @@ on:
 jobs:
   standards:
     name: Standards
+    if: github.repository == 'SchmiedmayerLab/anvil'
     uses: SchmiedmayerLab/.github/.github/workflows/repository-standards.yml@v0.5
   quality:
     name: Build and Quality Checks
@@ -145,6 +146,7 @@ jobs:
             fi
           done
       - name: Upload coverage to Codecov
+        if: github.repository == 'SchmiedmayerLab/anvil'
         # Local coverage checks run even when the reporting service is unavailable.
         continue-on-error: true
         uses: codecov/codecov-action@v7
@@ -155,7 +157,7 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
   dependency-review:
     name: Dependency Review
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.repository == 'SchmiedmayerLab/anvil'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -181,11 +183,13 @@ jobs:
       - name: Check required jobs
         env:
           JOBS: ${{ toJSON(needs) }}
+          UPSTREAM: ${{ github.repository == 'SchmiedmayerLab/anvil' }}
         run: |
-          jq -e --arg event "$GITHUB_EVENT_NAME" '
+          jq -e --arg event "$GITHUB_EVENT_NAME" --argjson upstream "$UPSTREAM" '
             all(to_entries[];
               .value.result == (
-                if .key == "dependency-review" and $event != "pull_request"
+                if (.key == "standards" and ($upstream | not)) or
+                   (.key == "dependency-review" and (($upstream | not) or $event != "pull_request"))
                 then "skipped"
                 else "success"
                 end
