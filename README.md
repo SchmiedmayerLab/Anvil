@@ -168,9 +168,8 @@ Use `--workspace` to target one package, for example `npm test --workspace anvil
 
 ## Deployment
 
-A published GitHub release runs [`deployment.yml`](.github/workflows/deployment.yml): it validates the release, publishes the public packages to npm with Trusted Publishing, and deploys the app to GitHub Pages.
+Publishing a GitHub release from a signed tag deploys the app to GitHub Pages.
 Pull requests and `main` only build and check the app.
-The workflow can also run by hand with `dryRun` to validate a release without publishing or deploying.
 
 The app build is a static site in `packages/anvil/dist`.
 Asset URLs are relative and the app has no client-side routes, so the same build works at a domain root or under any sub-path, without rewrites or server configuration.
@@ -184,18 +183,6 @@ scripts/deploy-s3.sh <bucket> [prefix]
 The script builds the app and syncs it to `s3://<bucket>/<prefix>/` with the AWS CLI and your usual AWS credentials (`AWS_PROFILE` and so on).
 Files under `assets/` have hashed names and are cached for a year; `index.html` is always revalidated.
 Serve the bucket with S3 static website hosting or through CloudFront, with `index.html` as the default root object.
-
-### Releases
-
-Packages use one bare semantic version such as `0.1.0`; prerelease versions such as `0.2.0-beta.1` use the npm `next` tag.
-A new package needs one token-based publication before npm Trusted Publishing can be configured.
-Add a short-lived granular npm token with write access to the `@schmiedmayerlab` scope as the `NPM_TOKEN` repository secret, then run the workflow from `main` with `bootstrapPackages` set to `*` or to the new package names.
-Afterwards, authorize `deployment.yml` as the packages' publisher from an interactive npm session with two-factor authentication, and delete the token secret:
-
-```bash
-npm login
-npm run configure:trusted-publishing -- --packages '*'
-```
 
 ## Contributing
 
