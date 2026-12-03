@@ -10,7 +10,6 @@ import {
   createEmptyQuestionnaire,
   parseQuestionnaireJson,
   type Questionnaire,
-  serializeQuestionnaire,
   suggestFileName,
 } from "@schmiedmayerlab/anvil-core";
 import {
@@ -44,6 +43,11 @@ const copyText = async (text: string): Promise<boolean> => {
   }
 };
 
+interface ImportChoice {
+  questionnaire: Questionnaire;
+  text: string;
+}
+
 const nameOf = (questionnaire: Questionnaire, fallback: string) =>
   questionnaire.title ?? questionnaire.name ?? questionnaire.id ?? fallback;
 
@@ -53,7 +57,7 @@ export const FileActions = () => {
   const { counts } = useValidation();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pasteOpen, setPasteOpen] = useState(false);
-  const [choices, setChoices] = useState<Questionnaire[] | null>(null);
+  const [choices, setChoices] = useState<ImportChoice[] | null>(null);
   const [dropping, setDropping] = useState(false);
 
   const importText = useCallback(
@@ -63,13 +67,28 @@ export const FileActions = () => {
         notify("error", `Could not import ${source}: ${result.error}`);
         return result.error;
       }
-      const [first, ...others] = result.questionnaires;
-      if (!first) return undefined;
-      if (others.length > 0) {
-        setChoices(result.questionnaires);
+      const [first] = result.texts;
+      if (first === undefined) return undefined;
+      if (result.texts.length > 1) {
+        setChoices(
+          result.questionnaires.flatMap((questionnaire, index) => {
+            const resourceText = result.texts[index];
+            return resourceText === undefined ?
+                []
+              : [{ questionnaire, text: resourceText }];
+          }),
+        );
         return undefined;
       }
-      store.load(first, { label: `Imported ${source}` });
+      try {
+        store.load(first, {
+          label: `Imported ${source}`,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        notify("error", `Could not import ${source}: ${message}`);
+        return message;
+      }
       notify("success", `Imported ${source}`);
       return undefined;
     },
@@ -111,7 +130,6 @@ export const FileActions = () => {
     };
   }, [importFile]);
 
-  const exportJson = () => serializeQuestionnaire(store.questionnaire());
   const confirmIfInvalid = (verb: string) =>
     counts.error === 0 ||
     window.confirm(
@@ -172,7 +190,7 @@ export const FileActions = () => {
         icon={Download}
         onClick={() => {
           if (!confirmIfInvalid("Download")) return;
-          downloadFile(suggestFileName(store.questionnaire()), exportJson());
+          downloadFile(suggestFileName(store.questionnaire()), store.text());
         }}
       >
         Download
@@ -182,7 +200,7 @@ export const FileActions = () => {
         variant="ghost"
         icon={Copy}
         onClick={() => {
-          copyText(exportJson())
+          copyText(store.text())
             .then((ok) =>
               notify(
                 ok ? "success" : "error",
@@ -209,10 +227,10 @@ export const FileActions = () => {
       : null}
       {choices ?
         <ChooseDialog
-          questionnaires={choices}
+          choices={choices}
           onClose={() => setChoices(null)}
-          onChoose={(questionnaire) => {
-            store.load(questionnaire, {
+          onChoose={({ questionnaire, text }) => {
+            store.load(text, {
               label: `Imported ${nameOf(questionnaire, "a questionnaire")} from a Bundle`,
             });
             setChoices(null);
@@ -235,6 +253,7 @@ const PasteDialog = ({
   onImport: (text: string) => string | undefined;
 }) => {
   const [text, setText] = useState("");
+  const [crlf, setCrlf] = useState(false);
   const [error, setError] = useState<string>();
   return (
     <Dialog title="Paste Questionnaire JSON" onClose={onClose}>
@@ -248,8 +267,23 @@ const PasteDialog = ({
         value={text}
         spellCheck={false}
         aria-label="Questionnaire JSON"
+        onPaste={(event) => {
+          const input = event.currentTarget;
+          if (
+            input.selectionStart !== 0 ||
+            input.selectionEnd !== input.value.length
+          )
+            return;
+          const raw = event.clipboardData.getData("text/plain");
+          if (!raw) return;
+          event.preventDefault();
+          setCrlf(raw.includes("\r\n") && !/(?<!\r)\n/.test(raw));
+          setText(raw);
+          setError(undefined);
+        }}
         onChange={(event) => {
-          setText(event.target.value);
+          const raw = event.target.value;
+          setText(crlf ? raw.replaceAll("\n", "\r\n") : raw);
           setError(undefined);
         }}
       />
@@ -273,35 +307,38 @@ const PasteDialog = ({
 };
 
 const ChooseDialog = ({
-  questionnaires,
+  choices,
   onChoose,
   onClose,
 }: {
-  questionnaires: Questionnaire[];
-  onChoose: (q: Questionnaire) => void;
+  choices: ImportChoice[];
+  onChoose: (choice: ImportChoice) => void;
   onClose: () => void;
 }) => (
   <Dialog title="Choose a Questionnaire" onClose={onClose}>
     <p className="anvil-field-hint">
-      The Bundle contains {questionnaires.length} Questionnaires.
+      The Bundle contains {choices.length} Questionnaires.
     </p>
     <ul className="anvil-choice-list">
-      {questionnaires.map((q, i) => (
-        <li key={i}>
-          <button
-            type="button"
-            className="anvil-choice"
-            onClick={() => onChoose(q)}
-          >
-            <strong>{q.title ?? q.name ?? `Questionnaire ${i + 1}`}</strong>
-            <span className="anvil-muted">
-              {[q.url, q.version, `${q.item?.length ?? 0} items`]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-          </button>
-        </li>
-      ))}
+      {choices.map((choice, i) => {
+        const q = choice.questionnaire;
+        return (
+          <li key={i}>
+            <button
+              type="button"
+              className="anvil-choice"
+              onClick={() => onChoose(choice)}
+            >
+              <strong>{q.title ?? q.name ?? `Questionnaire ${i + 1}`}</strong>
+              <span className="anvil-muted">
+                {[q.url, q.version, `${q.item?.length ?? 0} items`]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </button>
+          </li>
+        );
+      })}
     </ul>
   </Dialog>
 );

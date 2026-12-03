@@ -9,8 +9,9 @@
 import {
   computeEnabled,
   type EditorItem,
-  initialAnswerMap,
+  initialAnswers,
   type PreviewAnswer,
+  walkItems,
 } from "@schmiedmayerlab/anvil-core";
 import { RotateCcw } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -21,7 +22,7 @@ import { DefaultControl } from "./controls";
 interface ItemProps {
   item: EditorItem;
   answers: ReadonlyMap<string, PreviewAnswer[]>;
-  setAnswers: (linkId: string, answers: PreviewAnswer[]) => void;
+  setAnswers: (uid: string, answers: PreviewAnswer[]) => void;
   enabled: Set<string>;
   showDisabled: boolean;
   depth: number;
@@ -44,8 +45,8 @@ const PreviewItem = ({
   const inputId = `anvil-pv-${item.uid}`;
   const props = {
     item: data,
-    answers: answers.get(data.linkId) ?? [],
-    setAnswers: (next: PreviewAnswer[]) => setAnswers(data.linkId, next),
+    answers: answers.get(item.uid) ?? [],
+    setAnswers: (next: PreviewAnswer[]) => setAnswers(item.uid, next),
     inputId,
     disabled: !isEnabled || data.readOnly === true,
     registry,
@@ -133,29 +134,52 @@ const PreviewItem = ({
 
 /** A live, fillable rendering of the questionnaire, with enableWhen logic applied. */
 export const Preview = () => {
-  const doc = useDocument();
-  const revision = useEditorState((s) => s.revision);
-  const [answerMap, setAnswerMap] = useState(() => initialAnswerMap(doc.items));
+  const { store } = useEditor();
+  const { document: doc, session } = useEditorState((state) => state);
+  const [answerState, setAnswerState] = useState(() => ({
+    owner: { store, session, generation: 0 },
+    overrides: new Map<string, PreviewAnswer[]>(),
+  }));
+  const { owner, overrides } = answerState;
   const [showDisabled, setShowDisabled] = useState(false);
-  const [answersRevision, setAnswersRevision] = useState(revision);
 
-  // A newly loaded document starts with fresh answers.
-  if (revision !== answersRevision) {
-    setAnswersRevision(revision);
-    setAnswerMap(initialAnswerMap(doc.items));
+  const resetAnswers = () =>
+    setAnswerState({
+      owner: { store, session, generation: owner.generation + 1 },
+      overrides: new Map(),
+    });
+
+  // Opening a document or switching stores starts with fresh answers.
+  if (owner.store !== store || owner.session !== session) {
+    resetAnswers();
   }
 
-  const enabled = useMemo(
-    () => computeEnabled(doc.items, answerMap),
-    [doc.items, answerMap],
-  );
-  const setAnswers = (linkId: string, next: PreviewAnswer[]) =>
-    setAnswerMap((prev) => {
-      const map = new Map(prev);
-      if (next.length > 0) map.set(linkId, next);
-      else map.delete(linkId);
-      return map;
+  const { answersByUid, enabled } = useMemo(() => {
+    const answersByUid = new Map<string, PreviewAnswer[]>();
+    const answersByLinkId = new Map<string, PreviewAnswer[]>();
+    walkItems(doc.items, (item) => {
+      // An empty override records an intentional clear.
+      const answers = overrides.get(item.uid) ?? initialAnswers(item.data);
+      if (answers.length === 0) return;
+      answersByUid.set(item.uid, answers);
+      if (item.data.linkId) answersByLinkId.set(item.data.linkId, answers);
     });
+    return {
+      answersByUid,
+      enabled: computeEnabled(doc.items, answersByLinkId),
+    };
+  }, [doc.items, overrides]);
+
+  const setAnswers = (uid: string, next: PreviewAnswer[]) => {
+    // A load can happen before React has rendered the new session.
+    if (store.getState().session !== session) return;
+    setAnswerState((prev) => {
+      if (prev.owner !== owner) return prev;
+      const map = new Map(prev.overrides);
+      map.set(uid, next);
+      return { owner, overrides: map };
+    });
+  };
 
   return (
     <div className="anvil-preview">
@@ -165,15 +189,12 @@ export const Preview = () => {
           checked={showDisabled}
           onChange={(v) => setShowDisabled(v === true)}
         />
-        <Button
-          size="sm"
-          icon={RotateCcw}
-          onClick={() => setAnswerMap(initialAnswerMap(doc.items))}
-        >
+        <Button size="sm" icon={RotateCcw} onClick={resetAnswers}>
           Reset answers
         </Button>
       </div>
       <form
+        key={owner.generation}
         className="anvil-pv-form"
         onSubmit={(event) => event.preventDefault()}
       >
@@ -185,7 +206,7 @@ export const Preview = () => {
           <PreviewItem
             key={item.uid}
             item={item}
-            answers={answerMap}
+            answers={answersByUid}
             setAnswers={setAnswers}
             enabled={enabled}
             showDisabled={showDisabled}

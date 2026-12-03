@@ -21,7 +21,7 @@ import {
   valueSetCodings,
 } from "@schmiedmayerlab/anvil-core";
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { type PreviewItemProps } from "../plugins/types";
 import { cx } from "../ui/controls";
 
@@ -99,6 +99,53 @@ export interface ChoiceControlProps extends PreviewItemProps {
   orientation?: "horizontal" | "vertical";
 }
 
+const AutocompleteControl = ({
+  inputId,
+  disabled,
+  label,
+  entries,
+  onSelect,
+}: {
+  inputId: string;
+  disabled: boolean;
+  label: string;
+  entries: OptionEntry[];
+  onSelect: (entry: OptionEntry) => void;
+}) => {
+  const [search, setSearch] = useState<{ label: string; text: string } | null>(
+    null,
+  );
+  if (search && search.label !== label) setSearch(null);
+
+  return (
+    <>
+      <input
+        id={inputId}
+        className="anvil-pv-input"
+        list={`${inputId}-list`}
+        disabled={disabled}
+        value={search?.text ?? label}
+        placeholder="Start typing…"
+        onChange={(event) => {
+          const text = event.target.value;
+          const match = entries.find((entry) => entry.label === text);
+          if (match) {
+            setSearch(null);
+            onSelect(match);
+          } else {
+            setSearch({ label, text });
+          }
+        }}
+      />
+      <datalist id={`${inputId}-list`}>
+        {entries.map((entry) => (
+          <option key={entry.key} value={entry.label} />
+        ))}
+      </datalist>
+    </>
+  );
+};
+
 /** Choice from answer options as radios, checkboxes, a drop-down or a type-ahead, plus "other" for open-choice. */
 export const ChoiceControl = ({
   item,
@@ -139,25 +186,13 @@ export const ChoiceControl = ({
     const selected = entries.find((entry) => isSelected(optionAnswers, entry));
     if (effective === "autocomplete") {
       control = (
-        <>
-          <input
-            id={inputId}
-            className="anvil-pv-input"
-            list={`${inputId}-list`}
-            disabled={disabled}
-            defaultValue={selected?.label}
-            placeholder="Start typing…"
-            onChange={(event) => {
-              const match = entries.find((x) => x.label === event.target.value);
-              if (match) toggle(match, true);
-            }}
-          />
-          <datalist id={`${inputId}-list`}>
-            {entries.map((entry) => (
-              <option key={entry.key} value={entry.label} />
-            ))}
-          </datalist>
-        </>
+        <AutocompleteControl
+          inputId={inputId}
+          disabled={disabled}
+          label={selected?.label ?? ""}
+          entries={entries}
+          onSelect={(entry) => toggle(entry, true)}
+        />
       );
     } else {
       control = (

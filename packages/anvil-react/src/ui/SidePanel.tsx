@@ -6,12 +6,7 @@
 // SPDX-License-Identifier: MIT
 //
 
-import {
-  parseQuestionnaireJson,
-  serializeQuestionnaire,
-  sortIssues,
-  toQuestionnaire,
-} from "@schmiedmayerlab/anvil-core";
+import { type EditorStore, sortIssues } from "@schmiedmayerlab/anvil-core";
 import {
   Check,
   CircleAlert,
@@ -24,7 +19,7 @@ import {
 import { useMemo, useState } from "react";
 import { type SidePanelDefinition } from "../host";
 import { Preview } from "../preview/Preview";
-import { useDocument, useEditor, useValidation } from "../store/context";
+import { useEditor, useEditorState, useValidation } from "../store/context";
 import { Button, cx, IconButton, IssueMessages } from "./controls";
 
 export const copyText = async (text: string): Promise<boolean> => {
@@ -36,31 +31,65 @@ export const copyText = async (text: string): Promise<boolean> => {
   }
 };
 
+const usesCrlf = (text: string): boolean =>
+  text.includes("\r\n") && !/(?<!\r)\n/.test(text);
+
 const JsonPanel = () => {
-  const doc = useDocument();
+  const { revision, session } = useEditorState((state) => state);
   const { store, notify } = useEditor();
-  const json = useMemo(
-    () => serializeQuestionnaire(toQuestionnaire(doc)),
-    [doc],
-  );
-  const [draft, setDraft] = useState<string | null>(null);
+  const json = store.text();
+  const [pending, setPending] = useState<{
+    store: EditorStore;
+    revision: number;
+    session: number;
+    crlf: boolean;
+    baseText: string;
+    text: string;
+  } | null>(null);
   const [error, setError] = useState<string>();
-  const dirty = draft !== null && draft !== json;
+  const draft =
+    pending?.store === store && pending.session === session ? pending : null;
+  if (pending && (!draft || draft.text === json)) {
+    setPending(null);
+    setError(undefined);
+  }
+
+  const crlf = draft?.crlf ?? usesCrlf(json);
+  const edit = (text: string, lineStyle = crlf) => {
+    const baseText = draft?.baseText ?? json;
+    setPending(
+      text === baseText || text === json ?
+        null
+      : {
+          store,
+          revision: draft?.revision ?? revision,
+          session,
+          crlf: lineStyle,
+          baseText,
+          text,
+        },
+    );
+    setError(undefined);
+  };
 
   const apply = () => {
     if (draft === null) return;
-    const result = parseQuestionnaireJson(draft);
-    if (!result.ok) {
-      setError(result.error);
+    if (
+      store.getState().revision !== draft.revision ||
+      store.getState().session !== draft.session
+    ) {
+      setError(
+        "The questionnaire changed while you were editing JSON. Discard this draft before applying new changes.",
+      );
       return;
     }
-    const [questionnaire] = result.questionnaires;
-    if (result.questionnaires.length !== 1 || !questionnaire) {
-      setError("Paste a single Questionnaire here; use Import for Bundles.");
+    try {
+      store.load(draft.text, { label: "Applied JSON changes" });
+    } catch (error) {
+      setError(error instanceof Error ? error.message : String(error));
       return;
     }
-    store.load(questionnaire);
-    setDraft(null);
+    setPending(null);
     setError(undefined);
     notify("success", "Applied JSON changes");
   };
@@ -68,7 +97,7 @@ const JsonPanel = () => {
   return (
     <div className="anvil-json-panel">
       <div className="anvil-panel-toolbar">
-        {dirty ?
+        {draft ?
           <>
             <span className="anvil-muted">Edited</span>
             <Button size="sm" variant="primary" icon={Check} onClick={apply}>
@@ -77,7 +106,7 @@ const JsonPanel = () => {
             <Button
               size="sm"
               onClick={() => {
-                setDraft(null);
+                setPending(null);
                 setError(undefined);
               }}
             >
@@ -104,7 +133,7 @@ const JsonPanel = () => {
           </>
         }
       </div>
-      {error && (
+      {draft && error && (
         <IssueMessages
           issues={[
             { severity: "error", code: "json", message: error, path: "" },
@@ -115,10 +144,23 @@ const JsonPanel = () => {
         className="anvil-json-editor"
         spellCheck={false}
         aria-label="Questionnaire JSON"
-        value={draft ?? json}
+        value={draft?.text ?? json}
+        onPaste={(event) => {
+          const input = event.currentTarget;
+          if (
+            input.selectionStart !== 0 ||
+            input.selectionEnd !== input.value.length
+          )
+            return;
+          const raw = event.clipboardData.getData("text/plain");
+          if (!raw) return;
+          event.preventDefault();
+          edit(raw, usesCrlf(raw));
+        }}
         onChange={(event) => {
-          setDraft(event.target.value);
-          setError(undefined);
+          // Browsers normalize textarea newlines. Preserve a uniform CRLF source on edit.
+          const raw = event.target.value;
+          edit(crlf ? raw.replaceAll("\n", "\r\n") : raw);
         }}
       />
     </div>
@@ -173,11 +215,13 @@ const IssuesPanel = () => {
 
 export const SidePanel = ({
   tab,
+  showJsonPanel,
   panels,
   onTab,
   onClose,
 }: {
   tab: string;
+  showJsonPanel: boolean;
   /** The host's extra panels, after the built-in ones. */
   panels: readonly SidePanelDefinition[];
   onTab: (tab: string) => void;
@@ -187,7 +231,7 @@ export const SidePanel = ({
   const { store } = useEditor();
   const tabs: Array<{ id: string; label: string; badge?: number }> = [
     { id: "preview", label: "Preview" },
-    { id: "json", label: "JSON" },
+    ...(showJsonPanel ? [{ id: "json", label: "JSON" }] : []),
     { id: "issues", label: "Issues", badge: counts.error + counts.warning },
     ...panels.map((panel) => ({ id: panel.id, label: panel.label })),
   ];
@@ -228,7 +272,7 @@ export const SidePanel = ({
       </div>
       <div className="anvil-tab-body" role="tabpanel">
         {tab === "preview" && <Preview />}
-        {tab === "json" && <JsonPanel />}
+        {showJsonPanel && tab === "json" && <JsonPanel />}
         {tab === "issues" && <IssuesPanel />}
         {hostPanel?.render({ store })}
       </div>

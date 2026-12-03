@@ -14,6 +14,8 @@ import { type ComponentType, type ReactNode } from "react";
 
 /** Findings a host computed elsewhere, such as on a server, for one revision of the document. */
 export interface ExternalIssues {
+  /** The store whose questionnaire was checked. */
+  store: EditorStore;
   /** The store revision the findings were computed for (`store.getState().revision`). */
   revision: number;
   issues: readonly ValidationIssue[];

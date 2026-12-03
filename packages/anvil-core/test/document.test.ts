@@ -82,6 +82,14 @@ describe("import", () => {
 });
 
 describe("round trip", () => {
+  it("retains unknown values when exporting by default", () => {
+    const resource = {
+      ...q,
+      futureField: { label: "x", rows: [], value: null },
+    };
+    expect(JSON.parse(serializeQuestionnaire(resource))).toEqual(resource);
+  });
+
   it("exports exactly what it imported, including unknown elements and primitive extensions", () => {
     const doc = fromQuestionnaire(q);
     const out = prepareForExport(toQuestionnaire(doc));

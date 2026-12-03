@@ -7,20 +7,17 @@
 //
 
 import {
+  createEditorStore,
   type EditorStore,
-  parseQuestionnaireJson,
-  type Questionnaire,
 } from "@schmiedmayerlab/anvil-core";
 
 /** The questionnaire saved under `key`, or undefined when there is none or it cannot be read. */
-export const readStoredQuestionnaire = (
-  key: string,
-): Questionnaire | undefined => {
+export const readStoredQuestionnaire = (key: string): string | undefined => {
   try {
     const text = window.localStorage.getItem(key);
     if (!text) return undefined;
-    const result = parseQuestionnaireJson(text);
-    return result.ok ? result.questionnaires[0] : undefined;
+    createEditorStore(text);
+    return text;
   } catch {
     return undefined;
   }
@@ -37,15 +34,19 @@ export const persistStore = (
   delay = 400,
 ): (() => void) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let last = store.getState().document;
+  let last = store.getState().revision;
   const unsubscribe = store.subscribe(() => {
-    const { document } = store.getState();
-    if (document === last) return;
-    last = document;
+    const { revision } = store.getState();
+    if (revision === last) return;
+    last = revision;
     clearTimeout(timer);
     timer = setTimeout(() => {
       try {
-        window.localStorage.setItem(key, JSON.stringify(store.questionnaire()));
+        const text =
+          store.getState().sourceBacked ?
+            store.text()
+          : JSON.stringify(store.questionnaire(), null, 2);
+        window.localStorage.setItem(key, text);
       } catch {
         // Storage full or blocked.
       }

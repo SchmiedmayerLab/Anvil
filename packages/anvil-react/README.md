@@ -49,19 +49,23 @@ export const QuestionnaireEditor = ({ questionnaire, onSave }) => {
 
 ## Host Properties
 
-| Property         | Purpose                                                                  |
-| ---------------- | ------------------------------------------------------------------------ |
-| `store`          | The store that holds the questionnaire, created with `createEditorStore` |
-| `plugins`        | Every plugin of the editor, in order; defaults to `defaultPlugins`       |
-| `onChange`       | Called with the questionnaire after every change of the document         |
-| `externalIssues` | Findings computed elsewhere for one revision of the document             |
-| `sidePanels`     | Extra side panel tabs that the host renders                              |
-| `toolbar`        | Content at the start and the end of the toolbar                          |
+| Property         | Purpose                                                                       |
+| ---------------- | ----------------------------------------------------------------------------- |
+| `store`          | The store that holds the questionnaire, created with `createEditorStore`      |
+| `plugins`        | Every plugin of the editor, in order; defaults to `defaultPlugins`            |
+| `onChange`       | Called with the questionnaire after every change of the document              |
+| `externalIssues` | Findings computed elsewhere for one revision of the document                  |
+| `showJsonPanel`  | Whether to show the built-in JSON toolbar button and tab. Defaults to `true`. |
+| `sidePanels`     | Extra side panel tabs that the host renders                                   |
+| `toolbar`        | Content at the start and the end of the toolbar                               |
+
+The `onChange` callback also runs for edits that only change a source token and when those edits are undone or redone.
+Use `store.text()` in the callback when saving exact JSON.
 
 ### External Issues
 
-Findings that a host computes elsewhere, such as on a server, carry the store revision they were computed for.
-The editor shows them in the outline, the inspector and the Issues tab while that revision is current, and hides them as stale as soon as the document changes.
+Findings that a host computes elsewhere, such as on a server, carry the store and revision they were computed for.
+The editor shows them in the outline, the inspector and the Issues tab while that store and revision are current.
 An undo back to that revision shows them again.
 A finding without `itemPath` is placed at the item its `path` points into.
 
@@ -71,7 +75,7 @@ const [findings, setFindings] = useState<ExternalIssues>();
 const check = async () => {
   const revision = store.getState().revision;
   const issues = await validateOnServer(store.questionnaire());
-  setFindings({ revision, issues });
+  setFindings({ store, revision, issues });
 };
 
 <AnvilEditor store={store} externalIssues={findings} />;
@@ -80,6 +84,9 @@ const check = async () => {
 Validator plugins stay synchronous and run locally on every change.
 
 ### Side Panels
+
+Set `showJsonPanel={false}` when the host provides its own full-document JSON editor.
+Disabling the built-in JSON panel while it is open closes it and discards any unapplied JSON draft.
 
 A side panel tab renders whatever the host provides and can select an item through the store:
 
@@ -172,6 +179,12 @@ Then pass it to the editor after the default plugins:
 ```
 
 A field component receives `{ item, uid, document, update, registry }`. `update` takes an immer recipe: `update((draft) => { draft.text = 'Hi'; })`. For text inputs, pass `{ coalesce: someKey }` so typing a word becomes one undo step. The inspector's controls (`Field`, `TextInput`, `NumberInput`, `Select`, `Checkbox`, `ValueInput`, `CodingInput`, `ValueSetPicker`, `DragHandle`, …) are exported, so plugin fields can match the built-in ones. A field that throws shows an error box in its place; the rest of the editor keeps working.
+
+For Attachment, Coding, Quantity, and Reference inputs, `ValueInput` passes the edited member name as the second argument to `onChange`.
+Apply that member edit to the existing draft object to preserve the source text of its other members.
+`CodingListEditor` also accepts `onMemberChange` for editing an existing draft coding.
+For documents loaded from text, use the full JSON panel or the host’s source editor for raw JSON editing.
+Visual number inputs reject edits that would round the entered decimal.
 
 Undo and redo work for plugin fields without extra code: steps are named from what changed. Three optional hooks make them better:
 

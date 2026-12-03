@@ -8,12 +8,34 @@
 
 import { ELEMENT_ORDER } from "../fhir/constants";
 import type { Questionnaire } from "../fhir/types";
-import { isObject } from "../json";
+import { isObject, preservesDecimal } from "../json";
+import { type SourceNode, readDocument } from "../json/reader";
+
+/** Decode an object-editor input only when every number survives JavaScript serialization. */
+export const parseJsonForObjectEdit = (text: string): unknown => {
+  const value: unknown = JSON.parse(text);
+  const check = (node: SourceNode): void => {
+    if (node.kind === "array") node.elements.forEach(check);
+    else if (node.kind === "object")
+      node.members.forEach((member) => check(member.node));
+    else if (
+      typeof node.value === "number" &&
+      !preservesDecimal(text.slice(node.start, node.end), node.value)
+    ) {
+      throw new TypeError(
+        "This number would lose precision. Enter it in the full JSON panel.",
+      );
+    }
+  };
+  check(readDocument(text));
+  return value;
+};
 
 export type ImportResult =
   | {
       ok: true;
       questionnaires: Questionnaire[];
+      texts: string[];
       source: "Questionnaire" | "Bundle";
     }
   | { ok: false; error: string };
@@ -145,16 +167,35 @@ const checkQuestionnaire = (
 };
 
 /** The Questionnaires in a Bundle's entries. */
-const parseBundle = (bundle: Record<string, unknown>): ImportResult => {
+const parseBundle = (
+  bundle: Record<string, unknown>,
+  text: string,
+): ImportResult => {
+  const source = readDocument(text);
+  const sourceEntries =
+    source.kind === "object" ? source.members.get("entry")?.node : undefined;
   const entries: unknown[] = Array.isArray(bundle.entry) ? bundle.entry : [];
   const questionnaires: Questionnaire[] = [];
+  const texts: string[] = [];
   for (const [i, entry] of entries.entries()) {
     const resource = isObject(entry) ? entry.resource : undefined;
     if (!isObject(resource) || resource.resourceType !== "Questionnaire")
       continue;
     const problem = checkQuestionnaire(resource, `Bundle.entry[${i}].resource`);
     if (problem) return { ok: false, error: problem };
+    const sourceEntry =
+      sourceEntries?.kind === "array" ? sourceEntries.elements[i] : undefined;
+    const span =
+      sourceEntry?.kind === "object" ?
+        sourceEntry.members.get("resource")?.node
+      : undefined;
+    if (!span)
+      return {
+        ok: false,
+        error: `Could not locate Bundle.entry[${i}].resource in the JSON source.`,
+      };
     questionnaires.push(resource as unknown as Questionnaire);
+    texts.push(text.slice(span.start, span.end));
   }
   if (questionnaires.length === 0) {
     return {
@@ -162,7 +203,7 @@ const parseBundle = (bundle: Record<string, unknown>): ImportResult => {
       error: "The Bundle does not contain any Questionnaire resources.",
     };
   }
-  return { ok: true, questionnaires, source: "Bundle" };
+  return { ok: true, questionnaires, texts, source: "Bundle" };
 };
 
 /**
@@ -182,13 +223,20 @@ export const parseQuestionnaireJson = (text: string): ImportResult => {
   if (!isObject(json))
     return { ok: false, error: "Expected a JSON object (a FHIR resource)." };
 
-  if (json.resourceType === "Bundle") return parseBundle(json);
+  if (json.resourceType === "Bundle") {
+    try {
+      return parseBundle(json, text);
+    } catch (error) {
+      return { ok: false, error: describeJsonError(text, error) };
+    }
+  }
 
   const problem = checkQuestionnaire(json, "Questionnaire");
   if (problem) return { ok: false, error: problem };
   return {
     ok: true,
     questionnaires: [json as unknown as Questionnaire],
+    texts: [text],
     source: "Questionnaire",
   };
 };
@@ -219,9 +267,7 @@ const orderKeys = (
   const sorted = keys
     .map((key, position) => ({ key, position, rank: rank(key) }))
     .sort((a, b) => a.rank - b.rank || a.position - b.position);
-  const out: Record<string, unknown> = {};
-  for (const { key } of sorted) out[key] = obj[key];
-  return out;
+  return Object.fromEntries(sorted.map(({ key }) => [key, obj[key]]));
 };
 
 /**
@@ -239,7 +285,12 @@ export const pruneEmpty = <T>(value: T): T => {
     if (pruned === undefined || pruned === null || pruned === "") continue;
     if (Array.isArray(pruned) && pruned.length === 0) continue;
     if (isObject(pruned) && Object.keys(pruned).length === 0) continue;
-    out[k] = pruned;
+    Object.defineProperty(out, k, {
+      value: pruned,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
   }
   return out as T;
 };
@@ -329,19 +380,19 @@ export const canonicalizeQuestionnaire = (q: Questionnaire): Questionnaire => {
 export interface SerializeOptions {
   /** Indentation; `0` gives compact output. Default 2. */
   indent?: number;
-  /** Drop empty strings, arrays and objects. Default true. */
+  /** Drop empty strings, arrays and objects. Default false. */
   prune?: boolean;
   /** Reorder keys into FHIR element order. Default true. */
   canonicalize?: boolean;
 }
 
-/** Prepare a Questionnaire for export: prune empties, order keys. */
+/** Prepare a Questionnaire for export using the selected formatting options. */
 export const prepareForExport = (
   q: Questionnaire,
   options: SerializeOptions = {},
 ): Questionnaire => {
   let out = q;
-  if (options.prune ?? true) out = pruneEmpty(out);
+  if (options.prune) out = pruneEmpty(out);
   if (options.canonicalize ?? true) out = canonicalizeQuestionnaire(out);
   return out;
 };

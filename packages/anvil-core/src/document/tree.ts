@@ -7,6 +7,7 @@
 //
 
 import { defined } from "../assert";
+import { copyJsonValue } from "../json/source";
 import { type EditorDocument, type EditorItem, newUid } from "./model";
 
 export interface ItemLocation {
@@ -256,8 +257,7 @@ const copyLinkId = (taken: Set<string>, linkId: string): string => {
 export const cloneItem = (item: EditorItem, taken: Set<string>): EditorItem => {
   const renamed = new Map<string, string>();
   const copy = (src: EditorItem): EditorItem => {
-    // JSON round trip rather than structuredClone: `src` may be an immer draft (a Proxy).
-    const data = JSON.parse(JSON.stringify(src.data)) as EditorItem["data"];
+    const data = copyJsonValue(src.data);
     if (data.linkId) {
       const next = copyLinkId(taken, data.linkId);
       taken.add(next);

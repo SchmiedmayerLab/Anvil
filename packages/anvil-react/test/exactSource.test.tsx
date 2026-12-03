@@ -1,0 +1,307 @@
+//
+// This source file is part of the Anvil open-source project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
+//
+// SPDX-License-Identifier: MIT
+//
+
+import { createEditorStore } from "@schmiedmayerlab/anvil-core";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import {
+  AnvilEditor,
+  defaultPlugins,
+  definePlugin,
+  extensionField,
+} from "../src";
+
+afterEach(cleanup);
+
+const precise = "1.00000000000000001";
+const resource =
+  '{"resourceType":"Questionnaire","status":"draft","title":"Before"';
+
+describe("exact FHIR JSON controls", () => {
+  it("displays, applies and undoes raw JSON, including an unrelated precise value", () => {
+    const original = `${resource},"unknown":${precise}}\r\n`;
+    const store = createEditorStore(original);
+    render(<AnvilEditor store={store} />);
+    fireEvent.click(screen.getByRole("button", { name: "JSON" }));
+    const input =
+      screen.getByLabelText<HTMLTextAreaElement>("Questionnaire JSON");
+    expect(input.value).toContain(precise);
+    fireEvent.change(input, {
+      target: { value: input.value.replace("Before", "After") },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(store.text()).toBe(original.replace("Before", "After"));
+    act(() => store.undo());
+    expect(store.text()).toBe(original);
+    expect(input.value).toContain("Before");
+  });
+
+  it("refreshes a token-only revision and rejects a raw draft opened on an older revision", () => {
+    const original = `${resource},"unknown":${precise}}`;
+    const store = createEditorStore(original);
+    render(<AnvilEditor store={store} />);
+    fireEvent.click(screen.getByRole("button", { name: "JSON" }));
+    const input =
+      screen.getByLabelText<HTMLTextAreaElement>("Questionnaire JSON");
+    act(() =>
+      store.updateRoot((draft) => {
+        draft.unknown = 1;
+      }),
+    );
+    expect(input.value).toBe(original.replace(precise, "1"));
+    fireEvent.change(input, {
+      target: { value: input.value.replace("Before", "Stale") },
+    });
+    act(() => store.undo());
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(screen.getByText(/Discard this draft/)).toBeTruthy();
+    expect(store.text()).toBe(original);
+  });
+
+  it("notifies the host on same-document token edits, undo and redo", () => {
+    const original = `${resource},"unknown":${precise}}`;
+    const store = createEditorStore(original);
+    const { document } = store.getState();
+    const revisions: string[] = [];
+    const onChange = vi.fn(() => {
+      revisions.push(store.text());
+    });
+    render(<AnvilEditor store={store} onChange={onChange} />);
+    act(() => store.setLanguage("en"));
+    expect(onChange).not.toHaveBeenCalled();
+    act(() =>
+      store.updateRoot((draft) => {
+        draft.unknown = 1;
+      }),
+    );
+    expect(store.getState().document).toBe(document);
+    act(() => store.undo());
+    expect(store.getState().document).toBe(document);
+    act(() => store.redo());
+    const edited = original.replace(precise, "1");
+    expect(revisions).toEqual([edited, original, edited]);
+  });
+
+  it("discards an exact draft when the host switches away and back at the same revision", () => {
+    const original = `${resource},"unknown":${precise}}`;
+    const first = createEditorStore(original);
+    const second = createEditorStore(original.replace(precise, "1.0"));
+    const view = render(<AnvilEditor store={first} />);
+    fireEvent.click(screen.getByRole("button", { name: "JSON" }));
+    const input =
+      screen.getByLabelText<HTMLTextAreaElement>("Questionnaire JSON");
+    fireEvent.change(input, {
+      target: { value: input.value.replace("Before", "Abandoned") },
+    });
+    expect(screen.getByRole("button", { name: "Apply" })).toBeTruthy();
+    view.rerender(<AnvilEditor store={second} />);
+    expect(input.value).toContain("1.0");
+    view.rerender(<AnvilEditor store={first} />);
+    expect(input.value).toBe(original);
+    expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
+  });
+
+  it("preserves CRLF when editing a full paste over an LF source", () => {
+    const original = `{\r\n"resourceType":"Questionnaire",\r\n"status":"draft","title":"Pasted","unknown":${precise}\r\n}\r\n`;
+    const store = createEditorStore(`${resource}}\n`);
+    render(<AnvilEditor store={store} />);
+    fireEvent.click(screen.getByRole("button", { name: "JSON" }));
+    const input =
+      screen.getByLabelText<HTMLTextAreaElement>("Questionnaire JSON");
+    input.select();
+    fireEvent.paste(input, { clipboardData: { getData: () => original } });
+    fireEvent.change(input, {
+      target: { value: input.value.replace("Pasted", "Edited") },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(store.text()).toBe(original.replace("Pasted", "Edited"));
+  });
+
+  it("copies the live Coding tokens when adding, retargeting and selecting a condition answer", () => {
+    const first =
+      '{"code":"a","display":"\\u0041","precision":1.00000000000000001}';
+    const second =
+      '{"code":"b","display":"\\u0042","precision":1.00000000000000002}';
+    const third =
+      '{"code":"c","display":"\\u0043","precision":1.00000000000000003}';
+    const original = `${resource},"item":[{"linkId":"first","type":"choice","answerOption":[{"valueCoding":${first}}]},{"linkId":"text","type":"string"},{"linkId":"second","type":"choice","answerOption":[{"valueCoding":${second}},{"valueCoding":${third}}]},{"linkId":"dependent","text":"Dependent","type":"string"}]}`;
+    const store = createEditorStore(original);
+    render(<AnvilEditor store={store} />);
+    fireEvent.click(screen.getByRole("treeitem", { name: /Dependent/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Add condition" }));
+    expect(store.text()).toContain(`"answerCoding":${first}`);
+    fireEvent.change(screen.getByLabelText("Condition 1 question"), {
+      target: { value: "text" },
+    });
+    fireEvent.change(screen.getByLabelText("Condition 1 question"), {
+      target: { value: "second" },
+    });
+    expect(store.text()).toContain(`"answerCoding":${second}`);
+    fireEvent.change(screen.getByLabelText("Answer"), {
+      target: { value: "1" },
+    });
+    expect(store.text()).toContain(`"answerCoding":${third}`);
+  });
+
+  it("leaves a numeric extension unchanged and displays why a lossy option was rejected", () => {
+    const plugin = definePlugin({
+      id: "exact-test",
+      sections: [
+        { id: "exact", label: "Exact test", order: 50, target: "item" },
+      ],
+      itemFields: [
+        extensionField({
+          id: "precise-option",
+          section: "exact",
+          label: "Precision",
+          url: "https://example.org/precision",
+          valueType: "Decimal",
+          options: [
+            { value: 2, label: "Two" },
+            { value: precise, label: "Precise" },
+          ],
+        }),
+      ],
+    });
+    const original = `${resource},"item":[{"linkId":"note","text":"Note","type":"string","extension":[{"url":"https://example.org/precision","valueDecimal":2}]}]}`;
+    const store = createEditorStore(original);
+    render(<AnvilEditor store={store} plugins={[...defaultPlugins, plugin]} />);
+    fireEvent.click(screen.getByRole("treeitem", { name: /Note/ }));
+    const select = screen.getByLabelText<HTMLSelectElement>("Precision");
+    fireEvent.change(select, { target: { value: precise } });
+    expect(
+      screen.getByText(/cannot be stored without losing precision/),
+    ).toBeTruthy();
+    expect(select.value).toBe("2");
+    expect(store.text()).toBe(original);
+  });
+
+  it("rejects malformed object-backed raw extensions and accepts an empty draft coding list", () => {
+    const store = createEditorStore({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        {
+          linkId: "note",
+          text: "Note",
+          type: "string",
+          extension: [
+            {
+              url: "https://example.org/code",
+              valueCodeableConcept: { coding: [{ code: "old" }] },
+            },
+          ],
+        },
+      ],
+    });
+    const { container } = render(<AnvilEditor store={store} />);
+    fireEvent.click(screen.getByRole("treeitem", { name: /Note/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
+    const input = container.querySelector(".anvil-extension textarea");
+    if (!input) throw new Error("Expected a raw extension editor");
+    const initial = store.getState().revision;
+    for (const [value, message] of [
+      ["null", "Extension must be a JSON object"],
+      ['{"url":1}', "Extension.url must be a URI"],
+      [
+        '{"url":"https://example.org/code","valueCodeableConcept":{"coding":[null]}}',
+        "Extension.valueCodeableConcept.coding must be an array of objects",
+      ],
+      [
+        '{"url":"https://example.org/code","extension":[null]}',
+        "Extension.extension[0] must be a JSON object",
+      ],
+    ] as const) {
+      fireEvent.change(input, { target: { value } });
+      expect(screen.getByText(message)).toBeTruthy();
+      expect(store.getState().revision).toBe(initial);
+    }
+    fireEvent.change(input, {
+      target: {
+        value:
+          '{"url":"https://example.org/code","valueCodeableConcept":{"coding":[]}}',
+      },
+    });
+    expect(
+      store.questionnaire().item?.[0]?.extension?.[0]?.valueCodeableConcept,
+    ).toEqual({ coding: [] });
+    expect(store.getState().revision).not.toBe(initial);
+  });
+
+  it("copies the exact item subtree from the outline menu", async () => {
+    const item = `{"linkId":"note","text":"Note","type":"string","unknown":${precise},"escape":"\\u0041"}`;
+    const store = createEditorStore(`${resource},"item":[${item}]}`);
+    const writeText = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    vi.stubGlobal(
+      "navigator",
+      Object.assign(Object.create(window.navigator) as Navigator, {
+        clipboard: { writeText },
+      }),
+    );
+    try {
+      render(<AnvilEditor store={store} />);
+      fireEvent.contextMenu(screen.getByRole("treeitem", { name: /Note/ }));
+      await act(async () => {
+        fireEvent.click(screen.getByRole("menuitem", { name: "Copy as JSON" }));
+        await Promise.resolve();
+      });
+      expect(writeText).toHaveBeenCalledWith(item);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("directs scoped raw Item JSON and extension edits to the full panel", () => {
+    const original = `${resource},"item":[{"linkId":"note","text":"Note","type":"string","extension":[{"url":"example","valueCodeableConcept":{"unknown":${precise}}}]}]}`;
+    const store = createEditorStore(original);
+    render(<AnvilEditor store={store} />);
+    fireEvent.click(screen.getByRole("treeitem", { name: /Note/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
+    expect(
+      screen.getAllByText(/Edit this value in the full JSON panel/),
+    ).toHaveLength(2);
+    expect(store.text()).toBe(original);
+  });
+
+  it("rejects authored rounding and preserves untouched members of Reference, Coding, and Attachment", () => {
+    const original = `${resource},"item":[{"linkId":"qty","text":"Mass","type":"quantity","initial":[{"valueQuantity":{"value":1.5,"unit":"kg"}}]},{"linkId":"ref","text":"Ref item","type":"reference","initial":[{"valueReference":{"reference":"Patient/1","display":"old","precise":${precise}}}]},{"linkId":"coding","text":"Code item","type":"choice","initial":[{"valueCoding":{"code":"old","display":"\\u0041","precise":${precise}}}]},{"linkId":"attachment","text":"Attachment item","type":"attachment","initial":[{"valueAttachment":{"title":"old","size":${precise},"url":"https:\\/\\/example.org"}}]}]}`;
+    const store = createEditorStore(original);
+    const { container } = render(<AnvilEditor store={store} />);
+    const edit = (item: string, field: string, value: string) => {
+      fireEvent.click(screen.getByRole("treeitem", { name: new RegExp(item) }));
+      const initial = container.querySelector<HTMLElement>(
+        '[data-flash-path$="/initial[0]"]',
+      );
+      if (!initial) throw new Error("Expected an initial value editor");
+      fireEvent.change(within(initial).getByLabelText(field), {
+        target: { value },
+      });
+    };
+    edit("Mass", "Value", "1e309");
+    expect(screen.getByText("Enter a finite number")).toBeTruthy();
+    expect(store.text()).toBe(original);
+    edit("Mass", "Value", precise);
+    expect(screen.getByText(/This number would lose precision/)).toBeTruthy();
+    expect(store.text()).toBe(original);
+    edit("Ref item", "Display", "new reference");
+    edit("Code item", "Code", "fresh code");
+    edit("Attachment item", "Title", "new attachment");
+    expect(store.text()).toBe(
+      original
+        .replace('"display":"old"', '"display":"new reference"')
+        .replace('"code":"old"', '"code":"fresh code"')
+        .replace('"title":"old"', '"title":"new attachment"'),
+    );
+  });
+});
