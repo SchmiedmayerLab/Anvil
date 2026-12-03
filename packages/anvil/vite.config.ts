@@ -26,7 +26,7 @@ export default defineConfig({
     include: ["test/**/*.test.{ts,tsx}"],
     coverage: {
       provider: "v8",
-      thresholds: { statements: 55, lines: 57 },
+      thresholds: { statements: 55.55, lines: 57.69 },
       include: ["src/**"],
       reporter: ["text-summary", "lcov"],
     },
