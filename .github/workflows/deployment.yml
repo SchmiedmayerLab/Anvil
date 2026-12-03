@@ -33,6 +33,7 @@ jobs:
 
   deploy-pages:
     name: Deploy GitHub Pages
+    if: github.event.release.prerelease == false
     needs: build-and-test
     uses: ./.github/workflows/deploy-pages.yml
     permissions:
