@@ -34,10 +34,10 @@ npm run build
 dist="packages/anvil/dist"
 
 # Assets first, so the new index.html never points at files that are not uploaded yet.
-aws s3 sync "${dist}/assets" "${dest}assets" --delete \
+aws s3 sync "${dist}/assets" "${dest}assets" \
   --cache-control "public, max-age=31536000, immutable"
 
-aws s3 sync "${dist}" "${dest}" --delete --exclude "assets/*" \
+aws s3 sync "${dist}" "${dest}" --exclude "assets/*" \
   --cache-control "no-cache"
 
 echo "Deployed to ${dest}"

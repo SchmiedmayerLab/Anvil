@@ -20,6 +20,7 @@ npm install @schmiedmayerlab/anvil-core @schmiedmayerlab/anvil-react
 ```
 
 The host application needs React 19 and React DOM 19.
+For a TypeScript application, install the matching `@types/react` and `@types/react-dom` packages.
 Import the stylesheet once in the host application.
 
 ```ts
@@ -35,16 +36,16 @@ import { createEditorStore } from "@schmiedmayerlab/anvil-core";
 import { AnvilEditor } from "@schmiedmayerlab/anvil-react";
 import { useState } from "react";
 
-export const QuestionnaireEditor = ({ questionnaire, onSave }) => {
+export function QuestionnaireEditor({
+  questionnaire,
+  onSave,
+}: {
+  questionnaire: string;
+  onSave: (text: string) => void;
+}) {
   const [store] = useState(() => createEditorStore(questionnaire));
-  return (
-    <AnvilEditor
-      store={store}
-      onChange={(edited) => onSave(edited)}
-      toolbar={{ end: <SaveStatus /> }}
-    />
-  );
-};
+  return <AnvilEditor store={store} onChange={() => onSave(store.text())} />;
+}
 ```
 
 ## Host Properties
@@ -52,7 +53,7 @@ export const QuestionnaireEditor = ({ questionnaire, onSave }) => {
 | Property         | Purpose                                                                       |
 | ---------------- | ----------------------------------------------------------------------------- |
 | `store`          | The store that holds the questionnaire, created with `createEditorStore`      |
-| `plugins`        | Every plugin of the editor, in order; defaults to `defaultPlugins`            |
+| `plugins`        | Editor plugins in order (defaults to `defaultPlugins`)                        |
 | `onChange`       | Called with the questionnaire after every change of the document              |
 | `externalIssues` | Findings computed elsewhere for one revision of the document                  |
 | `showJsonPanel`  | Whether to show the built-in JSON toolbar button and tab. Defaults to `true`. |
@@ -61,15 +62,6 @@ export const QuestionnaireEditor = ({ questionnaire, onSave }) => {
 
 The `onChange` callback also runs for edits that only change a source token and when those edits are undone or redone.
 Use `store.text()` in the callback when saving exact JSON.
-
-| Property         | Purpose                                                                  |
-| ---------------- | ------------------------------------------------------------------------ |
-| `store`          | The store that holds the questionnaire, created with `createEditorStore` |
-| `plugins`        | Editor plugins in order (defaults to `defaultPlugins`)                   |
-| `onChange`       | Called with the questionnaire after every change of the document         |
-| `externalIssues` | Findings computed elsewhere for one revision of the document             |
-| `sidePanels`     | Extra side panel tabs that the host renders                              |
-| `toolbar`        | Content at the start and the end of the toolbar                          |
 
 ### External Issues
 

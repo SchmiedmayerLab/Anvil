@@ -43,21 +43,46 @@ scripts/deploy-s3.sh <bucket> [prefix]
 ```
 
 The script builds the app and syncs it to `s3://<bucket>/<prefix>/` with the AWS CLI and your usual AWS credentials (`AWS_PROFILE` and so on).
-Files under `assets/` have hashed names and are cached for a year; `index.html` is always revalidated.
+Use a prefix dedicated to this site because uploads replace files with matching keys.
+The script uploads hashed assets first and retains earlier assets for clients using a cached page.
+Hashed assets are cached for a year and `index.html` is always revalidated.
+Retire obsolete objects manually within the site prefix after their cache and rollback windows have passed.
 Serve the bucket with S3 static website hosting or through CloudFront, with `index.html` as the default root object.
 
 ### Releases
 
-Packages use one bare semantic version such as `0.1.0`; prerelease versions such as `0.2.0-beta.1` use the npm `next` tag.
-For the first release, verify the signed tag with `git verify-tag` and confirm that GitHub verifies the same tag on the approved release commit.
-Run the package preparation workflow on that commit and enter the release version, for example `0.1.0`.
-Download the artifact, check its hashes with `shasum -a 256 -c SHA256SUMS`, inspect both archives, and verify their installation in a separate project.
-Stage the archives in an interactive npm session and approve them with two-factor authentication, core first and React second.
-The [npm staged publishing documentation](https://docs.npmjs.com/staged-publishing/) describes the staging and approval commands.
+Set `version` to the bare release version, for example `0.1.0`, and use it for both packages and the signed tag.
+Select GitHub’s prerelease flag exactly when the version has a prerelease suffix such as `-beta.1`.
+Stable versions use the npm `latest` tag and prereleases use `next`.
 
-After package creation, configure `deployment.yml` as the trusted publisher for both packages before the next approved release:
+For the first publication, verify the signed annotated tag locally with `git verify-tag "$version"` and verify the same tag object and signature on GitHub.
+Resolve its commit with `sha=$(git rev-parse "refs/tags/${version}^{commit}")` and confirm it is on the current `origin/main` with `git merge-base --is-ancestor "$sha" origin/main` after fetching.
+Before staging or approving either package, confirm a successful full **Build and Test** run on `main` for that exact peeled SHA, including its aggregate **CI** job.
+Run the package preparation workflow on the tag with the same version as input.
+Download its artifact and check that `SOURCE.txt` identifies the peeled SHA and expected version.
+
+Reproduce the archives from a clean checkout of that SHA on Linux with the Node.js and npm versions recorded in `SOURCE.txt`.
+Set `artifact` to the absolute path of the downloaded artifact and compare both sets of archives against its checksums:
 
 ```bash
-npm login
+npm ci
+node scripts/set-package-version.mjs "$version"
+npm run build
+archives=$(mktemp -d)
+npm run pack:check -- "$archives"
+(cd "$archives" && shasum -a 256 -c "$artifact/SHA256SUMS")
+(cd "$artifact" && shasum -a 256 -c SHA256SUMS)
+```
+
+Inspect and test-install both matching tarballs in a separate project.
+From the archive directory in a signed-in local npm session, stage the core tarball with `npm stage publish ./schmiedmayerlab-anvil-core-"$version".tgz --access public --tag "$dist_tag"`, using `latest` or `next` as above.
+Review the returned stage ID and run `npm stage approve "$stage_id"` interactively with two-factor authentication.
+Repeat for `./schmiedmayerlab-anvil-react-"$version".tgz` after core is available.
+
+Confirm that the public registry lists both exact versions and their intended dist-tags before publishing the GitHub release.
+The shared npm workflow skips each version already present, builds and checks the packages, and verifies that both versions are available.
+After package creation, configure `deployment.yml` as the trusted publisher for subsequent releases from an interactive npm session:
+
+```bash
 npm run configure:trusted-publishing -- --packages '*'
 ```

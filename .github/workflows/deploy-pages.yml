@@ -21,11 +21,11 @@ concurrency:
 
 jobs:
   validate-tag:
-    if: github.event.release.prerelease == false
     uses: ./.github/workflows/validate-release-tag.yml
 
   build-and-test:
     name: Build and Test
+    if: github.event.release.prerelease == false
     needs: validate-tag
     uses: ./.github/workflows/build-and-test.yml
     permissions:

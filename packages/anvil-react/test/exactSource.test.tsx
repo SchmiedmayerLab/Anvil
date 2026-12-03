@@ -208,6 +208,56 @@ describe("exact FHIR JSON controls", () => {
     expect(store.text()).toBe(original.replace("\r\n", ""));
   });
 
+  it.each([
+    {
+      name: "keeps the blank after purpose when the blank after title is deleted",
+      source:
+        '"title":"Old title",\r\n\n"description":"D",\r\n' +
+        '"purpose":"P",\r\n\r\n"publisher":"Old publisher"',
+      paste:
+        'New title",\n"description":"D",\n"purpose":"P",\n\n"publisher":"New publisher',
+      expected:
+        '"title":"New title",\r\n"description":"D",\r\n' +
+        '"purpose":"P",\r\n\r\n"publisher":"New publisher"',
+    },
+    {
+      name: "keeps a blank line after changed text with a bare CR fallback",
+      source:
+        '"title":"Old title",\r"description":"D",\n\n"publisher":"Old publisher"',
+      paste:
+        'New title",\n"description":"New description",\n\n"publisher":"New publisher',
+      expected:
+        '"title":"New title",\r"description":"New description",\r\n\n"publisher":"New publisher"',
+    },
+    {
+      name: "keeps an unchanged bare CR when inserting a blank line",
+      source:
+        '"title":"Old title",\n"description":"D",\r"purpose":"P",\n"publisher":"Old publisher"',
+      paste:
+        'New title",\n"description":"D",\n\n"purpose":"P",\n"publisher":"New publisher',
+      expected:
+        '"title":"New title",\n"description":"D",\r\r\n"purpose":"P",\n"publisher":"New publisher"',
+    },
+  ])("$name in a partial paste", ({ source, paste, expected }) => {
+    const wrap = (body: string) =>
+      `{\r\n"resourceType":"Questionnaire",\r\n"status":"draft",\r\n${body}\r\n}\r\n`;
+    const store = createEditorStore(wrap(source));
+    render(<AnvilEditor store={store} />);
+    fireEvent.click(screen.getByRole("button", { name: "JSON" }));
+    const input =
+      screen.getByLabelText<HTMLTextAreaElement>("Questionnaire JSON");
+    const start = input.value.indexOf("Old title");
+    const end = input.value.indexOf("Old publisher") + "Old publisher".length;
+    const pasted = input.value.slice(0, start) + paste + input.value.slice(end);
+    fireEvent.input(input, {
+      target: { value: pasted, selectionEnd: start + paste.length },
+    });
+    expect(input.value).toBe(pasted);
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(store.text()).toBe(wrap(expected));
+    expect(store.text().replace(/\r\n?/g, "\n")).toBe(pasted);
+  });
+
   it("copies the live Coding tokens when adding, retargeting and selecting a condition answer", () => {
     const first =
       '{"code":"a","display":"\\u0041","precision":1.00000000000000001}';

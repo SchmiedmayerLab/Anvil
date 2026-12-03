@@ -44,31 +44,89 @@ const sourceOffset = (source: string, offset: number): number => {
   return offset;
 };
 
+const positionsByLine = (lines: string[]): Map<string, number[]> => {
+  const positions = new Map<string, number[]>();
+  for (const [i, line] of lines.entries()) {
+    const matches = positions.get(line);
+    if (matches) matches.push(i);
+    else positions.set(line, [i]);
+  }
+  return positions;
+};
+
+const joinPreservingBreaks = (
+  parts: ReadonlyArray<{ text: string; retained: boolean }>,
+): string => {
+  const joined: string[] = [];
+  let previousRetained = false;
+  for (const { text, retained } of parts) {
+    if (!text) continue;
+    // Keep two adjacent breaks distinct, preferring a retained ending.
+    if (text.startsWith("\n") && joined.at(-1)?.endsWith("\r"))
+      joined.push(previousRetained && !retained ? "\r" : "\n");
+    joined.push(text);
+    previousRetained = retained;
+  }
+  return joined.join("");
+};
+
 const replaceLineEndings = (
   original: string,
   replacement: string,
   fallback: string,
 ): string => {
   if (!replacement.includes("\n")) return replacement;
-  const endings = new Map<string, string[]>();
   const originalParts = original.split(/(\r\n?|\n)/);
-  // Take endings for repeated lines in their original order.
-  for (let i = originalParts.length - 2; i > 0; i -= 2) {
-    const line = originalParts[i - 1];
-    const ending = originalParts[i];
-    if (line === undefined || ending === undefined) continue;
-    const previous = endings.get(line);
-    if (previous) previous.push(ending);
-    else endings.set(line, [ending]);
+  const originalLines = originalParts.filter((_, i) => i % 2 === 0);
+  originalLines.pop();
+  const replacementLines = replacement.split("\n");
+  const trailingText = replacementLines.pop() ?? "";
+  const originalPositions = positionsByLine(originalLines);
+  const replacementPositions = positionsByLine(replacementLines);
+  const preserved = new Map<number, number>();
+  const used = new Set<number>();
+  const matchRun = (from: number, to: number, step: 1 | -1) => {
+    while (
+      originalLines[from] !== undefined &&
+      originalLines[from] === replacementLines[to] &&
+      !used.has(from) &&
+      !preserved.has(to)
+    ) {
+      used.add(from);
+      preserved.set(to, from);
+      from += step;
+      to += step;
+    }
+  };
+
+  // Extend unchanged runs from unique lines before matching isolated duplicates.
+  for (const [line, from] of originalPositions) {
+    const to = replacementPositions.get(line);
+    if (from.length !== 1 || to?.length !== 1) continue;
+    const [fromIndex] = from;
+    const [toIndex] = to;
+    if (fromIndex === undefined || toIndex === undefined) continue;
+    matchRun(fromIndex, toIndex, 1);
+    matchRun(fromIndex - 1, toIndex - 1, -1);
   }
-  return replacement
-    .split("\n")
-    .map((line, index, lines) =>
-      index === lines.length - 1 ?
-        line
-      : line + (endings.get(line)?.pop() ?? fallback),
-    )
-    .join("");
+
+  // Identical runs can be ambiguous. Assign remaining matches in source order.
+  for (const positions of originalPositions.values()) positions.reverse();
+  const parts = replacementLines.map((line, i) => {
+    let from = preserved.get(i);
+    if (from === undefined) {
+      const positions = originalPositions.get(line);
+      do {
+        from = positions?.pop();
+      } while (from !== undefined && used.has(from));
+    }
+    const ending = from === undefined ? undefined : originalParts[2 * from + 1];
+    return {
+      text: line + (ending ?? fallback),
+      retained: ending !== undefined,
+    };
+  });
+  return joinPreservingBreaks(parts) + trailingText;
 };
 
 const restoreLineEndings = (
@@ -108,7 +166,11 @@ const restoreLineEndings = (
     after.slice(start, after.length - keptSuffix),
     ending,
   );
-  return source.slice(0, sourceStart) + replacement + source.slice(sourceEnd);
+  return joinPreservingBreaks([
+    { text: source.slice(0, sourceStart), retained: true },
+    { text: replacement, retained: false },
+    { text: source.slice(sourceEnd), retained: true },
+  ]);
 };
 
 const JsonPanel = () => {

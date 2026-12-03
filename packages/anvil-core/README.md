@@ -28,21 +28,20 @@ The package is ESM only and needs Node.js 24 or a current browser.
 import {
   createEditorStore,
   parseQuestionnaireJson,
-  serializeQuestionnaire,
   validateQuestionnaire,
 } from "@schmiedmayerlab/anvil-core";
 
 const result = parseQuestionnaireJson(text);
 if (!result.ok) throw new Error(result.error);
 
-const store = createEditorStore(result.questionnaires[0]);
+const store = createEditorStore(result.texts[0]);
 store.updateRoot((root) => {
   root.title = "Daily check-in";
 });
 store.undo();
 
 const issues = validateQuestionnaire(store.questionnaire());
-const exported = serializeQuestionnaire(store.questionnaire());
+const exported = store.text();
 ```
 
 ## Questionnaire Types
