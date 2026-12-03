@@ -29,7 +29,7 @@ To run only the core tests, use `npm test --workspace anvil-core`.
 ## Deployment
 
 Publishing a stable GitHub release from a verified signed tag on `main` deploys the app to GitHub Pages after the release commit passes CI.
-Use a bare semantic version and mark the GitHub release as a prerelease exactly when the version has a prerelease suffix.
+Use a bare semantic version without build metadata and mark the GitHub release as a prerelease exactly when the version has a prerelease suffix.
 Pull requests and `main` only build and check the app.
 
 The app build is a static site in `packages/anvil/dist`.
