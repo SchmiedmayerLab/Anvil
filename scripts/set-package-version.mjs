@@ -11,10 +11,12 @@ import { readFile, writeFile } from "node:fs/promises";
 const version = process.argv[2];
 const identifier = String.raw`(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)`;
 const semver = new RegExp(
-  String.raw`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-${identifier}(?:\.${identifier})*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$`,
+  String.raw`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-${identifier}(?:\.${identifier})*)?$`,
 );
 if (!version || semver.exec(version)?.[0] !== version) {
-  throw new Error("Use a bare semantic version such as 0.1.0.");
+  throw new Error(
+    "Use a bare semantic version such as 0.1.0 without build metadata.",
+  );
 }
 
 const corePath = new URL(

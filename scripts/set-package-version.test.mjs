@@ -48,7 +48,14 @@ test("prepares coordinated versions and keeps the exact React dependency", async
     assert.deepEqual(await manifest("anvil"), standalone);
   }
 
-  for (const invalid of ["", "v0.1.0", "0.01.0", "0.1.0-beta.01", "0.1.0\n"]) {
+  for (const invalid of [
+    "",
+    "v0.1.0",
+    "0.01.0",
+    "0.1.0-beta.01",
+    "0.1.0+build.1",
+    "0.1.0\n",
+  ]) {
     const result = spawnSync(process.execPath, [script, invalid], {
       encoding: "utf8",
     });
