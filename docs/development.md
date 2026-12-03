@@ -51,7 +51,7 @@ Serve the bucket with S3 static website hosting or through CloudFront, with `ind
 
 ### Releases
 
-Set `version` to the bare release version, for example `0.1.0`, and use it for both packages and the signed tag.
+Set `version` to a bare release version without build metadata, for example `0.1.0`, and use it for both packages and the signed tag.
 Select GitHub’s prerelease flag exactly when the version has a prerelease suffix such as `-beta.1`.
 Stable versions use the npm `latest` tag and prereleases use `next`.
 
@@ -65,18 +65,23 @@ Reproduce the archives from a clean checkout of that SHA on Linux with the Node.
 Set `artifact` to the absolute path of the downloaded artifact and compare both sets of archives against its checksums:
 
 ```bash
-npm ci
-node scripts/set-package-version.mjs "$version"
-npm run build
-archives=$(mktemp -d)
-npm run pack:check -- "$archives"
-(cd "$archives" && shasum -a 256 -c "$artifact/SHA256SUMS")
-(cd "$artifact" && shasum -a 256 -c SHA256SUMS)
+(
+  set -eu
+  npm ci
+  node scripts/set-package-version.mjs "$version"
+  npm run build
+  archives=$(mktemp -d)
+  npm run pack:check -- "$archives"
+  (cd "$archives" && shasum -a 256 -c "$artifact/SHA256SUMS")
+  (cd "$artifact" && shasum -a 256 -c SHA256SUMS)
+)
 ```
 
 Inspect and test-install both matching tarballs in a separate project.
 From the archive directory in a signed-in local npm session, stage the core tarball with `npm stage publish ./schmiedmayerlab-anvil-core-"$version".tgz --access public --tag "$dist_tag"`, using `latest` or `next` as above.
-Review the returned stage ID and run `npm stage approve "$stage_id"` interactively with two-factor authentication.
+Use `npm stage view "$stage_id"` to verify the staged package name, version, and dist-tag.
+Download the staged tarball with `npm stage download "$stage_id"` into a separate directory and compare its SHA-256 digest with the verified archive.
+Approve the matching stage ID with `npm stage approve "$stage_id"` interactively with two-factor authentication.
 Repeat for `./schmiedmayerlab-anvil-react-"$version".tgz` after core is available.
 
 Confirm that the public registry lists both exact versions and their intended dist-tags before publishing the GitHub release.

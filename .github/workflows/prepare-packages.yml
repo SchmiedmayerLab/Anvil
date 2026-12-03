@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       packageVersion:
-        description: Bare semantic version to package, for example 0.1.0.
+        description: Bare semantic version without build metadata, for example 0.1.0.
         required: true
         type: string
 
