@@ -10,10 +10,10 @@ SPDX-License-Identifier: MIT
 
 # Anvil
 
-[![Build and Test](https://github.com/SchmiedmayerLab/anvil/actions/workflows/build-and-test.yml/badge.svg)](https://github.com/SchmiedmayerLab/anvil/actions/workflows/build-and-test.yml)
-[![Deployment](https://github.com/SchmiedmayerLab/anvil/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/SchmiedmayerLab/anvil/actions/workflows/deploy-pages.yml)
-[![Codecov](https://codecov.io/gh/SchmiedmayerLab/anvil/branch/main/graph/badge.svg)](https://codecov.io/gh/SchmiedmayerLab/anvil)
-[![REUSE status](https://api.reuse.software/badge/github.com/SchmiedmayerLab/anvil)](REUSE.toml)
+[![Build and Test](https://github.com/SchmiedmayerLab/Anvil/actions/workflows/build-and-test.yml/badge.svg)](https://github.com/SchmiedmayerLab/Anvil/actions/workflows/build-and-test.yml)
+[![Deployment](https://github.com/SchmiedmayerLab/Anvil/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/SchmiedmayerLab/Anvil/actions/workflows/deploy-pages.yml)
+[![Codecov](https://codecov.io/gh/SchmiedmayerLab/Anvil/branch/main/graph/badge.svg)](https://codecov.io/gh/SchmiedmayerLab/Anvil)
+[![REUSE status](https://api.reuse.software/badge/github.com/SchmiedmayerLab/Anvil)](REUSE.toml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE.md)
 
 Anvil is a browser-based editor for [FHIR R4 Questionnaires](https://hl7.org/fhir/R4/questionnaire.html).
