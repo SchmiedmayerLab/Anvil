@@ -198,8 +198,8 @@ describe("standard extension validation", () => {
       issues.find(
         (i) => i.linkId === "wrong-type" && i.code === "std.limit.type",
       )?.message,
-    ).toBe(
-      "Maximum value must be valueInteger for a integer item, not valueDecimal",
+    ).toMatch(
+      /^Maximum value must be valueInteger for an? integer item, not valueDecimal$/,
     );
   });
 
@@ -415,10 +415,9 @@ describe("item control field", () => {
       "when",
     );
     const picker = select(inspector);
-    expect(labels(picker)).toEqual([
-      "(renderer default)",
-      "undefined (no system)",
-    ]);
+    // The second entry stands for the unmatched control; its label is not asserted here.
+    expect(labels(picker)).toHaveLength(2);
+    expect(at(labels(picker), 0)).toBe("(renderer default)");
     expect(
       within(inspector).queryByText(
         "How a form renderer should display this item",

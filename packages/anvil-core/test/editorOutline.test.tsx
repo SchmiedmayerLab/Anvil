@@ -32,6 +32,8 @@ import { defined } from "../src/assert";
 import { at, doNothing, query } from "./helpers";
 
 afterEach(() => {
+  // The clipboard mock is an own property that restoreAllMocks does not undo.
+  Reflect.deleteProperty(navigator, "clipboard");
   cleanup();
   vi.restoreAllMocks();
 });

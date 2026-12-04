@@ -27,6 +27,8 @@ import { defined } from "../src/assert";
 import { at, query } from "./helpers";
 
 afterEach(() => {
+  // The clipboard mock is an own property that restoreAllMocks does not undo.
+  Reflect.deleteProperty(navigator, "clipboard");
   cleanup();
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -175,11 +177,14 @@ describe("editor setup", () => {
     expect(button("Valid")).toBeTruthy();
   });
 
-  it("saves changes under the persist key shortly after they happen", async () => {
+  it("saves changes under the persist key shortly after they happen", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const { store } = setup(q, { persistKey: "draft" });
     rename(store, "Later");
     expect(window.localStorage.getItem("draft")).toBeNull();
-    await act(() => new Promise((resolve) => setTimeout(resolve, 450)));
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
     expect(
       (
         JSON.parse(
@@ -311,9 +316,20 @@ describe("toolbar", () => {
   });
 
   it("downloads the questionnaire, asking first when it has errors", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const createObjectURL = vi.fn((_blob: Blob) => "blob:questionnaire");
     const revokeObjectURL = vi.fn();
+    const original = {
+      createObjectURL: Object.getOwnPropertyDescriptor(URL, "createObjectURL"),
+      revokeObjectURL: Object.getOwnPropertyDescriptor(URL, "revokeObjectURL"),
+    };
     Object.assign(URL, { createObjectURL, revokeObjectURL });
+    onTestFinished(() => {
+      for (const [name, descriptor] of Object.entries(original)) {
+        if (descriptor) Object.defineProperty(URL, name, descriptor);
+        else Reflect.deleteProperty(URL, name);
+      }
+    });
     const click = vi
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(function (this: HTMLAnchorElement) {
@@ -352,6 +368,11 @@ describe("toolbar", () => {
       "application/fhir+json",
     );
     expect(document.querySelector("a[download]")).toBeNull();
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:questionnaire");
   });
 
   it("copies the questionnaire JSON and says when that fails", async () => {

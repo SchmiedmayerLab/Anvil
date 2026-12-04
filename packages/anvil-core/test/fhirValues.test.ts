@@ -60,10 +60,13 @@ describe("formatValue", () => {
     );
     expect(formatValue("Reference", {})).toBe("");
     expect(
-      formatValue("Attachment", { title: "Scan", url: "https://x.org/a" }),
+      formatValue("Attachment", {
+        title: "Scan",
+        url: "https://example.org/a",
+      }),
     ).toBe("Scan");
-    expect(formatValue("Attachment", { url: "https://x.org/a" })).toBe(
-      "https://x.org/a",
+    expect(formatValue("Attachment", { url: "https://example.org/a" })).toBe(
+      "https://example.org/a",
     );
     expect(formatValue("Attachment", { contentType: "image/png" })).toBe(
       "image/png",

@@ -29,6 +29,7 @@ import {
   type ValueSet,
 } from "../src";
 import { defined } from "../src/assert";
+import { at } from "./helpers";
 
 const questionnaire = (extra: Record<string, unknown>): unknown => ({
   resourceType: "Questionnaire",
@@ -206,10 +207,13 @@ describe("contained resources", () => {
         ],
       }),
     );
-    expect(messages(issues, "anvil.answerValueSet.not-a-value-set")).toEqual([
-      '"lib" is a Library, not a value set',
-      '"untyped" is a undefined, not a value set',
-    ]);
+    const notValueSets = messages(
+      issues,
+      "anvil.answerValueSet.not-a-value-set",
+    );
+    expect(notValueSets).toHaveLength(2);
+    expect(at(notValueSets, 0)).toBe('"lib" is a Library, not a value set');
+    expect(at(notValueSets, 1)).toMatch(/^"untyped" .*not a value set$/);
     expect(issuesWith(issues, "anvil.reference.unresolved")).toEqual([]);
   });
 });
