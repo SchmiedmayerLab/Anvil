@@ -48,7 +48,10 @@ const SD = "http://hl7.org/fhir/StructureDefinition";
 const CHOICE: QuestionnaireItemType[] = ["choice", "open-choice"];
 const NUMERIC: QuestionnaireItemType[] = ["integer", "decimal"];
 
-/** The item type with "a" or "an" in front. */
+/**
+ * The item type with "a" or "an" in front. Core has the same helper for its messages;
+ * it stays internal there, since an English article helper is not part of Core's API.
+ */
 const withArticle = (type: string): string =>
   `${/^[aeio]/i.test(type) ? "an" : "a"} ${type}`;
 
