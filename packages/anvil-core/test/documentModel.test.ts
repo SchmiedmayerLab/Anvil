@@ -12,6 +12,7 @@ import {
   createEditorStore,
   createEmptyDocument,
   describeChange,
+  duplicateItem,
   diffDocuments,
   findItem,
   focusOfChange,
@@ -20,12 +21,14 @@ import {
   isDescendant,
   itemName,
   moveOptionsToValueSet,
+  newUid,
   parseQuestionnaireJson,
   serializeQuestionnaire,
   shiftItem,
   suggestFileName,
   toQuestionnaire,
   uniqueContainedId,
+  walkItems,
   whyCannotIndent,
   whyCannotOutdent,
   type EditorDocument,
@@ -577,6 +580,49 @@ describe("change descriptions", () => {
       paths: [],
       rows: [],
     });
+  });
+});
+
+describe("editor identifiers", () => {
+  it("stay distinct across a large import and a duplicated item", () => {
+    const doc = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: Array.from({ length: 300 }, (_, i) => ({
+        linkId: `q${String(i)}`,
+        type: "group" as const,
+        item: [{ linkId: `q${String(i)}-a`, type: "string" as const }],
+      })),
+    });
+    const copied = produce(doc, (draft) => {
+      duplicateItem(draft, at(draft.items, 150).uid);
+    });
+    const uids: string[] = [];
+    walkItems(copied.items, (item) => {
+      uids.push(item.uid);
+      return undefined;
+    });
+    expect(uids).toHaveLength(602);
+    expect(new Set(uids).size).toBe(602);
+    for (const uid of uids) expect(uid).toMatch(/^i[0-9a-z]+[0-9a-z]{7}$/);
+  });
+
+  it("encode the whole random value in a fixed-width suffix", () => {
+    const random = vi.spyOn(crypto, "getRandomValues");
+    try {
+      for (const [value, suffix] of [
+        [0, "0000000"],
+        [0xffffffff, "1z141z3"],
+      ] as const) {
+        random.mockImplementationOnce((array: ArrayBufferView<ArrayBuffer>) => {
+          if (array instanceof Uint32Array) array[0] = value;
+          return array;
+        });
+        expect(newUid().endsWith(suffix)).toBe(true);
+      }
+    } finally {
+      random.mockRestore();
+    }
   });
 });
 
