@@ -130,6 +130,10 @@ export const hasItemControl = (
   return c?.code === code && (c.system ?? ITEM_CONTROL_SYSTEM) === system;
 };
 
+/** The item type with "a" or "an" in front. */
+const withArticle = (type: string): string =>
+  `${/^[aeio]/i.test(type) ? "an" : "a"} ${type}`;
+
 const controlKey = (
   system: string | undefined,
   code: string | undefined,
@@ -167,8 +171,8 @@ const ItemControlField = ({ item, uid, update, registry }: ItemFieldProps) => {
       value: controlKey(current.system, current.code),
       label:
         known ?
-          `${known.display} (does not fit a ${item.type} item)`
-        : `${current.code} (${current.system ?? "no system"})`,
+          `${known.display} (does not fit ${withArticle(item.type)} item)`
+        : `${current.code ?? "no code"} (${current.system ?? "no system"})`,
       group: "Current",
     });
   }
@@ -255,7 +259,7 @@ const validateLimits = (
       out.push({
         code: "std.limit.type",
         url,
-        message: `${label} value must be value${expected} for a ${item.type} item, not ${key}`,
+        message: `${label} value must be value${expected} for ${withArticle(item.type)} item, not ${key}`,
       });
     } else if (key) values[url] = ext[key];
   }
