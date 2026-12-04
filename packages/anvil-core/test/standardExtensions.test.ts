@@ -1,0 +1,431 @@
+//
+// This source file is part of the Anvil open-source project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
+//
+// SPDX-License-Identifier: MIT
+//
+
+import {
+  extensionIndex,
+  fromQuestionnaire,
+  getItemControl,
+  hasItemControl,
+  hasUnits,
+  ITEM_CONTROL_SYSTEM,
+  sharedSystem,
+  STANDARD_EXTENSIONS,
+  UCUM_SYSTEM,
+  unitChoices,
+  unitCoding,
+  unitLabel,
+  unitOptionIndices,
+  validateQuestionnaire,
+  validateStandardExtensions,
+  validateUnits,
+  type Extension,
+  type Questionnaire,
+  type QuestionnaireItem,
+  type ValidationIssue,
+} from "../src";
+
+const CUSTOM_SYSTEM = "https://example.org/fhir/CodeSystem/controls";
+
+const questionnaire = (
+  item: QuestionnaireItem[],
+  extra: Partial<Questionnaire> = {},
+): Questionnaire => ({
+  resourceType: "Questionnaire",
+  status: "draft",
+  ...extra,
+  item,
+});
+
+const control = (code?: string, system?: string): Extension => ({
+  url: STANDARD_EXTENSIONS.itemControl,
+  valueCodeableConcept: {
+    coding: [{ ...(system ? { system } : {}), ...(code ? { code } : {}) }],
+  },
+});
+
+const unitOption = (valueCoding?: Record<string, unknown>): Extension => ({
+  url: STANDARD_EXTENSIONS.unitOption,
+  ...(valueCoding ? { valueCoding } : {}),
+});
+
+const unitValueSet = (ref: string): Extension => ({
+  url: STANDARD_EXTENSIONS.unitValueSet,
+  valueCanonical: ref,
+});
+
+const validators = [
+  { source: "standard", validate: validateStandardExtensions },
+  { source: "standard", validate: validateUnits },
+];
+
+const validateIn = (q: Questionnaire): ValidationIssue[] =>
+  validateQuestionnaire(q, { validators });
+
+const validate = (...items: QuestionnaireItem[]): ValidationIssue[] =>
+  validateIn(questionnaire(items));
+
+const found = (issues: readonly ValidationIssue[], prefix: string): string[] =>
+  issues
+    .filter((i) => i.code.startsWith(prefix))
+    .map((i) => `${i.code} ${i.path}`);
+
+describe("standard extension validation", () => {
+  it("checks the type and order of minimum and maximum values", () => {
+    const issues = validate(
+      {
+        linkId: "text",
+        type: "string",
+        extension: [{ url: STANDARD_EXTENSIONS.minValue, valueInteger: 1 }],
+      },
+      {
+        linkId: "wrong-type",
+        type: "integer",
+        extension: [{ url: STANDARD_EXTENSIONS.maxValue, valueDecimal: 1.5 }],
+      },
+      {
+        linkId: "reversed",
+        type: "integer",
+        extension: [
+          { url: STANDARD_EXTENSIONS.minValue, valueInteger: 9 },
+          { url: STANDARD_EXTENSIONS.maxValue, valueInteger: 3 },
+        ],
+      },
+      {
+        linkId: "quantities",
+        type: "quantity",
+        extension: [
+          { url: STANDARD_EXTENSIONS.minValue, valueQuantity: { value: 5 } },
+          { url: STANDARD_EXTENSIONS.maxValue, valueQuantity: { value: 1 } },
+        ],
+      },
+      {
+        linkId: "ordered",
+        type: "date",
+        extension: [
+          { url: STANDARD_EXTENSIONS.minValue, valueDate: "2020-01-01" },
+          { url: STANDARD_EXTENSIONS.maxValue, valueDate: "2021-01-01" },
+        ],
+      },
+      {
+        // A limit without a value has nothing to check.
+        linkId: "empty",
+        type: "integer",
+        extension: [
+          { url: STANDARD_EXTENSIONS.minValue },
+          { url: STANDARD_EXTENSIONS.maxValue, valueInteger: 3 },
+        ],
+      },
+      {
+        // Values of different kinds are not compared.
+        linkId: "mixed",
+        type: "quantity",
+        extension: [
+          { url: STANDARD_EXTENSIONS.minValue, valueQuantity: { value: 5 } },
+          { url: STANDARD_EXTENSIONS.maxValue, valueQuantity: {} },
+        ],
+      },
+    );
+    expect(found(issues, "std.limit")).toEqual([
+      "std.limit.type Questionnaire.item[0].extension[0]",
+      "std.limit.type Questionnaire.item[1].extension[0]",
+      "std.limit.order Questionnaire.item[2].extension[0]",
+      "std.limit.order Questionnaire.item[3].extension[0]",
+    ]);
+    const byLinkId = (linkId: string) =>
+      issues.find((i) => i.linkId === linkId && i.code === "std.limit.type");
+    expect(byLinkId("text")?.message).toBe(
+      "Minimum value does not apply to string items",
+    );
+    expect(byLinkId("text")?.severity).toBe("error");
+    expect(issues.find((i) => i.code === "std.limit.order")?.message).toBe(
+      "Minimum value is greater than the maximum value",
+    );
+  });
+
+  it("checks item controls and slider steps", () => {
+    const issues = validate(
+      { linkId: "unknown", type: "string", extension: [control("fancy")] },
+      { linkId: "misfit", type: "string", extension: [control("slider")] },
+      {
+        linkId: "custom",
+        type: "string",
+        extension: [control("fancy", CUSTOM_SYSTEM)],
+      },
+      {
+        linkId: "slider",
+        type: "integer",
+        extension: [
+          control("slider"),
+          { url: STANDARD_EXTENSIONS.sliderStepValue, valueInteger: 0 },
+        ],
+      },
+      {
+        linkId: "spinner",
+        type: "integer",
+        extension: [
+          control("spinner", ITEM_CONTROL_SYSTEM),
+          { url: STANDARD_EXTENSIONS.sliderStepValue, valueInteger: 2 },
+        ],
+      },
+      { linkId: "no-code", type: "string", extension: [control()] },
+      { linkId: "group", type: "group", extension: [control("list")] },
+    );
+    expect(found(issues, "std.itemControl")).toEqual([
+      "std.itemControl.unknown Questionnaire.item[0].extension[0]",
+      "std.itemControl.type Questionnaire.item[1].extension[0]",
+    ]);
+    expect(
+      issues.find((i) => i.code === "std.itemControl.unknown")?.message,
+    ).toBe('"fancy" is not a FHIR item-control code');
+    expect(issues.find((i) => i.code === "std.itemControl.type")?.message).toBe(
+      'The "Slider" control is not meant for string items',
+    );
+    expect(found(issues, "std.slider")).toEqual([
+      "std.slider.step Questionnaire.item[3].extension[1]",
+    ]);
+  });
+
+  it("checks units listed twice, units without a code and the units of initial values", () => {
+    const issues = validate(
+      {
+        linkId: "weight",
+        type: "quantity",
+        extension: [
+          unitOption({ system: UCUM_SYSTEM, code: "kg", display: "kilograms" }),
+          unitOption({ system: UCUM_SYSTEM, code: "kg" }),
+          unitOption({ code: "[lb_av]" }),
+          unitOption(),
+        ],
+        initial: [
+          { valueQuantity: { value: 1, code: "kg", system: UCUM_SYSTEM } },
+          {
+            valueQuantity: {
+              value: 1,
+              code: "kg",
+              system: "https://other.example",
+            },
+          },
+          { valueQuantity: { value: 1, code: "[lb_av]" } },
+          { valueQuantity: { value: 1, unit: "kilograms" } },
+          { valueQuantity: { value: 1, unit: "[lb_av]" } },
+          { valueQuantity: { value: 1, unit: "stone" } },
+          { valueQuantity: { value: 1 } },
+          { valueString: "no quantity" },
+          "not an initial" as never,
+        ],
+      },
+      {
+        linkId: "plain",
+        type: "quantity",
+        extension: [unitOption({ system: UCUM_SYSTEM, code: "kg" })],
+        initial: [{ valueQuantity: { value: 1, code: "kg" } }],
+      },
+      {
+        // Without any usable unit there is nothing to check initial values against.
+        linkId: "codeless",
+        type: "quantity",
+        extension: [unitOption({ display: "no code" })],
+        initial: [{ valueQuantity: { value: 1, unit: "stone" } }],
+      },
+    );
+    expect(found(issues, "std.unit")).toEqual([
+      "std.unitOption.duplicate Questionnaire.item[0].extension[1]",
+      "std.unitOption.code Questionnaire.item[0].extension[3]",
+      "std.unit.initial Questionnaire.item[0].initial[1]",
+      "std.unit.initial Questionnaire.item[0].initial[5]",
+      "std.unitOption.code Questionnaire.item[2].extension[0]",
+    ]);
+    expect(
+      issues.find((i) => i.code === "std.unitOption.duplicate")?.message,
+    ).toBe('Unit "kg" is listed twice');
+  });
+
+  it("checks that units belong to quantity questions and are given one way", () => {
+    const issues = validateIn(
+      questionnaire(
+        [
+          {
+            linkId: "count",
+            type: "integer",
+            extension: [unitValueSet("#units")],
+          },
+          {
+            linkId: "both",
+            type: "quantity",
+            extension: [unitOption({ code: "kg" }), unitValueSet("#units")],
+            initial: [{ valueQuantity: { value: 1, code: "g" } }],
+          },
+          {
+            linkId: "from-set",
+            type: "quantity",
+            extension: [unitValueSet("#units")],
+            initial: [
+              { valueQuantity: { value: 1, code: "g" } },
+              { valueQuantity: { value: 1, code: "kg" } },
+            ],
+          },
+        ],
+        {
+          contained: [
+            {
+              resourceType: "ValueSet",
+              id: "units",
+              status: "active",
+              compose: {
+                include: [
+                  {
+                    system: UCUM_SYSTEM,
+                    concept: [{ code: "g", display: "grams" }],
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ),
+    );
+    expect(found(issues, "std.unit")).toEqual([
+      "std.unit.type Questionnaire.item[0].extension[0]",
+      "std.unit.both Questionnaire.item[1].extension[1]",
+      "std.unit.initial Questionnaire.item[1].initial[0]",
+      "std.unit.initial Questionnaire.item[2].initial[1]",
+    ]);
+    expect(issues.find((i) => i.code === "std.unit.type")?.message).toBe(
+      "Units only apply to quantity questions, not integer",
+    );
+  });
+});
+
+describe("standard extension helpers", () => {
+  it("reads item controls from the FHIR or another code system", () => {
+    const standard: QuestionnaireItem = {
+      linkId: "standard",
+      type: "integer",
+      extension: [control("slider", ITEM_CONTROL_SYSTEM)],
+    };
+    const bare: QuestionnaireItem = {
+      linkId: "bare",
+      type: "integer",
+      extension: [control("slider")],
+    };
+    const custom: QuestionnaireItem = {
+      linkId: "custom",
+      type: "integer",
+      extension: [control("stars", CUSTOM_SYSTEM)],
+    };
+    expect(getItemControl(custom)).toEqual({
+      system: CUSTOM_SYSTEM,
+      code: "stars",
+    });
+    expect(getItemControl({ linkId: "none", type: "integer" })).toBeUndefined();
+    expect(hasItemControl(standard, "slider")).toBe(true);
+    expect(hasItemControl(bare, "slider")).toBe(true);
+    expect(hasItemControl(standard, "spinner")).toBe(false);
+    expect(hasItemControl(custom, "stars")).toBe(false);
+    expect(hasItemControl(custom, "stars", CUSTOM_SYSTEM)).toBe(true);
+  });
+
+  it("finds unit options and unit value sets, skipping malformed entries", () => {
+    const item = {
+      linkId: "weight",
+      type: "quantity",
+      extension: [
+        "not an extension",
+        unitOption({ system: UCUM_SYSTEM, code: "kg" }),
+        unitValueSet("#units"),
+        unitOption({ code: "g", display: "grams" }),
+        { url: STANDARD_EXTENSIONS.unitOption, valueCoding: "kg" },
+      ],
+    } as unknown as QuestionnaireItem;
+    expect(unitOptionIndices(item)).toEqual([1, 3, 4]);
+    expect(extensionIndex(item, STANDARD_EXTENSIONS.unitValueSet)).toBe(2);
+    expect(extensionIndex(item, "http://example.org/missing")).toBe(-1);
+    expect(
+      unitCoding({
+        url: STANDARD_EXTENSIONS.unitOption,
+        valueCoding: "kg",
+      } as unknown as Extension),
+    ).toBeUndefined();
+    expect(hasUnits(item)).toBe(true);
+    expect(
+      hasUnits({
+        linkId: "set",
+        type: "quantity",
+        extension: [unitValueSet("#units")],
+      }),
+    ).toBe(true);
+    expect(hasUnits({ linkId: "none", type: "quantity" })).toBe(false);
+    expect(
+      unitOptionIndices({
+        linkId: "odd",
+        type: "quantity",
+        extension: "not a list",
+      } as unknown as QuestionnaireItem),
+    ).toEqual([]);
+  });
+
+  it("lists unit choices from the options, else from a contained value set", () => {
+    const valueSet = {
+      resourceType: "ValueSet" as const,
+      id: "units",
+      status: "active" as const,
+      compose: {
+        include: [
+          {
+            system: UCUM_SYSTEM,
+            concept: [{ code: "g", display: "grams" }, { code: "kg" }],
+          },
+        ],
+      },
+    };
+    const options: QuestionnaireItem = {
+      linkId: "options",
+      type: "quantity",
+      extension: [
+        unitOption({ system: UCUM_SYSTEM, code: "kg" }),
+        unitOption({ display: "no code" }),
+        unitValueSet("#units"),
+      ],
+    };
+    const fromSet: QuestionnaireItem = {
+      linkId: "set",
+      type: "quantity",
+      extension: [unitValueSet("#units")],
+    };
+    const missing: QuestionnaireItem = {
+      linkId: "missing",
+      type: "quantity",
+      extension: [unitValueSet("#elsewhere")],
+    };
+    const document = fromQuestionnaire(
+      questionnaire([options, fromSet, missing], { contained: [valueSet] }),
+    );
+    expect(unitChoices(options, document)).toEqual([
+      { system: UCUM_SYSTEM, code: "kg" },
+    ]);
+    expect(unitChoices(fromSet)).toEqual([]);
+    const choices = unitChoices(fromSet, document);
+    expect(choices.map(unitLabel)).toEqual(["grams", "kg"]);
+    expect(unitChoices(missing, document)).toEqual([]);
+    expect(unitLabel({})).toBe("");
+  });
+
+  it("names the system all units share", () => {
+    expect(sharedSystem([])).toBe(UCUM_SYSTEM);
+    expect(
+      sharedSystem([
+        { system: UCUM_SYSTEM, code: "kg" },
+        { system: UCUM_SYSTEM, code: "g" },
+      ]),
+    ).toBe(UCUM_SYSTEM);
+    expect(sharedSystem([{ code: "kg" }])).toBeUndefined();
+    expect(
+      sharedSystem([{ system: UCUM_SYSTEM, code: "kg" }, { code: "g" }]),
+    ).toBeNull();
+  });
+});

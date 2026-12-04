@@ -6,6 +6,7 @@
 // SPDX-License-Identifier: MIT
 //
 
+import { resolve } from "node:path";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
@@ -22,7 +23,10 @@ export default defineConfig({
         lines: 56.59,
       },
       include: ["src/**"],
-      reporter: ["text-summary", "lcov"],
+      reporter: [
+        "text-summary",
+        ["lcov", { projectRoot: resolve(import.meta.dirname, "../..") }],
+      ],
     },
   },
 });
