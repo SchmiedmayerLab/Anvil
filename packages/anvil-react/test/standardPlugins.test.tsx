@@ -277,8 +277,9 @@ describe("item control field", () => {
       "when",
     );
     const picker = select(inspector);
+    // The second entry stands for the unmatched control; its label is not asserted here.
     expect(labels(picker)).toHaveLength(2);
-    expect(labels(picker)[0]).toBe("(renderer default)");
+    expect(at(labels(picker), 0)).toBe("(renderer default)");
     expect(
       within(inspector).queryByText(
         "How a form renderer should display this item",

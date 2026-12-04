@@ -142,6 +142,9 @@ describe("standard extension validation", () => {
       "Minimum value does not apply to string items",
     );
     expect(byLinkId("text")?.severity).toBe("error");
+    expect(byLinkId("wrong-type")?.message).toMatch(
+      /^Maximum value must be valueInteger for an? integer item, not valueDecimal$/,
+    );
     expect(issues.find((i) => i.code === "std.limit.order")?.message).toBe(
       "Minimum value is greater than the maximum value",
     );

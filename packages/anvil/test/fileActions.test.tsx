@@ -251,8 +251,8 @@ describe("importing", () => {
   it("reports invalid pasted JSON in the dialog and imports a valid questionnaire", async () => {
     const utils = setup();
     const dialog = await paste(utils, "{ not json");
-    expect(dialog.querySelector(".anvil-dialog-error")?.textContent).not.toBe(
-      "",
+    expect(dialog.querySelector(".anvil-dialog-error")?.textContent).toMatch(
+      /\S/,
     );
     expect(utils.notices()).toContain("Could not import pasted JSON");
     expect(utils.doc().title).toBe("Check-in");
