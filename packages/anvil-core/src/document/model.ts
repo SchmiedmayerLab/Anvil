@@ -42,7 +42,7 @@ let uidCounter = 0;
 export const newUid = (): string => {
   uidCounter += 1;
   const [random = 0] = crypto.getRandomValues(new Uint32Array(1));
-  const suffix = (random % 36 ** 4).toString(36).padStart(4, "0");
+  const suffix = random.toString(36).padStart(7, "0");
   return `i${uidCounter.toString(36)}${suffix}`;
 };
 
