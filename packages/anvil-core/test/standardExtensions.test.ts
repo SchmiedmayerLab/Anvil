@@ -150,6 +150,17 @@ describe("standard extension validation", () => {
     );
   });
 
+  it("names the item type of a mismatched limit with its article", () => {
+    const issues = validate({
+      linkId: "weight",
+      type: "decimal",
+      extension: [{ url: STANDARD_EXTENSIONS.maxValue, valueInteger: 2 }],
+    });
+    expect(issues.find((i) => i.code === "std.limit.type")?.message).toBe(
+      "Maximum value must be valueDecimal for a decimal item, not valueInteger",
+    );
+  });
+
   it("checks item controls and slider steps", () => {
     const issues = validate(
       { linkId: "unknown", type: "string", extension: [control("fancy")] },
