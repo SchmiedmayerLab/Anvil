@@ -31,11 +31,11 @@ import {
 const nonEmptyString = (v: unknown): v is string =>
   typeof v === "string" && v.length > 0;
 
-/** A JSON value as message text. FHIR requires a string resourceType, but imported JSON may hold anything. */
 /** The word with "a" or "an" in front, for resource type names. */
 const withArticle = (word: string): string =>
   `${/^[aeio]/i.test(word) ? "an" : "a"} ${word}`;
 
+/** A JSON value as message text. FHIR requires a string resourceType, but imported JSON may hold anything. */
 const valueText = (value: unknown): string => {
   if (typeof value === "string") return value;
   if (
