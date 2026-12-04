@@ -347,6 +347,22 @@ describe("JSON panel", () => {
       ),
     ).toBeTruthy();
 
+    const before = doc();
+    type(
+      JSON.stringify({
+        resourceType: "Bundle",
+        type: "collection",
+        entry: [{ resource: { ...q, title: "From a Bundle" } }],
+      }),
+    );
+    fireEvent.click(panel().getByRole("button", { name: "Apply" }));
+    expect(
+      panel().getByText(
+        "Paste a single Questionnaire here; use Import for Bundles.",
+      ),
+    ).toBeTruthy();
+    expect(doc()).toEqual(before);
+
     fireEvent.click(panel().getByRole("button", { name: "Discard" }));
     expect(editor().value).toBe(original);
 
