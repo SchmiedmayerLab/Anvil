@@ -29,7 +29,6 @@ import {
   type ValueSet,
 } from "../src";
 import { defined } from "../src/assert";
-import { at } from "./helpers";
 
 const questionnaire = (extra: Record<string, unknown>): unknown => ({
   resourceType: "Questionnaire",
@@ -194,6 +193,7 @@ describe("contained resources", () => {
         contained: [
           { resourceType: "Library", id: "lib" },
           { id: "untyped" },
+          { resourceType: "Observation", id: "obs" },
           valueSet("vs"),
         ],
         extension: [
@@ -204,6 +204,7 @@ describe("contained resources", () => {
           choiceUsing("#lib"),
           question("other", "choice", { answerValueSet: "#vs" }),
           question("untyped", "choice", { answerValueSet: "#untyped" }),
+          question("observed", "choice", { answerValueSet: "#obs" }),
         ],
       }),
     );
@@ -211,9 +212,11 @@ describe("contained resources", () => {
       issues,
       "anvil.answerValueSet.not-a-value-set",
     );
-    expect(notValueSets).toHaveLength(2);
-    expect(at(notValueSets, 0)).toBe('"lib" is a Library, not a value set');
-    expect(at(notValueSets, 1)).toMatch(/^"untyped" .*not a value set$/);
+    expect(notValueSets).toEqual([
+      '"lib" is a Library, not a value set',
+      '"untyped" is not a value set',
+      '"obs" is an Observation, not a value set',
+    ]);
     expect(issuesWith(issues, "anvil.reference.unresolved")).toEqual([]);
   });
 });

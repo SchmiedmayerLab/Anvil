@@ -58,10 +58,10 @@ describe("Trusted Publisher target validation", () => {
     assert.equal(
       githubRepositoryFromManifest({
         repository: {
-          url: "git+https://github.com/SchmiedmayerLab/anvil.git",
+          url: "git+https://github.com/SchmiedmayerLab/Anvil.git",
         },
       }),
-      "SchmiedmayerLab/anvil",
+      "SchmiedmayerLab/Anvil",
     );
     assert.throws(
       () =>
@@ -75,7 +75,7 @@ describe("Trusted Publisher target validation", () => {
   it("accepts a GitHub repository and workflow filename", () => {
     assert.doesNotThrow(() =>
       validateTrustedPublisherTarget({
-        repository: "SchmiedmayerLab/anvil",
+        repository: "SchmiedmayerLab/Anvil",
         workflow: "deployment.yml",
       }),
     );
@@ -93,7 +93,7 @@ describe("Trusted Publisher target validation", () => {
     assert.throws(
       () =>
         validateTrustedPublisherTarget({
-          repository: "SchmiedmayerLab/anvil",
+          repository: "SchmiedmayerLab/Anvil",
           workflow: ".github/workflows/deployment.yml",
         }),
       /workflow must be/,
@@ -101,7 +101,7 @@ describe("Trusted Publisher target validation", () => {
     assert.throws(
       () =>
         validateTrustedPublisherTarget({
-          repository: "SchmiedmayerLab/anvil",
+          repository: "SchmiedmayerLab/Anvil",
           workflow: "publish.yaml",
         }),
       /workflow must be deployment\.yml/,
@@ -117,7 +117,7 @@ describe("Trusted Publisher configuration", () => {
         calls.push(arguments_);
       },
       packageNames: ["@scope/first", "@scope/second"],
-      repository: "SchmiedmayerLab/anvil",
+      repository: "SchmiedmayerLab/Anvil",
       sleep: async () => {},
       workflow: "deployment.yml",
     });
@@ -132,7 +132,7 @@ describe("Trusted Publisher configuration", () => {
             "github",
             "@scope/first",
             "--repository",
-            "SchmiedmayerLab/anvil",
+            "SchmiedmayerLab/Anvil",
             "--file",
             "deployment.yml",
             "--allow-publish",
@@ -146,7 +146,7 @@ describe("Trusted Publisher configuration", () => {
             "github",
             "@scope/second",
             "--repository",
-            "SchmiedmayerLab/anvil",
+            "SchmiedmayerLab/Anvil",
             "--file",
             "deployment.yml",
             "--allow-publish",
