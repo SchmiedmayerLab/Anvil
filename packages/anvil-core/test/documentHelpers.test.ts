@@ -24,6 +24,7 @@ import {
   uniqueLinkId,
   type Element,
 } from "../src";
+import { at } from "./helpers";
 
 const doc = fromQuestionnaire({
   resourceType: "Questionnaire",
@@ -84,7 +85,7 @@ describe("item tree helpers", () => {
   });
 
   it("numbers repeated copies of an item", () => {
-    const smoker = doc.items[0]?.children[0]?.uid ?? "";
+    const smoker = at(at(doc.items, 0).children, 0).uid;
     const copied = produce(doc, (draft) => {
       duplicateItem(draft, smoker);
       duplicateItem(draft, smoker);
