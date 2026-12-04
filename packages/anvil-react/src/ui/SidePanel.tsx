@@ -6,7 +6,11 @@
 // SPDX-License-Identifier: MIT
 //
 
-import { type EditorStore, sortIssues } from "@schmiedmayerlab/anvil-core";
+import {
+  type EditorStore,
+  isObject,
+  sortIssues,
+} from "@schmiedmayerlab/anvil-core";
 import {
   Check,
   CircleAlert,
@@ -31,6 +35,15 @@ export const copyText = async (text: string): Promise<boolean> => {
   }
 };
 
+/** True when the text is a FHIR Bundle, which the JSON panel cannot load. */
+const isBundleText = (text: string): boolean => {
+  try {
+    const value: unknown = JSON.parse(text);
+    return isObject(value) && value.resourceType === "Bundle";
+  } catch {
+    return false;
+  }
+};
 const lineEnding = /\r\n?|\n/;
 
 const textareaText = (source: string): string => source.replace(/\r\n?/g, "\n");
@@ -224,7 +237,12 @@ const JsonPanel = () => {
     try {
       store.load(draft.text, { label: "Applied JSON changes" });
     } catch (error) {
-      setError(error instanceof Error ? error.message : String(error));
+      const reason = error instanceof Error ? error.message : String(error);
+      setError(
+        isBundleText(draft.text) ?
+          "Paste a single Questionnaire here; use Import for Bundles."
+        : reason,
+      );
       return;
     }
     setPending(null);

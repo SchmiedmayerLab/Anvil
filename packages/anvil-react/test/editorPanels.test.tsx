@@ -325,6 +325,13 @@ describe("JSON panel", () => {
     expect(query(document.body, ".anvil-issue-messages").textContent).not.toBe(
       "",
     );
+    type(JSON.stringify({ resourceType: "Patient" }));
+    fireEvent.click(panel().getByRole("button", { name: "Apply" }));
+    expect(
+      panel().getByText(
+        'Questionnaire has resourceType "Patient", expected "Questionnaire"',
+      ),
+    ).toBeTruthy();
     type(
       JSON.stringify({
         resourceType: "Bundle",
@@ -334,10 +341,9 @@ describe("JSON panel", () => {
     );
     expect(document.querySelector(".anvil-issue-messages")).toBeNull();
     fireEvent.click(panel().getByRole("button", { name: "Apply" }));
-    // The panel applies the text as one Questionnaire, so a Bundle is rejected by its shape.
     expect(
       panel().getByText(
-        'Questionnaire has resourceType "Bundle", expected "Questionnaire"',
+        "Paste a single Questionnaire here; use Import for Bundles.",
       ),
     ).toBeTruthy();
 
