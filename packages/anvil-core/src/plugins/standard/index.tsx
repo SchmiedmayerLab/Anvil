@@ -26,6 +26,7 @@ import type { CodeableConcept, QuestionnaireItemType } from "../../fhir/types";
 import { choiceKeys } from "../../fhir/values";
 import { ChoiceControl } from "../../preview/controls";
 import { useItemIssues } from "../../store/context";
+import { withArticle } from "../../text";
 import { Field, Select } from "../../ui/controls";
 import {
   issueIsAt,
@@ -129,10 +130,6 @@ export const hasItemControl = (
   const c = getItemControl(item);
   return c?.code === code && (c.system ?? ITEM_CONTROL_SYSTEM) === system;
 };
-
-/** The item type with "a" or "an" in front. */
-const withArticle = (type: string): string =>
-  `${/^[aeio]/i.test(type) ? "an" : "a"} ${type}`;
 
 const controlKey = (
   system: string | undefined,
