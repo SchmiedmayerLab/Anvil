@@ -12,13 +12,13 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/SchmiedmayerLab/anvil.git",
+    "url": "git+https://github.com/SchmiedmayerLab/Anvil.git",
     "directory": "packages/anvil-react"
   },
   "bugs": {
-    "url": "https://github.com/SchmiedmayerLab/anvil/issues"
+    "url": "https://github.com/SchmiedmayerLab/Anvil/issues"
   },
-  "homepage": "https://github.com/SchmiedmayerLab/anvil#readme",
+  "homepage": "https://github.com/SchmiedmayerLab/Anvil#readme",
   "publishConfig": {
     "access": "public"
   },

@@ -48,6 +48,10 @@ const SD = "http://hl7.org/fhir/StructureDefinition";
 const CHOICE: QuestionnaireItemType[] = ["choice", "open-choice"];
 const NUMERIC: QuestionnaireItemType[] = ["integer", "decimal"];
 
+/** The item type with "a" or "an" in front. */
+const withArticle = (type: string): string =>
+  `${/^[aeio]/i.test(type) ? "an" : "a"} ${type}`;
+
 const controlKey = (
   system: string | undefined,
   code: string | undefined,
@@ -85,8 +89,8 @@ const ItemControlField = ({ item, uid, update, registry }: ItemFieldProps) => {
       value: controlKey(current.system, current.code),
       label:
         known ?
-          `${known.display} (does not fit a ${item.type} item)`
-        : `${current.code} (${current.system ?? "no system"})`,
+          `${known.display} (does not fit ${withArticle(item.type)} item)`
+        : `${current.code ?? "no code"} (${current.system ?? "no system"})`,
       group: "Current",
     });
   }

@@ -111,6 +111,10 @@ export const LIMIT_VALUE_TYPES: Partial<Record<QuestionnaireItemType, string>> =
     quantity: "Quantity",
   };
 
+/** The item type with "a" or "an" in front. */
+const withArticle = (type: string): string =>
+  `${/^[aeio]/i.test(type) ? "an" : "a"} ${type}`;
+
 /** min/max must use the item's own value type and min must not exceed max. */
 const validateLimits = (
   item: ItemData,
@@ -136,7 +140,7 @@ const validateLimits = (
       out.push({
         code: "std.limit.type",
         url,
-        message: `${label} value must be value${expected} for a ${item.type} item, not ${key}`,
+        message: `${label} value must be value${expected} for ${withArticle(item.type)} item, not ${key}`,
       });
     } else if (key) values[url] = ext[key];
   }
