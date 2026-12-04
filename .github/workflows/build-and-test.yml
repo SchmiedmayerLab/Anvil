@@ -30,7 +30,7 @@ on:
 jobs:
   standards:
     name: Standards
-    if: github.repository == 'SchmiedmayerLab/anvil'
+    if: github.repository == 'SchmiedmayerLab/Anvil'
     uses: SchmiedmayerLab/.github/.github/workflows/repository-standards.yml@v0.5
   quality:
     name: Build and Quality Checks
@@ -148,7 +148,7 @@ jobs:
             fi
           done
       - name: Upload coverage to Codecov
-        if: github.repository == 'SchmiedmayerLab/anvil'
+        if: github.repository == 'SchmiedmayerLab/Anvil'
         # Local coverage checks run even when the reporting service is unavailable.
         continue-on-error: true
         uses: codecov/codecov-action@v7
@@ -159,7 +159,7 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
   dependency-review:
     name: Dependency Review
-    if: github.event_name == 'pull_request' && github.repository == 'SchmiedmayerLab/anvil'
+    if: github.event_name == 'pull_request' && github.repository == 'SchmiedmayerLab/Anvil'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -185,7 +185,7 @@ jobs:
       - name: Check required jobs
         env:
           JOBS: ${{ toJSON(needs) }}
-          UPSTREAM: ${{ github.repository == 'SchmiedmayerLab/anvil' }}
+          UPSTREAM: ${{ github.repository == 'SchmiedmayerLab/Anvil' }}
         run: |
           jq -e --arg event "$GITHUB_EVENT_NAME" --argjson upstream "$UPSTREAM" '
             all(to_entries[];

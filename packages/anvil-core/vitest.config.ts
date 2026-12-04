@@ -22,7 +22,17 @@ export default defineConfig({
         lines: 67.84,
       },
       include: ["src/**"],
-      reporter: ["text-summary", "lcov"],
+      reporter: [
+        "text-summary",
+        [
+          "lcov",
+          {
+            projectRoot: decodeURIComponent(
+              new URL("../..", import.meta.url).pathname,
+            ),
+          },
+        ],
+      ],
     },
   },
 });

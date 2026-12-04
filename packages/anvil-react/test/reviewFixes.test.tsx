@@ -7,16 +7,8 @@
 //
 
 import {
-  convertStringOptionsToCodes,
   createEditorStore,
-  createRegistry,
-  focusOfChange,
-  fromQuestionnaire,
-  moveOptionsToValueSet,
-  renameContainedReferences,
-  renameLinkIdReferences,
   toQuestionnaire,
-  validateQuestionnaire,
   type Questionnaire,
 } from "@schmiedmayerlab/anvil-core";
 import {
@@ -26,186 +18,11 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { produce } from "immer";
-import { AnvilEditor, defaultPlugins } from "../src";
+import { AnvilEditor } from "../src";
 import { defined } from "../src/assert";
 import { at } from "./helpers";
 
 afterEach(cleanup);
-
-const { validators } = createRegistry(defaultPlugins);
-const problems = (q: Questionnaire) =>
-  validateQuestionnaire(q, { validators })
-    .filter((i) => i.severity !== "info")
-    .map((i) => `${i.code} ${i.path}`);
-
-describe("references between contained resources", () => {
-  const q: Questionnaire = {
-    resourceType: "Questionnaire",
-    status: "draft",
-    contained: [
-      {
-        resourceType: "ValueSet",
-        id: "yesno",
-        status: "active",
-        compose: {
-          include: [{ system: "s", concept: [{ code: "y" }, { code: "n" }] }],
-        },
-      },
-      {
-        resourceType: "ValueSet",
-        id: "yesno-unknown",
-        status: "active",
-        compose: {
-          include: [
-            { valueSet: ["#yesno"] },
-            { system: "s", concept: [{ code: "u" }] },
-          ],
-        },
-      },
-    ],
-    item: [
-      {
-        linkId: "q",
-        type: "choice",
-        text: "Q",
-        answerValueSet: "#yesno-unknown",
-      },
-    ],
-  };
-
-  it("counts a value set that only another value set includes as used", () => {
-    expect(problems(q)).toEqual([]);
-  });
-
-  it("does not count a resource referring to itself, and reports includes that resolve to nothing", () => {
-    const self: Questionnaire = {
-      resourceType: "Questionnaire",
-      status: "draft",
-      contained: [
-        {
-          resourceType: "ValueSet",
-          id: "loop",
-          status: "active",
-          compose: { include: [{ valueSet: ["#loop", "#nope"] }] },
-        },
-      ],
-      item: [{ linkId: "q", type: "string", text: "Q" }],
-    };
-    expect(problems(self)).toEqual(
-      expect.arrayContaining([
-        "dom-3 Questionnaire.contained[0]",
-        "anvil.reference.unresolved Questionnaire.contained[0].compose.include[0].valueSet[1]",
-      ]),
-    );
-  });
-
-  it("renames references inside other contained resources too", () => {
-    const doc = produce(fromQuestionnaire(q), (d) => {
-      (at(d.root.contained, 0) as unknown as { id: string }).id = "yn";
-      renameContainedReferences(d, "yesno", "yn");
-    });
-    expect(at(toQuestionnaire(doc).contained, 1)).toMatchObject({
-      compose: { include: [{ valueSet: ["#yn"] }, {}] },
-    });
-  });
-});
-
-describe("keeping option data", () => {
-  it("moves ids, modifier extensions and every extension into the value set", () => {
-    const ordinal = {
-      url: "http://hl7.org/fhir/StructureDefinition/ordinalValue",
-      valueDecimal: 1,
-    };
-    const xhtml = {
-      extension: [
-        {
-          url: "http://hl7.org/fhir/StructureDefinition/rendering-xhtml",
-          valueString: "<b>A</b>",
-        },
-      ],
-    };
-    const mod = { url: "http://example.org/mod", valueBoolean: true };
-    const q: Questionnaire = {
-      resourceType: "Questionnaire",
-      status: "draft",
-      item: [
-        {
-          linkId: "c",
-          type: "choice",
-          answerOption: [
-            {
-              id: "opt-a",
-              modifierExtension: [mod],
-              valueCoding: {
-                system: "s",
-                code: "a",
-                display: "A",
-                _display: xhtml,
-                extension: [ordinal],
-                userSelected: true,
-              },
-            },
-          ],
-        },
-      ],
-    };
-    const out = toQuestionnaire(
-      produce(fromQuestionnaire(q), (d) => {
-        moveOptionsToValueSet(d, at(d.items, 0).uid);
-      }),
-    );
-    expect(at(out.contained, 0)).toMatchObject({
-      compose: {
-        include: [
-          {
-            system: "s",
-            concept: [
-              {
-                id: "opt-a",
-                extension: [ordinal],
-                modifierExtension: [mod],
-                code: "a",
-                display: "A",
-                _display: xhtml,
-              },
-            ],
-          },
-        ],
-      },
-    });
-  });
-
-  it("keeps extensions on text options when converting them to codes", () => {
-    const xhtml = {
-      extension: [
-        {
-          url: "http://hl7.org/fhir/StructureDefinition/rendering-xhtml",
-          valueString: "<i>Yes</i>",
-        },
-      ],
-    };
-    const q: Questionnaire = {
-      resourceType: "Questionnaire",
-      status: "draft",
-      item: [
-        {
-          linkId: "c",
-          type: "choice",
-          answerOption: [{ valueString: "Yes", _valueString: xhtml }],
-        },
-      ],
-    };
-    const out = toQuestionnaire(
-      produce(fromQuestionnaire(q), (d) => {
-        convertStringOptionsToCodes(d, at(d.items, 0).uid);
-      }),
-    );
-    expect(at(out.item, 0).answerOption).toEqual([
-      { valueCoding: { code: "yes", display: "Yes", _display: xhtml } },
-    ]);
-  });
-});
 
 describe("value set ids", () => {
   const q: Questionnaire = {
@@ -256,68 +73,6 @@ describe("value set ids", () => {
         (i) => i.answerValueSet,
       ),
     ).toEqual(["#a", "#b"]);
-  });
-});
-
-describe("undo focus after a rename", () => {
-  it("points at the renamed item, not the one whose condition followed", () => {
-    const q: Questionnaire = {
-      resourceType: "Questionnaire",
-      status: "draft",
-      item: [
-        { linkId: "a", type: "boolean", text: "A" },
-        {
-          linkId: "b",
-          type: "string",
-          text: "B",
-          enableWhen: [{ question: "a", operator: "=", answerBoolean: true }],
-        },
-      ],
-    };
-    const before = fromQuestionnaire(q);
-    const after = produce(before, (d) => {
-      at(d.items, 0).data.linkId = "a2";
-      renameLinkIdReferences(d, "a", "a2");
-    });
-    // Undoing with B selected still shows A's link ID.
-    expect(focusOfChange(after, before, at(before.items, 1).uid)).toMatchObject(
-      {
-        select: at(before.items, 0).uid,
-        elements: ["linkId"],
-      },
-    );
-  });
-});
-
-describe("convert to codes with a duplicate linkId", () => {
-  it("leaves conditions alone, since they may mean the other item", () => {
-    const q: Questionnaire = {
-      resourceType: "Questionnaire",
-      status: "draft",
-      item: [
-        {
-          linkId: "dup",
-          type: "choice",
-          answerOption: [{ valueString: "Yes" }],
-        },
-        { linkId: "dup", type: "string" },
-        {
-          linkId: "w",
-          type: "display",
-          enableWhen: [{ question: "dup", operator: "=", answerString: "Yes" }],
-        },
-      ],
-    };
-    let result;
-    const out = toQuestionnaire(
-      produce(fromQuestionnaire(q), (d) => {
-        result = convertStringOptionsToCodes(d, at(d.items, 0).uid);
-      }),
-    );
-    expect(result).toMatchObject({ options: 1, conditions: 0 });
-    expect(at(out.item, 2).enableWhen).toEqual([
-      { question: "dup", operator: "=", answerString: "Yes" },
-    ]);
   });
 });
 

@@ -394,3 +394,95 @@ describe("source ownership in the editor store", () => {
     );
   });
 });
+
+describe("source edits through property descriptors", () => {
+  it("tracks writes to a container read through its property descriptor", () => {
+    const original = `${resource},"other":{"valueDecimal":${first},"text":"\\u0041"}}`;
+    const store = createEditorStore(original);
+    store.updateRoot((draft) => {
+      const descriptor = Object.getOwnPropertyDescriptor(draft, "other");
+      (descriptor?.value as { text: string }).text = "B";
+    });
+    expect(store.text()).toBe(original.replace('"\\u0041"', '"B"'));
+  });
+});
+
+describe("source edits that cannot be written", () => {
+  const original = `${resource},"item":[{"linkId":"a","type":"decimal","initial":[{"valueDecimal":${first}}]}]}`;
+
+  const expectUnchanged = (
+    store: ReturnType<typeof createEditorStore>,
+    edit: () => void,
+    message: string,
+  ) => {
+    const before = store.getState();
+    expect(edit).toThrow(message);
+    expect(store.getState()).toBe(before);
+    expect(store.text()).toBe(original);
+  };
+
+  it("rejects values that have no JSON spelling", () => {
+    const store = createEditorStore(original);
+    expectUnchanged(
+      store,
+      () =>
+        store.updateRoot((draft) => {
+          draft.unknown = 1n;
+        }),
+      "Cannot write a bigint as JSON",
+    );
+    expectUnchanged(
+      store,
+      () =>
+        store.updateRoot((draft) => {
+          Object.defineProperty(draft, "title", { value: "Defined" });
+        }),
+      "Use assignments to edit JSON members",
+    );
+  });
+
+  it("writes an undefined array entry as null", () => {
+    const store = createEditorStore(original);
+    store.updateRoot((draft) => {
+      draft.unknown = [1, undefined];
+    });
+    expect(store.text()).toBe(
+      original.replace("]}]}", ']}],"unknown":[1,null]}'),
+    );
+  });
+
+  it("rejects a container written twice and nested items edited as item data", () => {
+    const store = createEditorStore(original);
+    const uid = at(store.getState().document.items, 0).uid;
+    expectUnchanged(
+      store,
+      () =>
+        store.updateRoot((draft) => {
+          const shared = { value: 1 };
+          draft.left = shared;
+          draft.right = shared;
+        }),
+      "distinct containers",
+    );
+    expectUnchanged(
+      store,
+      () =>
+        store.updateItem(uid, (draft) => {
+          draft.item = [{ linkId: "child", type: "string" }];
+        }),
+      "Edit nested questionnaire items through the editor item tree",
+    );
+  });
+
+  it("rejects the same editor item twice in one list", () => {
+    const store = createEditorStore(original);
+    expectUnchanged(
+      store,
+      () =>
+        store.update((draft) => {
+          draft.items.push(at(draft.items, 0));
+        }),
+      "Repeated editor item UID",
+    );
+  });
+});

@@ -128,6 +128,21 @@ describe("exact FHIR JSON controls", () => {
     expect(store.text()).toBe(original.replace("Pasted", "Edited"));
   });
 
+  it("leaves the raw draft alone when a full paste has no plain text", () => {
+    const original = `${resource}}\n`;
+    const store = createEditorStore(original);
+    render(<AnvilEditor store={store} />);
+    fireEvent.click(screen.getByRole("button", { name: "JSON" }));
+    const input =
+      screen.getByLabelText<HTMLTextAreaElement>("Questionnaire JSON");
+    input.select();
+    expect(
+      fireEvent.paste(input, { clipboardData: { getData: () => "" } }),
+    ).toBe(true);
+    expect(input.value).toBe(original);
+    expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
+  });
+
   it("keeps mixed LF and CRLF through edits to the same raw draft", () => {
     const original = `{\r\n"resourceType":"Questionnaire",\n"status":"draft",\r\n"title":"Before",\n"unknown":${precise}\r\n}\n`;
     const store = createEditorStore(original);
@@ -284,7 +299,7 @@ describe("exact FHIR JSON controls", () => {
     expect(store.text()).toContain(`"answerCoding":${third}`);
   });
 
-  it("leaves a numeric extension unchanged and displays why a lossy option was rejected", () => {
+  it("keeps a numeric extension unchanged until a representable option is selected", () => {
     const plugin = definePlugin({
       id: "exact-test",
       sections: [
@@ -300,6 +315,7 @@ describe("exact FHIR JSON controls", () => {
           options: [
             { value: 2, label: "Two" },
             { value: precise, label: "Precise" },
+            { value: 1.25, label: "One and a quarter" },
           ],
         }),
       ],
@@ -315,6 +331,13 @@ describe("exact FHIR JSON controls", () => {
     ).toBeTruthy();
     expect(select.value).toBe("2");
     expect(store.text()).toBe(original);
+    fireEvent.change(select, { target: { value: "1.25" } });
+    expect(
+      screen.queryByText(/cannot be stored without losing precision/),
+    ).toBeNull();
+    expect(store.text()).toBe(
+      original.replace('"valueDecimal":2', '"valueDecimal":1.25'),
+    );
   });
 
   it("rejects malformed object-backed raw extensions and accepts an empty draft coding list", () => {
@@ -352,6 +375,30 @@ describe("exact FHIR JSON controls", () => {
         '{"url":"https://example.org/code","extension":[null]}',
         "Extension.extension[0] must be a JSON object",
       ],
+      [
+        '{"url":"https://example.org/code","valueString":false}',
+        "Extension.valueString must be a string",
+      ],
+      [
+        '{"url":"https://example.org/code","valueBoolean":"false"}',
+        "Extension.valueBoolean must be a boolean",
+      ],
+      [
+        '{"url":"https://example.org/code","valueDecimal":"1.25"}',
+        "Extension.valueDecimal must be a number",
+      ],
+      [
+        '{"url":"https://example.org/code","valueInteger":1.25}',
+        "Extension.valueInteger must be a whole number",
+      ],
+      [
+        '{"url":"https://example.org/code","valueString":"x","extension":[]}',
+        "Extension must have a single value[x] or nested extensions",
+      ],
+      [
+        '{"url":"https://example.org/code","extension":{}}',
+        "Extension.extension must be an array",
+      ],
     ] as const) {
       fireEvent.change(input, { target: { value } });
       expect(screen.getByText(message)).toBeTruthy();
@@ -367,6 +414,95 @@ describe("exact FHIR JSON controls", () => {
       store.questionnaire().item?.[0]?.extension?.[0]?.valueCodeableConcept,
     ).toEqual({ coding: [] });
     expect(store.getState().revision).not.toBe(initial);
+    for (const value of [
+      '{"url":"https://example.org/code"}',
+      '{"url":"https://example.org/code","extension":[{"url":"https://example.org/text","valueString":"x"},{"url":"https://example.org/flag","valueBoolean":true}]}',
+      '{"url":"https://example.org/code","extension":[{"url":"https://example.org/mass","valueDecimal":1.25},{"url":"https://example.org/count","valueInteger":2}]}',
+    ]) {
+      fireEvent.change(input, { target: { value } });
+      expect(store.questionnaire().item?.[0]?.extension?.[0]).toEqual(
+        JSON.parse(value),
+      );
+    }
+  });
+
+  it("refuses to move an escaped Subject type and preserves it during an edit to the suffix", () => {
+    const original = `${resource},"subjectType":["\\u0050atient","Organization"]}`;
+    const store = createEditorStore(original);
+    render(<AnvilEditor store={store} />);
+    const input = screen.getByLabelText("Subject types");
+    fireEvent.change(input, { target: { value: "Organization, Patient" } });
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /exact primitive tokens/i,
+    );
+    expect(store.text()).toBe(original);
+    fireEvent.change(input, { target: { value: "Patient, Practitioner" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(store.text()).toBe(original.replace("Organization", "Practitioner"));
+    act(() => store.undo());
+    expect(store.text()).toBe(original);
+    // The same list with a trailing separator changes nothing.
+    fireEvent.change(input, { target: { value: "Patient, Organization," } });
+    expect(store.text()).toBe(original);
+    expect(store.getHistory().redo).toHaveLength(1);
+  });
+
+  it("clears a questionnaire code field without rewriting its sibling metadata", () => {
+    const original = `${resource},"code":[{"system":"https://example.org/codes","code":"old","display":"\\u0041","_display":{"extension":[{"url":"https://example.org/rank","valueDecimal":${precise}}]}}]}`;
+    const store = createEditorStore(original);
+    render(<AnvilEditor store={store} />);
+    const input = screen.getByDisplayValue("old");
+    fireEvent.change(input, { target: { value: "new" } });
+    const edited = original.replace('"code":"old"', '"code":"new"');
+    expect(store.text()).toBe(edited);
+    fireEvent.change(input, { target: { value: "" } });
+    expect(store.text()).toBe(original.replace('"code":"old",', ""));
+  });
+
+  it("edits and clears individual members of a registered quantity extension", () => {
+    const url = "https://example.org/mass";
+    const plugin = definePlugin({
+      id: "quantity-extension",
+      sections: [
+        { id: "measures", label: "Measures", order: 50, target: "item" },
+      ],
+      itemFields: [
+        extensionField({
+          id: "mass",
+          section: "measures",
+          label: "Mass",
+          url,
+          valueType: "Quantity",
+        }),
+      ],
+    });
+    const original = `${resource},"item":[{"linkId":"measure","text":"Measure","type":"string","extension":[{"url":"${url}","valueQuantity":{"value":${precise},"unit":"kg"}}]}]}`;
+    const store = createEditorStore(original);
+    render(<AnvilEditor store={store} plugins={[...defaultPlugins, plugin]} />);
+    fireEvent.click(screen.getByRole("treeitem", { name: /Measure/ }));
+    fireEvent.change(screen.getByLabelText("Unit"), {
+      target: { value: "kilograms" },
+    });
+    expect(store.text()).toBe(original.replace("kg", "kilograms"));
+    fireEvent.change(screen.getByLabelText("Unit"), { target: { value: "" } });
+    expect(store.text()).toBe(original.replace(',"unit":"kg"', ""));
+    fireEvent.change(screen.getByLabelText("Value"), { target: { value: "" } });
+    expect(store.questionnaire().item?.[0]?.extension).toBeUndefined();
+    act(() => store.undo());
+    expect(store.text()).toBe(original);
+  });
+
+  it("edits a condition reference and leaves its imported display metadata intact", () => {
+    const original = `${resource},"item":[{"linkId":"target","text":"Target","type":"reference"},{"linkId":"follow-up","text":"Follow-up","type":"boolean","enableWhen":[{"question":"target","operator":"=","answerReference":{"reference":"Patient/old","display":"\\u0041"}}]}]}`;
+    const store = createEditorStore(original);
+    render(<AnvilEditor store={store} />);
+    fireEvent.click(screen.getByRole("treeitem", { name: /Follow-up/ }));
+    fireEvent.change(screen.getByLabelText("Reference"), {
+      target: { value: "Patient/new" },
+    });
+    expect(store.text()).toBe(original.replace("Patient/old", "Patient/new"));
+    act(() => store.undo());
+    expect(store.text()).toBe(original);
   });
 
   it("copies the exact item subtree from the outline menu", async () => {

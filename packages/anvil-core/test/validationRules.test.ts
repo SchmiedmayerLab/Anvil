@@ -1,0 +1,665 @@
+//
+// This source file is part of the Anvil open-source project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
+//
+// SPDX-License-Identifier: MIT
+//
+
+import {
+  allowedEnableWhenAnswerTypes,
+  checkStructure,
+  containedValueSets,
+  countIssues,
+  findLocalReferences,
+  getExtensions,
+  isValid,
+  issueIsAt,
+  itemFhirPath,
+  operatorsForAnswerType,
+  removeExtension,
+  resolveContained,
+  setExtensionValue,
+  sortIssues,
+  validateQuestionnaire,
+  valueSetCodings,
+  valueSetLabel,
+  type Element,
+  type ValidationIssue,
+  type ValueSet,
+} from "../src";
+import { defined } from "../src/assert";
+import { at } from "./helpers";
+
+const questionnaire = (extra: Record<string, unknown>): unknown => ({
+  resourceType: "Questionnaire",
+  status: "draft",
+  ...extra,
+});
+
+const withItems = (...item: unknown[]): unknown => questionnaire({ item });
+
+const issuesWith = (
+  issues: readonly ValidationIssue[],
+  code: string,
+): ValidationIssue[] => issues.filter((i) => i.code === code);
+
+const messages = (issues: readonly ValidationIssue[], code: string): string[] =>
+  issuesWith(issues, code).map((i) => i.message);
+
+const paths = (issues: readonly ValidationIssue[], code: string): string[] =>
+  issuesWith(issues, code).map((i) => i.path);
+
+const question = (linkId: string, type: string, extra = {}) => ({
+  linkId,
+  type,
+  text: linkId,
+  ...extra,
+});
+
+describe("contained resources", () => {
+  const valueSet = (id: string, extra = {}) => ({
+    resourceType: "ValueSet",
+    id,
+    status: "active",
+    compose: {
+      include: [
+        { system: "http://example.org/codes", concept: [{ code: "a" }] },
+      ],
+    },
+    ...extra,
+  });
+
+  const choiceUsing = (ref: string) =>
+    question("c", "choice", { answerValueSet: ref });
+
+  it("names contained resources by resource type and id or position", () => {
+    const issues = validateQuestionnaire(
+      questionnaire({
+        contained: [
+          { resourceType: "Library", id: "lib" },
+          { resourceType: 5 },
+          { resourceType: true },
+          { resourceType: null },
+          { resourceType: { nested: 1 } },
+          { id: "orphan" },
+          "not a resource",
+          7,
+        ],
+        item: [question("q", "string")],
+      }),
+    );
+    expect(messages(issues, "dom-3")).toEqual([
+      'Contained Library "lib" is not used: FHIR requires every contained resource to be referenced',
+      'Contained resource "orphan" is not used: FHIR requires every contained resource to be referenced',
+    ]);
+    expect(messages(issues, "anvil.contained.id")).toEqual([
+      "Contained 5 #2 needs an id, so questions can refer to it",
+      "Contained true #3 needs an id, so questions can refer to it",
+      "Contained resource #4 needs an id, so questions can refer to it",
+      'Contained {"nested":1} #5 needs an id, so questions can refer to it',
+    ]);
+    expect(paths(issues, "anvil.contained.resourceType")).toEqual([
+      "Questionnaire.contained[1].resourceType",
+      "Questionnaire.contained[2].resourceType",
+      "Questionnaire.contained[3].resourceType",
+      "Questionnaire.contained[4].resourceType",
+      "Questionnaire.contained[5].resourceType",
+    ]);
+  });
+
+  it("checks ids, nesting and meta of contained resources", () => {
+    const issues = validateQuestionnaire(
+      questionnaire({
+        contained: [
+          valueSet("bad id!"),
+          valueSet("nested", { contained: [] }),
+          valueSet("versioned", { meta: { versionId: "1" } }),
+          valueSet("updated", {
+            meta: { lastUpdated: "2020-01-01T00:00:00Z" },
+          }),
+          valueSet("tagged", { meta: { tag: [] } }),
+          valueSet("plain", { meta: "x" }),
+          valueSet("numbered", { id: 3 }),
+        ],
+        item: [
+          choiceUsing("#bad id!"),
+          question("n", "choice", { answerValueSet: "#nested" }),
+          question("v", "choice", { answerValueSet: "#versioned" }),
+          question("u", "choice", { answerValueSet: "#updated" }),
+          question("t", "choice", { answerValueSet: "#tagged" }),
+          question("p", "choice", { answerValueSet: "#plain" }),
+        ],
+      }),
+    );
+    expect(paths(issues, "anvil.contained.id-format")).toEqual([
+      "Questionnaire.contained[0].id",
+    ]);
+    expect(messages(issues, "dom-2")).toEqual([
+      'Value set "nested" cannot contain resources itself',
+    ]);
+    expect(paths(issues, "dom-4")).toEqual([
+      "Questionnaire.contained[2].meta",
+      "Questionnaire.contained[3].meta",
+    ]);
+    expect(messages(issues, "anvil.contained.id")).toEqual([
+      "Value set #7 needs an id, so questions can refer to it",
+    ]);
+  });
+
+  it("checks the status, includes and codes of contained value sets", () => {
+    const issues = validateQuestionnaire(
+      questionnaire({
+        contained: [
+          valueSet("unknown-status", { status: "final" }),
+          valueSet("no-status", { status: undefined }),
+          valueSet("no-compose", { compose: undefined }),
+          valueSet("by-reference", {
+            compose: { include: [{ valueSet: ["http://example.org/vs"] }] },
+          }),
+          valueSet("by-filter", {
+            compose: {
+              include: [{ system: "http://example.org", filter: [{}] }],
+            },
+          }),
+          valueSet("empty-filter", {
+            compose: {
+              include: [{ system: "http://example.org", filter: [] }],
+            },
+          }),
+        ],
+        item: [
+          "unknown-status",
+          "no-status",
+          "no-compose",
+          "by-reference",
+          "by-filter",
+          "empty-filter",
+        ].map((id) => question(id, "choice", { answerValueSet: `#${id}` })),
+      }),
+    );
+    expect(messages(issues, "anvil.valueSet.status")).toEqual([
+      '"final" is not a value set status (draft, active, retired, unknown)',
+      'Value set "no-status" needs a status',
+    ]);
+    expect(messages(issues, "anvil.valueSet.empty")).toEqual([
+      'Value set "no-compose" has no codes yet',
+      'Value set "empty-filter" has no codes yet',
+    ]);
+  });
+
+  it("reports answer value sets that point at other resource types", () => {
+    const issues = validateQuestionnaire(
+      questionnaire({
+        contained: [
+          { resourceType: "Library", id: "lib" },
+          { id: "untyped" },
+          valueSet("vs"),
+        ],
+        extension: [
+          { url: "http://example.org/ext", valueCanonical: "#vs" },
+          { url: "http://example.org/ext", valueCanonical: "#untyped" },
+        ],
+        item: [
+          choiceUsing("#lib"),
+          question("other", "choice", { answerValueSet: "#vs" }),
+          question("untyped", "choice", { answerValueSet: "#untyped" }),
+        ],
+      }),
+    );
+    const notValueSets = messages(
+      issues,
+      "anvil.answerValueSet.not-a-value-set",
+    );
+    expect(notValueSets).toHaveLength(2);
+    expect(at(notValueSets, 0)).toBe('"lib" is a Library, not a value set');
+    expect(at(notValueSets, 1)).toMatch(/^"untyped" .*not a value set$/);
+    expect(issuesWith(issues, "anvil.reference.unresolved")).toEqual([]);
+  });
+});
+
+describe("structure checks", () => {
+  it("checks primitive values", () => {
+    const issues = checkStructure(
+      questionnaire({
+        language: "en  US",
+        meta: "x",
+        id: ["a"],
+        item: [
+          question("int", "string", { maxLength: "5" }),
+          question("frac", "string", { maxLength: 2.5 }),
+          question("dec", "decimal", { initial: [{ valueDecimal: "x" }] }),
+          question("nan", "decimal", {
+            initial: [{ valueDecimal: Number.NaN }],
+          }),
+          { linkId: "txt", type: "string", text: 5 },
+        ],
+      }),
+    );
+    expect(messages(issues, "anvil.structure.value")).toEqual([
+      "Questionnaire.language must be a code (no leading, trailing or repeated whitespace)",
+      "Questionnaire.item[0].maxLength must be an integer",
+      "Questionnaire.item[1].maxLength must be an integer",
+      "Questionnaire.item[2].initial[0].valueDecimal must be a number",
+      "Questionnaire.item[3].initial[0].valueDecimal must be a number",
+      "Questionnaire.item[4].text must be a string",
+    ]);
+    expect(messages(issues, "anvil.structure.type")).toEqual([
+      "Questionnaire.meta must be an object",
+    ]);
+    expect(messages(issues, "anvil.structure.cardinality")).toEqual([
+      "Questionnaire.id must be a single value, not an array",
+    ]);
+  });
+
+  it("checks lists and choice values", () => {
+    expect(
+      messages(
+        checkStructure(questionnaire({ item: {} })),
+        "anvil.structure.cardinality",
+      ),
+    ).toEqual(["Questionnaire.item must be an array"]);
+    expect(
+      messages(
+        checkStructure(questionnaire({ item: [] })),
+        "anvil.structure.empty",
+      ),
+    ).toEqual(["Questionnaire.item must not be an empty array"]);
+    const issues = checkStructure(
+      withItems(
+        question("r", "choice", {
+          answerOption: [
+            { valueReference: "Patient/1" },
+            { valueReference: { reference: "Patient/2" } },
+          ],
+        }),
+        {
+          linkId: "g",
+          type: "group",
+          item: [{ linkId: "child", type: "string", answerOption: "x" }],
+        },
+      ),
+    );
+    expect(paths(issues, "anvil.structure.type")).toEqual([
+      "Questionnaire.item[0].answerOption[0].valueReference",
+    ]);
+    const nested = issuesWith(issues, "anvil.structure.cardinality");
+    expect(nested.map((i) => [i.path, i.itemPath])).toEqual([
+      ["Questionnaire.item[1].item[0].answerOption", [1, 0]],
+    ]);
+  });
+
+  it("warns about unknown elements, allowing primitive extensions", () => {
+    const issues = checkStructure(
+      questionnaire({
+        _status: { extension: [] },
+        _unknown: {},
+        unknown: 1,
+        item: [question("q", "string", { _text: {}, resourceType: "Item" })],
+      }),
+    );
+    expect(paths(issues, "anvil.structure.unknown-element")).toEqual([
+      "Questionnaire.item[0].resourceType",
+      "Questionnaire._unknown",
+      "Questionnaire.unknown",
+    ]);
+  });
+
+  it("checks extensions", () => {
+    const issues = checkStructure(
+      questionnaire({
+        extension: [
+          "x",
+          { valueString: "no url" },
+          { url: "  ", valueString: "blank url" },
+          { url: "http://example.org/a", valueString: "a", valueInteger: 1 },
+          { url: "http://example.org/b", valueFoo: 1 },
+          { url: "http://example.org/c", extension: {} },
+        ],
+      }),
+    );
+    expect(paths(issues, "anvil.structure.type")).toEqual([
+      "Questionnaire.extension[0]",
+    ]);
+    expect(paths(issues, "anvil.extension.url")).toEqual([
+      "Questionnaire.extension[1].url",
+      "Questionnaire.extension[2].url",
+    ]);
+    expect(paths(issues, "anvil.extension.value")).toEqual([
+      "Questionnaire.extension[3]",
+      "Questionnaire.extension[4].valueFoo",
+    ]);
+    expect(paths(issues, "anvil.structure.cardinality")).toEqual([
+      "Questionnaire.extension[5].extension",
+    ]);
+  });
+});
+
+describe("questionnaire rules", () => {
+  it("reports an empty questionnaire as information only", () => {
+    const issues = validateQuestionnaire(questionnaire({}));
+    expect(issues.map((i) => [i.severity, i.code])).toEqual([
+      ["info", "anvil.empty"],
+    ]);
+    expect(isValid(issues)).toBe(true);
+  });
+
+  it("warns about long linkIds and ignores linkIds that are not strings", () => {
+    const issues = validateQuestionnaire(
+      withItems(
+        question("x".repeat(256), "string"),
+        question("short", "string"),
+        {
+          linkId: 5,
+          type: "string",
+          text: "number",
+        },
+      ),
+    );
+    expect(paths(issues, "anvil.linkId.length")).toEqual([
+      "Questionnaire.item[0].linkId",
+    ]);
+    const structural = issuesWith(issues, "anvil.structure.value");
+    expect(structural.map((i) => i.linkId)).toEqual([undefined]);
+    expect(isValid(issues)).toBe(false);
+  });
+
+  it("leaves the linkId out of issues on items without one", () => {
+    const issues = validateQuestionnaire(withItems({ type: "group" }));
+    expect(issuesWith(issues, "que-1")).toEqual([
+      {
+        severity: "error",
+        code: "que-1",
+        message: "A group must contain at least one item",
+        path: "Questionnaire.item[0]",
+        itemPath: [0],
+      },
+    ]);
+  });
+
+  it("points display item rules at the element that breaks them", () => {
+    const issues = validateQuestionnaire(
+      withItems(
+        { linkId: "d1", type: "display", text: "Shown", required: true },
+        { linkId: "d2", type: "display", repeats: false },
+      ),
+    );
+    expect(paths(issues, "que-6")).toEqual([
+      "Questionnaire.item[0].required",
+      "Questionnaire.item[1].repeats",
+    ]);
+    expect(messages(issues, "anvil.item.no-text")).toEqual([
+      "Display item has no text",
+    ]);
+  });
+
+  it("reports duplicate options and several initially selected options", () => {
+    const coding = { system: "http://example.org", code: "a" };
+    const issues = validateQuestionnaire(
+      withItems(
+        question("dup", "choice", {
+          answerOption: [
+            { valueCoding: coding },
+            { valueCoding: { ...coding, code: "b" } },
+            { valueCoding: coding },
+          ],
+        }),
+        question("many", "choice", {
+          answerOption: [
+            { valueString: "x", initialSelected: true },
+            { valueString: "y", initialSelected: true },
+          ],
+        }),
+        question("one", "choice", {
+          answerOption: [
+            { valueString: "x", initialSelected: true },
+            { valueString: "y" },
+          ],
+        }),
+      ),
+    );
+    expect(paths(issues, "anvil.answerOption.duplicate")).toEqual([
+      "Questionnaire.item[0].answerOption[2]",
+    ]);
+    expect(paths(issues, "anvil.answerOption.initialSelected")).toEqual([
+      "Questionnaire.item[1].answerOption",
+    ]);
+  });
+
+  it("checks what conditions refer to", () => {
+    const issues = validateQuestionnaire(
+      withItems(
+        question("self", "boolean", {
+          enableWhen: [
+            { question: "self", operator: "=", answerBoolean: true },
+          ],
+        }),
+        question("blank", "string", {
+          enableWhen: [
+            { question: "", operator: "exists", answerBoolean: true },
+          ],
+        }),
+      ),
+    );
+    expect(paths(issues, "anvil.enableWhen.self")).toEqual([
+      "Questionnaire.item[0].enableWhen[0].question",
+    ]);
+    expect(paths(issues, "anvil.enableWhen.unknown-question")).toEqual([]);
+  });
+
+  it("accepts conditions that match each question type", () => {
+    const targets: Array<[string, string, unknown]> = [
+      ["decimal", "Decimal", 1.5],
+      ["integer", "Integer", 2],
+      ["date", "Date", "2020-01-01"],
+      ["dateTime", "DateTime", "2020-01-01T10:00:00Z"],
+      ["time", "Time", "10:00:00"],
+      ["string", "String", "a"],
+      ["text", "String", "a"],
+      ["url", "String", "http://example.org"],
+      ["quantity", "Quantity", { value: 1 }],
+      ["reference", "Reference", { reference: "Patient/1" }],
+    ];
+    const issues = validateQuestionnaire(
+      withItems(
+        ...targets.map(([type]) => question(type, type)),
+        question("dependent", "string", {
+          enableBehavior: "all",
+          enableWhen: targets.map(([type, answerType, value]) => ({
+            question: type,
+            operator: ["decimal", "integer"].includes(type) ? ">" : "=",
+            [`answer${answerType}`]: value,
+          })),
+        }),
+      ),
+    );
+    expect(issues.filter((i) => i.code.startsWith("anvil.enableWhen"))).toEqual(
+      [],
+    );
+    expect(allowedEnableWhenAnswerTypes("group")).toEqual([]);
+    expect(operatorsForAnswerType("Quantity")).toContain(">=");
+    expect(operatorsForAnswerType(undefined)).toEqual(["exists", "=", "!="]);
+  });
+
+  it("compares conditions on value set questions only for equality", () => {
+    const issues = validateQuestionnaire(
+      questionnaire({
+        contained: [
+          {
+            resourceType: "ValueSet",
+            id: "colors",
+            status: "active",
+            compose: {
+              include: [
+                { system: "http://example.org", concept: [{ code: "red" }] },
+              ],
+            },
+          },
+        ],
+        item: [
+          question("color", "choice", { answerValueSet: "#colors" }),
+          question("ordered", "string", {
+            enableWhen: [
+              {
+                question: "color",
+                operator: ">",
+                answerCoding: { system: "http://example.org", code: "blue" },
+              },
+            ],
+          }),
+          question("equal", "string", {
+            enableWhen: [
+              {
+                question: "color",
+                operator: "=",
+                answerCoding: { system: "http://example.org", code: "blue" },
+              },
+            ],
+          }),
+        ],
+      }),
+    );
+    expect(paths(issues, "anvil.enableWhen.operator")).toEqual([
+      "Questionnaire.item[1].enableWhen[0].operator",
+    ]);
+    expect(paths(issues, "anvil.enableWhen.no-such-option")).toEqual([
+      "Questionnaire.item[2].enableWhen[0].answerCoding",
+    ]);
+  });
+});
+
+describe("issue helpers", () => {
+  const issue = (severity: ValidationIssue["severity"], path: string) => ({
+    severity,
+    code: severity,
+    message: severity,
+    path,
+  });
+
+  it("sorts issues by severity and counts them", () => {
+    const issues = [
+      issue("info", "Questionnaire"),
+      issue("warning", "Questionnaire"),
+      issue("error", "Questionnaire"),
+    ];
+    expect(sortIssues(issues).map((i) => i.severity)).toEqual([
+      "error",
+      "warning",
+      "info",
+    ]);
+    expect(countIssues(issues)).toEqual({ error: 1, warning: 1, info: 1 });
+    expect(isValid(issues)).toBe(false);
+    expect(isValid(issues.slice(0, 2))).toBe(true);
+  });
+
+  it("locates issues on the questionnaire root without an item path", () => {
+    expect(itemFhirPath(undefined)).toBe("Questionnaire");
+    expect(issueIsAt(issue("error", "Questionnaire.status"), "status")).toBe(
+      true,
+    );
+    expect(issueIsAt(issue("error", "Questionnaire.status"), "title")).toBe(
+      false,
+    );
+  });
+});
+
+describe("FHIR helpers", () => {
+  it("reads, sets and removes extensions in place", () => {
+    const el: Element = {
+      extension: [
+        { url: "a", valueString: "1" },
+        { url: "b", valueInteger: 2 },
+        { url: "a", valueString: "3" },
+      ],
+    };
+    expect(
+      getExtensions(el, "a").map((extension) => extension.valueString),
+    ).toEqual(["1", "3"]);
+    expect(getExtensions(undefined, "a")).toEqual([]);
+
+    setExtensionValue(el, "b", "Decimal", 2.5);
+    expect(el.extension?.[1]).toEqual({ url: "b", valueDecimal: 2.5 });
+    setExtensionValue(el, "b", "Decimal", null);
+    setExtensionValue(el, "missing", "String", "");
+    expect(el.extension?.map((extension) => extension.url)).toEqual(["a", "a"]);
+    setExtensionValue(el, "c", "Boolean", false);
+    expect(el.extension?.[2]).toEqual({ url: "c", valueBoolean: false });
+    removeExtension(el, "c");
+
+    removeExtension(el, "a");
+    expect(el.extension).toBeUndefined();
+    removeExtension(el, "a");
+    expect(el).toEqual({});
+
+    const other: Element = { extension: [{ url: "keep", valueBoolean: true }] };
+    removeExtension(other, "a");
+    expect(other.extension).toEqual([{ url: "keep", valueBoolean: true }]);
+  });
+
+  it("lists and resolves contained value sets", () => {
+    const root = {
+      contained: [
+        { resourceType: "Library", id: "lib" },
+        { resourceType: "ValueSet", id: "vs" },
+      ],
+    };
+    expect(containedValueSets(root).map((c) => c.index)).toEqual([1]);
+    expect(resolveContained(root, "#lib")?.index).toBe(0);
+    expect(resolveContained(root, "#missing")).toBeUndefined();
+    expect(resolveContained({}, "#vs")).toBeUndefined();
+  });
+
+  it("reads codes from a value set expansion", () => {
+    const vs: ValueSet = {
+      resourceType: "ValueSet",
+      expansion: {
+        contains: [
+          {
+            system: "http://example.org",
+            code: "a",
+            display: "A",
+            contains: [{ code: "b" }, { system: "", code: "", display: "" }],
+          },
+          { display: "Abstract", contains: [{ code: "c", display: "C" }] },
+        ],
+      },
+    };
+    expect(valueSetCodings(vs)).toEqual([
+      { system: "http://example.org", code: "a", display: "A" },
+      { code: "b" },
+      { code: "c", display: "C" },
+    ]);
+  });
+
+  it("labels value sets by title, name or id", () => {
+    const vs = (extra: Partial<ValueSet>): ValueSet => ({
+      resourceType: "ValueSet",
+      ...extra,
+    });
+    expect(valueSetLabel(vs({ title: "Title", name: "Name" }))).toBe("Title");
+    expect(valueSetLabel(vs({ title: "", name: "Name" }))).toBe("Name");
+    expect(valueSetLabel(vs({ id: "vs-id" }))).toBe("vs-id");
+    expect(valueSetLabel(vs({}))).toBe("Untitled value set");
+  });
+
+  it("finds local references inside lists of canonicals", () => {
+    expect(
+      findLocalReferences(
+        {
+          compose: { include: [{ valueSet: ["http://example.org/vs", "#a"] }] },
+        },
+        "ValueSet",
+      ),
+    ).toEqual([{ ref: "#a", path: "ValueSet.compose.include[0].valueSet[1]" }]);
+  });
+
+  it("throws for missing values that the code requires", () => {
+    expect(defined(0, "zero")).toBe(0);
+    expect(() => defined(null, "a value")).toThrow(
+      "Expected a value to be defined",
+    );
+    expect(() => defined(undefined, "a value")).toThrow(
+      "Expected a value to be defined",
+    );
+  });
+});

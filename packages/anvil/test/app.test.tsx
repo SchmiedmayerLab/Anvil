@@ -23,6 +23,7 @@ import { persistStore, readStoredEditor } from "../src/storage";
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   window.localStorage.clear();
   vi.useRealTimers();
 });
@@ -51,12 +52,30 @@ describe("browser storage", () => {
       JSON.stringify({ version: 1, input: { ...stored, item: [null] } }),
     );
     expect(readStoredEditor("broken")).toBeUndefined();
+    window.localStorage.setItem("broken", "[]");
+    expect(readStoredEditor("broken")).toBeUndefined();
+    window.localStorage.setItem(
+      "broken",
+      JSON.stringify({ version: 2, input: stored }),
+    );
+    expect(readStoredEditor("broken")).toBeUndefined();
+  });
+
+  it("treats blocked storage as empty", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    expect(readStoredEditor("key")).toBeUndefined();
   });
 
   it("saves the questionnaire shortly after each change and stops when asked", () => {
     vi.useFakeTimers();
     const store = createEditorStore(stored);
     const stop = persistStore(store, "key", 100);
+    // Changing the language changes the state but not the document, so nothing is saved.
+    store.setLanguage("de");
+    vi.advanceTimersByTime(100);
+    expect(window.localStorage.getItem("key")).toBeNull();
     store.updateRoot((draft) => {
       draft.title = "Changed";
     });
@@ -126,6 +145,26 @@ describe("the app", () => {
     expect(screen.getByLabelText("Title")).toHaveProperty(
       "value",
       "Scoped questionnaire",
+    );
+  });
+
+  it("opens the bundled example when nothing is saved", () => {
+    render(<App />);
+    expect(screen.getAllByText("Wellbeing check-in").length).toBeGreaterThan(0);
+  });
+
+  it("saves changes in the browser shortly after they happen", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Renamed" },
+    });
+    expect(window.localStorage.getItem("anvil:document")).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(readStoredEditor("anvil:document")?.questionnaire().title).toBe(
+      "Renamed",
     );
   });
 
