@@ -15,6 +15,7 @@ import {
 import { choiceKeys } from "../fhir/values";
 import { ITEM_CONTROL_SYSTEM } from "../plugins/registry";
 import { type ItemControlDefinition } from "../plugins/types";
+import { withArticle } from "../text";
 import {
   itemIssue,
   type ValidationContext,
@@ -110,10 +111,6 @@ export const LIMIT_VALUE_TYPES: Partial<Record<QuestionnaireItemType, string>> =
     time: "Time",
     quantity: "Quantity",
   };
-
-/** The item type with "a" or "an" in front. */
-const withArticle = (type: string): string =>
-  `${/^[aeio]/i.test(type) ? "an" : "a"} ${type}`;
 
 /** min/max must use the item's own value type and min must not exceed max. */
 const validateLimits = (
