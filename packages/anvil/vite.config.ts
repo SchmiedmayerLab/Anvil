@@ -7,6 +7,7 @@
 //
 
 /// <reference types="vitest/config" />
+import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
@@ -28,7 +29,10 @@ export default defineConfig({
       provider: "v8",
       thresholds: { statements: 55.55, lines: 57.69 },
       include: ["src/**"],
-      reporter: ["text-summary", "lcov"],
+      reporter: [
+        "text-summary",
+        ["lcov", { projectRoot: resolve(import.meta.dirname, "../..") }],
+      ],
     },
   },
 });
