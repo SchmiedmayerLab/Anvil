@@ -26,6 +26,8 @@ import {
 import { FileActions } from "../src/FileActions";
 
 afterEach(() => {
+  // The clipboard mock is an own property that restoreAllMocks does not undo.
+  Reflect.deleteProperty(navigator, "clipboard");
   cleanup();
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -132,7 +134,17 @@ describe("new, download and copy", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const createObjectURL = vi.fn((_blob: Blob) => "blob:questionnaire");
     const revokeObjectURL = vi.fn();
+    const original = {
+      createObjectURL: Object.getOwnPropertyDescriptor(URL, "createObjectURL"),
+      revokeObjectURL: Object.getOwnPropertyDescriptor(URL, "revokeObjectURL"),
+    };
     Object.assign(URL, { createObjectURL, revokeObjectURL });
+    onTestFinished(() => {
+      for (const [name, descriptor] of Object.entries(original)) {
+        if (descriptor) Object.defineProperty(URL, name, descriptor);
+        else Reflect.deleteProperty(URL, name);
+      }
+    });
     const clicked: Array<{ download: string; href: string }> = [];
     const click = vi
       .spyOn(HTMLAnchorElement.prototype, "click")

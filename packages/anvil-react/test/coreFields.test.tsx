@@ -563,7 +563,10 @@ describe("answer fields", () => {
         name: "Convert to codes",
       }),
     );
-    expect(at(item("one").answerOption, 0).valueCoding?.code).toBeDefined();
+    expect(at(item("one").answerOption, 0).valueCoding).toMatchObject({
+      code: "yes",
+      display: "Yes",
+    });
     expect(notices()).toContain("Converted 1 option to codes");
 
     select("two");
@@ -1328,10 +1331,8 @@ describe("extension fields from plugins", () => {
     expect(extension(item("q"), "weight")?.valueDecimal).toBe(1.5);
 
     act(() => store.select(uid("s")));
-    expect(
-      store.getState().selection !== null &&
-        field("acme.weight").querySelector("input") !== null,
-    ).toBe(true);
+    expect(store.getState().selection).toBe(uid("s"));
+    expect(field("acme.weight").querySelector("input")).not.toBeNull();
     expect(
       defined(
         document.querySelector('[data-section="acme"]'),
