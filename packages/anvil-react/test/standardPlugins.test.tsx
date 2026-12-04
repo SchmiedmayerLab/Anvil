@@ -218,6 +218,22 @@ describe("item control field", () => {
     expect(item().extension).toBeUndefined();
   });
 
+  it("names the item type of a control that does not fit with its article", () => {
+    const fitLabel = (type: "integer" | "url", code: string) => {
+      const { inspector } = inspect(
+        questionnaire([{ linkId: "q", type, extension: [control(code)] }]),
+        "q",
+      );
+      const label = at(labels(select(inspector)), 1);
+      cleanup();
+      return label;
+    };
+    expect(fitLabel("integer", "check-box")).toBe(
+      "Check-box (does not fit an integer item)",
+    );
+    expect(fitLabel("url", "slider")).toBe("Slider (does not fit a url item)");
+  });
+
   it("keeps a current control that does not fit visible", () => {
     const { inspector } = inspect(
       questionnaire([
