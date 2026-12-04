@@ -44,6 +44,7 @@ const isBundleText = (text: string): boolean => {
     return false;
   }
 };
+
 const lineEnding = /\r\n?|\n/;
 
 const textareaText = (source: string): string => source.replace(/\r\n?/g, "\n");
