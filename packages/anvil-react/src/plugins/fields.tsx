@@ -156,22 +156,36 @@ const ExtensionValueEditor = ({
       valueType === "Coding" ?
         (raw as Coding | undefined)
       : (raw as CodeableConcept | undefined)?.coding?.[0];
-    const current =
-      coding ? `${coding.system ?? ""}|${coding.code ?? ""}` : undefined;
+    // Codings may share a system and code and differ only in display, so each
+    // option is selected by its position. A stored coding selects the option
+    // with the same display if there is one, or else the first with its code.
+    // Options of a Coding or CodeableConcept field are Codings.
+    const codings = options as ReadonlyArray<Coding & { label?: string }>;
+    let current: string | undefined;
+    if (coding) {
+      const sameCode = (o: Coding) =>
+        (o.system ?? "") === (coding.system ?? "") &&
+        (o.code ?? "") === (coding.code ?? "");
+      const exact = codings.findIndex(
+        (o) => sameCode(o) && (o.display ?? "") === (coding.display ?? ""),
+      );
+      const match = exact >= 0 ? exact : codings.findIndex(sameCode);
+      current =
+        match >= 0 ?
+          String(match)
+        : `${coding.system ?? ""}|${coding.code ?? ""}`;
+    }
     input = (
       <Select
         id={id}
         value={current}
         emptyLabel="(none)"
-        options={options.map((o) => ({
-          value: optionKey(o),
+        options={codings.map((o, position) => ({
+          value: String(position),
           label: optionLabel(o),
         }))}
         onChange={(key) => {
-          // Options of a Coding or CodeableConcept field are Codings.
-          const o: (Coding & { label?: string }) | undefined = options.find(
-            (x) => optionKey(x) === key,
-          );
+          const o = key === undefined ? undefined : codings[Number(key)];
           if (!o) {
             set(undefined);
             return;
