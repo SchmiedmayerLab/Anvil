@@ -33,7 +33,7 @@ import {
 } from "../src";
 import { defined } from "../src/assert";
 import { FOCUS_TEXT_EVENT } from "../src/plugins/core/generalFields";
-import { at, query } from "./helpers";
+import { at, doNothing, query } from "./helpers";
 
 afterEach(cleanup);
 
@@ -1281,20 +1281,20 @@ describe("extension fields from plugins", () => {
       "",
       "Labelled",
     ]);
-    change(coding, "https://s|a");
+    change(coding, "0");
     expect(extension(item("q"), "coding")?.valueCoding).toEqual({
       system: "https://s",
       code: "a",
       display: "Alpha",
     });
-    expect((coding as HTMLSelectElement).value).toBe("https://s|a");
-    change(coding, "https://s|");
+    expect((coding as HTMLSelectElement).value).toBe("0");
+    change(coding, "2");
     expect(extension(item("q"), "coding")?.valueCoding).toEqual({
       system: "https://s",
       display: "Display only",
     });
-    expect((coding as HTMLSelectElement).value).toBe("https://s|");
-    change(coding, "|b");
+    expect((coding as HTMLSelectElement).value).toBe("2");
+    change(coding, "1");
     expect(extension(item("q"), "coding")?.valueCoding).toEqual({ code: "b" });
     change(coding, "");
     expect(extension(item("q"), "coding")).toBeUndefined();
@@ -1302,11 +1302,83 @@ describe("extension fields from plugins", () => {
     const concept = within(field("acme.concept")).getByLabelText(
       "Concept choice",
     );
-    change(concept, "https://s|x");
+    change(concept, "0");
     expect(extension(item("q"), "concept")?.valueCodeableConcept).toEqual({
       coding: [{ system: "https://s", code: "x", display: "Ex" }],
     });
-    expect((concept as HTMLSelectElement).value).toBe("https://s|x");
+    expect((concept as HTMLSelectElement).value).toBe("0");
+  });
+
+  it("keeps codings that share a system and an empty code apart", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(doNothing);
+    try {
+      const { select, field, item, store } = setup(
+        {
+          resourceType: "Questionnaire",
+          status: "draft",
+          item: [
+            {
+              linkId: "q",
+              type: "integer",
+              extension: [
+                { url: url("coding"), valueCoding: { system: "https://s" } },
+                {
+                  url: url("concept"),
+                  valueCodeableConcept: {
+                    coding: [
+                      { system: "https://s", code: "x", display: "Other" },
+                    ],
+                  },
+                },
+              ],
+            },
+          ],
+        },
+        [plugin],
+      );
+      select("q");
+      const coding = () =>
+        within(field("acme.coding")).getByLabelText<HTMLSelectElement>(
+          "Coding choice",
+        );
+      // The stored coding without a display selects the option without one.
+      expect(coding().value).toBe("3");
+
+      change(coding(), "2");
+      expect(extension(item("q"), "coding")?.valueCoding).toEqual({
+        system: "https://s",
+        display: "Display only",
+      });
+      expect(coding().value).toBe("2");
+      change(coding(), "3");
+      expect(extension(item("q"), "coding")?.valueCoding).toEqual({
+        system: "https://s",
+      });
+      expect(coding().value).toBe("3");
+      act(() => store.undo());
+      expect(coding().value).toBe("2");
+      expect(options(coding())).toEqual([
+        "(none)",
+        "Alpha",
+        "b",
+        "Display only",
+        "",
+        "Labelled",
+      ]);
+
+      // A display that no option has still selects the option with the same code.
+      expect(
+        within(field("acme.concept")).getByLabelText<HTMLSelectElement>(
+          "Concept choice",
+        ).value,
+      ).toBe("0");
+
+      expect(
+        error.mock.calls.filter((call) => String(call[0]).includes("same key")),
+      ).toEqual([]);
+    } finally {
+      error.mockRestore();
+    }
   });
 
   it("edits plain values, booleans and computed value types", () => {
