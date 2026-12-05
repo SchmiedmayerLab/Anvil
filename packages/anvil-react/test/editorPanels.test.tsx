@@ -436,6 +436,13 @@ describe("issues panel", () => {
     ).toContain("Questionnaire.item[1].text");
     fireEvent.click(panel.getByRole("button", { name: /Check Mood/ }));
     expect(store.getState().selection).toBe(uid(0));
+    // The location and the code stay separate words in the text.
+    expect(
+      query(
+        panel.getByRole("button", { name: /Check Mood/ }),
+        ".anvil-issue-where",
+      ).textContent,
+    ).toBe("mood test.item");
 
     act(() =>
       store.updateRoot((d) => {
