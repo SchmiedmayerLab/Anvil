@@ -12,7 +12,8 @@ export * from "./fhir/constants";
 export * from "./fhir/values";
 export * from "./fhir/extensions";
 export * from "./fhir/valueSets";
-export { isObject } from "./json";
+export { isObject, preservesDecimal } from "./json";
+export { copyJsonValue } from "./json/source";
 
 // Document model, tree operations, import and export
 export * from "./document/model";

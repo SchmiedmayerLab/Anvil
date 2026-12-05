@@ -14,6 +14,9 @@ import {
   type Attachment,
   type Coding,
   FHIR_PATTERNS,
+  isObject,
+  parseJsonForObjectEdit,
+  preservesDecimal,
   type Quantity,
   type Reference,
   type ValidationIssue,
@@ -26,6 +29,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
+import { useSourceBacked } from "../store/context";
 
 export const cx = (
   ...classes: Array<string | false | null | undefined>
@@ -197,7 +201,11 @@ export interface NumberInputProps {
 }
 
 /** A number input that tolerates half-typed values like "-" or "1." without losing them. */
-export const NumberInput = ({
+export const NumberInput = (props: NumberInputProps) => (
+  <NumericInput {...props} />
+);
+
+const NumericInput = ({
   id,
   value,
   onChange,
@@ -207,8 +215,9 @@ export const NumberInput = ({
   step,
   placeholder,
   disabled,
+  keepInvalidText,
   ...rest
-}: NumberInputProps) => {
+}: NumberInputProps & { keepInvalidText?: boolean }) => {
   const [draft, setDraft] = useState(value === undefined ? "" : String(value));
   const [shown, setShown] = useState(value);
   // Adopt outside changes (undo, import) unless the draft already means the same number.
@@ -218,14 +227,22 @@ export const NumberInput = ({
       setDraft(value === undefined ? "" : String(value));
   }
   const parsed = draft.trim() === "" ? undefined : Number(draft);
+  const rounded =
+    parsed !== undefined &&
+    Number.isFinite(parsed) &&
+    !preservesDecimal(draft.trim(), parsed);
   const invalid =
     parsed !== undefined &&
-    (!Number.isFinite(parsed) || (integer && !Number.isInteger(parsed)));
+    (!Number.isFinite(parsed) ||
+      rounded ||
+      (integer && !Number.isInteger(parsed)));
+  const numberMessage =
+    integer ? "Enter a whole number" : "Enter a finite number";
   return (
     <>
       <input
         id={id}
-        type="number"
+        type={keepInvalidText ? "text" : "number"}
         inputMode={integer ? "numeric" : "decimal"}
         className={cx("anvil-input", invalid && "anvil-invalid")}
         value={draft}
@@ -239,10 +256,11 @@ export const NumberInput = ({
         onChange={(event) => {
           setDraft(event.target.value);
           const raw = event.target.value.trim();
-          if (raw === "") onChange(undefined);
+          if (raw === "" && !event.target.validity.badInput)
+            onChange(undefined);
           else {
             const n = Number(raw);
-            if (Number.isFinite(n) && (!integer || Number.isInteger(n)))
+            if (preservesDecimal(raw, n) && (!integer || Number.isInteger(n)))
               onChange(n);
           }
         }}
@@ -253,7 +271,10 @@ export const NumberInput = ({
             {
               severity: "error",
               code: "input",
-              message: integer ? "Enter a whole number" : "Enter a number",
+              message:
+                rounded ?
+                  "This number would lose precision. Enter it in the full JSON panel."
+                : numberMessage,
               path: "",
             },
           ]}
@@ -460,14 +481,14 @@ export const CodingInput = ({
   compact,
 }: {
   value: Coding | undefined;
-  onChange: (value: Coding | undefined) => void;
+  onChange: (value: Coding | undefined, member: string) => void;
   compact?: boolean;
 }) => {
   const set = (key: "system" | "code" | "display", v: string | undefined) => {
     const next: Coding = { ...value };
     if (v === undefined) Reflect.deleteProperty(next, key);
     else next[key] = v;
-    onChange(Object.keys(next).length ? next : undefined);
+    onChange(Object.keys(next).length ? next : undefined, key);
   };
   return (
     <div className={cx("anvil-coding", compact && "anvil-coding-compact")}>
@@ -500,7 +521,7 @@ const QuantityInput = ({
   onChange,
 }: {
   value: Quantity | undefined;
-  onChange: (v: Quantity | undefined) => void;
+  onChange: (v: Quantity | undefined, member: string) => void;
 }) => {
   const set = <K extends "value" | "unit" | "system" | "code">(
     key: K,
@@ -509,11 +530,12 @@ const QuantityInput = ({
     const next: Quantity = { ...value };
     if (v === undefined) Reflect.deleteProperty(next, key);
     else next[key] = v;
-    onChange(Object.keys(next).length ? next : undefined);
+    onChange(Object.keys(next).length ? next : undefined, key);
   };
   return (
     <div className="anvil-coding">
-      <NumberInput
+      <NumericInput
+        keepInvalidText
         aria-label="Value"
         placeholder="value"
         value={value?.value}
@@ -540,13 +562,13 @@ const ReferenceInput = ({
   onChange,
 }: {
   value: Reference | undefined;
-  onChange: (v: Reference | undefined) => void;
+  onChange: (v: Reference | undefined, member: string) => void;
 }) => {
   const set = (key: "reference" | "display", v: string | undefined) => {
     const next: Reference = { ...value };
     if (v === undefined) Reflect.deleteProperty(next, key);
     else next[key] = v;
-    onChange(Object.keys(next).length ? next : undefined);
+    onChange(Object.keys(next).length ? next : undefined, key);
   };
   return (
     <div className="anvil-coding">
@@ -571,13 +593,13 @@ const AttachmentInput = ({
   onChange,
 }: {
   value: Attachment | undefined;
-  onChange: (v: Attachment | undefined) => void;
+  onChange: (v: Attachment | undefined, member: string) => void;
 }) => {
   const set = (key: "contentType" | "url" | "title", v: string | undefined) => {
     const next: Attachment = { ...value };
     if (v === undefined) Reflect.deleteProperty(next, key);
     else next[key] = v;
-    onChange(Object.keys(next).length ? next : undefined);
+    onChange(Object.keys(next).length ? next : undefined, key);
   };
   return (
     <div className="anvil-coding">
@@ -633,9 +655,28 @@ export interface ValueInputProps {
   /** A `value[x]` suffix, e.g. "Integer" or "Coding". */
   type: string;
   value: unknown;
-  onChange: (value: unknown) => void;
+  onChange: (value: unknown, editedMember?: string) => void;
   "aria-label"?: string;
 }
+
+/** Apply a compound input's named edit to the current draft member. */
+export const applyValueEdit = (
+  target: Record<string, unknown>,
+  key: string,
+  value: unknown,
+  member?: string,
+): void => {
+  const current = target[key];
+  if (member === undefined || !isObject(current)) {
+    if (value === undefined) Reflect.deleteProperty(target, key);
+    else target[key] = value;
+    return;
+  }
+  const next = isObject(value) ? value[member] : undefined;
+  if (next === undefined) Reflect.deleteProperty(current, member);
+  else current[member] = next;
+  if (Object.keys(current).length === 0) Reflect.deleteProperty(target, key);
+};
 
 /** An input for any FHIR value type that appears in `value[x]` / `answer[x]` / `initial[x]`. */
 export const ValueInput = ({
@@ -725,7 +766,20 @@ export const ValueInput = ({
 };
 
 /** Edit an arbitrary JSON value as text; applies when the text parses. */
-export const JsonValueInput = ({
+export const JsonValueInput = (props: {
+  value: unknown;
+  onChange: (value: unknown) => void;
+  rows?: number;
+}) => {
+  const sourceBacked = useSourceBacked();
+  return sourceBacked ?
+      <p className="anvil-field-hint">
+        Edit this value in the full JSON panel to preserve its source text.
+      </p>
+    : <ObjectJsonInput {...props} />;
+};
+
+const ObjectJsonInput = ({
   value,
   onChange,
   rows = 4,
@@ -742,7 +796,8 @@ export const JsonValueInput = ({
     setShown(value);
     let same = false;
     try {
-      same = JSON.stringify(JSON.parse(text)) === JSON.stringify(value);
+      same =
+        JSON.stringify(parseJsonForObjectEdit(text)) === JSON.stringify(value);
     } catch {
       // an unparsable draft is replaced by the new outside value
     }
@@ -761,7 +816,7 @@ export const JsonValueInput = ({
         onChange={(event) => {
           setText(event.target.value);
           try {
-            const parsed: unknown = JSON.parse(event.target.value);
+            const parsed = parseJsonForObjectEdit(event.target.value);
             setError(undefined);
             onChange(parsed);
           } catch (err) {
