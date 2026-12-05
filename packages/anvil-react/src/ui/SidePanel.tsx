@@ -25,6 +25,7 @@ import { type SidePanelDefinition } from "../host";
 import { Preview } from "../preview/Preview";
 import { useEditor, useEditorState, useValidation } from "../store/context";
 import { Button, cx, IconButton, IssueMessages } from "./controls";
+import { FlowPanel } from "./FlowPanel";
 
 export const copyText = async (text: string): Promise<boolean> => {
   try {
@@ -388,6 +389,7 @@ export const SidePanel = ({
   const tabs: Array<{ id: string; label: string; badge?: number }> = [
     { id: "preview", label: "Preview" },
     ...(showJsonPanel ? [{ id: "json", label: "JSON" }] : []),
+    { id: "flow", label: "Flow" },
     { id: "issues", label: "Issues", badge: counts.error + counts.warning },
     ...panels.map((panel) => ({ id: panel.id, label: panel.label })),
   ];
@@ -429,6 +431,7 @@ export const SidePanel = ({
       <div className="anvil-tab-body" role="tabpanel">
         {tab === "preview" && <Preview />}
         {showJsonPanel && tab === "json" && <JsonPanel />}
+        {tab === "flow" && <FlowPanel />}
         {tab === "issues" && <IssuesPanel />}
         {hostPanel?.render({ store })}
       </div>

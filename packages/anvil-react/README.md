@@ -89,18 +89,21 @@ Validator plugins stay synchronous and run locally on every change.
 Set `showJsonPanel={false}` when the host provides its own full-document JSON editor.
 Disabling the built-in JSON panel while it is open closes it and discards any unapplied JSON draft.
 
+The built-in tabs are Preview, JSON, Flow and Issues, with the ids `preview`, `json`, `flow` and `issues`, so host panels need other ids.
+Flow lists every item in document order with its conditions, draws an edge from each referenced question to the condition, and marks conditions on missing or later items and items that it finds can never be shown.
+Selecting a row selects its item in the outline and the inspector.
 A host can render a side panel and select items through the store.
 
 ```tsx
-const graphPanel: SidePanelDefinition = {
-  id: "graph",
-  label: "Graph",
+const reviewPanel: SidePanelDefinition = {
+  id: "review",
+  label: "Review",
   render: ({ store }) => (
-    <BranchingGraph onSelect={(itemPath) => store.selectPath(itemPath)} />
+    <ReviewNotes onSelect={(itemPath) => store.selectPath(itemPath)} />
   ),
 };
 
-<AnvilEditor store={store} sidePanels={[graphPanel]} />;
+<AnvilEditor store={store} sidePanels={[reviewPanel]} />;
 ```
 
 ## Plugins
