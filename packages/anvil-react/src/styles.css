@@ -205,6 +205,11 @@
   min-width: 0;
 }
 
+/* Separates host content at the start of the toolbar, such as a brand, from the title. */
+.anvil-toolbar-start {
+  column-gap: 12px;
+}
+
 .anvil-toolbar-end {
   margin-left: auto;
 }
@@ -214,14 +219,6 @@
   height: 20px;
   margin: 0 6px;
   background: var(--anvil-border);
-}
-
-.anvil-brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-right: 12px;
-  font-weight: 650;
 }
 
 .anvil-doc-title {
@@ -1248,6 +1245,9 @@ textarea.anvil-input {
 }
 
 .anvil-issue-where {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
   font-size: 12px;
   color: var(--anvil-muted);
   overflow-wrap: anywhere;

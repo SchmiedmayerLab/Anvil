@@ -803,7 +803,13 @@ describe("toolbar", () => {
         }}
       />,
     );
-    expect(screen.getByText("Brand")).toBeTruthy();
+    // The brand and the title share the start group, which spaces them apart.
+    expect(screen.getByText("Brand").parentElement).toBe(
+      document.querySelector(".anvil-doc-title")?.parentElement,
+    );
+    expect(screen.getByText("Brand").parentElement?.classList).toContain(
+      "anvil-toolbar-start",
+    );
     expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
   });
 });
