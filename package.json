@@ -52,6 +52,8 @@
     "audit:production": "node scripts/audit-dependencies.mjs production",
     "audit:signatures": "npm audit signatures",
     "configure:trusted-publishing": "node scripts/configure-trusted-publishing.mjs",
+    "prescreenshots": "npm run build:libraries",
+    "screenshots": "npm run screenshots -w anvil",
     "pages:build": "npm run build && node scripts/prepare-pages.mjs",
     "validate": "npm run build && npm run format:check && npm --ignore-scripts run lint:ci && npm run analyze && npm --ignore-scripts run typecheck && npm --ignore-scripts test && npm run pack:check && npm run pack:lint && npm run audit"
   },
@@ -98,7 +100,8 @@
       "packages/anvil": {
         "project": [
           "src/**/*.{ts,tsx}",
-          "test/**/*.{ts,tsx}"
+          "test/**/*.{ts,tsx}",
+          "e2e/**/*.ts"
         ]
       }
     }
