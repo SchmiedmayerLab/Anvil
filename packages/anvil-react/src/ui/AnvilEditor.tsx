@@ -15,7 +15,15 @@ import {
   type HistoryStep,
   type Questionnaire,
 } from "@schmiedmayerlab/anvil-core";
-import { Braces, PanelRight, Play, Redo2, Undo2, X } from "lucide-react";
+import {
+  Braces,
+  PanelRight,
+  Play,
+  Redo2,
+  Undo2,
+  Workflow,
+  X,
+} from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -104,7 +112,7 @@ const noticeDuration = (kind: Notice["kind"], options: NoticeOptions) => {
   return options.action ? 5000 : 3500;
 };
 
-/** The editor: toolbar, outline, inspector, and preview / JSON / issues panel. */
+/** The editor: toolbar, outline, inspector, and preview / JSON / flow / issues panel. */
 export const AnvilEditor = ({
   store,
   plugins = defaultPlugins,
@@ -270,7 +278,7 @@ const EditorLayout = ({
   sidePanels: readonly SidePanelDefinition[];
 }) => {
   const { store } = useEditor();
-  // Closed at first: the preview, JSON and issues open on demand.
+  // Closed at first: the preview, JSON, flow and issues open on demand.
   const [side, setSide] = useState<SideState>({ open: false, tab: "preview" });
   if (!showJsonPanel && side.tab === "json")
     setSide({ open: false, tab: "preview" });
@@ -390,6 +398,14 @@ const Toolbar = ({
             onToggle={onToggleSide}
           />
         )}
+        <PanelToggle
+          tab="flow"
+          icon={Workflow}
+          label="Flow"
+          hint="Show which questions depend on which answers"
+          side={side}
+          onToggle={onToggleSide}
+        />
         {sidePanels.map((panel) => (
           <PanelToggle
             key={panel.id}
