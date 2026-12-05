@@ -9,15 +9,34 @@
 name: Deploy to GitHub Pages
 
 on:
-  workflow_call:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
 
 concurrency:
   group: pages-deployment
   cancel-in-progress: false
 
 jobs:
+  validate-tag:
+    uses: ./.github/workflows/validate-release-tag.yml
+
+  build-and-test:
+    name: Build and Test
+    if: github.event.release.prerelease == false
+    needs: validate-tag
+    uses: ./.github/workflows/build-and-test.yml
+    permissions:
+      contents: read
+      pull-requests: read
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
   build-and-deploy:
     name: Build and Deploy to GitHub Pages
+    needs: build-and-test
     uses: SchmiedmayerLab/.github/.github/workflows/npm-pages.yml@v0.5
     permissions:
       contents: read

@@ -126,7 +126,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      COVERAGE_FILES: packages/anvil-core/coverage/lcov.info,packages/anvil/coverage/lcov.info
+      COVERAGE_FILES: "packages/anvil-core/coverage/lcov.info,\
+        packages/anvil-react/coverage/lcov.info,\
+        packages/anvil/coverage/lcov.info"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7

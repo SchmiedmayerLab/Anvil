@@ -220,7 +220,7 @@ export const diffDocuments = (
   }
 
   return {
-    root: diffElements(before.data, after.data),
+    root: diffElements(before.root, after.root),
     added,
     removed,
     moved: [...moved],
@@ -363,8 +363,8 @@ export const describeChange = (
     const index = indices.size === 1 ? [...indices][0] : undefined;
     const resource =
       index === undefined ? undefined : (
-        (after.data.contained?.[Number(index)] ??
-        before.data.contained?.[Number(index)])
+        (after.root.contained?.[Number(index)] ??
+        before.root.contained?.[Number(index)])
       );
     if (
       change.root.elements.length === 1 &&
@@ -476,7 +476,7 @@ const showsChangedContained = (
   doc: EditorDocument,
 ): boolean => {
   if (!item || paths.length === 0) return false;
-  const contained = Array.isArray(doc.data.contained) ? doc.data.contained : [];
+  const contained = Array.isArray(doc.root.contained) ? doc.root.contained : [];
   const referenced = new Set(
     findLocalReferences(item.data, "")
       .map((r) =>

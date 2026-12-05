@@ -1,0 +1,663 @@
+//
+// This source file is part of the Anvil open-source project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
+//
+// SPDX-License-Identifier: MIT
+//
+
+import {
+  createRegistry,
+  describeChange,
+  type EditorDocument,
+  type EditorStore,
+  focusOfChange,
+  type HistoryStep,
+  type Questionnaire,
+  toQuestionnaire,
+} from "@schmiedmayerlab/anvil-core";
+import { Braces, PanelRight, Play, Redo2, Undo2, X } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
+import { type ExternalIssues, type SidePanelDefinition } from "../host";
+import { corePlugin } from "../plugins/core";
+import { standardExtensionsPlugin } from "../plugins/standard";
+import { type Plugin, type Registry } from "../plugins/types";
+import {
+  EditorProvider,
+  useEditor,
+  useEditorState,
+  useValidation,
+  type ConfirmOptions,
+  type Notice,
+  type NoticeOptions,
+} from "../store/context";
+import { Button, cx, IconButton } from "./controls";
+import { PaneBoundary } from "./ErrorBoundary";
+import { FlashContext, type Flash } from "./flash";
+import { Inspector } from "./Inspector";
+import { Outline } from "./Outline";
+import { SidePanel } from "./SidePanel";
+
+/** The plugins every editor starts from: the FHIR elements and the common FHIR and SDC extensions. */
+export const defaultPlugins: readonly Plugin[] = [
+  corePlugin,
+  standardExtensionsPlugin,
+];
+
+export interface AnvilEditorProps {
+  /** The store that holds the questionnaire. The host creates and owns it. */
+  store: EditorStore;
+  /** Every plugin of the editor, in order. Default: `defaultPlugins`. */
+  plugins?: readonly Plugin[];
+  /** Called with the current questionnaire after every change of the document. */
+  onChange?: (questionnaire: Questionnaire) => void;
+  /**
+   * Findings computed outside the editor. They show next to local findings
+   * while `revision` matches the store's revision, and are hidden as stale
+   * as soon as the document changes.
+   */
+  externalIssues?: ExternalIssues;
+  /** Extra side panel tabs, after the built-in ones. */
+  sidePanels?: readonly SidePanelDefinition[];
+  /** Content at the start and the end of the toolbar, such as a brand or host actions. */
+  toolbar?: { start?: ReactNode; end?: ReactNode };
+  className?: string;
+}
+
+const isTextEntry = (el: Element | null): boolean => {
+  if (!el) return false;
+  if (
+    el instanceof HTMLTextAreaElement ||
+    (el as HTMLElement).isContentEditable
+  )
+    return true;
+  if (el instanceof HTMLInputElement)
+    return ![
+      "checkbox",
+      "radio",
+      "button",
+      "submit",
+      "reset",
+      "range",
+      "color",
+      "file",
+      "image",
+    ].includes(el.type);
+  return false;
+};
+
+const NO_PANELS: readonly SidePanelDefinition[] = [];
+
+/** How long a notice stays: errors longest, notices with an action long enough to use it. */
+const noticeDuration = (kind: Notice["kind"], options: NoticeOptions) => {
+  if (kind === "error") return 8000;
+  return options.action ? 5000 : 3500;
+};
+
+/** The editor: toolbar, outline, inspector, and preview / JSON / issues panel. */
+export const AnvilEditor = ({
+  store,
+  plugins = defaultPlugins,
+  onChange,
+  externalIssues,
+  sidePanels = NO_PANELS,
+  toolbar,
+  className,
+}: AnvilEditorProps) => {
+  const registry = useMemo(() => createRegistry(plugins), [plugins]);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const nextNoticeRef = useRef(1);
+  const notify = useCallback(
+    (kind: Notice["kind"], message: string, options: NoticeOptions = {}) => {
+      const id = nextNoticeRef.current++;
+      setNotices((n) => [
+        ...n.filter((x) => !options.key || x.key !== options.key).slice(-3),
+        { ...options, id, kind, message },
+      ]);
+      setTimeout(
+        () => setNotices((n) => n.filter((x) => x.id !== id)),
+        noticeDuration(kind, options),
+      );
+    },
+    [],
+  );
+  // One confirmation at a time; a new one answers an open one with "no".
+  const [confirmation, setConfirmation] = useState<ConfirmOptions | null>(null);
+  const pendingConfirmRef = useRef<((ok: boolean) => void) | null>(null);
+  const confirm = useCallback(
+    (options: ConfirmOptions) =>
+      new Promise<boolean>((resolve) => {
+        pendingConfirmRef.current?.(false);
+        pendingConfirmRef.current = resolve;
+        setConfirmation(options);
+      }),
+    [],
+  );
+  const settleConfirm = (ok: boolean) => {
+    pendingConfirmRef.current?.(ok);
+    pendingConfirmRef.current = null;
+    setConfirmation(null);
+  };
+  const context = useMemo(
+    () => ({ store, registry, notify, confirm, externalIssues }),
+    [store, registry, notify, confirm, externalIssues],
+  );
+
+  // After an undo or redo: select what changed, highlight it, and say what it was.
+  const [flash, setFlash] = useState<Flash | null>(null);
+  useEffect(() => {
+    let last = store.getState().lastHistoryMove?.id;
+    return store.subscribe(() => {
+      const move = store.getState().lastHistoryMove;
+      if (!move || move.id === last) return;
+      last = move.id;
+      const focus = focusOfChange(
+        move.from,
+        move.to,
+        store.getState().selection,
+      );
+      if (
+        focus.select !== undefined &&
+        focus.select !== store.getState().selection
+      )
+        store.select(focus.select);
+      setFlash({
+        id: move.id,
+        uid: focus.select,
+        elements: focus.elements,
+        extensionUrls: focus.extensionUrls,
+        paths: focus.paths,
+        rows: focus.rows,
+      });
+      const n = move.steps.length;
+      const [first] = move.steps;
+      const what =
+        n === 1 && first ? describeStep(first, registry) : `${n} changes`;
+      const undo = move.kind === "undo";
+      notify("info", `${undo ? "Undid" : "Redid"}: ${what}`, {
+        key: "history",
+        action: {
+          label: undo ? "Redo" : "Undo",
+          run: () => (undo ? store.redo(n) : store.undo(n)),
+        },
+      });
+    });
+  }, [store, registry, notify]);
+
+  // Report document changes.
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  });
+  useEffect(() => {
+    let last = store.getState().document;
+    return store.subscribe(() => {
+      const doc = store.getState().document;
+      if (doc === last) return;
+      last = doc;
+      onChangeRef.current?.(toQuestionnaire(doc));
+    });
+  }, [store]);
+
+  return (
+    <EditorProvider value={context}>
+      <FlashContext value={flash}>
+        <EditorLayout
+          toolbar={toolbar}
+          sidePanels={sidePanels}
+          className={className}
+        />
+      </FlashContext>
+      <div className="anvil-notices" role="status" aria-live="polite">
+        {notices.map((n) => {
+          const { action } = n;
+          const dismiss = () =>
+            setNotices((list) => list.filter((x) => x.id !== n.id));
+          return (
+            <div
+              key={n.id}
+              className={cx("anvil-notice", `anvil-notice-${n.kind}`)}
+            >
+              <span>{n.message}</span>
+              {action && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    action.run();
+                    dismiss();
+                  }}
+                >
+                  {action.label}
+                </Button>
+              )}
+              <IconButton icon={X} label="Dismiss" onClick={dismiss} />
+            </div>
+          );
+        })}
+      </div>
+      {confirmation && (
+        <ConfirmDialog options={confirmation} onSettle={settleConfirm} />
+      )}
+    </EditorProvider>
+  );
+};
+
+interface SideState {
+  open: boolean;
+  tab: string;
+}
+
+const EditorLayout = ({
+  toolbar,
+  sidePanels,
+  className,
+}: Pick<AnvilEditorProps, "toolbar" | "className"> & {
+  sidePanels: readonly SidePanelDefinition[];
+}) => {
+  const { store } = useEditor();
+  // Closed at first: the preview, JSON and issues open on demand.
+  const [side, setSide] = useState<SideState>({ open: false, tab: "preview" });
+  /** Show `tab`, or close the panel when that tab is already showing. */
+  const toggleSide = (tab: string) =>
+    setSide((s) =>
+      s.open && s.tab === tab ? { ...s, open: false } : { open: true, tab },
+    );
+
+  // Undo / redo shortcuts for the document. They apply when focus is in the editor (or
+  // nowhere), but not in a text field, which keeps the browser's own undo for its text.
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const target = event.target instanceof Element ? event.target : null;
+      const inEditor =
+        !target ||
+        target === document.body ||
+        target === document.documentElement ||
+        !!rootRef.current?.contains(target);
+      if (!inEditor || isTextEntry(target)) return;
+      const key = event.key.toLowerCase();
+      if (key === "z" && !event.shiftKey) store.undo();
+      else if ((key === "z" && event.shiftKey) || key === "y") store.redo();
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [store]);
+
+  return (
+    <div ref={rootRef} className={cx("anvil-editor", className)}>
+      <Toolbar
+        start={toolbar?.start}
+        end={toolbar?.end}
+        side={side}
+        sidePanels={sidePanels}
+        onToggleSide={toggleSide}
+      />
+      <div className={cx("anvil-main", !side.open && "anvil-side-closed")}>
+        <PaneBoundary name="The outline">
+          <Outline />
+        </PaneBoundary>
+        <PaneBoundary name="The inspector">
+          <Inspector />
+        </PaneBoundary>
+        {side.open && (
+          <PaneBoundary name="This panel">
+            <SidePanel
+              tab={side.tab}
+              panels={sidePanels}
+              onTab={(tab) => setSide({ open: true, tab })}
+              onClose={() => setSide((s) => ({ ...s, open: false }))}
+            />
+          </PaneBoundary>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const Toolbar = ({
+  start,
+  end,
+  side,
+  sidePanels,
+  onToggleSide,
+}: {
+  start: ReactNode;
+  end: ReactNode;
+  side: SideState;
+  sidePanels: readonly SidePanelDefinition[];
+  onToggleSide: (tab: string) => void;
+}) => {
+  const canUndo = useEditorState((s) => s.canUndo);
+  const canRedo = useEditorState((s) => s.canRedo);
+  const title = useEditorState(
+    (s) => s.document.root.title ?? s.document.root.name,
+  );
+  const { counts } = useValidation();
+
+  return (
+    <header className="anvil-toolbar">
+      <div className="anvil-toolbar-group">
+        {start}
+        <span className="anvil-doc-title" title={title}>
+          {title === undefined || title === "" ? "Untitled" : title}
+        </span>
+      </div>
+      <div className="anvil-toolbar-group">
+        <HistoryButton kind="undo" enabled={canUndo} />
+        <HistoryButton kind="redo" enabled={canRedo} />
+        {end}
+      </div>
+      <div className="anvil-toolbar-group anvil-toolbar-end">
+        <PanelToggle
+          tab="preview"
+          icon={Play}
+          label="Preview"
+          hint="Try the questionnaire as a respondent would"
+          side={side}
+          onToggle={onToggleSide}
+        />
+        <PanelToggle
+          tab="json"
+          icon={Braces}
+          label="JSON"
+          hint="Show the questionnaire's FHIR JSON"
+          side={side}
+          onToggle={onToggleSide}
+        />
+        {sidePanels.map((panel) => (
+          <PanelToggle
+            key={panel.id}
+            tab={panel.id}
+            icon={panel.icon ?? PanelRight}
+            label={panel.label}
+            hint={panel.label}
+            side={side}
+            onToggle={onToggleSide}
+          />
+        ))}
+        <button
+          type="button"
+          className={cx("anvil-status", statusClass(counts))}
+          aria-pressed={side.open && side.tab === "issues"}
+          title={
+            side.open && side.tab === "issues" ?
+              "Hide the issues"
+            : "Show the issues"
+          }
+          onClick={() => onToggleSide("issues")}
+        >
+          {counts.error === 0 && counts.warning === 0 ?
+            "Valid"
+          : [
+              counts.error &&
+                `${counts.error} error${counts.error === 1 ? "" : "s"}`,
+              counts.warning &&
+                `${counts.warning} warning${counts.warning === 1 ? "" : "s"}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          }
+        </button>
+      </div>
+    </header>
+  );
+};
+
+/** The status button's colour: the most severe kind of issue, or ok. */
+const statusClass = (counts: { error: number; warning: number }) => {
+  if (counts.error > 0) return "anvil-sev-error";
+  if (counts.warning > 0) return "anvil-sev-warning";
+  return "anvil-sev-ok";
+};
+
+/** Toolbar button that opens the side panel on one tab, or closes it when that tab is showing. */
+const PanelToggle = ({
+  tab,
+  icon,
+  label,
+  hint,
+  side,
+  onToggle,
+}: {
+  tab: string;
+  icon: ComponentType<{ size?: number }>;
+  label: string;
+  hint: string;
+  side: SideState;
+  onToggle: (tab: string) => void;
+}) => {
+  const showing = side.open && side.tab === tab;
+  return (
+    <Button
+      size="sm"
+      variant={showing ? "default" : "ghost"}
+      icon={icon}
+      aria-pressed={showing}
+      title={showing ? "Close the panel" : hint}
+      onClick={() => onToggle(tab)}
+    >
+      {label}
+    </Button>
+  );
+};
+
+// Descriptions of history steps, by the document after the step. The open history list
+// re-renders on every edit, and describing a step means diffing two documents.
+const stepDescriptions = new WeakMap<
+  EditorDocument,
+  { before: EditorDocument; registry: Registry; text: string }
+>();
+
+/** How a history step reads: its label, else a description of what it changed. */
+const describeStep = (step: HistoryStep, registry: Registry): string => {
+  if (step.label) return step.label;
+  const cached = stepDescriptions.get(step.after);
+  if (cached?.before === step.before && cached.registry === registry)
+    return cached.text;
+  const text = describeChange(step.before, step.after, {
+    extensionLabel: (url) => registry.extensions.get(url)?.label,
+  });
+  stepDescriptions.set(step.after, { before: step.before, registry, text });
+  return text;
+};
+
+const HISTORY_SHOWN = 15;
+
+/** Undo or redo button; hovering or focusing it lists the steps, and clicking one goes back (or forward) to it. */
+const HistoryButton = ({
+  kind,
+  enabled,
+}: {
+  kind: "undo" | "redo";
+  enabled: boolean;
+}) => {
+  const { store, registry } = useEditor();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  // Re-render while open so the list follows the history.
+  useEditorState((s) => s.document);
+  const entries = () => [
+    ...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
+  ];
+  // Set by ↓ on the button: focus the first step once the list has rendered.
+  const focusFirstRef = useRef(false);
+  useEffect(() => {
+    if (!focusFirstRef.current) return;
+    const first = entries()[0];
+    if (first) {
+      focusFirstRef.current = false;
+      first.focus();
+    }
+  });
+  /** Keyboard use of the list, like a menu: ↓ from the button opens it, arrows move, Escape closes. */
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const list = entries();
+    const i = list.indexOf(document.activeElement as HTMLElement);
+    if (event.key === "Escape") {
+      setOpen(false);
+      ref.current?.querySelector<HTMLElement>("button")?.focus();
+    } else if (event.key === "ArrowDown" && i < 0) {
+      focusFirstRef.current = true;
+      setOpen(true);
+    } else if (
+      (event.key === "ArrowDown" || event.key === "ArrowUp") &&
+      i >= 0
+    ) {
+      list[
+        (i + (event.key === "ArrowDown" ? 1 : -1) + list.length) % list.length
+      ]?.focus();
+    } else if (event.key === "Home" && i >= 0) list[0]?.focus();
+    else if (event.key === "End" && i >= 0) list.at(-1)?.focus();
+    else return;
+    event.preventDefault();
+  };
+  const undo = kind === "undo";
+  const steps = open && enabled ? store.getHistory()[kind] : [];
+  const shortcut = undo ? "⌘Z" : "⇧⌘Z";
+  return (
+    <div
+      ref={ref}
+      className="anvil-history"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={onKeyDown}
+    >
+      <button
+        type="button"
+        aria-label={`${undo ? "Undo" : "Redo"} (${shortcut})`}
+        aria-haspopup="menu"
+        aria-expanded={open && enabled}
+        className="anvil-btn anvil-icon-btn anvil-btn-ghost"
+        disabled={!enabled}
+        onClick={() => (undo ? store.undo() : store.redo())}
+      >
+        {undo ?
+          <Undo2 size={15} />
+        : <Redo2 size={15} />}
+      </button>
+      {steps.length > 0 && (
+        <div className="anvil-history-menu">
+          <div
+            className="anvil-history-panel"
+            role="menu"
+            aria-label={undo ? "Undo history" : "Redo history"}
+          >
+            <div className="anvil-history-title">
+              <span>{undo ? "Undo" : "Redo"}</span>
+              <kbd>{shortcut}</kbd>
+            </div>
+            <ol>
+              {steps.slice(0, HISTORY_SHOWN).map((step, i) => {
+                const label = describeStep(step, registry);
+                return (
+                  <li key={i}>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      title={label}
+                      onClick={() => {
+                        if (undo) store.undo(i + 1);
+                        else store.redo(i + 1);
+                        setOpen(false);
+                      }}
+                    >
+                      {label}
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+            <div className="anvil-history-hint">
+              {steps.length > HISTORY_SHOWN ?
+                `${steps.length - HISTORY_SHOWN} older not shown · `
+              : ""}
+              Click a step to {undo ? "undo" : "redo"} it and everything above
+              it
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const Dialog = ({
+  title,
+  onClose,
+  children,
+  className,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  className?: string;
+}) => {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    // Some environments, such as jsdom, do not implement showModal.
+    if (dialog && !dialog.open && "showModal" in dialog) dialog.showModal();
+    // showModal focuses the first button (Close); prefer the one marked for it.
+    dialog?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className={cx("anvil-dialog", className)}
+      onClose={onClose}
+      onCancel={onClose}
+      aria-label={title}
+    >
+      <div className="anvil-dialog-header">
+        <h2>{title}</h2>
+        <IconButton icon={X} label="Close" onClick={onClose} />
+      </div>
+      {children}
+    </dialog>
+  );
+};
+
+const ConfirmDialog = ({
+  options,
+  onSettle,
+}: {
+  options: ConfirmOptions;
+  onSettle: (ok: boolean) => void;
+}) => (
+  <Dialog
+    title={options.title}
+    onClose={() => onSettle(false)}
+    className="anvil-dialog-narrow"
+  >
+    {options.message && (
+      <p className="anvil-confirm-message">{options.message}</p>
+    )}
+    <div className="anvil-dialog-actions">
+      <Button onClick={() => onSettle(false)}>Cancel</Button>
+      <Button
+        variant="primary"
+        className={options.danger ? "anvil-btn-destructive" : undefined}
+        data-autofocus
+        onClick={() => onSettle(true)}
+      >
+        {options.confirmLabel ?? "OK"}
+      </Button>
+    </div>
+  </Dialog>
+);
