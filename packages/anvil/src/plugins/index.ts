@@ -1,12 +1,12 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
 
-import { definePlugin, type AnvilPlugin } from 'anvil-core';
+import { definePlugin, type AnvilPlugin } from "anvil-core";
 
 /**
  * Anvil's own additions to the generic editor in anvil-core: custom item
@@ -15,9 +15,9 @@ import { definePlugin, type AnvilPlugin } from 'anvil-core';
  *
  * Empty for now; our custom extensions get added here.
  */
-export const anvilPlugin = definePlugin({
-  id: 'anvil',
-  name: 'Anvil',
+const anvilPlugin = definePlugin({
+  id: "anvil",
+  name: "Anvil",
 });
 
 /** Every plugin the app adds on top of anvil-core's defaults. */

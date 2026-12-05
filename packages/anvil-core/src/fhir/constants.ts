@@ -1,134 +1,145 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
 
-import type { EnableWhenOperator, QuestionnaireItemType, ValueType } from './types';
+import type {
+  EnableWhenOperator,
+  QuestionnaireItemType,
+  ValueType,
+} from "./types";
 
 export const QUESTIONNAIRE_ITEM_TYPES: readonly QuestionnaireItemType[] = [
-  'group',
-  'display',
-  'boolean',
-  'decimal',
-  'integer',
-  'date',
-  'dateTime',
-  'time',
-  'string',
-  'text',
-  'url',
-  'choice',
-  'open-choice',
-  'attachment',
-  'reference',
-  'quantity',
+  "group",
+  "display",
+  "boolean",
+  "decimal",
+  "integer",
+  "date",
+  "dateTime",
+  "time",
+  "string",
+  "text",
+  "url",
+  "choice",
+  "open-choice",
+  "attachment",
+  "reference",
+  "quantity",
 ];
 
 export const ITEM_TYPE_LABELS: Record<QuestionnaireItemType, string> = {
-  group: 'Group',
-  display: 'Display',
-  boolean: 'Boolean',
-  decimal: 'Decimal',
-  integer: 'Integer',
-  date: 'Date',
-  dateTime: 'Date & time',
-  time: 'Time',
-  string: 'String',
-  text: 'Text',
-  url: 'URL',
-  choice: 'Choice',
-  'open-choice': 'Open choice',
-  attachment: 'Attachment',
-  reference: 'Reference',
-  quantity: 'Quantity',
+  group: "Group",
+  display: "Display",
+  boolean: "Boolean",
+  decimal: "Decimal",
+  integer: "Integer",
+  date: "Date",
+  dateTime: "Date & time",
+  time: "Time",
+  string: "String",
+  text: "Text",
+  url: "URL",
+  choice: "Choice",
+  "open-choice": "Open choice",
+  attachment: "Attachment",
+  reference: "Reference",
+  quantity: "Quantity",
 };
 
-export const PUBLICATION_STATUSES = ['draft', 'active', 'retired', 'unknown'] as const;
+export const PUBLICATION_STATUSES = [
+  "draft",
+  "active",
+  "retired",
+  "unknown",
+] as const;
 
 export const ENABLE_WHEN_OPERATORS: readonly EnableWhenOperator[] = [
-  'exists',
-  '=',
-  '!=',
-  '>',
-  '<',
-  '>=',
-  '<=',
+  "exists",
+  "=",
+  "!=",
+  ">",
+  "<",
+  ">=",
+  "<=",
 ];
 
 /** Items that carry an answer (everything except `group` and `display`). */
-export function isQuestionType(type: QuestionnaireItemType | string | undefined): boolean {
-  return type !== undefined && type !== 'group' && type !== 'display' && isItemType(type);
-}
+export const isQuestionType = (type: string | undefined): boolean =>
+  type !== undefined &&
+  type !== "group" &&
+  type !== "display" &&
+  isItemType(type);
 
-export function isItemType(type: unknown): type is QuestionnaireItemType {
-  return typeof type === 'string' && (QUESTIONNAIRE_ITEM_TYPES as readonly string[]).includes(type);
-}
+export const isItemType = (type: unknown): type is QuestionnaireItemType =>
+  typeof type === "string" &&
+  (QUESTIONNAIRE_ITEM_TYPES as readonly string[]).includes(type);
 
 /** que-5: the item types that may carry `answerOption` or `answerValueSet`. */
 export const ANSWER_LIST_ITEM_TYPES: readonly QuestionnaireItemType[] = [
-  'choice',
-  'open-choice',
-  'decimal',
-  'integer',
-  'date',
-  'dateTime',
-  'time',
-  'string',
-  'quantity',
+  "choice",
+  "open-choice",
+  "decimal",
+  "integer",
+  "date",
+  "dateTime",
+  "time",
+  "string",
+  "quantity",
 ];
 
 /** que-10: the item types that may carry `maxLength`. */
 export const MAX_LENGTH_ITEM_TYPES: readonly QuestionnaireItemType[] = [
-  'boolean',
-  'decimal',
-  'integer',
-  'string',
-  'text',
-  'url',
-  'open-choice',
+  "boolean",
+  "decimal",
+  "integer",
+  "string",
+  "text",
+  "url",
+  "open-choice",
 ];
 
 /** The `answerOption.value[x]` types R4 allows. */
 export const ANSWER_OPTION_VALUE_TYPES: readonly ValueType[] = [
-  'Coding',
-  'String',
-  'Integer',
-  'Date',
-  'Time',
-  'Reference',
+  "Coding",
+  "String",
+  "Integer",
+  "Date",
+  "Time",
+  "Reference",
 ];
 
 /** The `enableWhen.answer[x]` types R4 allows. */
 export const ENABLE_WHEN_ANSWER_TYPES: readonly ValueType[] = [
-  'Boolean',
-  'Decimal',
-  'Integer',
-  'Date',
-  'DateTime',
-  'Time',
-  'String',
-  'Coding',
-  'Quantity',
-  'Reference',
+  "Boolean",
+  "Decimal",
+  "Integer",
+  "Date",
+  "DateTime",
+  "Time",
+  "String",
+  "Coding",
+  "Quantity",
+  "Reference",
 ];
 
 /** The `initial.value[x]` types R4 allows. */
 export const INITIAL_VALUE_TYPES: readonly ValueType[] = [
-  'Boolean',
-  'Decimal',
-  'Integer',
-  'Date',
-  'DateTime',
-  'Time',
-  'String',
-  'Uri',
-  'Attachment',
-  'Coding',
-  'Quantity',
-  'Reference',
+  "Boolean",
+  "Decimal",
+  "Integer",
+  "Date",
+  "DateTime",
+  "Time",
+  "String",
+  "Uri",
+  "Attachment",
+  "Coding",
+  "Quantity",
+  "Reference",
 ];
 
 /**
@@ -136,178 +147,223 @@ export const INITIAL_VALUE_TYPES: readonly ValueType[] = [
  * `open-choice` can also use `String` (open-choice free text) and the other
  * answerOption types; this table gives the default.
  */
-export const ITEM_TYPE_VALUE_TYPE: Partial<Record<QuestionnaireItemType, ValueType>> = {
-  boolean: 'Boolean',
-  decimal: 'Decimal',
-  integer: 'Integer',
-  date: 'Date',
-  dateTime: 'DateTime',
-  time: 'Time',
-  string: 'String',
-  text: 'String',
-  url: 'Uri',
-  choice: 'Coding',
-  'open-choice': 'Coding',
-  attachment: 'Attachment',
-  reference: 'Reference',
-  quantity: 'Quantity',
+export const ITEM_TYPE_VALUE_TYPE: Partial<
+  Record<QuestionnaireItemType, ValueType>
+> = {
+  boolean: "Boolean",
+  decimal: "Decimal",
+  integer: "Integer",
+  date: "Date",
+  dateTime: "DateTime",
+  time: "Time",
+  string: "String",
+  text: "String",
+  url: "Uri",
+  choice: "Coding",
+  "open-choice": "Coding",
+  attachment: "Attachment",
+  reference: "Reference",
+  quantity: "Quantity",
 };
 
 /** The initial value types each item type accepts. */
-export function allowedInitialTypes(type: QuestionnaireItemType): ValueType[] {
+export const allowedInitialTypes = (
+  type: QuestionnaireItemType,
+): ValueType[] => {
   switch (type) {
-    case 'choice':
-      return ['Coding', 'String', 'Integer', 'Date', 'Time', 'Reference'];
-    case 'open-choice':
-      return ['Coding', 'String', 'Integer', 'Date', 'Time', 'Reference'];
-    case 'group':
-    case 'display':
+    case "choice":
+      return ["Coding", "String", "Integer", "Date", "Time", "Reference"];
+    case "open-choice":
+      return ["Coding", "String", "Integer", "Date", "Time", "Reference"];
+    case "group":
+    case "display":
       return [];
     default: {
       const t = ITEM_TYPE_VALUE_TYPE[type];
       return t ? [t] : [];
     }
   }
-}
+};
 
 /** The `enableWhen.answer[x]` types that make sense for a question of the given type. */
-export function allowedEnableWhenAnswerTypes(type: QuestionnaireItemType): ValueType[] {
+export const allowedEnableWhenAnswerTypes = (
+  type: QuestionnaireItemType,
+): ValueType[] => {
   switch (type) {
-    case 'boolean':
-      return ['Boolean'];
-    case 'decimal':
-      return ['Decimal'];
-    case 'integer':
-      return ['Integer'];
-    case 'date':
-      return ['Date'];
-    case 'dateTime':
-      return ['DateTime'];
-    case 'time':
-      return ['Time'];
-    case 'string':
-    case 'text':
-    case 'url':
-      return ['String'];
-    case 'choice':
-      return ['Coding', 'String', 'Integer', 'Date', 'Time', 'Reference'];
-    case 'open-choice':
-      return ['Coding', 'String', 'Integer', 'Date', 'Time', 'Reference'];
-    case 'quantity':
-      return ['Quantity'];
-    case 'reference':
-      return ['Reference'];
+    case "boolean":
+      return ["Boolean"];
+    case "decimal":
+      return ["Decimal"];
+    case "integer":
+      return ["Integer"];
+    case "date":
+      return ["Date"];
+    case "dateTime":
+      return ["DateTime"];
+    case "time":
+      return ["Time"];
+    case "string":
+    case "text":
+    case "url":
+      return ["String"];
+    case "choice":
+      return ["Coding", "String", "Integer", "Date", "Time", "Reference"];
+    case "open-choice":
+      return ["Coding", "String", "Integer", "Date", "Time", "Reference"];
+    case "quantity":
+      return ["Quantity"];
+    case "reference":
+      return ["Reference"];
     default:
       return [];
   }
-}
+};
 
 /** Operators that are meaningful for an answer type (ordering needs an ordered type). */
-export function operatorsForAnswerType(type: ValueType | undefined): EnableWhenOperator[] {
+export const operatorsForAnswerType = (
+  type: ValueType | undefined,
+): EnableWhenOperator[] => {
   switch (type) {
-    case 'Decimal':
-    case 'Integer':
-    case 'Date':
-    case 'DateTime':
-    case 'Time':
-    case 'Quantity':
-      return ['exists', '=', '!=', '>', '<', '>=', '<='];
+    case "Decimal":
+    case "Integer":
+    case "Date":
+    case "DateTime":
+    case "Time":
+    case "Quantity":
+      return ["exists", "=", "!=", ">", "<", ">=", "<="];
     default:
-      return ['exists', '=', '!='];
+      return ["exists", "=", "!="];
   }
-}
+};
 
 /** Canonical JSON element order, used to keep exported files tidy and diffable. */
 export const ELEMENT_ORDER = {
   Questionnaire: [
-    'resourceType',
-    'id',
-    'meta',
-    'implicitRules',
-    'language',
-    'text',
-    'contained',
-    'extension',
-    'modifierExtension',
-    'url',
-    'identifier',
-    'version',
-    'name',
-    'title',
-    'derivedFrom',
-    'status',
-    'experimental',
-    'subjectType',
-    'date',
-    'publisher',
-    'contact',
-    'description',
-    'useContext',
-    'jurisdiction',
-    'purpose',
-    'copyright',
-    'approvalDate',
-    'lastReviewDate',
-    'effectivePeriod',
-    'code',
-    'item',
+    "resourceType",
+    "id",
+    "meta",
+    "implicitRules",
+    "language",
+    "text",
+    "contained",
+    "extension",
+    "modifierExtension",
+    "url",
+    "identifier",
+    "version",
+    "name",
+    "title",
+    "derivedFrom",
+    "status",
+    "experimental",
+    "subjectType",
+    "date",
+    "publisher",
+    "contact",
+    "description",
+    "useContext",
+    "jurisdiction",
+    "purpose",
+    "copyright",
+    "approvalDate",
+    "lastReviewDate",
+    "effectivePeriod",
+    "code",
+    "item",
   ],
   item: [
-    'id',
-    'extension',
-    'modifierExtension',
-    'linkId',
-    'definition',
-    'code',
-    'prefix',
-    'text',
-    'type',
-    'enableWhen',
-    'enableBehavior',
-    'required',
-    'repeats',
-    'readOnly',
-    'maxLength',
-    'answerValueSet',
-    'answerOption',
-    'initial',
-    'item',
+    "id",
+    "extension",
+    "modifierExtension",
+    "linkId",
+    "definition",
+    "code",
+    "prefix",
+    "text",
+    "type",
+    "enableWhen",
+    "enableBehavior",
+    "required",
+    "repeats",
+    "readOnly",
+    "maxLength",
+    "answerValueSet",
+    "answerOption",
+    "initial",
+    "item",
   ],
-  enableWhen: ['id', 'extension', 'modifierExtension', 'question', 'operator', 'answer'],
-  answerOption: ['id', 'extension', 'modifierExtension', 'value', 'initialSelected'],
-  initial: ['id', 'extension', 'modifierExtension', 'value'],
-  Extension: ['url', 'id', 'extension', 'value'],
+  enableWhen: [
+    "id",
+    "extension",
+    "modifierExtension",
+    "question",
+    "operator",
+    "answer",
+  ],
+  answerOption: [
+    "id",
+    "extension",
+    "modifierExtension",
+    "value",
+    "initialSelected",
+  ],
+  initial: ["id", "extension", "modifierExtension", "value"],
+  Extension: ["url", "id", "extension", "value"],
   // Contained value sets
   ValueSet: [
-    'resourceType',
-    'id',
-    'meta',
-    'implicitRules',
-    'language',
-    'text',
-    'contained',
-    'extension',
-    'modifierExtension',
-    'url',
-    'identifier',
-    'version',
-    'name',
-    'title',
-    'status',
-    'experimental',
-    'date',
-    'publisher',
-    'contact',
-    'description',
-    'useContext',
-    'jurisdiction',
-    'immutable',
-    'purpose',
-    'copyright',
-    'compose',
-    'expansion',
+    "resourceType",
+    "id",
+    "meta",
+    "implicitRules",
+    "language",
+    "text",
+    "contained",
+    "extension",
+    "modifierExtension",
+    "url",
+    "identifier",
+    "version",
+    "name",
+    "title",
+    "status",
+    "experimental",
+    "date",
+    "publisher",
+    "contact",
+    "description",
+    "useContext",
+    "jurisdiction",
+    "immutable",
+    "purpose",
+    "copyright",
+    "compose",
+    "expansion",
   ],
-  ValueSetCompose: ['id', 'extension', 'modifierExtension', 'lockedDate', 'inactive', 'include', 'exclude'],
-  ValueSetInclude: ['id', 'extension', 'modifierExtension', 'system', 'version', 'concept', 'filter', 'valueSet'],
-  ValueSetConcept: ['id', 'extension', 'modifierExtension', 'code', 'display', 'designation'],
+  ValueSetCompose: [
+    "id",
+    "extension",
+    "modifierExtension",
+    "lockedDate",
+    "inactive",
+    "include",
+    "exclude",
+  ],
+  ValueSetInclude: [
+    "id",
+    "extension",
+    "modifierExtension",
+    "system",
+    "version",
+    "concept",
+    "filter",
+    "valueSet",
+  ],
+  ValueSetConcept: [
+    "id",
+    "extension",
+    "modifierExtension",
+    "code",
+    "display",
+    "designation",
+  ],
 } as const;

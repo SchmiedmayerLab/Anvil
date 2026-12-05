@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -39,7 +39,7 @@ export interface CodeableConcept extends Element {
 
 export interface Quantity extends Element {
   value?: number;
-  comparator?: '<' | '<=' | '>=' | '>';
+  comparator?: "<" | "<=" | ">=" | ">";
   unit?: string;
   system?: string;
   code?: string;
@@ -64,7 +64,7 @@ export interface Attachment extends Element {
 }
 
 export interface Identifier extends Element {
-  use?: 'usual' | 'official' | 'temp' | 'secondary' | 'old';
+  use?: "usual" | "official" | "temp" | "secondary" | "old";
   type?: CodeableConcept;
   system?: string;
   value?: string;
@@ -85,7 +85,7 @@ export interface Meta extends Element {
 }
 
 export interface Narrative extends Element {
-  status: 'generated' | 'extensions' | 'additional' | 'empty';
+  status: "generated" | "extensions" | "additional" | "empty";
   div: string;
 }
 
@@ -120,27 +120,28 @@ export interface Extension extends Element {
   valueAttachment?: Attachment;
 }
 
-export type PublicationStatus = 'draft' | 'active' | 'retired' | 'unknown';
+export type PublicationStatus = "draft" | "active" | "retired" | "unknown";
 
 export type QuestionnaireItemType =
-  | 'group'
-  | 'display'
-  | 'boolean'
-  | 'decimal'
-  | 'integer'
-  | 'date'
-  | 'dateTime'
-  | 'time'
-  | 'string'
-  | 'text'
-  | 'url'
-  | 'choice'
-  | 'open-choice'
-  | 'attachment'
-  | 'reference'
-  | 'quantity';
+  | "group"
+  | "display"
+  | "boolean"
+  | "decimal"
+  | "integer"
+  | "date"
+  | "dateTime"
+  | "time"
+  | "string"
+  | "text"
+  | "url"
+  | "choice"
+  | "open-choice"
+  | "attachment"
+  | "reference"
+  | "quantity";
 
-export type EnableWhenOperator = 'exists' | '=' | '!=' | '>' | '<' | '>=' | '<=';
+export type EnableWhenOperator =
+  "exists" | "=" | "!=" | ">" | "<" | ">=" | "<=";
 
 export interface QuestionnaireEnableWhen extends BackboneElement {
   question: string;
@@ -191,7 +192,7 @@ export interface QuestionnaireItemFields extends BackboneElement {
   text?: string;
   type: QuestionnaireItemType;
   enableWhen?: QuestionnaireEnableWhen[];
-  enableBehavior?: 'all' | 'any';
+  enableBehavior?: "all" | "any";
   required?: boolean;
   repeats?: boolean;
   readOnly?: boolean;
@@ -207,7 +208,7 @@ export interface QuestionnaireItem extends QuestionnaireItemFields {
 
 /** A Questionnaire's own elements, without its items. */
 export interface QuestionnaireFields extends Element {
-  resourceType: 'Questionnaire';
+  resourceType: "Questionnaire";
   meta?: Meta;
   implicitRules?: string;
   language?: string;
@@ -246,15 +247,15 @@ export interface Questionnaire extends QuestionnaireFields {
  * can take in a Questionnaire, by their `[x]` suffix.
  */
 export type ValueType =
-  | 'Boolean'
-  | 'Decimal'
-  | 'Integer'
-  | 'Date'
-  | 'DateTime'
-  | 'Time'
-  | 'String'
-  | 'Uri'
-  | 'Coding'
-  | 'Quantity'
-  | 'Reference'
-  | 'Attachment';
+  | "Boolean"
+  | "Decimal"
+  | "Integer"
+  | "Date"
+  | "DateTime"
+  | "Time"
+  | "String"
+  | "Uri"
+  | "Coding"
+  | "Quantity"
+  | "Reference"
+  | "Attachment";

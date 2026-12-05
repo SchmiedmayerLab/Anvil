@@ -1,27 +1,88 @@
 {
   "name": "anvil-workspace",
+  "version": "0.0.0",
   "private": true,
-  "type": "module",
-  "packageManager": "pnpm@10.30.2",
-  "engines": {
-    "node": ">=22"
+  "author": "Schmiedmayer Lab",
+  "license": "MIT",
+  "description": "FHIR Questionnaire editor packages and app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SchmiedmayerLab/Anvil.git"
   },
+  "bugs": {
+    "url": "https://github.com/SchmiedmayerLab/Anvil/issues"
+  },
+  "homepage": "https://github.com/SchmiedmayerLab/Anvil#readme",
+  "type": "module",
+  "engines": {
+    "node": ">=24",
+    "npm": ">=12"
+  },
+  "packageManager": "npm@12.0.2",
+  "workspaces": [
+    "packages/anvil-core",
+    "packages/anvil"
+  ],
   "scripts": {
-    "dev": "pnpm --filter anvil dev",
-    "build": "pnpm --filter anvil build",
-    "preview": "pnpm --filter anvil preview",
-    "test": "pnpm -r test",
-    "test:coverage": "pnpm -r test:coverage",
-    "typecheck": "pnpm -r typecheck",
-    "lint": "eslint .",
-    "check": "pnpm typecheck && pnpm lint && pnpm test"
+    "dev": "npm run dev -w anvil",
+    "build": "npm run build --workspaces --if-present",
+    "preview": "npm run preview -w anvil",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "npm run lint --workspaces --if-present",
+    "lint:fix": "npm run lint:fix --workspaces --if-present",
+    "lint:ci": "npm run lint:ci --workspaces --if-present",
+    "analyze": "knip --include files,dependencies,unlisted,exports --no-config-hints && knip --cycles --no-config-hints",
+    "test": "npm run test:repository && npm run test --workspaces --if-present",
+    "test:repository": "node --test scripts/*.test.mjs",
+    "test:coverage": "npm run test:coverage --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "pack:check": "node scripts/verify-packages.mjs",
+    "pack:lint": "node scripts/lint-packages.mjs",
+    "audit": "node scripts/audit-dependencies.mjs root",
+    "audit:production": "node scripts/audit-dependencies.mjs production",
+    "audit:signatures": "npm audit signatures",
+    "configure:trusted-publishing": "node scripts/configure-trusted-publishing.mjs",
+    "pages:build": "npm run build && node scripts/prepare-pages.mjs",
+    "validate": "npm run build && npm run format:check && npm run lint:ci && npm run analyze && npm run typecheck && npm test && npm run pack:check && npm run pack:lint && npm run audit"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "eslint": "^10.15.0",
-    "eslint-plugin-react-hooks": "^7.1.1",
-    "globals": "^17.14.0",
-    "typescript": "~6.0.3",
-    "typescript-eslint": "^8.73.0"
+    "@arethetypeswrong/cli": "^0.18.5",
+    "@schmiedmayerlab/grove-configurations": "^0.1.2",
+    "knip": "^6.46.1",
+    "prettier": "^3.10.1",
+    "prettier-plugin-tailwindcss": "^0.8.1",
+    "publint": "^0.3.25"
+  },
+  "knip": {
+    "workspaces": {
+      ".": {
+        "entry": [
+          "scripts/*.mjs"
+        ],
+        "project": [
+          "scripts/**/*.mjs"
+        ],
+        "ignoreDependencies": [
+          "@arethetypeswrong/cli",
+          "publint"
+        ]
+      },
+      "packages/anvil-core": {
+        "entry": [
+          "src/index.ts"
+        ],
+        "project": [
+          "src/**/*.{ts,tsx}",
+          "test/**/*.{ts,tsx}"
+        ]
+      },
+      "packages/anvil": {
+        "project": [
+          "src/**/*.{ts,tsx}",
+          "test/**/*.{ts,tsx}"
+        ]
+      }
+    }
   }
 }

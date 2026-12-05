@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -10,12 +10,13 @@
  * Default answer controls for the preview, one per item type. Exported so
  * plugin preview renderers can reuse them.
  */
-import { X } from 'lucide-react';
-import type { EditorDocument, ItemData } from '../document/model';
-import { resolveValueSet, valueSetCodings } from '../fhir/valueSets';
-import { formatValue, getChoice, valuesEqual } from '../fhir/values';
-import type { PreviewAnswer, PreviewItemProps } from '../plugins/types';
-import { cx } from '../ui/controls';
+import { X } from "lucide-react";
+import type { ReactNode } from "react";
+import type { EditorDocument, ItemData } from "../document/model";
+import { formatValue, getChoice, valuesEqual } from "../fhir/values";
+import { resolveValueSet, valueSetCodings } from "../fhir/valueSets";
+import type { PreviewAnswer, PreviewItemProps } from "../plugins/types";
+import { cx } from "../ui/controls";
 
 export interface OptionEntry {
   key: string;
@@ -27,72 +28,109 @@ export interface OptionEntry {
  * The answer options of an item as selectable entries. Without options, the codes of
  * the value set its answerValueSet points at, when that is contained in `document`.
  */
-export function optionEntries(item: ItemData, document?: EditorDocument): OptionEntry[] {
+export const optionEntries = (
+  item: ItemData,
+  document?: EditorDocument,
+): OptionEntry[] => {
   if (!item.answerOption?.length && document) {
     const valueSet = resolveValueSet(document.data, item.answerValueSet);
     if (valueSet) {
       return valueSetCodings(valueSet).map((coding, i) => ({
         key: `vs${i}`,
         label: coding.display ?? coding.code ?? `Option ${i + 1}`,
-        answer: { type: 'Coding', value: coding },
+        answer: { type: "Coding", value: coding },
       }));
     }
   }
   return (item.answerOption ?? []).flatMap((o, i) => {
-    const v = getChoice(o, 'value');
+    const v = getChoice(o, "value");
     if (!v) return [];
     // Respondents see the display text; codes are for the editor.
-    const label = v.type === 'Coding' ? ((v.value as { display?: string; code?: string }).display ?? (v.value as { code?: string }).code) : formatValue(v.type, v.value);
-    return [{ key: String(i), label: label || `Option ${i + 1}`, answer: { type: v.type, value: v.value } }];
+    const label =
+      v.type === "Coding" ?
+        ((v.value as { display?: string; code?: string }).display ??
+        (v.value as { code?: string }).code)
+      : formatValue(v.type, v.value);
+    return [
+      {
+        key: String(i),
+        label: label === undefined || label === "" ? `Option ${i + 1}` : label,
+        answer: { type: v.type, value: v.value },
+      },
+    ];
   });
-}
+};
 
-function isSelected(answers: PreviewAnswer[], entry: OptionEntry): boolean {
-  return answers.some((a) => a.type === entry.answer.type && valuesEqual(a.type, a.value, entry.answer.value));
-}
+const isSelected = (answers: PreviewAnswer[], entry: OptionEntry): boolean =>
+  answers.some(
+    (a) =>
+      a.type === entry.answer.type &&
+      valuesEqual(a.type, a.value, entry.answer.value),
+  );
+
+/** Shown in place of a choice control that has no options to offer. */
+const NoOptionsNote = ({ valueSet }: { valueSet: string | undefined }) => {
+  let note: ReactNode = "No answer options yet.";
+  if (valueSet?.startsWith("#")) {
+    note = (
+      <>
+        The value set <code>{valueSet}</code> has no codes yet.
+      </>
+    );
+  } else if (valueSet) {
+    note = (
+      <>
+        Answers come from <code>{valueSet}</code> (not expanded in the preview).
+      </>
+    );
+  }
+  return <div className="anvil-pv-note">{note}</div>;
+};
 
 export interface ChoiceControlProps extends PreviewItemProps {
-  mode?: 'radio' | 'checkbox' | 'select' | 'autocomplete';
-  orientation?: 'horizontal' | 'vertical';
+  mode?: "radio" | "checkbox" | "select" | "autocomplete";
+  orientation?: "horizontal" | "vertical";
 }
 
 /** Choice from answer options as radios, checkboxes, a drop-down or a type-ahead, plus "other" for open-choice. */
-export function ChoiceControl({ item, answers, setAnswers, inputId, disabled, mode, orientation, document }: ChoiceControlProps) {
+export const ChoiceControl = ({
+  item,
+  answers,
+  setAnswers,
+  inputId,
+  disabled,
+  mode,
+  orientation,
+  document,
+}: ChoiceControlProps) => {
   const entries = optionEntries(item, document);
   const multiple = item.repeats === true;
-  const effective = mode ?? (multiple ? 'checkbox' : 'radio');
-  const optionAnswers = answers.filter((a) => entries.some((e) => isSelected([a], e)));
-  const otherAnswers = answers.filter((a) => !entries.some((e) => isSelected([a], e)));
-  const other = otherAnswers.find((a) => a.type === 'String');
+  const effective = mode ?? (multiple ? "checkbox" : "radio");
+  const optionAnswers = answers.filter((a) =>
+    entries.some((entry) => isSelected([a], entry)),
+  );
+  const otherAnswers = answers.filter(
+    (a) => !entries.some((entry) => isSelected([a], entry)),
+  );
+  const other = otherAnswers.find((a) => a.type === "String");
 
   if (entries.length === 0) {
-    return (
-      <div className="anvil-pv-note">
-        {item.answerValueSet?.startsWith('#') ? (
-          <>
-            The value set <code>{item.answerValueSet}</code> has no codes yet.
-          </>
-        ) : item.answerValueSet ? (
-          <>
-            Answers come from <code>{item.answerValueSet}</code> (not expanded in the preview).
-          </>
-        ) : (
-          'No answer options yet.'
-        )}
-      </div>
-    );
+    return <NoOptionsNote valueSet={item.answerValueSet} />;
   }
 
   const toggle = (entry: OptionEntry, on: boolean) => {
-    if (!multiple) return setAnswers(on ? [entry.answer] : []);
+    if (!multiple) {
+      setAnswers(on ? [entry.answer] : []);
+      return;
+    }
     const rest = answers.filter((a) => !isSelected([a], entry));
     setAnswers(on ? [...rest, entry.answer] : rest);
   };
 
   let control;
-  if (effective === 'select' || effective === 'autocomplete') {
-    const selected = entries.find((e) => isSelected(optionAnswers, e));
-    if (effective === 'autocomplete') {
+  if (effective === "select" || effective === "autocomplete") {
+    const selected = entries.find((entry) => isSelected(optionAnswers, entry));
+    if (effective === "autocomplete") {
       control = (
         <>
           <input
@@ -102,14 +140,14 @@ export function ChoiceControl({ item, answers, setAnswers, inputId, disabled, mo
             disabled={disabled}
             defaultValue={selected?.label}
             placeholder="Start typing…"
-            onChange={(e) => {
-              const match = entries.find((x) => x.label === e.target.value);
+            onChange={(event) => {
+              const match = entries.find((x) => x.label === event.target.value);
               if (match) toggle(match, true);
             }}
           />
           <datalist id={`${inputId}-list`}>
-            {entries.map((e) => (
-              <option key={e.key} value={e.label} />
+            {entries.map((entry) => (
+              <option key={entry.key} value={entry.label} />
             ))}
           </datalist>
         </>
@@ -121,35 +159,56 @@ export function ChoiceControl({ item, answers, setAnswers, inputId, disabled, mo
           className="anvil-pv-input"
           disabled={disabled}
           multiple={multiple}
-          value={multiple ? entries.filter((e) => isSelected(optionAnswers, e)).map((e) => e.key) : (selected?.key ?? '')}
-          onChange={(e) => {
-            const keys = multiple ? [...e.target.selectedOptions].map((o) => o.value) : [e.target.value];
-            setAnswers([...entries.filter((x) => keys.includes(x.key)).map((x) => x.answer), ...otherAnswers]);
+          value={
+            multiple ?
+              entries
+                .filter((entry) => isSelected(optionAnswers, entry))
+                .map((entry) => entry.key)
+            : (selected?.key ?? "")
+          }
+          onChange={(event) => {
+            const keys =
+              multiple ?
+                [...event.target.selectedOptions].map((o) => o.value)
+              : [event.target.value];
+            setAnswers([
+              ...entries
+                .filter((x) => keys.includes(x.key))
+                .map((x) => x.answer),
+              ...otherAnswers,
+            ]);
           }}
         >
           {!multiple && <option value="">Select…</option>}
-          {entries.map((e) => (
-            <option key={e.key} value={e.key}>
-              {e.label}
+          {entries.map((entry) => (
+            <option key={entry.key} value={entry.key}>
+              {entry.label}
             </option>
           ))}
         </select>
       );
     }
   } else {
-    const kind = effective === 'checkbox' || multiple ? 'checkbox' : 'radio';
+    const kind = effective === "checkbox" || multiple ? "checkbox" : "radio";
     control = (
-      <div className={cx('anvil-pv-options', orientation === 'horizontal' && 'anvil-pv-horizontal')} role={kind === 'radio' ? 'radiogroup' : 'group'} id={inputId}>
-        {entries.map((e) => (
-          <label key={e.key} className="anvil-pv-option">
+      <div
+        className={cx(
+          "anvil-pv-options",
+          orientation === "horizontal" && "anvil-pv-horizontal",
+        )}
+        role={kind === "radio" ? "radiogroup" : "group"}
+        id={inputId}
+      >
+        {entries.map((entry) => (
+          <label key={entry.key} className="anvil-pv-option">
             <input
               type={kind}
               name={inputId}
               disabled={disabled}
-              checked={isSelected(optionAnswers, e)}
-              onChange={(ev) => toggle(e, ev.target.checked)}
+              checked={isSelected(optionAnswers, entry)}
+              onChange={(event) => toggle(entry, event.target.checked)}
             />
-            <span>{e.label}</span>
+            <span>{entry.label}</span>
           </label>
         ))}
       </div>
@@ -159,24 +218,28 @@ export function ChoiceControl({ item, answers, setAnswers, inputId, disabled, mo
   return (
     <>
       {control}
-      {item.type === 'open-choice' && (
+      {item.type === "open-choice" && (
         <input
           className="anvil-pv-input anvil-pv-other"
           placeholder="Other…"
           disabled={disabled}
-          value={typeof other?.value === 'string' ? other.value : ''}
-          onChange={(e) => {
+          value={typeof other?.value === "string" ? other.value : ""}
+          onChange={(event) => {
             const keep = multiple ? optionAnswers : [];
-            setAnswers(e.target.value ? [...keep, { type: 'String', value: e.target.value }] : keep);
+            setAnswers(
+              event.target.value ?
+                [...keep, { type: "String", value: event.target.value }]
+              : keep,
+            );
           }}
         />
       )}
     </>
   );
-}
+};
 
 /** One input for one value of a simple type. */
-function SingleInput({
+const SingleInput = ({
   item,
   answer,
   onChange,
@@ -188,69 +251,131 @@ function SingleInput({
   onChange: (answer: PreviewAnswer | undefined) => void;
   inputId: string;
   disabled: boolean;
-}) {
+}) => {
   const v = answer?.value;
-  const text = (type: string) => (value: string) => onChange(value === '' ? undefined : { type, value });
+  const text = (type: string) => (value: string) =>
+    onChange(value === "" ? undefined : { type, value });
   switch (item.type) {
-    case 'integer':
-    case 'decimal': {
-      const type = item.type === 'integer' ? 'Integer' : 'Decimal';
+    case "integer":
+    case "decimal": {
+      const type = item.type === "integer" ? "Integer" : "Decimal";
       return (
         <input
           id={inputId}
           className="anvil-pv-input anvil-pv-narrow"
           type="number"
-          step={item.type === 'integer' ? 1 : 'any'}
+          step={item.type === "integer" ? 1 : "any"}
           disabled={disabled}
-          value={typeof v === 'number' ? v : ''}
-          onChange={(e) => onChange(e.target.value === '' ? undefined : { type, value: Number(e.target.value) })}
+          value={typeof v === "number" ? v : ""}
+          onChange={(event) =>
+            onChange(
+              event.target.value === "" ?
+                undefined
+              : { type, value: Number(event.target.value) },
+            )
+          }
         />
       );
     }
-    case 'date':
-      return <input id={inputId} className="anvil-pv-input anvil-pv-narrow" type="date" disabled={disabled} value={typeof v === 'string' ? v : ''} onChange={(e) => text('Date')(e.target.value)} />;
-    case 'dateTime':
+    case "date":
+      return (
+        <input
+          id={inputId}
+          className="anvil-pv-input anvil-pv-narrow"
+          type="date"
+          disabled={disabled}
+          value={typeof v === "string" ? v : ""}
+          onChange={(event) => text("Date")(event.target.value)}
+        />
+      );
+    case "dateTime":
       return (
         <input
           id={inputId}
           className="anvil-pv-input anvil-pv-narrow"
           type="datetime-local"
           disabled={disabled}
-          value={typeof v === 'string' ? v.slice(0, 16) : ''}
-          onChange={(e) => text('DateTime')(e.target.value)}
+          value={typeof v === "string" ? v.slice(0, 16) : ""}
+          onChange={(event) => text("DateTime")(event.target.value)}
         />
       );
-    case 'time':
-      return <input id={inputId} className="anvil-pv-input anvil-pv-narrow" type="time" step={1} disabled={disabled} value={typeof v === 'string' ? v : ''} onChange={(e) => text('Time')(e.target.value)} />;
-    case 'text':
-      return <textarea id={inputId} className="anvil-pv-input" rows={3} disabled={disabled} maxLength={item.maxLength} value={typeof v === 'string' ? v : ''} onChange={(e) => text('String')(e.target.value)} />;
-    case 'url':
-      return <input id={inputId} className="anvil-pv-input" type="url" disabled={disabled} value={typeof v === 'string' ? v : ''} onChange={(e) => text('Uri')(e.target.value)} />;
-    case 'reference':
+    case "time":
+      return (
+        <input
+          id={inputId}
+          className="anvil-pv-input anvil-pv-narrow"
+          type="time"
+          step={1}
+          disabled={disabled}
+          value={typeof v === "string" ? v : ""}
+          onChange={(event) => text("Time")(event.target.value)}
+        />
+      );
+    case "text":
+      return (
+        <textarea
+          id={inputId}
+          className="anvil-pv-input"
+          rows={3}
+          disabled={disabled}
+          maxLength={item.maxLength}
+          value={typeof v === "string" ? v : ""}
+          onChange={(event) => text("String")(event.target.value)}
+        />
+      );
+    case "url":
+      return (
+        <input
+          id={inputId}
+          className="anvil-pv-input"
+          type="url"
+          disabled={disabled}
+          value={typeof v === "string" ? v : ""}
+          onChange={(event) => text("Uri")(event.target.value)}
+        />
+      );
+    case "reference":
       return (
         <input
           id={inputId}
           className="anvil-pv-input"
           placeholder="ResourceType/id"
           disabled={disabled}
-          value={(v as { reference?: string } | undefined)?.reference ?? ''}
-          onChange={(e) => onChange(e.target.value ? { type: 'Reference', value: { reference: e.target.value } } : undefined)}
+          value={(v as { reference?: string } | undefined)?.reference ?? ""}
+          onChange={(event) =>
+            onChange(
+              event.target.value ?
+                { type: "Reference", value: { reference: event.target.value } }
+              : undefined,
+            )
+          }
         />
       );
-    case 'attachment':
+    case "attachment":
       return (
         <input
           id={inputId}
           className="anvil-pv-input"
           type="file"
           disabled={disabled}
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            onChange(file ? { type: 'Attachment', value: { title: file.name, contentType: file.type, size: file.size } } : undefined);
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            onChange(
+              file ?
+                {
+                  type: "Attachment",
+                  value: {
+                    title: file.name,
+                    contentType: file.type,
+                    size: file.size,
+                  },
+                }
+              : undefined,
+            );
           }}
         />
       );
-    case 'quantity': {
+    case "quantity": {
       const q = (v as { value?: number; unit?: string } | undefined) ?? {};
       return (
         <span className="anvil-pv-quantity-input">
@@ -260,53 +385,109 @@ function SingleInput({
             type="number"
             step="any"
             disabled={disabled}
-            value={q.value ?? ''}
-            onChange={(e) => onChange(e.target.value === '' ? undefined : { type: 'Quantity', value: { ...q, value: Number(e.target.value) } })}
+            value={q.value ?? ""}
+            onChange={(event) =>
+              onChange(
+                event.target.value === "" ?
+                  undefined
+                : {
+                    type: "Quantity",
+                    value: { ...q, value: Number(event.target.value) },
+                  },
+              )
+            }
           />
           <input
             className="anvil-pv-input anvil-pv-narrow"
             placeholder="unit"
             aria-label="Unit"
             disabled={disabled}
-            value={q.unit ?? ''}
-            onChange={(e) => onChange({ type: 'Quantity', value: { ...q, unit: e.target.value || undefined } })}
+            value={q.unit ?? ""}
+            onChange={(event) =>
+              onChange({
+                type: "Quantity",
+                value: { ...q, unit: event.target.value || undefined },
+              })
+            }
           />
         </span>
       );
     }
     default:
-      return <input id={inputId} className="anvil-pv-input" disabled={disabled} maxLength={item.maxLength} value={typeof v === 'string' ? v : ''} onChange={(e) => text('String')(e.target.value)} />;
+      return (
+        <input
+          id={inputId}
+          className="anvil-pv-input"
+          disabled={disabled}
+          maxLength={item.maxLength}
+          value={typeof v === "string" ? v : ""}
+          onChange={(event) => text("String")(event.target.value)}
+        />
+      );
   }
-}
+};
 
 /** Yes / no radios (a checkbox could not show "not answered"). */
-export function BooleanControl({ answers, setAnswers, inputId, disabled }: PreviewItemProps) {
+export const BooleanControl = ({
+  answers,
+  setAnswers,
+  inputId,
+  disabled,
+}: PreviewItemProps) => {
   const value = answers[0]?.value;
   return (
-    <div className="anvil-pv-options anvil-pv-horizontal" role="radiogroup" id={inputId}>
+    <div
+      className="anvil-pv-options anvil-pv-horizontal"
+      role="radiogroup"
+      id={inputId}
+    >
       {[true, false].map((b) => (
         <label key={String(b)} className="anvil-pv-option">
-          <input type="radio" name={inputId} disabled={disabled} checked={value === b} onChange={() => setAnswers([{ type: 'Boolean', value: b }])} />
-          <span>{b ? 'Yes' : 'No'}</span>
+          <input
+            type="radio"
+            name={inputId}
+            disabled={disabled}
+            checked={value === b}
+            onChange={() => setAnswers([{ type: "Boolean", value: b }])}
+          />
+          <span>{b ? "Yes" : "No"}</span>
         </label>
       ))}
       {value !== undefined && (
-        <button type="button" className="anvil-pv-clear" onClick={() => setAnswers([])} disabled={disabled}>
+        <button
+          type="button"
+          className="anvil-pv-clear"
+          onClick={() => setAnswers([])}
+          disabled={disabled}
+        >
           Clear
         </button>
       )}
     </div>
   );
-}
+};
 
 /** The default control for an item, by type. Handles `repeats` for non-choice types. */
-export function DefaultControl(props: PreviewItemProps) {
+export const DefaultControl = (props: PreviewItemProps) => {
   const { item, answers, setAnswers, inputId, disabled } = props;
-  if (item.type === 'display' || item.type === 'group') return null;
-  if (item.type === 'boolean') return <BooleanControl {...props} />;
-  if (item.type === 'choice' || item.type === 'open-choice' || (item.answerOption?.length ?? 0) > 0) return <ChoiceControl {...props} />;
+  if (item.type === "display" || item.type === "group") return null;
+  if (item.type === "boolean") return <BooleanControl {...props} />;
+  if (
+    item.type === "choice" ||
+    item.type === "open-choice" ||
+    (item.answerOption?.length ?? 0) > 0
+  )
+    return <ChoiceControl {...props} />;
   if (!item.repeats) {
-    return <SingleInput item={item} answer={answers[0]} inputId={inputId} disabled={disabled} onChange={(a) => setAnswers(a ? [a] : [])} />;
+    return (
+      <SingleInput
+        item={item}
+        answer={answers[0]}
+        inputId={inputId}
+        disabled={disabled}
+        onChange={(a) => setAnswers(a ? [a] : [])}
+      />
+    );
   }
   // Always one empty row at the end; typing into it adds an answer.
   const rows: Array<PreviewAnswer | undefined> = [...answers, undefined];
@@ -322,11 +503,18 @@ export function DefaultControl(props: PreviewItemProps) {
             onChange={(a) => {
               const next = [...rows];
               next[i] = a;
-              setAnswers(next.filter((x): x is PreviewAnswer => x !== undefined));
+              setAnswers(
+                next.filter((x): x is PreviewAnswer => x !== undefined),
+              );
             }}
           />
           {answer && (
-            <button type="button" className="anvil-pv-clear" aria-label="Remove answer" onClick={() => setAnswers(answers.filter((_, j) => j !== i))}>
+            <button
+              type="button"
+              className="anvil-pv-clear"
+              aria-label="Remove answer"
+              onClick={() => setAnswers(answers.filter((_, j) => j !== i))}
+            >
               <X size={14} />
             </button>
           )}
@@ -334,4 +522,4 @@ export function DefaultControl(props: PreviewItemProps) {
       ))}
     </div>
   );
-}
+};

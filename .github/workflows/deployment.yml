@@ -1,0 +1,42 @@
+#
+# This source file is part of the Anvil open-source project
+#
+# SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
+#
+# SPDX-License-Identifier: MIT
+#
+
+name: Deployment
+
+on:
+  release:
+    types: [published]
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  validate-tag:
+    uses: ./.github/workflows/validate-release-tag.yml
+    permissions:
+      contents: read
+
+  build-and-test:
+    name: Build and Test
+    needs: validate-tag
+    uses: ./.github/workflows/build-and-test.yml
+    permissions:
+      contents: read
+      pull-requests: read
+    secrets: inherit
+
+  deploy-pages:
+    name: Deploy GitHub Pages
+    if: github.event.release.prerelease == false
+    needs: build-and-test
+    uses: ./.github/workflows/deploy-pages.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
