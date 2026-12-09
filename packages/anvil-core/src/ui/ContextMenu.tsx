@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -10,13 +10,20 @@
  * A context menu: opens at a point, stays on screen, has submenus, and works
  * with the keyboard (arrows, Enter, Escape) as well as the mouse.
  */
-import { ChevronRight } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type KeyboardEvent } from 'react';
-import { cx } from './controls';
+import { ChevronRight } from "lucide-react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type KeyboardEvent,
+} from "react";
+import { cx } from "./controls";
 
 export type MenuEntry =
   | {
-      kind?: 'item';
+      kind?: "item";
       id: string;
       label: string;
       icon?: ComponentType<{ size?: number }>;
@@ -29,17 +36,23 @@ export type MenuEntry =
       onSelect?: () => void;
       submenu?: MenuEntry[];
     }
-  | { kind: 'separator'; id: string }
-  | { kind: 'heading'; id: string; label: string };
+  | { kind: "separator"; id: string }
+  | { kind: "heading"; id: string; label: string };
 
-type ItemEntry = Extract<MenuEntry, { label: string; kind?: 'item' }>;
+type ItemEntry = Extract<MenuEntry, { label: string; kind?: "item" }>;
 
-const isItem = (e: MenuEntry): e is ItemEntry => e.kind === undefined || e.kind === 'item';
+const isItem = (entry: MenuEntry): entry is ItemEntry =>
+  entry.kind === undefined || entry.kind === "item";
 const MARGIN = 8;
 
-function menuItems(list: HTMLElement | null): HTMLElement[] {
-  return list ? [...list.querySelectorAll<HTMLElement>(':scope > [role="menuitem"]:not(:disabled)')] : [];
-}
+const menuItems = (list: HTMLElement | null): HTMLElement[] =>
+  list ?
+    [
+      ...list.querySelectorAll<HTMLElement>(
+        ':scope > [role="menuitem"]:not(:disabled)',
+      ),
+    ]
+  : [];
 
 interface ListProps {
   entries: MenuEntry[];
@@ -51,10 +64,17 @@ interface ListProps {
   onBack?: () => void;
 }
 
-function MenuList({ entries, at, label, onDone, onBack }: ListProps) {
+const MenuList = ({ entries, at, label, onDone, onBack }: ListProps) => {
   const ref = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState<{ id: string; rect: DOMRect; focus: boolean } | null>(null);
-  const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
+  const [open, setOpen] = useState<{
+    id: string;
+    rect: DOMRect;
+    focus: boolean;
+  } | null>(null);
+  const [position, setPosition] = useState<{
+    left: number;
+    top: number;
+  } | null>(null);
 
   // Place the menu, then nudge it back on screen.
   useLayoutEffect(() => {
@@ -65,44 +85,58 @@ function MenuList({ entries, at, label, onDone, onBack }: ListProps) {
     const vh = window.innerHeight;
     let left: number;
     let top: number;
-    if ('beside' in at) {
-      left = at.beside.right + width + MARGIN <= vw ? at.beside.right : at.beside.left - width;
+    if ("beside" in at) {
+      left =
+        at.beside.right + width + MARGIN <= vw ?
+          at.beside.right
+        : at.beside.left - width;
       top = at.beside.top - 6;
     } else {
       left = at.x + width + MARGIN <= vw ? at.x : at.x - width;
       top = at.y + height + MARGIN <= vh ? at.y : at.y - height;
     }
-    setPosition({ left: Math.max(MARGIN, Math.min(left, vw - width - MARGIN)), top: Math.max(MARGIN, Math.min(top, vh - height - MARGIN)) });
+    setPosition({
+      left: Math.max(MARGIN, Math.min(left, vw - width - MARGIN)),
+      top: Math.max(MARGIN, Math.min(top, vh - height - MARGIN)),
+    });
     menuItems(el)[0]?.focus();
   }, [at]);
 
-  const openSubmenu = (entry: ItemEntry, target: HTMLElement, focus: boolean) => {
+  const openSubmenu = (
+    entry: ItemEntry,
+    target: HTMLElement,
+    focus: boolean,
+  ) => {
     if (!entry.submenu || entry.disabled) return;
     setOpen({ id: entry.id, rect: target.getBoundingClientRect(), focus });
   };
 
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    e.stopPropagation(); // a submenu handles its own keys
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    event.stopPropagation(); // a submenu handles its own keys
     const items = menuItems(ref.current);
     const i = items.indexOf(document.activeElement as HTMLElement);
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      const step = e.key === 'ArrowDown' ? 1 : -1;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      const step = event.key === "ArrowDown" ? 1 : -1;
       items[(i + step + items.length) % items.length]?.focus();
-    } else if (e.key === 'Home') items[0]?.focus();
-    else if (e.key === 'End') items.at(-1)?.focus();
-    else if (e.key === 'ArrowRight') {
-      const entry = entries.find((x) => isItem(x) && x.id === items[i]?.dataset.id);
-      if (entry && isItem(entry) && items[i]) openSubmenu(entry, items[i], true);
-    } else if (e.key === 'ArrowLeft' && onBack) onBack();
-    else if (e.key === 'Escape') {
+    } else if (event.key === "Home") items[0]?.focus();
+    else if (event.key === "End") items.at(-1)?.focus();
+    else if (event.key === "ArrowRight") {
+      const entry = entries.find(
+        (x) => isItem(x) && x.id === items[i]?.dataset.id,
+      );
+      if (entry && isItem(entry) && items[i])
+        openSubmenu(entry, items[i], true);
+    } else if (event.key === "ArrowLeft" && onBack) onBack();
+    else if (event.key === "Escape") {
       if (onBack) onBack();
       else onDone();
-    } else if (e.key === 'Tab') onDone();
+    } else if (event.key === "Tab") onDone();
     else return;
-    e.preventDefault();
+    event.preventDefault();
   };
 
-  const sub = open ? entries.find((x) => isItem(x) && x.id === open.id) : undefined;
+  const sub =
+    open ? entries.find((x) => isItem(x) && x.id === open.id) : undefined;
   return (
     <>
       <div
@@ -112,11 +146,23 @@ function MenuList({ entries, at, label, onDone, onBack }: ListProps) {
         aria-label={label}
         style={position ?? { left: -9999, top: -9999 }}
         onKeyDown={onKeyDown}
-        onContextMenu={(e) => e.preventDefault()}
+        onContextMenu={(event) => event.preventDefault()}
       >
         {entries.map((entry) => {
-          if (entry.kind === 'separator') return <div key={entry.id} className="anvil-menu-separator" role="separator" />;
-          if (entry.kind === 'heading') return <div key={entry.id} className="anvil-menu-heading">{entry.label}</div>;
+          if (entry.kind === "separator")
+            return (
+              <div
+                key={entry.id}
+                className="anvil-menu-separator"
+                role="separator"
+              />
+            );
+          if (entry.kind === "heading")
+            return (
+              <div key={entry.id} className="anvil-menu-heading">
+                {entry.label}
+              </div>
+            );
           const Icon = entry.icon;
           return (
             <button
@@ -126,27 +172,39 @@ function MenuList({ entries, at, label, onDone, onBack }: ListProps) {
               data-id={entry.id}
               title={entry.title}
               disabled={entry.disabled}
-              aria-haspopup={entry.submenu ? 'menu' : undefined}
+              aria-haspopup={entry.submenu ? "menu" : undefined}
               aria-expanded={entry.submenu ? open?.id === entry.id : undefined}
-              className={cx('anvil-menu-item', entry.danger && 'anvil-menu-danger', open?.id === entry.id && 'anvil-menu-open')}
-              onMouseEnter={(e) => {
+              className={cx(
+                "anvil-menu-item",
+                entry.danger && "anvil-menu-danger",
+                open?.id === entry.id && "anvil-menu-open",
+              )}
+              onMouseEnter={(event) => {
                 // Hovering moves the keyboard focus too, so arrows continue from there.
-                if (!entry.disabled) e.currentTarget.focus();
-                if (entry.submenu) openSubmenu(entry, e.currentTarget, false);
+                if (!entry.disabled) event.currentTarget.focus();
+                if (entry.submenu)
+                  openSubmenu(entry, event.currentTarget, false);
                 else setOpen(null);
               }}
-              onClick={(e) => {
-                if (entry.submenu) openSubmenu(entry, e.currentTarget, true);
+              onClick={(event) => {
+                if (entry.submenu)
+                  openSubmenu(entry, event.currentTarget, true);
                 else {
                   onDone();
                   entry.onSelect?.();
                 }
               }}
             >
-              <span className="anvil-menu-icon">{Icon && <Icon size={15} />}</span>
+              <span className="anvil-menu-icon">
+                {Icon && <Icon size={15} />}
+              </span>
               <span className="anvil-menu-label">{entry.label}</span>
-              {entry.shortcut && <kbd className="anvil-menu-shortcut">{entry.shortcut}</kbd>}
-              {entry.submenu && <ChevronRight size={14} className="anvil-menu-more" />}
+              {entry.shortcut && (
+                <kbd className="anvil-menu-shortcut">{entry.shortcut}</kbd>
+              )}
+              {entry.submenu && (
+                <ChevronRight size={14} className="anvil-menu-more" />
+              )}
             </button>
           );
         })}
@@ -169,23 +227,27 @@ function MenuList({ entries, at, label, onDone, onBack }: ListProps) {
       )}
     </>
   );
-}
+};
 
 /** A submenu: takes focus only when opened from the keyboard or by a click. */
-function SubmenuList({ rect, focus, ...rest }: Omit<ListProps, 'at'> & { rect: DOMRect; focus: boolean }) {
+const SubmenuList = ({
+  rect,
+  focus,
+  ...rest
+}: Omit<ListProps, "at"> & { rect: DOMRect; focus: boolean }) => {
   const [at] = useState(() => ({ beside: rect }));
   const ref = useRef<HTMLDivElement>(null);
-  const restore = useRef(document.activeElement as HTMLElement | null);
+  const restoreRef = useRef(document.activeElement as HTMLElement | null);
   useLayoutEffect(() => {
     // MenuList focuses its first item; when the pointer merely hovers, keep focus where it was.
-    if (!focus) restore.current?.focus();
+    if (!focus) restoreRef.current?.focus();
   }, [focus]);
   return (
     <div ref={ref} className="anvil-submenu">
       <MenuList {...rest} at={at} />
     </div>
   );
-}
+};
 
 export interface ContextMenuProps {
   x: number;
@@ -197,32 +259,43 @@ export interface ContextMenuProps {
 }
 
 /** A context menu at a point. It closes on Escape, a click outside, scrolling or resizing. */
-export function ContextMenu({ x, y, entries, label, onClose }: ContextMenuProps) {
+export const ContextMenu = ({
+  x,
+  y,
+  entries,
+  label,
+  onClose,
+}: ContextMenuProps) => {
   const ref = useRef<HTMLDivElement>(null);
   const [at] = useState(() => ({ x, y }));
-  const close = useRef(onClose);
+  const closeRef = useRef(onClose);
   useEffect(() => {
-    close.current = onClose;
+    closeRef.current = onClose;
   });
   useEffect(() => {
-    const outside = (e: Event) => {
-      if (!ref.current?.contains(e.target as Node)) close.current();
+    const outside = (event: Event) => {
+      if (!ref.current?.contains(event.target as Node)) closeRef.current();
     };
-    const dismiss = () => close.current();
-    document.addEventListener('mousedown', outside, true);
-    document.addEventListener('scroll', outside, true);
-    window.addEventListener('resize', dismiss);
-    window.addEventListener('blur', dismiss);
+    const dismiss = () => closeRef.current();
+    document.addEventListener("mousedown", outside, true);
+    document.addEventListener("scroll", outside, true);
+    window.addEventListener("resize", dismiss);
+    window.addEventListener("blur", dismiss);
     return () => {
-      document.removeEventListener('mousedown', outside, true);
-      document.removeEventListener('scroll', outside, true);
-      window.removeEventListener('resize', dismiss);
-      window.removeEventListener('blur', dismiss);
+      document.removeEventListener("mousedown", outside, true);
+      document.removeEventListener("scroll", outside, true);
+      window.removeEventListener("resize", dismiss);
+      window.removeEventListener("blur", dismiss);
     };
   }, []);
   return (
     <div ref={ref} className="anvil-context-root">
-      <MenuList entries={entries} at={at} label={label} onDone={() => close.current()} />
+      <MenuList
+        entries={entries}
+        at={at}
+        label={label}
+        onDone={() => closeRef.current()}
+      />
     </div>
   );
-}
+};

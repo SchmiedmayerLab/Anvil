@@ -1,33 +1,44 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
 
 /// <reference types="vitest/config" />
-import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
 
 // `base: './'` makes every asset URL relative, so the same build works at a
 // domain root (S3, custom domain) and under a sub-path (GitHub Pages project
 // sites such as https://<org>.github.io/<repo>/). The app has no client-side
 // routes, so no server rewrites are needed either.
 export default defineConfig({
-  base: './',
+  base: "./",
   plugins: [react()],
   build: {
-    outDir: 'dist',
+    outDir: "dist",
   },
   test: {
     globals: true,
-    environment: 'node',
-    include: ['test/**/*.test.{ts,tsx}'],
+    environment: "node",
+    include: ["test/**/*.test.{ts,tsx}"],
     coverage: {
-      provider: 'v8',
-      include: ['src/**'],
-      reporter: ['text-summary', 'lcov'],
+      provider: "v8",
+      thresholds: { statements: 55.55, lines: 57.69 },
+      include: ["src/**"],
+      reporter: [
+        "text-summary",
+        [
+          "lcov",
+          {
+            projectRoot: decodeURIComponent(
+              new URL("../..", import.meta.url).pathname,
+            ),
+          },
+        ],
+      ],
     },
   },
 });

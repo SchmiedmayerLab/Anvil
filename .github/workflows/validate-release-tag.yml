@@ -1,0 +1,61 @@
+#
+# This source file is part of the Anvil open-source project
+#
+# SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
+#
+# SPDX-License-Identifier: MIT
+#
+
+name: Validate Release Tag
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    name: Verify signed tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - name: Check release version and prerelease flag
+        shell: python
+        run: |
+          import json
+          import os
+          import re
+
+          with open(os.environ["GITHUB_EVENT_PATH"]) as event:
+              release = json.load(event)["release"]
+          number = r"(?:0|[1-9][0-9]*)"
+          identifier = rf"(?:{number}|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+          version = rf"{number}\.{number}\.{number}(-{identifier}(?:\.{identifier})*)?"
+          match = re.fullmatch(version, release["tag_name"])
+          if not match:
+              raise SystemExit("The release tag must be a bare semantic version without build metadata.")
+          if release["prerelease"] is not (match[1] is not None):
+              raise SystemExit("The GitHub prerelease flag must match the release tag.")
+      - name: Check tag signature and release commit
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "refs/tags/$TAG" || -z "$TAG" ]]; then
+            echo "::error::The release must refer to an existing tag."
+            exit 1
+          fi
+          REPOSITORY="repos/$GITHUB_REPOSITORY"
+          ENCODED_TAG=$(jq -rn --arg value "$TAG" '$value | @uri')
+          TAG_OBJECT=$(gh api "$REPOSITORY/git/ref/tags/$ENCODED_TAG" \
+            | jq -er '.object | select(.type == "tag") | .sha')
+          gh api "$REPOSITORY/git/tags/$TAG_OBJECT" \
+            | jq -e --arg tag "$TAG" --arg sha "$GITHUB_SHA" \
+              '.tag == $tag and .verification.verified == true and
+              .object.type == "commit" and .object.sha == $sha' >/dev/null
+          ENCODED_DEFAULT=$(jq -rn --arg value "$DEFAULT_BRANCH" '$value | @uri')
+          gh api "$REPOSITORY/compare/$GITHUB_SHA...$ENCODED_DEFAULT" \
+            | jq -e '.status == "ahead" or .status == "identical"' >/dev/null

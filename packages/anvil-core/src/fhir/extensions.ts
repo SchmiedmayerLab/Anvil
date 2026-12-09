@@ -1,65 +1,75 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
 
-import type { Element, Extension } from './types';
-import { choiceKeys } from './values';
+import { objectsOf } from "../json";
+import type { Element, Extension } from "./types";
+import { choiceKeys } from "./values";
 
 /** First extension with the given URL, if any. */
-export function getExtension(el: Element | undefined, url: string): Extension | undefined {
-  return Array.isArray(el?.extension) ? el.extension.find((e) => e?.url === url) : undefined;
-}
+export const getExtension = (
+  el: Element | undefined,
+  url: string,
+): Extension | undefined =>
+  // Imported JSON can hold anything, so entries that are not objects are skipped.
+  objectsOf<Extension>(el?.extension).find(
+    (extension) => extension.url === url,
+  );
 
-export function getExtensions(el: Element | undefined, url: string): Extension[] {
-  return Array.isArray(el?.extension) ? el.extension.filter((e) => e?.url === url) : [];
-}
+export const getExtensions = (
+  el: Element | undefined,
+  url: string,
+): Extension[] =>
+  objectsOf<Extension>(el?.extension).filter(
+    (extension) => extension.url === url,
+  );
 
 /** The `value[x]` of the first extension with the given URL. */
-export function getExtensionValue<T = unknown>(
+export const getExtensionValue = <T = unknown>(
   el: Element | undefined,
   url: string,
   valueType?: string,
-): T | undefined {
+): T | undefined => {
   const ext = getExtension(el, url);
   if (!ext) return undefined;
   if (valueType) return ext[`value${valueType}`] as T | undefined;
-  const key = choiceKeys(ext, 'value')[0];
+  const key = choiceKeys(ext, "value")[0];
   return key ? (ext[key] as T) : undefined;
-}
+};
 
 /**
  * Set (or, when `value` is undefined, remove) a single-valued extension in place.
  * Keeps the extension's position and any other properties (e.g. `id`) it had.
  * Removes the `extension` array when it becomes empty.
  */
-export function setExtensionValue(
+export const setExtensionValue = (
   el: Element,
   url: string,
   valueType: string,
   value: unknown,
-): void {
+): void => {
   const list = el.extension ?? [];
-  const index = list.findIndex((e) => e.url === url);
-  if (value === undefined || value === null || value === '') {
+  const index = list.findIndex((extension) => extension.url === url);
+  const ext = list[index];
+  if (value === undefined || value === null || value === "") {
     if (index >= 0) list.splice(index, 1);
-  } else if (index >= 0) {
-    const ext = list[index]!;
-    for (const k of choiceKeys(ext, 'value')) delete ext[k];
+  } else if (ext) {
+    for (const k of choiceKeys(ext, "value")) Reflect.deleteProperty(ext, k);
     ext[`value${valueType}`] = value;
   } else {
     list.push({ url, [`value${valueType}`]: value });
   }
   if (list.length > 0) el.extension = list;
   else delete el.extension;
-}
+};
 
 /** Remove every extension with the given URL, in place. */
-export function removeExtension(el: Element, url: string): void {
+export const removeExtension = (el: Element, url: string): void => {
   if (!el.extension) return;
-  el.extension = el.extension.filter((e) => e.url !== url);
+  el.extension = el.extension.filter((extension) => extension.url !== url);
   if (el.extension.length === 0) delete el.extension;
-}
+};
