@@ -43,11 +43,17 @@ export function renameContainedReferences(doc: EditorDocument, from: string, to:
 
 /** `base` made into a valid FHIR id. */
 function toFhirId(base: string): string {
-  const id = base
-    .replace(/[^A-Za-z0-9\-.]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60);
+  const id = trimDashes(base.replace(/[^A-Za-z0-9\-.]+/g, '-')).slice(0, 60);
   return id || 'value-set';
+}
+
+/** `value` without leading or trailing `-`. A loop, because `/^-+|-+$/g` takes quadratic time on long runs of `-`. */
+function trimDashes(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value[start] === '-') start += 1;
+  while (end > start && value[end - 1] === '-') end -= 1;
+  return value.slice(start, end);
 }
 
 /** An id no contained resource uses yet: `base`, `base-2`, … */

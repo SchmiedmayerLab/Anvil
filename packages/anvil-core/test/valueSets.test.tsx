@@ -184,6 +184,17 @@ describe('contained value sets: editing helpers', () => {
     );
   });
 
+  it('turns names into FHIR ids, trimming dashes in linear time', () => {
+    const ids: string[] = [];
+    produce(fromQuestionnaire(base), (d) => {
+      ids.push(addValueSet(d, '--How often? (weekly)--'));
+      ids.push(addValueSet(d, '-'.repeat(100_000) + 'x'));
+      ids.push(addValueSet(d, '-'.repeat(100_000)));
+      ids.push(addValueSet(d, '??'));
+    });
+    expect(ids).toEqual(['How-often-weekly', 'x', 'value-set', 'value-set-2']);
+  });
+
   it('lists value set codes as answer choices and unit choices', () => {
     const doc = fromQuestionnaire(base);
     expect(optionEntries(doc.items[0]!.data, doc).map((e) => e.label)).toEqual(['Never', 'Often']);
