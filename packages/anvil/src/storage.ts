@@ -7,20 +7,26 @@
 //
 
 import {
+  createEditorStore,
+  describeShapeProblem,
+  isObject,
   type EditorStore,
-  parseQuestionnaireJson,
   type Questionnaire,
 } from "@schmiedmayerlab/anvil-core";
 
-/** The questionnaire saved under `key`, or undefined when there is none or it cannot be read. */
-export const readStoredQuestionnaire = (
-  key: string,
-): Questionnaire | undefined => {
+/** Restore the saved editor in its original mode. Legacy saves are raw Questionnaire JSON. */
+export const readStoredEditor = (key: string): EditorStore | undefined => {
   try {
     const text = window.localStorage.getItem(key);
     if (!text) return undefined;
-    const result = parseQuestionnaireJson(text);
-    return result.ok ? result.questionnaires[0] : undefined;
+    const saved: unknown = JSON.parse(text);
+    if (!isObject(saved)) return undefined;
+    if (saved.resourceType === "Questionnaire") return createEditorStore(text);
+    if (saved.version !== 1) return undefined;
+    const input = saved.input;
+    if (typeof input === "string") return createEditorStore(input);
+    if (describeShapeProblem(input)) return undefined;
+    return createEditorStore(input as Questionnaire);
   } catch {
     return undefined;
   }
@@ -37,15 +43,17 @@ export const persistStore = (
   delay = 400,
 ): (() => void) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let last = store.getState().document;
+  let last = store.getState().revision;
   const unsubscribe = store.subscribe(() => {
-    const { document } = store.getState();
-    if (document === last) return;
-    last = document;
+    const { revision } = store.getState();
+    if (revision === last) return;
+    last = revision;
     clearTimeout(timer);
     timer = setTimeout(() => {
       try {
-        window.localStorage.setItem(key, JSON.stringify(store.questionnaire()));
+        const input =
+          store.getState().sourceBacked ? store.text() : store.questionnaire();
+        window.localStorage.setItem(key, JSON.stringify({ version: 1, input }));
       } catch {
         // Storage full or blocked.
       }

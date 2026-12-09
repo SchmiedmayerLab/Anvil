@@ -457,10 +457,13 @@ describe("general item fields", () => {
     select("q");
     const row = query(field("codes.list"), ".anvil-row");
     expect(row.hasAttribute("data-flash-path")).toBe(false);
+    const code = within(field("codes.list")).getByLabelText("Code");
+    fireEvent.change(code, { target: { value: "b" } });
+    fireEvent.change(code, { target: { value: "" } });
     fireEvent.click(
       within(field("codes.list")).getByRole("button", { name: "Remove code" }),
     );
-    expect(seen).toEqual([undefined]);
+    expect(seen).toEqual([[{ code: "b" }], [{}], undefined]);
   });
 });
 
@@ -682,7 +685,7 @@ describe("answer fields", () => {
     expect(at(item("c").answerOption, 2).valueString).toBe("words");
   });
 
-  it("adds options of the picked, present or default type", () => {
+  it("adds options of the picked, present or default type and edits their members", () => {
     const { select, field, item } = setup({
       resourceType: "Questionnaire",
       status: "draft",
@@ -694,6 +697,13 @@ describe("answer fields", () => {
           answerOption: [{ valueString: "a" }],
         },
         { linkId: "num", type: "integer", answerOption: [{ valueInteger: 1 }] },
+        {
+          linkId: "ref",
+          type: "reference",
+          answerOption: [
+            { valueReference: { reference: "Patient/1", display: "One" } },
+          ],
+        },
       ],
     });
     select("fresh");
@@ -720,6 +730,14 @@ describe("answer fields", () => {
     );
     change(answers().getByLabelText("Option 1"), "5");
     expect(item("num").answerOption).toEqual([{ valueInteger: 5 }]);
+
+    // A compound option keeps its other members when one member changes.
+    select("ref");
+    change(answers().getByLabelText("Display"), "Uno");
+    change(answers().getByLabelText("Reference"), "");
+    expect(item("ref").answerOption).toEqual([
+      { valueReference: { display: "Uno" } },
+    ]);
   });
 
   it("moves options into a shared value set", () => {
@@ -1477,6 +1495,8 @@ describe("value inputs", () => {
     expect(item("ref").initial).toEqual([
       { valueReference: { reference: "Patient/2" } },
     ]);
+    change(initial().getByLabelText("Reference"), "");
+    expect(item("ref").initial).toEqual([{}]);
 
     select("att");
     change(initial().getByLabelText("URL"), "https://example.org/a.txt");
@@ -1491,6 +1511,8 @@ describe("value inputs", () => {
     expect(item("att").initial).toEqual([
       { valueAttachment: { contentType: "text/csv" } },
     ]);
+    change(initial().getByLabelText("Content type"), "");
+    expect(item("att").initial).toEqual([{}]);
   });
 
   it("keeps half-typed numbers and flags invalid ones", () => {

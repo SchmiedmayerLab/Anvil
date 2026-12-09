@@ -16,6 +16,7 @@ import {
   type ValueSetInclude,
 } from "../fhir/valueSets";
 import { isObject, objectsOf } from "../json";
+import { copyJsonValue } from "../json/source";
 import { convertStringOptionsToCodes, type CodeConversion } from "./codes";
 import type { EditorDocument, EditorItem, ItemData, RootData } from "./model";
 import { findItem, walkItems } from "./tree";
@@ -208,7 +209,7 @@ export const moveOptionsToValueSet = (
     includeFor(includes, coding).concept.push(
       conceptFromOption(option, coding),
     );
-    if (option.initialSelected === true) initial.push({ ...coding });
+    if (option.initialSelected === true) initial.push(copyJsonValue(coding));
   }
 
   const id = uniqueContainedId(doc.root, data.linkId || "answers");

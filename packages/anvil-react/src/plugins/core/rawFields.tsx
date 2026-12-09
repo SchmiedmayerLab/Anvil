@@ -37,6 +37,7 @@ import {
   Select,
   TextInput,
   ValueInput,
+  applyValueEdit,
 } from "../../ui/controls";
 import {
   type ItemFieldProps,
@@ -133,6 +134,15 @@ const ExtensionList = ({
                 : undefined,
               )
             }
+            onValueChange={(key, value, member) =>
+              update(
+                (d) => {
+                  const entry = d.extension?.[index];
+                  if (entry) applyValueEdit(entry, key, value, member);
+                },
+                { coalesce: `${coalescePrefix}:ext:${index}` },
+              )
+            }
             onRemove={() =>
               update((d) => {
                 if (!d.extension) return;
@@ -167,11 +177,91 @@ const ExtensionList = ({
   );
 };
 
+const TEXT_EXTENSION_TYPES = new Set([
+  "Base64Binary",
+  "Canonical",
+  "Code",
+  "Date",
+  "DateTime",
+  "Id",
+  "Instant",
+  "Markdown",
+  "Oid",
+  "String",
+  "Time",
+  "Uri",
+  "Url",
+  "Uuid",
+]);
+
+const extensionValueProblem = (
+  type: string,
+  value: unknown,
+  path: string,
+): string | undefined => {
+  if (TEXT_EXTENSION_TYPES.has(type)) {
+    return typeof value === "string" ? undefined : `${path} must be a string`;
+  }
+  if (type === "Boolean") {
+    return typeof value === "boolean" ? undefined : `${path} must be a boolean`;
+  }
+  if (type === "Decimal") {
+    return typeof value === "number" ? undefined : `${path} must be a number`;
+  }
+  if (["Integer", "PositiveInt", "UnsignedInt"].includes(type)) {
+    return Number.isInteger(value) ? undefined : (
+        `${path} must be a whole number`
+      );
+  }
+  if (!isObject(value)) return `${path} must be a JSON object`;
+  if (
+    type === "CodeableConcept" &&
+    value.coding !== undefined &&
+    (!Array.isArray(value.coding) ||
+      value.coding.some((coding: unknown) => !isObject(coding)))
+  ) {
+    return `${path}.coding must be an array of objects`;
+  }
+  return undefined;
+};
+
+/** Check the shape required by the editor while allowing incomplete draft values. */
+const extensionShapeProblem = (
+  value: unknown,
+  path = "Extension",
+): string | undefined => {
+  if (!isObject(value)) return `${path} must be a JSON object`;
+  if (
+    typeof value.url !== "string" ||
+    !value.url ||
+    !FHIR_PATTERNS.uri.test(value.url)
+  )
+    return `${path}.url must be a URI`;
+  const keys = choiceKeys(value, "value");
+  if (keys.length > 1 || (keys.length > 0 && value.extension !== undefined))
+    return `${path} must have a single value[x] or nested extensions`;
+  const [key] = keys;
+  if (key)
+    return extensionValueProblem(key.slice(5), value[key], `${path}.${key}`);
+  if (value.extension === undefined) return undefined;
+  if (!Array.isArray(value.extension))
+    return `${path}.extension must be an array`;
+  for (const [index, extension] of value.extension.entries()) {
+    const problem = extensionShapeProblem(
+      extension,
+      `${path}.extension[${index}]`,
+    );
+    if (problem) return problem;
+  }
+  return undefined;
+};
+
 const ExtensionCard = ({
   ext,
   registry,
   issues,
   onChange,
+  onValueChange,
   onRemove,
   flashPath,
 }: {
@@ -181,6 +271,7 @@ const ExtensionCard = ({
   registry: Registry;
   issues: ReturnType<typeof useItemIssues>;
   onChange: (ext: Extension, coalesce?: boolean) => void;
+  onValueChange: (key: string, value: unknown, member?: string) => void;
   onRemove: () => void;
 }) => {
   const def = registry.extensions.get(ext.url);
@@ -211,12 +302,16 @@ const ExtensionCard = ({
             aria-label={def?.label ?? ext.url}
             type={type}
             value={ext[valueKey]}
-            onChange={(v) => onChange({ ...ext, [valueKey]: v }, true)}
+            onChange={(v, member) => onValueChange(valueKey, v, member)}
           />
         </div>
       : <JsonValueInput
           value={ext}
-          onChange={(v) => onChange(v as Extension, true)}
+          onChange={(v) => {
+            const problem = extensionShapeProblem(v);
+            if (problem) throw new TypeError(problem);
+            onChange(v as Extension, true);
+          }}
           rows={5}
         />
       }

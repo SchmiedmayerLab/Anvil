@@ -27,10 +27,10 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       thresholds: {
-        statements: 63.8,
-        branches: 37.09,
-        functions: 53.33,
-        lines: 69.38,
+        statements: 78.64,
+        branches: 53.48,
+        functions: 76.08,
+        lines: 83.62,
       },
       include: ["src/**"],
       reporter: [
