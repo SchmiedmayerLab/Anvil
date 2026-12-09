@@ -9,7 +9,8 @@
 import type { EditorDocument, ItemData, RootData } from "../document/model";
 import type { Validator } from "../validation/types";
 import type {
-  AnvilPlugin,
+  Plugin,
+  Views,
   ExtensionDefinition,
   ItemControlDefinition,
   ItemField,
@@ -39,19 +40,19 @@ const byOrder = <T extends { order?: number }>(a: T, b: T) =>
  * The merged view of every plugin's contributions. Created once per editor
  * from the plugin list; read-only afterwards.
  */
-export class PluginRegistry {
-  readonly plugins: readonly AnvilPlugin[];
+export class PluginRegistry<V extends Views = Views> {
+  readonly plugins: ReadonlyArray<Plugin<V>>;
   readonly sections: readonly SectionDefinition[];
-  readonly itemFields: readonly ItemField[];
-  readonly questionnaireFields: readonly QuestionnaireField[];
-  readonly itemTemplates: readonly ItemTemplate[];
+  readonly itemFields: ReadonlyArray<ItemField<V>>;
+  readonly questionnaireFields: ReadonlyArray<QuestionnaireField<V>>;
+  readonly itemTemplates: ReadonlyArray<ItemTemplate<V>>;
   readonly itemControls: readonly ItemControlDefinition[];
   readonly extensions: ReadonlyMap<string, ExtensionDefinition>;
   readonly validators: ReadonlyArray<{ source: string; validate: Validator }>;
   /** Highest priority first: later plugins win. */
-  readonly previewRenderers: readonly PreviewRenderer[];
+  readonly previewRenderers: ReadonlyArray<PreviewRenderer<V>>;
 
-  constructor(plugins: readonly AnvilPlugin[]) {
+  constructor(plugins: ReadonlyArray<Plugin<V>>) {
     const seen = new Set<string>();
     for (const p of plugins) {
       if (seen.has(p.id))
@@ -93,7 +94,7 @@ export class PluginRegistry {
     return this.sections.filter((s) => s.target === target);
   }
 
-  itemFieldsFor(item: ItemData, document: EditorDocument): ItemField[] {
+  itemFieldsFor(item: ItemData, document: EditorDocument): Array<ItemField<V>> {
     return this.itemFields.filter(
       (f) => !f.appliesTo || f.appliesTo(item, document),
     );
@@ -102,7 +103,7 @@ export class PluginRegistry {
   questionnaireFieldsFor(
     data: RootData,
     document: EditorDocument,
-  ): QuestionnaireField[] {
+  ): Array<QuestionnaireField<V>> {
     return this.questionnaireFields.filter(
       (f) => !f.appliesTo || f.appliesTo(data, document),
     );
@@ -136,15 +137,15 @@ export class PluginRegistry {
   }
 
   /** The most specific template that recognises an item, if any. Later plugins win. */
-  templateFor(item: ItemData): ItemTemplate | undefined {
+  templateFor(item: ItemData): ItemTemplate<V> | undefined {
     return this.itemTemplates.findLast((t) => t.matches?.(item) === true);
   }
 
-  previewRendererFor(item: ItemData): PreviewRenderer | undefined {
+  previewRendererFor(item: ItemData): PreviewRenderer<V> | undefined {
     return this.previewRenderers.find((r) => r.matches(item));
   }
 }
 
-export const createRegistry = (
-  plugins: readonly AnvilPlugin[],
-): PluginRegistry => new PluginRegistry(plugins);
+export const createRegistry = <V extends Views>(
+  plugins: ReadonlyArray<Plugin<V>>,
+): PluginRegistry<V> => new PluginRegistry(plugins);

@@ -43,14 +43,25 @@ The app includes synthetic example questionnaires.
 
 ## Packages
 
-| Workspace                           | Contents                                                      |
-| ----------------------------------- | ------------------------------------------------------------- |
-| [`anvil-core`](packages/anvil-core) | Questionnaire model, validation, React editor, and plugin API |
-| [`anvil`](packages/anvil)           | Standalone app with browser storage and app-specific plugins  |
+| Package                                                | Use it for                                                                                                     |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| [`@schmiedmayerlab/anvil-core`](packages/anvil-core)   | The questionnaire model, import and export, validation, the plugin registry and the undo store, without any UI |
+| [`@schmiedmayerlab/anvil-react`](packages/anvil-react) | The editor UI for React applications, with host properties and plugins                                         |
+| [`anvil`](packages/anvil)                              | The standalone static app with browser storage, import and export                                              |
 
-Both workspaces are private.
-Vite compiles the editor workspace's TypeScript source when it builds the standalone app.
-The [editor workspace documentation](packages/anvil-core/README.md) describes the plugin API.
+```mermaid
+flowchart LR
+  core["@schmiedmayerlab/anvil-core"] --> react["@schmiedmayerlab/anvil-react"]
+  react --> app["anvil app"]
+  react --> host["Other applications"]
+  fhir["@schmiedmayerlab/grove-fhir"] --> core
+```
+
+The library workspaces export ESM with TypeScript declarations and share a version.
+The standalone app is a private workspace.
+Anvil Core uses questionnaire schemas from [Grove FHIR](https://github.com/SchmiedmayerLab/grove-ts/tree/main/packages/fhir).
+Anvil React uses Anvil Core and expects React 19 and React DOM 19 in the host application.
+The [Anvil React README](packages/anvil-react/README.md) describes how to embed the editor and write plugins.
 
 ## Development
 

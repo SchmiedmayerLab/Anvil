@@ -6,21 +6,22 @@
 # SPDX-License-Identifier: MIT
 #
 
-name: Deployment
+name: Publish npm Packages
 
 on:
   release:
     types: [published]
 
+permissions:
+  contents: read
+
 concurrency:
-  group: production
+  group: npm-release-${{ github.event.release.tag_name }}
   cancel-in-progress: false
 
 jobs:
   validate-tag:
     uses: ./.github/workflows/validate-release-tag.yml
-    permissions:
-      contents: read
 
   build-and-test:
     name: Build and Test
@@ -29,14 +30,17 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    secrets: inherit
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
-  deploy-pages:
-    name: Deploy GitHub Pages
-    if: github.event.release.prerelease == false
-    needs: build-and-test
-    uses: ./.github/workflows/deploy-pages.yml
+  publish:
+    name: Publish with Trusted Publishing
+    needs:
+      - validate-tag
+      - build-and-test
+    uses: SchmiedmayerLab/.github/.github/workflows/npm-publish.yml@v0.5
     permissions:
       contents: read
-      pages: write
       id-token: write
+    with:
+      packageVersion: ${{ github.event.release.tag_name }}

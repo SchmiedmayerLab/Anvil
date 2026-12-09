@@ -1,0 +1,120 @@
+{
+  "resourceType": "Questionnaire",
+  "id": "sample-intake",
+  "meta": {
+    "profile": ["http://hl7.org/fhir/StructureDefinition/Questionnaire"]
+  },
+  "extension": [
+    {
+      "url": "http://example.org/fhir/StructureDefinition/custom-root",
+      "valueString": "kept"
+    }
+  ],
+  "url": "http://example.org/fhir/Questionnaire/sample-intake",
+  "version": "1.0.0",
+  "name": "SampleIntake",
+  "title": "Sample intake",
+  "status": "draft",
+  "subjectType": ["Patient"],
+  "date": "2026-11-17",
+  "item": [
+    {
+      "linkId": "about",
+      "text": "About you",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "name",
+          "text": "Your name",
+          "type": "string",
+          "required": true,
+          "maxLength": 100
+        },
+        {
+          "linkId": "smoker",
+          "text": "Do you smoke?",
+          "type": "boolean",
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/rendering-markdown",
+                "valueMarkdown": "Do you **smoke**?"
+              }
+            ]
+          }
+        },
+        {
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/questionnaire-item-control",
+                    "code": "slider"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueInteger": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueInteger": 60
+            }
+          ],
+          "linkId": "cigarettes",
+          "text": "Cigarettes per day",
+          "type": "integer",
+          "enableWhen": [
+            { "question": "smoker", "operator": "=", "answerBoolean": true }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "mood",
+      "text": "How do you feel today?",
+      "type": "choice",
+      "answerOption": [
+        {
+          "valueCoding": {
+            "system": "http://example.org/mood",
+            "code": "good",
+            "display": "Good"
+          }
+        },
+        {
+          "valueCoding": {
+            "system": "http://example.org/mood",
+            "code": "ok",
+            "display": "OK"
+          },
+          "initialSelected": true
+        },
+        {
+          "valueCoding": {
+            "system": "http://example.org/mood",
+            "code": "bad",
+            "display": "Bad"
+          }
+        }
+      ]
+    },
+    {
+      "linkId": "mood-detail",
+      "text": "What is bothering you?",
+      "type": "text",
+      "enableWhen": [
+        {
+          "question": "mood",
+          "operator": "=",
+          "answerCoding": { "system": "http://example.org/mood", "code": "bad" }
+        }
+      ]
+    },
+    { "linkId": "thanks", "text": "Thank you!", "type": "display" }
+  ]
+}
