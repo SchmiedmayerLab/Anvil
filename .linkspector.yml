@@ -1,0 +1,23 @@
+#
+# This source file is part of the Anvil open-source project
+#
+# SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
+#
+# SPDX-License-Identifier: MIT
+#
+
+dirs:
+  - .
+useGitIgnore: true
+ignorePatterns:
+  - pattern: '^doc:.*$'
+  - pattern: '^http://localhost.*$'
+  # A workflow page only exists once the workflow is on main; Repository Standards checks the badge targets instead.
+  - pattern: '^https://github\.com/SchmiedmayerLab/Anvil/actions/workflows/'
+  # Served once the repository is registered at https://api.reuse.software/register; remove this entry then.
+  - pattern: '^https://api\.reuse\.software/info/github\.com/SchmiedmayerLab/Anvil$'
+replacementPatterns:
+  - pattern: '(.*)#gh-dark-mode-only'
+    replacement: '$1'
+  - pattern: '(.*)#gh-light-mode-only'
+    replacement: '$1'
