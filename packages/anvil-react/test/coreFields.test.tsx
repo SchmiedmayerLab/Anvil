@@ -1309,6 +1309,41 @@ describe("extension fields from plugins", () => {
     expect((concept as HTMLSelectElement).value).toBe("0");
   });
 
+  it.each([
+    { stored: { code: "unlisted" }, expected: "|unlisted" },
+    { stored: { system: "urn:unlisted" }, expected: "urn:unlisted|" },
+  ])(
+    "preserves the unlisted coding $expected until edited",
+    ({ stored, expected }) => {
+      const { select, field, item } = setup(
+        {
+          resourceType: "Questionnaire",
+          status: "draft",
+          item: [
+            {
+              linkId: "q",
+              type: "integer",
+              extension: [{ url: url("coding"), valueCoding: stored }],
+            },
+          ],
+        },
+        [plugin],
+      );
+      select("q");
+      const choice = within(
+        field("acme.coding"),
+      ).getByLabelText<HTMLSelectElement>("Coding choice");
+      expect(choice.value).toBe(expected);
+      expect(extension(item("q"), "coding")?.valueCoding).toEqual(stored);
+      change(choice, "0");
+      expect(extension(item("q"), "coding")?.valueCoding).toEqual({
+        system: "https://s",
+        code: "a",
+        display: "Alpha",
+      });
+    },
+  );
+
   it("keeps codings that share a system and an empty code apart", () => {
     const error = vi.spyOn(console, "error").mockImplementation(doNothing);
     try {
