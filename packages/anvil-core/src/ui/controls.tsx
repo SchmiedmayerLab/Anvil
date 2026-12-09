@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -11,13 +11,7 @@
  * fields that look and behave like the built-in ones.
  */
 import { CircleAlert, Info, TriangleAlert } from 'lucide-react';
-import {
-  useId,
-  useState,
-  type ButtonHTMLAttributes,
-  type ComponentType,
-  type ReactNode,
-} from 'react';
+import { useId, useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from 'react';
 import type { Attachment, Coding, Quantity, Reference } from '../fhir/types';
 import { FHIR_PATTERNS } from '../fhir/values';
 import type { ValidationIssue } from '../validation/types';
@@ -66,9 +60,7 @@ export function Field({ label, hint, htmlFor, issues = [], error, children, clas
       </label>
       {children}
       {hint && <div className="anvil-field-hint">{hint}</div>}
-      {error && (
-        <IssueMessages issues={[{ severity: 'error', code: 'input', message: error, path: '' }]} />
-      )}
+      {error && <IssueMessages issues={[{ severity: 'error', code: 'input', message: error, path: '' }]} />}
       <IssueMessages issues={issues} />
     </div>
   );
@@ -149,7 +141,18 @@ export interface NumberInputProps {
 }
 
 /** A number input that tolerates half-typed values like "-" or "1." without losing them. */
-export function NumberInput({ id, value, onChange, integer, min, max, step, placeholder, disabled, ...rest }: NumberInputProps) {
+export function NumberInput({
+  id,
+  value,
+  onChange,
+  integer,
+  min,
+  max,
+  step,
+  placeholder,
+  disabled,
+  ...rest
+}: NumberInputProps) {
   const [draft, setDraft] = useState(value === undefined ? '' : String(value));
   const [shown, setShown] = useState(value);
   // Adopt outside changes (undo, import) unless the draft already means the same number.
@@ -186,7 +189,14 @@ export function NumberInput({ id, value, onChange, integer, min, max, step, plac
       />
       {invalid && (
         <IssueMessages
-          issues={[{ severity: 'error', code: 'input', message: integer ? 'Enter a whole number' : 'Enter a number', path: '' }]}
+          issues={[
+            {
+              severity: 'error',
+              code: 'input',
+              message: integer ? 'Enter a whole number' : 'Enter a number',
+              path: '',
+            },
+          ]}
         />
       )}
     </>
@@ -212,7 +222,16 @@ export interface SelectProps<T extends string> {
   className?: string;
 }
 
-export function Select<T extends string>({ id, value, onChange, options, emptyLabel, disabled, className, ...rest }: SelectProps<T>) {
+export function Select<T extends string>({
+  id,
+  value,
+  onChange,
+  options,
+  emptyLabel,
+  disabled,
+  className,
+  ...rest
+}: SelectProps<T>) {
   const groups = new Map<string, Array<SelectOption<T>>>();
   for (const o of options) {
     const g = o.group ?? '';
@@ -263,7 +282,13 @@ export function Checkbox({ checked, onChange, label, hint, disabled }: CheckboxP
   const id = useId();
   return (
     <div className="anvil-checkbox">
-      <input id={id} type="checkbox" checked={checked === true} disabled={disabled} onChange={(e) => onChange(e.target.checked ? true : undefined)} />
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked === true}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked ? true : undefined)}
+      />
       <label htmlFor={id}>
         {label}
         {hint && <span className="anvil-field-hint">{hint}</span>}
@@ -305,7 +330,15 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: 'sm' | 'md';
 }
 
-export function Button({ icon: Icon, variant = 'default', size = 'md', className, children, type = 'button', ...rest }: ButtonProps) {
+export function Button({
+  icon: Icon,
+  variant = 'default',
+  size = 'md',
+  className,
+  children,
+  type = 'button',
+  ...rest
+}: ButtonProps) {
   return (
     <button type={type} className={cx('anvil-btn', `anvil-btn-${variant}`, `anvil-btn-${size}`, className)} {...rest}>
       {Icon && <Icon size={size === 'sm' ? 14 : 16} />}
@@ -323,13 +356,27 @@ export function IconButton({
   ...rest
 }: Omit<ButtonProps, 'icon' | 'children'> & { icon: ComponentType<{ size?: number }>; label: string }) {
   return (
-    <button type="button" aria-label={label} title={label} className={cx('anvil-btn', 'anvil-icon-btn', `anvil-btn-${variant}`, className)} {...rest}>
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className={cx('anvil-btn', 'anvil-icon-btn', `anvil-btn-${variant}`, className)}
+      {...rest}
+    >
       <Icon size={15} />
     </button>
   );
 }
 
-export function CodingInput({ value, onChange, compact }: { value: Coding | undefined; onChange: (value: Coding | undefined) => void; compact?: boolean }) {
+export function CodingInput({
+  value,
+  onChange,
+  compact,
+}: {
+  value: Coding | undefined;
+  onChange: (value: Coding | undefined) => void;
+  compact?: boolean;
+}) {
   const set = (key: 'system' | 'code' | 'display', v: string | undefined) => {
     const next: Coding = { ...value };
     if (v === undefined) delete next[key];
@@ -338,14 +385,37 @@ export function CodingInput({ value, onChange, compact }: { value: Coding | unde
   };
   return (
     <div className={cx('anvil-coding', compact && 'anvil-coding-compact')}>
-      <TextInput aria-label="Code" placeholder="code" value={value?.code} onChange={(v) => set('code', v)} pattern={FHIR_PATTERNS.code} />
-      <TextInput aria-label="Display" placeholder="display" value={value?.display} onChange={(v) => set('display', v)} />
-      <TextInput aria-label="System" placeholder="system (URI)" value={value?.system} onChange={(v) => set('system', v)} className="anvil-coding-system" />
+      <TextInput
+        aria-label="Code"
+        placeholder="code"
+        value={value?.code}
+        onChange={(v) => set('code', v)}
+        pattern={FHIR_PATTERNS.code}
+      />
+      <TextInput
+        aria-label="Display"
+        placeholder="display"
+        value={value?.display}
+        onChange={(v) => set('display', v)}
+      />
+      <TextInput
+        aria-label="System"
+        placeholder="system (URI)"
+        value={value?.system}
+        onChange={(v) => set('system', v)}
+        className="anvil-coding-system"
+      />
     </div>
   );
 }
 
-function QuantityInput({ value, onChange }: { value: Quantity | undefined; onChange: (v: Quantity | undefined) => void }) {
+function QuantityInput({
+  value,
+  onChange,
+}: {
+  value: Quantity | undefined;
+  onChange: (v: Quantity | undefined) => void;
+}) {
   const set = <K extends 'value' | 'unit' | 'system' | 'code'>(key: K, v: Quantity[K] | undefined) => {
     const next: Quantity = { ...value };
     if (v === undefined) delete next[key];
@@ -361,7 +431,13 @@ function QuantityInput({ value, onChange }: { value: Quantity | undefined; onCha
   );
 }
 
-function ReferenceInput({ value, onChange }: { value: Reference | undefined; onChange: (v: Reference | undefined) => void }) {
+function ReferenceInput({
+  value,
+  onChange,
+}: {
+  value: Reference | undefined;
+  onChange: (v: Reference | undefined) => void;
+}) {
   const set = (key: 'reference' | 'display', v: string | undefined) => {
     const next: Reference = { ...value };
     if (v === undefined) delete next[key];
@@ -370,13 +446,29 @@ function ReferenceInput({ value, onChange }: { value: Reference | undefined; onC
   };
   return (
     <div className="anvil-coding">
-      <TextInput aria-label="Reference" placeholder="Patient/123" value={value?.reference} onChange={(v) => set('reference', v)} />
-      <TextInput aria-label="Display" placeholder="display" value={value?.display} onChange={(v) => set('display', v)} />
+      <TextInput
+        aria-label="Reference"
+        placeholder="Patient/123"
+        value={value?.reference}
+        onChange={(v) => set('reference', v)}
+      />
+      <TextInput
+        aria-label="Display"
+        placeholder="display"
+        value={value?.display}
+        onChange={(v) => set('display', v)}
+      />
     </div>
   );
 }
 
-function AttachmentInput({ value, onChange }: { value: Attachment | undefined; onChange: (v: Attachment | undefined) => void }) {
+function AttachmentInput({
+  value,
+  onChange,
+}: {
+  value: Attachment | undefined;
+  onChange: (v: Attachment | undefined) => void;
+}) {
   const set = (key: 'contentType' | 'url' | 'title', v: string | undefined) => {
     const next: Attachment = { ...value };
     if (v === undefined) delete next[key];
@@ -385,7 +477,12 @@ function AttachmentInput({ value, onChange }: { value: Attachment | undefined; o
   };
   return (
     <div className="anvil-coding">
-      <TextInput aria-label="Content type" placeholder="content type" value={value?.contentType} onChange={(v) => set('contentType', v)} />
+      <TextInput
+        aria-label="Content type"
+        placeholder="content type"
+        value={value?.contentType}
+        onChange={(v) => set('contentType', v)}
+      />
       <TextInput aria-label="URL" placeholder="url" value={value?.url} onChange={(v) => set('url', v)} />
       <TextInput aria-label="Title" placeholder="title" value={value?.title} onChange={(v) => set('title', v)} />
     </div>
@@ -400,7 +497,11 @@ const PRIMITIVE_PATTERNS: Record<string, { pattern: RegExp; message: string; pla
     placeholder: 'YYYY-MM-DDThh:mm:ss+00:00',
   },
   Time: { pattern: FHIR_PATTERNS.time, message: 'Use hh:mm:ss', placeholder: 'hh:mm:ss' },
-  Code: { pattern: FHIR_PATTERNS.code, message: 'Codes cannot contain leading, trailing or repeated spaces', placeholder: 'code' },
+  Code: {
+    pattern: FHIR_PATTERNS.code,
+    message: 'Codes cannot contain leading, trailing or repeated spaces',
+    placeholder: 'code',
+  },
 };
 
 export interface ValueInputProps {
@@ -450,7 +551,15 @@ export function ValueInput({ type, value, onChange, 'aria-label': ariaLabel }: V
 }
 
 /** Edit an arbitrary JSON value as text; applies when the text parses. */
-export function JsonValueInput({ value, onChange, rows = 4 }: { value: unknown; onChange: (value: unknown) => void; rows?: number }) {
+export function JsonValueInput({
+  value,
+  onChange,
+  rows = 4,
+}: {
+  value: unknown;
+  onChange: (value: unknown) => void;
+  rows?: number;
+}) {
   const [text, setText] = useState(() => JSON.stringify(value, null, 2));
   const [error, setError] = useState<string>();
   const [shown, setShown] = useState(value);

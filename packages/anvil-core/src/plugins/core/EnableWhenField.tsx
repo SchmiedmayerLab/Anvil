@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -28,7 +28,9 @@ const OPERATOR_LABELS: Record<EnableWhenOperator, string> = {
 };
 
 function label(item: EditorItem): string {
-  const text = item.data.text ? ` — ${item.data.text.length > 50 ? `${item.data.text.slice(0, 50)}…` : item.data.text}` : '';
+  const text = item.data.text
+    ? ` — ${item.data.text.length > 50 ? `${item.data.text.slice(0, 50)}…` : item.data.text}`
+    : '';
   return `${item.data.linkId || '(no linkId)'}${text}`;
 }
 
@@ -80,7 +82,12 @@ function ConditionRow({
       if (type && current !== type) {
         const firstOption = next?.data.answerOption?.[0];
         const optionValue = firstOption ? getChoice(firstOption, 'value') : undefined;
-        setChoice(c, 'answer', type, optionValue?.type === type ? structuredClone(optionValue.value) : defaultValueFor(type));
+        setChoice(
+          c,
+          'answer',
+          type,
+          optionValue?.type === type ? structuredClone(optionValue.value) : defaultValueFor(type),
+        );
       }
     });
 
@@ -128,11 +135,22 @@ function ConditionRow({
     );
   } else if (answer) {
     answerInput = (
-      <ValueInput aria-label="Answer" type={answer.type} value={answer.value} onChange={(v) => onChange((c) => setChoice(c, 'answer', answer.type, v), true)} />
+      <ValueInput
+        aria-label="Answer"
+        type={answer.type}
+        value={answer.value}
+        onChange={(v) => onChange((c) => setChoice(c, 'answer', answer.type, v), true)}
+      />
     );
   } else {
     answerInput = (
-      <Button size="sm" disabled={!expectedType} onClick={() => expectedType && onChange((c) => setChoice(c, 'answer', expectedType, defaultValueFor(expectedType)))}>
+      <Button
+        size="sm"
+        disabled={!expectedType}
+        onClick={() =>
+          expectedType && onChange((c) => setChoice(c, 'answer', expectedType, defaultValueFor(expectedType)))
+        }
+      >
         Set answer
       </Button>
     );
@@ -179,10 +197,19 @@ export function EnableWhenField({ item, uid, document, update }: ItemFieldProps)
     update((d) => {
       const first = questions[0];
       const type = answerTypeFor(first);
-      const condition: QuestionnaireEnableWhen = { question: first?.data.linkId ?? '', operator: type ? '=' : 'exists' };
+      const condition: QuestionnaireEnableWhen = {
+        question: first?.data.linkId ?? '',
+        operator: type ? '=' : 'exists',
+      };
       const firstOption = first?.data.answerOption?.[0];
       const optionValue = firstOption ? getChoice(firstOption, 'value') : undefined;
-      if (type) setChoice(condition, 'answer', type, optionValue?.type === type ? structuredClone(optionValue.value) : defaultValueFor(type));
+      if (type)
+        setChoice(
+          condition,
+          'answer',
+          type,
+          optionValue?.type === type ? structuredClone(optionValue.value) : defaultValueFor(type),
+        );
       else setChoice(condition, 'answer', 'Boolean', true);
       (d.enableWhen ??= []).push(condition);
       if (d.enableWhen.length > 1) d.enableBehavior ??= 'all';
@@ -217,7 +244,9 @@ export function EnableWhenField({ item, uid, document, update }: ItemFieldProps)
             condition={condition}
             questions={questions}
             issues={issues.filter((x) => x.path.includes(`.enableWhen[${i}]`))}
-            onChange={(recipe, coalesce) => update((d) => recipe(d.enableWhen![i]!), coalesce ? { coalesce: `${uid}:enableWhen:${i}` } : undefined)}
+            onChange={(recipe, coalesce) =>
+              update((d) => recipe(d.enableWhen![i]!), coalesce ? { coalesce: `${uid}:enableWhen:${i}` } : undefined)
+            }
             onRemove={() =>
               update((d) => {
                 d.enableWhen!.splice(i, 1);

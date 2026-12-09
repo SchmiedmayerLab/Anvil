@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -10,7 +10,18 @@
 import { itemName } from '../document/diff';
 import type { EditorItem } from '../document/model';
 import { itemFromFhir } from '../document/model';
-import { collectLinkIds, duplicateItem, findItem, indentItem, insertItem, outdentItem, removeItem, shiftItem, uniqueLinkId, walkItems } from '../document/tree';
+import {
+  collectLinkIds,
+  duplicateItem,
+  findItem,
+  indentItem,
+  insertItem,
+  outdentItem,
+  removeItem,
+  shiftItem,
+  uniqueLinkId,
+  walkItems,
+} from '../document/tree';
 import type { QuestionnaireItem, QuestionnaireItemType } from '../fhir/types';
 import { FOCUS_TEXT_EVENT } from '../plugins/core/generalFields';
 import type { ItemTemplate } from '../plugins/types';
@@ -42,7 +53,11 @@ export function instantiateTemplate(template: ItemTemplate, taken: Set<string>):
  * group (at the end), after any other selected item, or at the end of the
  * questionnaire when nothing is selected. Selects the new item.
  */
-export function addItem(store: EditorStore, template: ItemTemplate, where?: { parentUid: string | null; index?: number }): string {
+export function addItem(
+  store: EditorStore,
+  template: ItemTemplate,
+  where?: { parentUid: string | null; index?: number },
+): string {
   const { document, selection } = store.getState();
   const item = instantiateTemplate(template, collectLinkIds(document));
   store.update((doc) => {
@@ -53,7 +68,8 @@ export function addItem(store: EditorStore, template: ItemTemplate, where?: { pa
     }
     const loc = selection ? findItem(doc, selection) : undefined;
     if (!loc) insertItem(doc, item, { parentUid: null, index: doc.items.length });
-    else if (loc.item.data.type === 'group') insertItem(doc, item, { parentUid: loc.item.uid, index: loc.item.children.length });
+    else if (loc.item.data.type === 'group')
+      insertItem(doc, item, { parentUid: loc.item.uid, index: loc.item.children.length });
     else insertItem(doc, item, { parentUid: loc.parent?.uid ?? null, index: loc.index + 1 });
   });
   store.select(item.uid);
@@ -91,6 +107,10 @@ export const moveUp = (store: EditorStore, uid: string) =>
 export const moveDown = (store: EditorStore, uid: string) =>
   store.update((doc) => void shiftItem(doc, uid, 1), { label: labelFor(store, uid, (n) => `Moved ${n} down`) });
 export const indent = (store: EditorStore, uid: string) =>
-  store.update((doc) => void indentItem(doc, uid), { label: labelFor(store, uid, (n) => `Nested ${n} in the item above`) });
+  store.update((doc) => void indentItem(doc, uid), {
+    label: labelFor(store, uid, (n) => `Nested ${n} in the item above`),
+  });
 export const outdent = (store: EditorStore, uid: string) =>
-  store.update((doc) => void outdentItem(doc, uid), { label: labelFor(store, uid, (n) => `Moved ${n} out of its parent item`) });
+  store.update((doc) => void outdentItem(doc, uid), {
+    label: labelFor(store, uid, (n) => `Moved ${n} out of its parent item`),
+  });

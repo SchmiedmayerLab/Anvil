@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -77,7 +77,14 @@ export const corePlugin = definePlugin({
     { id: 'core.type', section: 'general', order: 20, elements: ['type'], component: TypeField },
     { id: 'core.text', section: 'general', order: 30, elements: ['text'], component: TextField },
     { id: 'core.prefix', section: 'general', order: 40, elements: ['prefix'], component: PrefixField },
-    { id: 'core.flags', section: 'general', order: 50, elements: ['required', 'repeats', 'readOnly'], appliesTo: (item) => item.type !== 'display', component: FlagsField },
+    {
+      id: 'core.flags',
+      section: 'general',
+      order: 50,
+      elements: ['required', 'repeats', 'readOnly'],
+      appliesTo: (item) => item.type !== 'display',
+      component: FlagsField,
+    },
     {
       id: 'core.maxLength',
       section: 'constraints',
@@ -86,9 +93,23 @@ export const corePlugin = definePlugin({
       appliesTo: (item) => MAX_LENGTH_ITEM_TYPES.includes(item.type) || item.maxLength !== undefined,
       component: MaxLengthField,
     },
-    { id: 'core.code', section: 'general', order: 60, elements: ['code'], appliesTo: (item) => item.type !== 'display' || !!item.code, component: ItemCodeField },
+    {
+      id: 'core.code',
+      section: 'general',
+      order: 60,
+      elements: ['code'],
+      appliesTo: (item) => item.type !== 'display' || !!item.code,
+      component: ItemCodeField,
+    },
     { id: 'core.definition', section: 'general', order: 70, elements: ['definition'], component: DefinitionField },
-    { id: 'core.answerOption', section: 'answers', order: 10, elements: ['answerOption'], appliesTo: answerOptionsApply, component: AnswerOptionsField },
+    {
+      id: 'core.answerOption',
+      section: 'answers',
+      order: 10,
+      elements: ['answerOption'],
+      appliesTo: answerOptionsApply,
+      component: AnswerOptionsField,
+    },
     {
       id: 'core.answerValueSet',
       section: 'answers',
@@ -105,14 +126,32 @@ export const corePlugin = definePlugin({
       appliesTo: (item) => isQuestionType(item.type) || item.initial !== undefined,
       component: InitialValuesField,
     },
-    { id: 'core.enableWhen', section: 'logic', order: 10, elements: ['enableWhen', 'enableBehavior'], component: EnableWhenField },
-    { id: 'core.extensions', section: 'extensions', order: 1000, elements: ['extension', 'modifierExtension'], component: ItemExtensionsField },
+    {
+      id: 'core.enableWhen',
+      section: 'logic',
+      order: 10,
+      elements: ['enableWhen', 'enableBehavior'],
+      component: EnableWhenField,
+    },
+    {
+      id: 'core.extensions',
+      section: 'extensions',
+      order: 1000,
+      elements: ['extension', 'modifierExtension'],
+      component: ItemExtensionsField,
+    },
     { id: 'core.json', section: 'advanced', order: 1000, component: ItemJsonField },
   ],
   questionnaireFields: [
     ...metadataFields,
     { id: 'core.q.valueSets', section: 'q.valueSets', order: 10, elements: ['contained'], component: ValueSetsField },
-    { id: 'core.q.extensions', section: 'q.extensions', order: 1000, elements: ['extension', 'modifierExtension'], component: QuestionnaireExtensionsField },
+    {
+      id: 'core.q.extensions',
+      section: 'q.extensions',
+      order: 1000,
+      elements: ['extension', 'modifierExtension'],
+      component: QuestionnaireExtensionsField,
+    },
     { id: 'core.q.json', section: 'q.advanced', order: 1000, component: QuestionnaireJsonField },
   ],
 });

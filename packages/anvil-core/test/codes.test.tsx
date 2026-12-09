@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -44,9 +44,19 @@ const q: Questionnaire = {
       type: 'group',
       text: 'Follow-up',
       item: [
-        { linkId: 'about-headache', type: 'string', text: 'Tell us more', enableWhen: [{ question: 'symptoms', operator: '=', answerString: 'Headache' }] },
+        {
+          linkId: 'about-headache',
+          type: 'string',
+          text: 'Tell us more',
+          enableWhen: [{ question: 'symptoms', operator: '=', answerString: 'Headache' }],
+        },
         // Free text an open-choice answer can contain: not an option, so it stays a string.
-        { linkId: 'about-other', type: 'string', text: 'Other', enableWhen: [{ question: 'symptoms', operator: '=', answerString: 'Dizziness' }] },
+        {
+          linkId: 'about-other',
+          type: 'string',
+          text: 'Other',
+          enableWhen: [{ question: 'symptoms', operator: '=', answerString: 'Dizziness' }],
+        },
       ],
     },
     { linkId: 'name', type: 'string', text: 'Name', answerOption: [{ valueString: 'Ann' }] },
@@ -89,7 +99,9 @@ describe('convertStringOptionsToCodes', () => {
       { valueCoding: { system, code: 'option-5', display: '???' } },
     ]);
     const [headache, other] = out.item![1]!.item!;
-    expect(headache!.enableWhen).toEqual([{ question: 'symptoms', operator: '=', answerCoding: { system, code: 'headache-2' } }]);
+    expect(headache!.enableWhen).toEqual([
+      { question: 'symptoms', operator: '=', answerCoding: { system, code: 'headache-2' } },
+    ]);
     expect(other!.enableWhen).toEqual([{ question: 'symptoms', operator: '=', answerString: 'Dizziness' }]);
     expect(hasStringOptions(doc.items[0]!.data)).toBe(false);
   });
@@ -99,8 +111,18 @@ describe('convertStringOptionsToCodes', () => {
       resourceType: 'Questionnaire',
       status: 'draft',
       item: [
-        { linkId: 'c', type: 'choice', text: 'Pick', answerOption: [{ valueString: 'Yes please' }, { valueString: 'No' }] },
-        { linkId: 'd', type: 'display', text: 'Shown for yes', enableWhen: [{ question: 'c', operator: '!=', answerString: 'No' }] },
+        {
+          linkId: 'c',
+          type: 'choice',
+          text: 'Pick',
+          answerOption: [{ valueString: 'Yes please' }, { valueString: 'No' }],
+        },
+        {
+          linkId: 'd',
+          type: 'display',
+          text: 'Shown for yes',
+          enableWhen: [{ question: 'c', operator: '!=', answerString: 'No' }],
+        },
       ],
     };
     const before = validateQuestionnaire(source).filter((i) => i.severity !== 'info');

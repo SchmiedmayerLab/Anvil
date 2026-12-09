@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -27,7 +27,14 @@ import { issueIsAt, itemIssue, type ValidationContext, type ValidationIssue } fr
 import { extensionField } from '../fields';
 import { ITEM_CONTROL_SYSTEM } from '../registry';
 import { definePlugin, type ItemControlDefinition, type ItemFieldProps, type PreviewItemProps } from '../types';
-import { hasUnits, QuantityWithUnitsControl, UNIT_OPTION_URL, UNIT_VALUE_SET_URL, unitFields, validateUnits } from './units';
+import {
+  hasUnits,
+  QuantityWithUnitsControl,
+  UNIT_OPTION_URL,
+  UNIT_VALUE_SET_URL,
+  unitFields,
+  validateUnits,
+} from './units';
 
 export { COMMON_UCUM_UNITS, UCUM_SYSTEM, unitChoices } from './units';
 
@@ -115,12 +122,15 @@ function ItemControlField({ item, uid, update, registry }: ItemFieldProps) {
   if (current && !controls.some((c) => controlKey(c.system, c.code) === currentKey)) {
     options.unshift({
       value: currentKey!,
-      label: known ? `${known.display} (does not fit a ${item.type} item)` : `${current.code} (${current.system ?? 'no system'})`,
+      label: known
+        ? `${known.display} (does not fit a ${item.type} item)`
+        : `${current.code} (${current.system ?? 'no system'})`,
       group: 'Current',
     });
   }
   if (controls.length === 0 && !current) return null;
-  const hint = known?.description ?? (controls.length === 0 ? undefined : 'How a form renderer should display this item');
+  const hint =
+    known?.description ?? (controls.length === 0 ? undefined : 'How a form renderer should display this item');
   return (
     <Field label="Item control" htmlFor={id} hint={hint} issues={issues}>
       <Select
@@ -162,9 +172,14 @@ function validateLimits(item: ItemData): Array<{ code: string; message: string; 
     if (!ext) continue;
     const key = choiceKeys(ext, 'value')[0];
     const label = url === STANDARD_EXTENSIONS.minValue ? 'Minimum' : 'Maximum';
-    if (!expected) out.push({ code: 'std.limit.type', url, message: `${label} value does not apply to ${item.type} items` });
+    if (!expected)
+      out.push({ code: 'std.limit.type', url, message: `${label} value does not apply to ${item.type} items` });
     else if (key && key !== `value${expected}`) {
-      out.push({ code: 'std.limit.type', url, message: `${label} value must be value${expected} for a ${item.type} item, not ${key}` });
+      out.push({
+        code: 'std.limit.type',
+        url,
+        message: `${label} value must be value${expected} for a ${item.type} item, not ${key}`,
+      });
     } else if (key) values[url] = ext[key];
   }
   const min = values[STANDARD_EXTENSIONS.minValue];
@@ -172,8 +187,12 @@ function validateLimits(item: ItemData): Array<{ code: string; message: string; 
   const num = (v: unknown) => (typeof v === 'object' && v !== null ? (v as { value?: number }).value : v);
   const a = num(min);
   const b = num(max);
-  if (a !== undefined && b !== undefined && (typeof a === typeof b) && (a as number | string) > (b as number | string)) {
-    out.push({ code: 'std.limit.order', url: STANDARD_EXTENSIONS.minValue, message: 'Minimum value is greater than the maximum value' });
+  if (a !== undefined && b !== undefined && typeof a === typeof b && (a as number | string) > (b as number | string)) {
+    out.push({
+      code: 'std.limit.order',
+      url: STANDARD_EXTENSIONS.minValue,
+      message: 'Minimum value is greater than the maximum value',
+    });
   }
   return out;
 }
@@ -191,14 +210,32 @@ function validateStandardExtensions(ctx: ValidationContext): ValidationIssue[] {
       const def = STANDARD_ITEM_CONTROLS.find((c) => c.code === control.code);
       const at = `extension[${extIndex(STANDARD_EXTENSIONS.itemControl)}]`;
       if (!def) {
-        issues.push(itemIssue(v, 'warning', 'std.itemControl.unknown', `"${control.code}" is not a FHIR item-control code`, at));
+        issues.push(
+          itemIssue(v, 'warning', 'std.itemControl.unknown', `"${control.code}" is not a FHIR item-control code`, at),
+        );
       } else if (Array.isArray(def.appliesTo) && !def.appliesTo.includes(item.type)) {
-        issues.push(itemIssue(v, 'warning', 'std.itemControl.type', `The "${def.display}" control is not meant for ${item.type} items`, at));
+        issues.push(
+          itemIssue(
+            v,
+            'warning',
+            'std.itemControl.type',
+            `The "${def.display}" control is not meant for ${item.type} items`,
+            at,
+          ),
+        );
       }
     }
     const step = getExtensionValue<number>(item, STANDARD_EXTENSIONS.sliderStepValue, 'Integer');
     if (typeof step === 'number' && step <= 0) {
-      issues.push(itemIssue(v, 'error', 'std.slider.step', 'Slider step must be greater than 0', `extension[${extIndex(STANDARD_EXTENSIONS.sliderStepValue)}]`));
+      issues.push(
+        itemIssue(
+          v,
+          'error',
+          'std.slider.step',
+          'Slider step must be greater than 0',
+          `extension[${extIndex(STANDARD_EXTENSIONS.sliderStepValue)}]`,
+        ),
+      );
     }
   }
   return issues;
@@ -209,7 +246,8 @@ function validateStandardExtensions(ctx: ValidationContext): ValidationIssue[] {
 function SliderControl({ item, answers, setAnswers, inputId, disabled }: PreviewItemProps) {
   const min = getExtensionValue<number>(item, STANDARD_EXTENSIONS.minValue) ?? 0;
   const max = getExtensionValue<number>(item, STANDARD_EXTENSIONS.maxValue) ?? 100;
-  const step = getExtensionValue<number>(item, STANDARD_EXTENSIONS.sliderStepValue) ?? (item.type === 'integer' ? 1 : 0.1);
+  const step =
+    getExtensionValue<number>(item, STANDARD_EXTENSIONS.sliderStepValue) ?? (item.type === 'integer' ? 1 : 0.1);
   const value = typeof answers[0]?.value === 'number' ? (answers[0].value as number) : undefined;
   const type = item.type === 'integer' ? 'Integer' : 'Decimal';
   return (
@@ -264,7 +302,10 @@ export const standardExtensionsPlugin = definePlugin({
         linkId,
         type: 'integer',
         extension: [
-          { url: STANDARD_EXTENSIONS.itemControl, valueCodeableConcept: { coding: [{ system: ITEM_CONTROL_SYSTEM, code: 'slider', display: 'Slider' }] } },
+          {
+            url: STANDARD_EXTENSIONS.itemControl,
+            valueCodeableConcept: { coding: [{ system: ITEM_CONTROL_SYSTEM, code: 'slider', display: 'Slider' }] },
+          },
           { url: STANDARD_EXTENSIONS.minValue, valueInteger: 0 },
           { url: STANDARD_EXTENSIONS.maxValue, valueInteger: 10 },
           { url: STANDARD_EXTENSIONS.sliderStepValue, valueInteger: 1 },
@@ -283,7 +324,12 @@ export const standardExtensionsPlugin = definePlugin({
         linkId,
         type: 'choice',
         extension: [
-          { url: STANDARD_EXTENSIONS.itemControl, valueCodeableConcept: { coding: [{ system: ITEM_CONTROL_SYSTEM, code: 'drop-down', display: 'Drop down' }] } },
+          {
+            url: STANDARD_EXTENSIONS.itemControl,
+            valueCodeableConcept: {
+              coding: [{ system: ITEM_CONTROL_SYSTEM, code: 'drop-down', display: 'Drop down' }],
+            },
+          },
         ],
       }),
       matches: (item) => hasItemControl(item, 'drop-down'),
@@ -328,7 +374,9 @@ export const standardExtensionsPlugin = definePlugin({
       url: STANDARD_EXTENSIONS.sliderStepValue,
       label: 'Slider step',
       valueType: 'Integer',
-      appliesTo: (item) => NUMERIC.includes(item.type) && (hasItemControl(item, 'slider') || !!getExtension(item, STANDARD_EXTENSIONS.sliderStepValue)),
+      appliesTo: (item) =>
+        NUMERIC.includes(item.type) &&
+        (hasItemControl(item, 'slider') || !!getExtension(item, STANDARD_EXTENSIONS.sliderStepValue)),
     }),
     extensionField({
       id: 'std.unit',
@@ -401,7 +449,12 @@ export const standardExtensionsPlugin = definePlugin({
     { url: STANDARD_EXTENSIONS.minValue, label: 'Minimum value', context: ['item'] },
     { url: STANDARD_EXTENSIONS.maxValue, label: 'Maximum value', context: ['item'] },
     { url: STANDARD_EXTENSIONS.minLength, label: 'Minimum length', valueType: 'Integer', context: ['item'] },
-    { url: STANDARD_EXTENSIONS.maxDecimalPlaces, label: 'Maximum decimal places', valueType: 'Integer', context: ['item'] },
+    {
+      url: STANDARD_EXTENSIONS.maxDecimalPlaces,
+      label: 'Maximum decimal places',
+      valueType: 'Integer',
+      context: ['item'],
+    },
     { url: STANDARD_EXTENSIONS.regex, label: 'Regex', valueType: 'String', context: ['item'] },
     { url: STANDARD_EXTENSIONS.sliderStepValue, label: 'Slider step', valueType: 'Integer', context: ['item'] },
     { url: STANDARD_EXTENSIONS.unit, label: 'Unit', valueType: 'Coding', context: ['item'] },
@@ -449,7 +502,9 @@ export const standardExtensionsPlugin = definePlugin({
     },
     {
       id: 'std.help',
-      matches: (item) => item.type === 'display' && (hasItemControl(item, 'help') || hasItemControl(item, 'flyover') || hasItemControl(item, 'legal')),
+      matches: (item) =>
+        item.type === 'display' &&
+        (hasItemControl(item, 'help') || hasItemControl(item, 'flyover') || hasItemControl(item, 'legal')),
       component: HelpText,
       replacesItem: true,
     },

@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -86,7 +86,7 @@ function unmatchedIndices(a: readonly string[], b: readonly string[]): number[] 
     }
   }
   const kept = new Set<number>();
-  for (let i = 0, j = 0; i < n && j < m; ) {
+  for (let i = 0, j = 0; i < n && j < m;) {
     if (a[i] === b[j]) {
       kept.add(j);
       i++;
@@ -117,13 +117,17 @@ function changedPaths(a: unknown, b: unknown, path: string, out: string[]): void
     return;
   }
   if (isObject(a) && isObject(b)) {
-    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) changedPaths(a[k], b[k], path ? `${path}.${k}` : k, out);
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)]))
+      changedPaths(a[k], b[k], path ? `${path}.${k}` : k, out);
     return;
   }
   out.push(path);
 }
 
-function diffElements(a: Record<string, unknown>, b: Record<string, unknown>): { elements: string[]; extensionUrls: string[]; paths: string[] } {
+function diffElements(
+  a: Record<string, unknown>,
+  b: Record<string, unknown>,
+): { elements: string[]; extensionUrls: string[]; paths: string[] } {
   if (a === b) return { elements: [], extensionUrls: [], paths: [] };
   const elements = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !same(a[k], b[k]));
   const extensionUrls = elements.includes('extension') ? changedExtensionUrls(a.extension, b.extension) : [];
@@ -140,8 +144,12 @@ function outOfOrder(a: string[], b: string[]): string[] {
 export function diffDocuments(before: EditorDocument, after: EditorDocument): DocumentChange {
   const a = placeAll(before);
   const b = placeAll(after);
-  const added = [...b.keys()].filter((uid) => !a.has(uid) && !(b.get(uid)!.parent !== null && !a.has(b.get(uid)!.parent!)));
-  const removed = [...a.keys()].filter((uid) => !b.has(uid) && !(a.get(uid)!.parent !== null && !b.has(a.get(uid)!.parent!)));
+  const added = [...b.keys()].filter(
+    (uid) => !a.has(uid) && !(b.get(uid)!.parent !== null && !a.has(b.get(uid)!.parent!)),
+  );
+  const removed = [...a.keys()].filter(
+    (uid) => !b.has(uid) && !(a.get(uid)!.parent !== null && !b.has(a.get(uid)!.parent!)),
+  );
 
   const moved = new Set<string>();
   for (const [uid, placed] of b) {
@@ -237,11 +245,18 @@ export interface DescribeOptions {
   extensionLabel?: (url: string) => string | undefined;
 }
 
-function fieldList(elements: string[], urls: string[], labels: Record<string, string>, options: DescribeOptions): string {
+function fieldList(
+  elements: string[],
+  urls: string[],
+  labels: Record<string, string>,
+  options: DescribeOptions,
+): string {
   const names = [
     ...new Set(
       elements.flatMap((e) =>
-        e === 'extension' && urls.length > 0 ? urls.map((u) => lowerFirst(options.extensionLabel?.(u) ?? 'an extension')) : [labels[e] ?? e],
+        e === 'extension' && urls.length > 0
+          ? urls.map((u) => lowerFirst(options.extensionLabel?.(u) ?? 'an extension'))
+          : [labels[e] ?? e],
       ),
     ),
   ];
@@ -258,27 +273,37 @@ export function describeChange(before: EditorDocument, after: EditorDocument, op
   const parts: string[] = [];
   const count = (n: number, one: string) => (n === 1 ? one : `${n} items`);
 
-  if (change.added.length > 0) parts.push(`added ${count(change.added.length, itemName(b.get(change.added[0]!)?.item))}`);
-  if (change.removed.length > 0) parts.push(`deleted ${count(change.removed.length, itemName(a.get(change.removed[0]!)?.item))}`);
-  if (change.moved.length > 0) parts.push(`moved ${count(change.moved.length, itemName(b.get(change.moved[0]!)?.item))}`);
+  if (change.added.length > 0)
+    parts.push(`added ${count(change.added.length, itemName(b.get(change.added[0]!)?.item))}`);
+  if (change.removed.length > 0)
+    parts.push(`deleted ${count(change.removed.length, itemName(a.get(change.removed[0]!)?.item))}`);
+  if (change.moved.length > 0)
+    parts.push(`moved ${count(change.moved.length, itemName(b.get(change.moved[0]!)?.item))}`);
   if (change.changed.length > 0) {
     // A rename also updates the conditions that refer to the item; those are not the point.
     const main = change.changed.filter((c) => c.elements.some((e) => e !== 'enableWhen'));
     const list = main.length > 0 ? main : change.changed;
     if (list.length === 1) {
       const c = list[0]!;
-      parts.push(`changed ${fieldList(c.elements, c.extensionUrls, ITEM_ELEMENT_LABELS, options)} of ${itemName(b.get(c.uid)?.item)}`);
+      parts.push(
+        `changed ${fieldList(c.elements, c.extensionUrls, ITEM_ELEMENT_LABELS, options)} of ${itemName(b.get(c.uid)?.item)}`,
+      );
     } else parts.push(`changed ${list.length} items`);
   }
   if (change.root.elements.length > 0) {
     // Edits inside one value set name it: "changed value set #frequency".
     const indices = new Set(change.root.paths.map((p) => /^contained\[(\d+)\]/.exec(p)?.[1]));
     const index = indices.size === 1 ? [...indices][0] : undefined;
-    const resource = index === undefined ? undefined : (after.data.contained?.[Number(index)] ?? before.data.contained?.[Number(index)]);
+    const resource =
+      index === undefined
+        ? undefined
+        : (after.data.contained?.[Number(index)] ?? before.data.contained?.[Number(index)]);
     if (change.root.elements.length === 1 && resource?.resourceType === 'ValueSet' && typeof resource.id === 'string') {
       parts.push(`changed value set #${resource.id}`);
     } else {
-      parts.push(`changed ${fieldList(change.root.elements, change.root.extensionUrls, ROOT_ELEMENT_LABELS, options)} of the questionnaire`);
+      parts.push(
+        `changed ${fieldList(change.root.elements, change.root.extensionUrls, ROOT_ELEMENT_LABELS, options)} of the questionnaire`,
+      );
     }
   }
   return parts.length > 0 ? upperFirst(parts.join(', ')) : 'No visible change';
@@ -310,7 +335,9 @@ export function focusOfChange(from: EditorDocument, to: EditorDocument, selected
   const placedTo = placeAll(to);
   const placedFrom = placeAll(from);
   const main = change.changed.filter((c) => c.elements.some((e) => e !== 'enableWhen'));
-  const rows = [...new Set([...change.changed.map((c) => c.uid), ...change.added, ...change.moved])].filter((uid) => placedTo.has(uid));
+  const rows = [...new Set([...change.changed.map((c) => c.uid), ...change.added, ...change.moved])].filter((uid) =>
+    placedTo.has(uid),
+  );
   const rootPaths = change.root.paths.map((p) => `root/${p}`);
   const forItem = (c: ItemChange): ChangeFocus => ({
     select: c.uid,
@@ -323,7 +350,10 @@ export function focusOfChange(from: EditorDocument, to: EditorDocument, selected
 
   // Stay on the selected item when it changed, unless its only change was a follow-up
   // (conditions renamed along with another item's linkId) and the real change is elsewhere.
-  const own = selected ? (main.find((c) => c.uid === selected) ?? (main.length === 0 ? change.changed.find((c) => c.uid === selected) : undefined)) : undefined;
+  const own = selected
+    ? (main.find((c) => c.uid === selected) ??
+      (main.length === 0 ? change.changed.find((c) => c.uid === selected) : undefined))
+    : undefined;
   if (own) return forItem(own);
   if (selected && main.length === 0 && rows.includes(selected)) return { ...none, select: selected };
   const first = main[0] ?? change.changed[0];
@@ -332,7 +362,8 @@ export function focusOfChange(from: EditorDocument, to: EditorDocument, selected
   if (shown) return { ...none, select: shown };
   if (change.root.elements.length > 0) {
     // A value set edited from a question's own inspector: stay on that question.
-    if (selected && showsChangedContained(change.root.paths, placedTo.get(selected)?.item, to)) return { ...none, select: selected };
+    if (selected && showsChangedContained(change.root.paths, placedTo.get(selected)?.item, to))
+      return { ...none, select: selected };
     return { ...none, select: null, elements: change.root.elements, extensionUrls: change.root.extensionUrls };
   }
   // Only removals: point at what contained the removed item.

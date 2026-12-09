@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Generic, extensible FHIR R4 Questionnaire editor (model, validation, React UI).",
+  "license": "MIT",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
@@ -12,7 +13,7 @@
     "*.css"
   ],
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run --coverage",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json"

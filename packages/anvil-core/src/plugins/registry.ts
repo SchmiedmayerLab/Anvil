@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -92,7 +92,9 @@ export class PluginRegistry {
   }
 
   findItemControl(system: string | undefined, code: string): ItemControlDefinition | undefined {
-    return this.itemControls.find((c) => (c.system ?? ITEM_CONTROL_SYSTEM) === (system ?? ITEM_CONTROL_SYSTEM) && c.code === code);
+    return this.itemControls.find(
+      (c) => (c.system ?? ITEM_CONTROL_SYSTEM) === (system ?? ITEM_CONTROL_SYSTEM) && c.code === code,
+    );
   }
 
   /** Extension URLs that dedicated fields edit (and the generic list therefore hides). */

@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -81,12 +81,26 @@ function useTemplateGroups(): Array<[string, ItemTemplate[]]> {
 function templateEntries(groups: Array<[string, ItemTemplate[]]>, onPick: (t: ItemTemplate) => void): MenuEntry[] {
   return groups.flatMap(([category, templates]) => [
     { kind: 'heading' as const, id: `h:${category}`, label: category },
-    ...templates.map((t) => ({ id: t.id, label: t.label, title: t.description, icon: t.icon ?? FileText, onSelect: () => onPick(t) })),
+    ...templates.map((t) => ({
+      id: t.id,
+      label: t.label,
+      title: t.description,
+      icon: t.icon ?? FileText,
+      onSelect: () => onPick(t),
+    })),
   ]);
 }
 
 /** "Add item" button with a menu of every registered item template. */
-export function AddItemMenu({ onPick, label = 'Add item', variant = 'primary' }: { onPick: (t: ItemTemplate) => void; label?: string; variant?: 'primary' | 'default' }) {
+export function AddItemMenu({
+  onPick,
+  label = 'Add item',
+  variant = 'primary',
+}: {
+  onPick: (t: ItemTemplate) => void;
+  label?: string;
+  variant?: 'primary' | 'default';
+}) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const ref = useRef<HTMLDivElement>(null);
@@ -123,7 +137,11 @@ export function AddItemMenu({ onPick, label = 'Add item', variant = 'primary' }:
         {label}
       </Button>
       {open && (
-        <div className="anvil-menu" role="menu" style={{ top: position.top, left: position.left, maxHeight: `calc(100vh - ${position.top + 12}px)` }}>
+        <div
+          className="anvil-menu"
+          role="menu"
+          style={{ top: position.top, left: position.left, maxHeight: `calc(100vh - ${position.top + 12}px)` }}
+        >
           {groups.map(([category, templates]) => (
             <div key={category} className="anvil-menu-group">
               <div className="anvil-menu-heading">{category}</div>
@@ -234,8 +252,7 @@ export function Outline() {
       const why = whyCannotOutdent(doc, row.item.uid);
       if (why) notify('info', `Can’t move it out: ${why.charAt(0).toLowerCase()}${why.slice(1)}.`, { key: 'nest' });
       else actions.outdent(store, row.item.uid);
-    }
-    else if (e.key === 'ArrowDown') store.select(rows[Math.min(i + 1, rows.length - 1)]?.item.uid ?? null);
+    } else if (e.key === 'ArrowDown') store.select(rows[Math.min(i + 1, rows.length - 1)]?.item.uid ?? null);
     else if (e.key === 'ArrowUp') store.select(i <= 0 ? null : rows[i - 1]!.item.uid);
     else if (e.key === 'ArrowRight' && row && row.item.children.length > 0) {
       if (collapsed.has(row.item.uid)) toggle(row.item.uid, true);
@@ -248,8 +265,7 @@ export function Outline() {
       const el = row ? rowRefs.current.get(row.item.uid) : rootRef.current;
       const rect = el?.getBoundingClientRect();
       if (rect) setMenu({ uid: row?.item.uid ?? null, x: rect.left + 24, y: rect.bottom });
-    }
-    else if (mod && e.key.toLowerCase() === 'd' && row) actions.duplicate(store, row.item.uid);
+    } else if (mod && e.key.toLowerCase() === 'd' && row) actions.duplicate(store, row.item.uid);
     else handled = false;
     if (handled) e.preventDefault();
   };
@@ -278,11 +294,14 @@ export function Outline() {
     const position = positionFor(e, row);
     // Below an expanded parent the drop line sits between it and its first child.
     const expanded = row.item.children.length > 0 && !collapsed.has(row.item.uid);
-    store.update((d) => {
-      if (position === 'inside') moveItem(d, uid, { parentUid: row.item.uid, index: row.item.children.length });
-      else if (position === 'after' && expanded) moveItem(d, uid, { parentUid: row.item.uid, index: 0 });
-      else moveItem(d, uid, { parentUid: row.parentUid, index: position === 'before' ? row.index : row.index + 1 });
-    }, { label: `Moved ${itemName(findItem(doc, uid)?.item)}` });
+    store.update(
+      (d) => {
+        if (position === 'inside') moveItem(d, uid, { parentUid: row.item.uid, index: row.item.children.length });
+        else if (position === 'after' && expanded) moveItem(d, uid, { parentUid: row.item.uid, index: 0 });
+        else moveItem(d, uid, { parentUid: row.parentUid, index: position === 'before' ? row.index : row.index + 1 });
+      },
+      { label: `Moved ${itemName(findItem(doc, uid)?.item)}` },
+    );
     if (position === 'inside') toggle(row.item.uid, true);
   };
 
@@ -293,7 +312,13 @@ export function Outline() {
         <span>Outline</span>
         <AddItemMenu onPick={(t) => actions.addItem(store, t)} />
       </div>
-      <div className="anvil-tree" role="tree" ref={treeRef} onKeyDown={onKeyDown} onDragEnd={() => (setDragging(null), setDrop(null))}>
+      <div
+        className="anvil-tree"
+        role="tree"
+        ref={treeRef}
+        onKeyDown={onKeyDown}
+        onDragEnd={() => (setDragging(null), setDrop(null))}
+      >
         <div
           role="treeitem"
           aria-selected={selection === null}
@@ -360,7 +385,8 @@ export function Outline() {
                 if (drop?.uid !== item.uid || drop.position !== position) setDrop({ uid: item.uid, position });
               }}
               onDragLeave={(e) => {
-                if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDrop((d) => (d?.uid === item.uid ? null : d));
+                if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node))
+                  setDrop((d) => (d?.uid === item.uid ? null : d));
               }}
               onDrop={(e) => onDrop(e, row)}
             >
@@ -430,7 +456,9 @@ export function Outline() {
   );
 
   function copy(text: string, what: string) {
-    void copyText(text).then((ok) => notify(ok ? 'success' : 'error', ok ? `Copied ${what}` : 'Could not copy to the clipboard'));
+    void copyText(text).then((ok) =>
+      notify(ok ? 'success' : 'error', ok ? `Copied ${what}` : 'Could not copy to the clipboard'),
+    );
   }
 
   function itemEntries(uid: string): MenuEntry[] {
@@ -446,15 +474,44 @@ export function Outline() {
         id: 'add-below',
         label: 'Add item below',
         icon: Plus,
-        submenu: templateEntries(groups, (t) => actions.addItem(store, t, { parentUid: loc.parent?.uid ?? null, index: loc.index + 1 })),
+        submenu: templateEntries(groups, (t) =>
+          actions.addItem(store, t, { parentUid: loc.parent?.uid ?? null, index: loc.index + 1 }),
+        ),
       },
       ...(item.data.type === 'display'
         ? []
-        : [{ id: 'add-child', label: 'Add item inside', icon: CornerDownRight, submenu: templateEntries(groups, (t) => actions.addItem(store, t, { parentUid: uid })) }]),
+        : [
+            {
+              id: 'add-child',
+              label: 'Add item inside',
+              icon: CornerDownRight,
+              submenu: templateEntries(groups, (t) => actions.addItem(store, t, { parentUid: uid })),
+            },
+          ]),
       { kind: 'separator', id: 's1' },
-      { id: 'duplicate', label: 'Duplicate', icon: Copy, shortcut: '⌘D', onSelect: () => actions.duplicate(store, uid) },
-      { id: 'up', label: 'Move up', icon: ArrowUp, shortcut: '⌥↑', disabled: loc.index === 0, onSelect: () => actions.moveUp(store, uid) },
-      { id: 'down', label: 'Move down', icon: ArrowDown, shortcut: '⌥↓', disabled: loc.index === loc.siblings.length - 1, onSelect: () => actions.moveDown(store, uid) },
+      {
+        id: 'duplicate',
+        label: 'Duplicate',
+        icon: Copy,
+        shortcut: '⌘D',
+        onSelect: () => actions.duplicate(store, uid),
+      },
+      {
+        id: 'up',
+        label: 'Move up',
+        icon: ArrowUp,
+        shortcut: '⌥↑',
+        disabled: loc.index === 0,
+        onSelect: () => actions.moveUp(store, uid),
+      },
+      {
+        id: 'down',
+        label: 'Move down',
+        icon: ArrowDown,
+        shortcut: '⌥↓',
+        disabled: loc.index === loc.siblings.length - 1,
+        onSelect: () => actions.moveDown(store, uid),
+      },
       {
         id: 'indent',
         label: 'Nest in item above',
@@ -474,21 +531,45 @@ export function Outline() {
         onSelect: () => actions.outdent(store, uid),
       },
       ...(hasChildren
-        ? [{ id: 'toggle', label: isCollapsed ? 'Expand' : 'Collapse', icon: isCollapsed ? ChevronsUpDown : ChevronsDownUp, onSelect: () => toggle(uid) }]
+        ? [
+            {
+              id: 'toggle',
+              label: isCollapsed ? 'Expand' : 'Collapse',
+              icon: isCollapsed ? ChevronsUpDown : ChevronsDownUp,
+              onSelect: () => toggle(uid),
+            },
+          ]
         : []),
       { kind: 'separator', id: 's2' },
-      { id: 'copy-link-id', label: 'Copy link ID', icon: Hash, disabled: !item.data.linkId, onSelect: () => copy(item.data.linkId, `the link ID “${item.data.linkId}”`) },
+      {
+        id: 'copy-link-id',
+        label: 'Copy link ID',
+        icon: Hash,
+        disabled: !item.data.linkId,
+        onSelect: () => copy(item.data.linkId, `the link ID “${item.data.linkId}”`),
+      },
       {
         id: 'copy-json',
         label: 'Copy as JSON',
         icon: Braces,
         onSelect: () => {
-          const exported = prepareForExport({ resourceType: 'Questionnaire', status: 'draft', item: [itemToFhir(item)] }).item?.[0];
+          const exported = prepareForExport({
+            resourceType: 'Questionnaire',
+            status: 'draft',
+            item: [itemToFhir(item)],
+          }).item?.[0];
           copy(`${JSON.stringify(exported, null, 2)}\n`, `${itemName(item)} as JSON`);
         },
       },
       { kind: 'separator', id: 's3' },
-      { id: 'delete', label: 'Delete…', icon: Trash2, shortcut: '⌫', danger: true, onSelect: () => void deleteItem(uid) },
+      {
+        id: 'delete',
+        label: 'Delete…',
+        icon: Trash2,
+        shortcut: '⌫',
+        danger: true,
+        onSelect: () => void deleteItem(uid),
+      },
     ];
   }
 
@@ -496,10 +577,27 @@ export function Outline() {
     const parents: string[] = [];
     walkItems(doc.items, (it) => void (it.children.length > 0 && parents.push(it.uid)));
     return [
-      { id: 'add', label: 'Add item at the end', icon: Plus, submenu: templateEntries(groups, (t) => actions.addItem(store, t, { parentUid: null })) },
+      {
+        id: 'add',
+        label: 'Add item at the end',
+        icon: Plus,
+        submenu: templateEntries(groups, (t) => actions.addItem(store, t, { parentUid: null })),
+      },
       { kind: 'separator', id: 's1' },
-      { id: 'expand-all', label: 'Expand all', icon: ChevronsUpDown, disabled: collapsed.size === 0, onSelect: () => setCollapsed(new Set()) },
-      { id: 'collapse-all', label: 'Collapse all', icon: ChevronsDownUp, disabled: parents.length === 0, onSelect: () => setCollapsed(new Set(parents)) },
+      {
+        id: 'expand-all',
+        label: 'Expand all',
+        icon: ChevronsUpDown,
+        disabled: collapsed.size === 0,
+        onSelect: () => setCollapsed(new Set()),
+      },
+      {
+        id: 'collapse-all',
+        label: 'Collapse all',
+        icon: ChevronsDownUp,
+        disabled: parents.length === 0,
+        onSelect: () => setCollapsed(new Set(parents)),
+      },
     ];
   }
 }
@@ -509,7 +607,10 @@ function IssueDot({ issues }: { issues: ReadonlyArray<{ severity: string; messag
   const error = issues.some((i) => i.severity === 'error');
   const Icon = error ? CircleAlert : TriangleAlert;
   return (
-    <span className={cx('anvil-issue-dot', error ? 'anvil-sev-error' : 'anvil-sev-warning')} title={issues.map((i) => i.message).join('\n')}>
+    <span
+      className={cx('anvil-issue-dot', error ? 'anvil-sev-error' : 'anvil-sev-warning')}
+      title={issues.map((i) => i.message).join('\n')}
+    >
       <Icon size={13} aria-label={`${issues.length} issue${issues.length === 1 ? '' : 's'}`} />
     </span>
   );

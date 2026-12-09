@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -29,7 +29,11 @@ const q: Questionnaire = {
       linkId: 'c',
       type: 'choice',
       text: 'Pick',
-      answerOption: [{ valueCoding: { system: S, code: 'a' } }, { valueCoding: { system: S, code: 'b' }, initialSelected: true }, { valueCoding: { system: S, code: 'c' } }],
+      answerOption: [
+        { valueCoding: { system: S, code: 'a' } },
+        { valueCoding: { system: S, code: 'b' }, initialSelected: true },
+        { valueCoding: { system: S, code: 'c' } },
+      ],
     },
     { linkId: 'v', type: 'choice', text: 'From the value set', answerValueSet: '#vs' },
     {
@@ -47,7 +51,13 @@ const q: Questionnaire = {
 
 /** Drag a handle onto a row. jsdom has no layout, so the drop lands before the row. */
 function drag(handle: HTMLElement, row: HTMLElement) {
-  const dataTransfer = { setData: () => {}, getData: () => '', types: [] as string[], effectAllowed: '', dropEffect: '' };
+  const dataTransfer = {
+    setData: () => {},
+    getData: () => '',
+    types: [] as string[],
+    effectAllowed: '',
+    dropEffect: '',
+  };
   fireEvent.dragStart(handle, { dataTransfer });
   fireEvent.dragOver(row, { dataTransfer });
   fireEvent.drop(row, { dataTransfer });
@@ -89,7 +99,9 @@ describe('drag to reorder', () => {
     const editor = within(getByRole('region', { name: 'Value set vs' }));
     const handle = editor.getByRole('button', { name: 'Move code 2' });
     drag(handle, handle.closest('ol')!.children[0] as HTMLElement);
-    const vs = toQuestionnaire(store.getState().document).contained![0] as unknown as { compose: { include: Array<{ concept: Array<{ code: string }> }> } };
+    const vs = toQuestionnaire(store.getState().document).contained![0] as unknown as {
+      compose: { include: Array<{ concept: Array<{ code: string }> }> };
+    };
     expect(vs.compose.include[0]!.concept.map((c) => c.code)).toEqual(['y', 'x', 'z']);
   });
 
@@ -97,6 +109,10 @@ describe('drag to reorder', () => {
     const { getByRole, item } = setup(2);
     const handle = getByRole('button', { name: 'Move unit 2' });
     drag(handle, handle.closest('ol')!.children[0] as HTMLElement);
-    expect(item().extension!.map((e) => e.valueCoding?.code ?? e.url.split('-').at(-1))).toEqual(['[lb_av]', 'hidden', 'kg']);
+    expect(item().extension!.map((e) => e.valueCoding?.code ?? e.url.split('-').at(-1))).toEqual([
+      '[lb_av]',
+      'hidden',
+      'kg',
+    ]);
   });
 });

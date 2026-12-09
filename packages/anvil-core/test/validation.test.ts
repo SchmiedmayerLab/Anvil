@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -60,7 +60,12 @@ describe('validateQuestionnaire', () => {
       }),
     );
     expect(codes(issues)).toEqual(
-      expect.arrayContaining(['ext-1', 'anvil.structure.choice-type', 'anvil.structure.cardinality', 'anvil.structure.required']),
+      expect.arrayContaining([
+        'ext-1',
+        'anvil.structure.choice-type',
+        'anvil.structure.cardinality',
+        'anvil.structure.required',
+      ]),
     );
   });
 

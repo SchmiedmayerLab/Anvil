@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Schmiedmayer Lab and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -31,7 +31,8 @@ function setup() {
   const utils = render(<AnvilEditor store={store} />);
   const uids = new Map<string, string>();
   walkItems(store.getState().document.items, (i) => void uids.set(i.data.linkId, i.uid));
-  const row = (linkId: string) => utils.container.querySelector<HTMLElement>(`.anvil-row-item[data-uid="${uids.get(linkId)}"]`)!;
+  const row = (linkId: string) =>
+    utils.container.querySelector<HTMLElement>(`.anvil-row-item[data-uid="${uids.get(linkId)}"]`)!;
   const linkIds = () => toQuestionnaire(store.getState().document).item!.map((i) => i.linkId);
   return { ...utils, store, uids, row, linkIds };
 }
@@ -109,7 +110,9 @@ describe('outline context menu', () => {
     const { container, getByRole, queryByRole } = setup();
     const root = container.querySelector<HTMLElement>('.anvil-row-root')!;
     fireEvent.contextMenu(root);
-    fireEvent.click(within(getByRole('menu', { name: 'Questionnaire actions' })).getByRole('menuitem', { name: 'Collapse all' }));
+    fireEvent.click(
+      within(getByRole('menu', { name: 'Questionnaire actions' })).getByRole('menuitem', { name: 'Collapse all' }),
+    );
     expect(queryByRole('treeitem', { name: /Hours\?/ })).toBeNull();
     fireEvent.contextMenu(root);
     fireEvent.click(within(getByRole('menu')).getByRole('menuitem', { name: 'Expand all' }));
@@ -134,7 +137,9 @@ describe('nesting rules', () => {
     const { getByRole, getByText, container } = render(<AnvilEditor store={store} />);
     const reason = 'The item above is a display item, and display items cannot contain other items';
 
-    const header = within(getByRole('main', { name: 'Properties' })).getByRole('button', { name: 'Nest in item above (⌥→)' });
+    const header = within(getByRole('main', { name: 'Properties' })).getByRole('button', {
+      name: 'Nest in item above (⌥→)',
+    });
     expect(header).toHaveProperty('disabled', true);
     expect(header.getAttribute('title')).toBe(reason);
 
@@ -146,7 +151,9 @@ describe('nesting rules', () => {
     fireEvent.keyDown(item, { key: 'Escape' });
 
     fireEvent.keyDown(row, { key: 'ArrowRight', altKey: true });
-    expect(getByText('Can’t nest it: the item above is a display item, and display items cannot contain other items.')).toBeTruthy();
+    expect(
+      getByText('Can’t nest it: the item above is a display item, and display items cannot contain other items.'),
+    ).toBeTruthy();
     expect(toQuestionnaire(store.getState().document).item!.map((i) => i.linkId)).toEqual(['intro', 'q1']);
   });
 });
