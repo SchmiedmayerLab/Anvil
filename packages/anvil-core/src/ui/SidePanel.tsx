@@ -1,35 +1,46 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
 
-import { Check, CircleAlert, CircleCheck, Copy, Info, PanelRightClose, TriangleAlert } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { toQuestionnaire } from '../document/model';
-import { parseQuestionnaireJson, serializeQuestionnaire } from '../document/io';
-import { Preview } from '../preview/Preview';
-import { useDocument, useEditor, useValidation } from '../store/context';
-import { sortIssues } from '../validation';
-import { Button, cx, IconButton, IssueMessages } from './controls';
+import {
+  Check,
+  CircleAlert,
+  CircleCheck,
+  Copy,
+  Info,
+  PanelRightClose,
+  TriangleAlert,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import { parseQuestionnaireJson, serializeQuestionnaire } from "../document/io";
+import { toQuestionnaire } from "../document/model";
+import { Preview } from "../preview/Preview";
+import { useDocument, useEditor, useValidation } from "../store/context";
+import { sortIssues } from "../validation";
+import { Button, cx, IconButton, IssueMessages } from "./controls";
 
-export type SidePanelTab = 'preview' | 'json' | 'issues';
+export type SidePanelTab = "preview" | "json" | "issues";
 
-export async function copyText(text: string): Promise<boolean> {
+export const copyText = async (text: string): Promise<boolean> => {
   try {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
     return false;
   }
-}
+};
 
-function JsonPanel() {
+const JsonPanel = () => {
   const doc = useDocument();
   const { store, notify } = useEditor();
-  const json = useMemo(() => serializeQuestionnaire(toQuestionnaire(doc)), [doc]);
+  const json = useMemo(
+    () => serializeQuestionnaire(toQuestionnaire(doc)),
+    [doc],
+  );
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string>();
   const dirty = draft !== null && draft !== json;
@@ -37,18 +48,25 @@ function JsonPanel() {
   const apply = () => {
     if (draft === null) return;
     const result = parseQuestionnaireJson(draft);
-    if (!result.ok) return setError(result.error);
-    if (result.questionnaires.length !== 1) return setError('Paste a single Questionnaire here; use Import for Bundles.');
-    store.load(result.questionnaires[0]!);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    const [questionnaire] = result.questionnaires;
+    if (result.questionnaires.length !== 1 || !questionnaire) {
+      setError("Paste a single Questionnaire here; use Import for Bundles.");
+      return;
+    }
+    store.load(questionnaire);
     setDraft(null);
     setError(undefined);
-    notify('success', 'Applied JSON changes');
+    notify("success", "Applied JSON changes");
   };
 
   return (
     <div className="anvil-json-panel">
       <div className="anvil-panel-toolbar">
-        {dirty ? (
+        {dirty ?
           <>
             <span className="anvil-muted">Edited</span>
             <Button size="sm" variant="primary" icon={Check} onClick={apply}>
@@ -64,40 +82,54 @@ function JsonPanel() {
               Discard
             </Button>
           </>
-        ) : (
-          <>
-            <span className="anvil-muted">{(json.length / 1024).toFixed(1)} KB · edit to change</span>
+        : <>
+            <span className="anvil-muted">
+              {(json.length / 1024).toFixed(1)} KB · edit to change
+            </span>
             <Button
               size="sm"
               icon={Copy}
               onClick={async () => {
                 const ok = await copyText(json);
-                notify(ok ? 'success' : 'error', ok ? 'Copied JSON' : 'Could not copy to the clipboard');
+                notify(
+                  ok ? "success" : "error",
+                  ok ? "Copied JSON" : "Could not copy to the clipboard",
+                );
               }}
             >
               Copy
             </Button>
           </>
-        )}
+        }
       </div>
-      {error && <IssueMessages issues={[{ severity: 'error', code: 'json', message: error, path: '' }]} />}
+      {error && (
+        <IssueMessages
+          issues={[
+            { severity: "error", code: "json", message: error, path: "" },
+          ]}
+        />
+      )}
       <textarea
         className="anvil-json-editor"
         spellCheck={false}
         aria-label="Questionnaire JSON"
         value={draft ?? json}
-        onChange={(e) => {
-          setDraft(e.target.value);
+        onChange={(event) => {
+          setDraft(event.target.value);
           setError(undefined);
         }}
       />
     </div>
   );
-}
+};
 
-const ICONS = { error: CircleAlert, warning: TriangleAlert, info: Info } as const;
+const ICONS = {
+  error: CircleAlert,
+  warning: TriangleAlert,
+  info: Info,
+} as const;
 
-function IssuesPanel() {
+const IssuesPanel = () => {
   const { issues, uidOf } = useValidation();
   const { store } = useEditor();
   const sorted = useMemo(() => sortIssues(issues), [issues]);
@@ -114,10 +146,14 @@ function IssuesPanel() {
       {sorted.map((issue, i) => {
         const Icon = ICONS[issue.severity];
         const uid = uidOf.get(issue);
-        const where = uid ? (issue.linkId ?? issue.path) : 'Questionnaire';
+        const where = uid ? (issue.linkId ?? issue.path) : "Questionnaire";
         return (
           <li key={i}>
-            <button type="button" className={cx('anvil-issue', `anvil-sev-${issue.severity}`)} onClick={() => store.select(uid ?? null)}>
+            <button
+              type="button"
+              className={cx("anvil-issue", `anvil-sev-${issue.severity}`)}
+              onClick={() => store.select(uid ?? null)}
+            >
               <Icon size={14} />
               <span className="anvil-issue-body">
                 <span>{issue.message}</span>
@@ -131,31 +167,62 @@ function IssuesPanel() {
       })}
     </ul>
   );
-}
+};
 
-export function SidePanel({ tab, onTab, onClose }: { tab: SidePanelTab; onTab: (tab: SidePanelTab) => void; onClose?: () => void }) {
+export const SidePanel = ({
+  tab,
+  onTab,
+  onClose,
+}: {
+  tab: SidePanelTab;
+  onTab: (tab: SidePanelTab) => void;
+  onClose?: () => void;
+}) => {
   const { counts } = useValidation();
   const tabs: Array<{ id: SidePanelTab; label: string; badge?: number }> = [
-    { id: 'preview', label: 'Preview' },
-    { id: 'json', label: 'JSON' },
-    { id: 'issues', label: 'Issues', badge: counts.error + counts.warning },
+    { id: "preview", label: "Preview" },
+    { id: "json", label: "JSON" },
+    { id: "issues", label: "Issues", badge: counts.error + counts.warning },
   ];
   return (
     <aside className="anvil-side" aria-label="Preview, JSON and issues">
       <div className="anvil-tabs" role="tablist">
         {tabs.map((t) => (
-          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={cx('anvil-tab', tab === t.id && 'anvil-tab-active')} onClick={() => onTab(t.id)}>
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            className={cx("anvil-tab", tab === t.id && "anvil-tab-active")}
+            onClick={() => onTab(t.id)}
+          >
             {t.label}
-            {t.badge ? <span className={cx('anvil-badge', counts.error > 0 ? 'anvil-sev-error' : 'anvil-sev-warning')}>{t.badge}</span> : null}
+            {t.badge ?
+              <span
+                className={cx(
+                  "anvil-badge",
+                  counts.error > 0 ? "anvil-sev-error" : "anvil-sev-warning",
+                )}
+              >
+                {t.badge}
+              </span>
+            : null}
           </button>
         ))}
-        {onClose && <IconButton icon={PanelRightClose} label="Close panel" className="anvil-tabs-close" onClick={onClose} />}
+        {onClose && (
+          <IconButton
+            icon={PanelRightClose}
+            label="Close panel"
+            className="anvil-tabs-close"
+            onClick={onClose}
+          />
+        )}
       </div>
       <div className="anvil-tab-body" role="tabpanel">
-        {tab === 'preview' && <Preview />}
-        {tab === 'json' && <JsonPanel />}
-        {tab === 'issues' && <IssuesPanel />}
+        {tab === "preview" && <Preview />}
+        {tab === "json" && <JsonPanel />}
+        {tab === "issues" && <IssuesPanel />}
       </div>
     </aside>
   );
-}
+};

@@ -1,14 +1,14 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
 
-import type { Questionnaire, QuestionnaireItem } from '../fhir/types';
+import type { Questionnaire, QuestionnaireItem } from "../fhir/types";
 
-export type Severity = 'error' | 'warning' | 'info';
+export type Severity = "error" | "warning" | "info";
 
 export interface ValidationIssue {
   severity: Severity;
@@ -46,34 +46,41 @@ export interface ValidationContext {
 export type Validator = (ctx: ValidationContext) => ValidationIssue[];
 
 /** The FHIRPath-style location of an item, e.g. `[0, 2]` → `Questionnaire.item[0].item[2]`. */
-export function itemFhirPath(itemPath: readonly number[] | undefined): string {
-  return `Questionnaire${(itemPath ?? []).map((i) => `.item[${i}]`).join('')}`;
-}
+export const itemFhirPath = (
+  itemPath: readonly number[] | undefined,
+): string => {
+  const steps = (itemPath ?? []).map((i) => `.item[${i}]`).join("");
+  return `Questionnaire${steps}`;
+};
 
 /**
  * True when an issue is about `element` of its own item (or of the questionnaire
  * root), e.g. `issueIsAt(issue, 'extension[2]')`. Issues on nested elements with
  * the same name (an answer option's extension, say) do not count.
  */
-export function issueIsAt(issue: ValidationIssue, element: string): boolean {
+export const issueIsAt = (issue: ValidationIssue, element: string): boolean => {
   const base = `${itemFhirPath(issue.itemPath)}.${element}`;
-  return issue.path === base || issue.path.startsWith(`${base}.`) || issue.path.startsWith(`${base}[`);
-}
+  return (
+    issue.path === base ||
+    issue.path.startsWith(`${base}.`) ||
+    issue.path.startsWith(`${base}[`)
+  );
+};
 
 /** Shorthand for building an issue that belongs to an item. */
-export function itemIssue(
+export const itemIssue = (
   visit: ItemVisit,
   severity: Severity,
   code: string,
   message: string,
-  subPath = '',
-): ValidationIssue {
-  return {
-    severity,
-    code,
-    message,
-    path: subPath ? `${visit.path}.${subPath}` : visit.path,
-    itemPath: visit.itemPath,
-    ...(typeof visit.item.linkId === 'string' && visit.item.linkId ? { linkId: visit.item.linkId } : {}),
-  };
-}
+  subPath = "",
+): ValidationIssue => ({
+  severity,
+  code,
+  message,
+  path: subPath ? `${visit.path}.${subPath}` : visit.path,
+  itemPath: visit.itemPath,
+  ...(typeof visit.item.linkId === "string" && visit.item.linkId ?
+    { linkId: visit.item.linkId }
+  : {}),
+});

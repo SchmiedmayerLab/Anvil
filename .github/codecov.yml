@@ -1,7 +1,7 @@
 #
-# This source file is part of the Anvil project
+# This source file is part of the Anvil open-source project
 #
-# SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+# SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
 #
 # SPDX-License-Identifier: MIT
 #
@@ -15,7 +15,4 @@ coverage:
     patch:
       default:
         target: 90%
-        # Reported, but not failing: the first PR adds every line, so it cannot reach 90%.
-        # Make it blocking once main has a coverage baseline.
-        informational: true
 comment: false

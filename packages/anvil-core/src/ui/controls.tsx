@@ -1,7 +1,7 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
@@ -10,25 +10,33 @@
  * Small form controls used by the inspector. Exported so plugins can build
  * fields that look and behave like the built-in ones.
  */
-import { CircleAlert, Info, TriangleAlert } from 'lucide-react';
+import { CircleAlert, Info, TriangleAlert } from "lucide-react";
 import {
   useId,
   useState,
   type ButtonHTMLAttributes,
   type ComponentType,
   type ReactNode,
-} from 'react';
-import type { Attachment, Coding, Quantity, Reference } from '../fhir/types';
-import { FHIR_PATTERNS } from '../fhir/values';
-import type { ValidationIssue } from '../validation/types';
+} from "react";
+import type { Attachment, Coding, Quantity, Reference } from "../fhir/types";
+import { FHIR_PATTERNS } from "../fhir/values";
+import type { ValidationIssue } from "../validation/types";
 
-export function cx(...classes: Array<string | false | null | undefined>): string {
-  return classes.filter(Boolean).join(' ');
-}
+export const cx = (
+  ...classes: Array<string | false | null | undefined>
+): string => classes.filter(Boolean).join(" ");
 
-const SEVERITY_ICON = { error: CircleAlert, warning: TriangleAlert, info: Info } as const;
+const SEVERITY_ICON = {
+  error: CircleAlert,
+  warning: TriangleAlert,
+  info: Info,
+} as const;
 
-export function IssueMessages({ issues }: { issues: readonly ValidationIssue[] }) {
+export const IssueMessages = ({
+  issues,
+}: {
+  issues: readonly ValidationIssue[];
+}) => {
   if (issues.length === 0) return null;
   return (
     <ul className="anvil-issue-messages">
@@ -43,7 +51,7 @@ export function IssueMessages({ issues }: { issues: readonly ValidationIssue[] }
       })}
     </ul>
   );
-}
+};
 
 export interface FieldProps {
   label: ReactNode;
@@ -57,22 +65,36 @@ export interface FieldProps {
   className?: string;
 }
 
+const NO_ISSUES: readonly ValidationIssue[] = [];
+
 /** A labelled field with optional hint and validation messages. */
-export function Field({ label, hint, htmlFor, issues = [], error, children, className }: FieldProps) {
-  return (
-    <div className={cx('anvil-field', className)}>
-      <label className="anvil-field-label" htmlFor={htmlFor}>
-        {label}
-      </label>
-      {children}
-      {hint && <div className="anvil-field-hint">{hint}</div>}
-      {error && (
-        <IssueMessages issues={[{ severity: 'error', code: 'input', message: error, path: '' }]} />
-      )}
-      <IssueMessages issues={issues} />
-    </div>
-  );
-}
+export const Field = ({
+  label,
+  hint,
+  htmlFor,
+  issues = NO_ISSUES,
+  error,
+  children,
+  className,
+}: FieldProps) => (
+  <div className={cx("anvil-field", className)}>
+    <label className="anvil-field-label" htmlFor={htmlFor}>
+      {label}
+    </label>
+    {children}
+    {hint ?
+      <div className="anvil-field-hint">{hint}</div>
+    : null}
+    {error && (
+      <IssueMessages
+        issues={[
+          { severity: "error", code: "input", message: error, path: "" },
+        ]}
+      />
+    )}
+    <IssueMessages issues={issues} />
+  </div>
+);
 
 export interface TextInputProps {
   id?: string;
@@ -91,11 +113,11 @@ export interface TextInputProps {
   autoFocus?: boolean;
   /** Id of a `<datalist>` with suggestions (single-line inputs only). */
   list?: string;
-  'aria-label'?: string;
+  "aria-label"?: string;
   className?: string;
 }
 
-export function TextInput({
+export const TextInput = ({
   id,
   value,
   onChange,
@@ -111,29 +133,50 @@ export function TextInput({
   list,
   className,
   ...rest
-}: TextInputProps) {
-  const invalid = pattern !== undefined && value !== undefined && value !== '' && !pattern.test(value);
+}: TextInputProps) => {
+  const invalid =
+    pattern !== undefined &&
+    value !== undefined &&
+    value !== "" &&
+    !pattern.test(value);
   const common = {
     id,
-    value: value ?? '',
+    value: value ?? "",
     placeholder,
     disabled,
     autoFocus,
     onBlur,
-    'aria-label': rest['aria-label'],
-    'aria-invalid': invalid || undefined,
-    className: cx('anvil-input', monospace && 'anvil-mono', invalid && 'anvil-invalid', className),
-    onChange: (e: { target: { value: string } }) => onChange(e.target.value === '' ? undefined : e.target.value),
+    "aria-label": rest["aria-label"],
+    "aria-invalid": invalid || undefined,
+    className: cx(
+      "anvil-input",
+      monospace && "anvil-mono",
+      invalid && "anvil-invalid",
+      className,
+    ),
+    onChange: (event: { target: { value: string } }) =>
+      onChange(event.target.value === "" ? undefined : event.target.value),
   };
   return (
     <>
-      {multiline ? <textarea rows={rows} {...common} /> : <input type="text" list={list} {...common} />}
+      {multiline ?
+        <textarea rows={rows} {...common} />
+      : <input type="text" list={list} {...common} />}
       {invalid && patternMessage && (
-        <IssueMessages issues={[{ severity: 'error', code: 'input', message: patternMessage, path: '' }]} />
+        <IssueMessages
+          issues={[
+            {
+              severity: "error",
+              code: "input",
+              message: patternMessage,
+              path: "",
+            },
+          ]}
+        />
       )}
     </>
   );
-}
+};
 
 export interface NumberInputProps {
   id?: string;
@@ -145,53 +188,75 @@ export interface NumberInputProps {
   step?: number;
   placeholder?: string;
   disabled?: boolean;
-  'aria-label'?: string;
+  "aria-label"?: string;
 }
 
 /** A number input that tolerates half-typed values like "-" or "1." without losing them. */
-export function NumberInput({ id, value, onChange, integer, min, max, step, placeholder, disabled, ...rest }: NumberInputProps) {
-  const [draft, setDraft] = useState(value === undefined ? '' : String(value));
+export const NumberInput = ({
+  id,
+  value,
+  onChange,
+  integer,
+  min,
+  max,
+  step,
+  placeholder,
+  disabled,
+  ...rest
+}: NumberInputProps) => {
+  const [draft, setDraft] = useState(value === undefined ? "" : String(value));
   const [shown, setShown] = useState(value);
   // Adopt outside changes (undo, import) unless the draft already means the same number.
   if (value !== shown) {
     setShown(value);
-    if (!(draft.trim() !== '' && Number(draft) === value)) setDraft(value === undefined ? '' : String(value));
+    if (!(draft.trim() !== "" && Number(draft) === value))
+      setDraft(value === undefined ? "" : String(value));
   }
-  const parsed = draft.trim() === '' ? undefined : Number(draft);
-  const invalid = parsed !== undefined && (!Number.isFinite(parsed) || (integer && !Number.isInteger(parsed)));
+  const parsed = draft.trim() === "" ? undefined : Number(draft);
+  const invalid =
+    parsed !== undefined &&
+    (!Number.isFinite(parsed) || (integer && !Number.isInteger(parsed)));
   return (
     <>
       <input
         id={id}
         type="number"
-        inputMode={integer ? 'numeric' : 'decimal'}
-        className={cx('anvil-input', invalid && 'anvil-invalid')}
+        inputMode={integer ? "numeric" : "decimal"}
+        className={cx("anvil-input", invalid && "anvil-invalid")}
         value={draft}
         min={min}
         max={max}
-        step={step ?? (integer ? 1 : 'any')}
+        step={step ?? (integer ? 1 : "any")}
         placeholder={placeholder}
         disabled={disabled}
-        aria-label={rest['aria-label']}
-        aria-invalid={invalid || undefined}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          const raw = e.target.value.trim();
-          if (raw === '') onChange(undefined);
+        aria-label={rest["aria-label"]}
+        aria-invalid={invalid ? true : undefined}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          const raw = event.target.value.trim();
+          if (raw === "") onChange(undefined);
           else {
             const n = Number(raw);
-            if (Number.isFinite(n) && (!integer || Number.isInteger(n))) onChange(n);
+            if (Number.isFinite(n) && (!integer || Number.isInteger(n)))
+              onChange(n);
           }
         }}
       />
       {invalid && (
         <IssueMessages
-          issues={[{ severity: 'error', code: 'input', message: integer ? 'Enter a whole number' : 'Enter a number', path: '' }]}
+          issues={[
+            {
+              severity: "error",
+              code: "input",
+              message: integer ? "Enter a whole number" : "Enter a number",
+              path: "",
+            },
+          ]}
         />
       )}
     </>
   );
-}
+};
 
 export interface SelectOption<T extends string = string> {
   value: T;
@@ -208,18 +273,28 @@ export interface SelectProps<T extends string> {
   /** Label of the empty choice. Omit to require a value. */
   emptyLabel?: string;
   disabled?: boolean;
-  'aria-label'?: string;
+  "aria-label"?: string;
   className?: string;
 }
 
-export function Select<T extends string>({ id, value, onChange, options, emptyLabel, disabled, className, ...rest }: SelectProps<T>) {
+export const Select = <T extends string>({
+  id,
+  value,
+  onChange,
+  options,
+  emptyLabel,
+  disabled,
+  className,
+  ...rest
+}: SelectProps<T>) => {
   const groups = new Map<string, Array<SelectOption<T>>>();
   for (const o of options) {
-    const g = o.group ?? '';
+    const g = o.group ?? "";
     groups.set(g, [...(groups.get(g) ?? []), o]);
   }
   // Keep a value that is not among the options visible instead of silently showing another one.
-  const unknown = value !== undefined && !options.some((o) => o.value === value);
+  const unknown =
+    value !== undefined && !options.some((o) => o.value === value);
   const renderOptions = (list: Array<SelectOption<T>>) =>
     list.map((o) => (
       <option key={o.value} value={o.value} disabled={o.disabled}>
@@ -229,26 +304,30 @@ export function Select<T extends string>({ id, value, onChange, options, emptyLa
   return (
     <select
       id={id}
-      className={cx('anvil-input', 'anvil-select', className)}
-      value={value ?? ''}
+      className={cx("anvil-input", "anvil-select", className)}
+      value={value ?? ""}
       disabled={disabled}
-      aria-label={rest['aria-label']}
-      onChange={(e) => onChange(e.target.value === '' ? undefined : (e.target.value as T))}
+      aria-label={rest["aria-label"]}
+      onChange={(event) =>
+        onChange(
+          event.target.value === "" ? undefined : (event.target.value as T),
+        )
+      }
     >
-      {(emptyLabel !== undefined || value === undefined) && <option value="">{emptyLabel ?? '—'}</option>}
+      {(emptyLabel !== undefined || value === undefined) && (
+        <option value="">{emptyLabel ?? "—"}</option>
+      )}
       {unknown && <option value={value}>{value}</option>}
       {[...groups].map(([group, list]) =>
-        group ? (
+        group ?
           <optgroup key={group} label={group}>
             {renderOptions(list)}
           </optgroup>
-        ) : (
-          renderOptions(list)
-        ),
+        : renderOptions(list),
       )}
     </select>
   );
-}
+};
 
 export interface CheckboxProps {
   checked: boolean | undefined;
@@ -259,148 +338,290 @@ export interface CheckboxProps {
   disabled?: boolean;
 }
 
-export function Checkbox({ checked, onChange, label, hint, disabled }: CheckboxProps) {
+export const Checkbox = ({
+  checked,
+  onChange,
+  label,
+  hint,
+  disabled,
+}: CheckboxProps) => {
   const id = useId();
   return (
     <div className="anvil-checkbox">
-      <input id={id} type="checkbox" checked={checked === true} disabled={disabled} onChange={(e) => onChange(e.target.checked ? true : undefined)} />
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked === true}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked ? true : undefined)}
+      />
       <label htmlFor={id}>
         {label}
-        {hint && <span className="anvil-field-hint">{hint}</span>}
+        {hint ?
+          <span className="anvil-field-hint">{hint}</span>
+        : null}
       </label>
     </div>
   );
-}
+};
 
 /** true / false / unset, for booleans where "false" and "absent" differ. */
-export function BooleanSelect({
+export const BooleanSelect = ({
   id,
   value,
   onChange,
-  'aria-label': ariaLabel,
+  "aria-label": ariaLabel,
 }: {
   id?: string;
   value: boolean | undefined;
   onChange: (value: boolean | undefined) => void;
-  'aria-label'?: string;
-}) {
-  return (
-    <Select
-      id={id}
-      aria-label={ariaLabel}
-      value={value === undefined ? undefined : value ? 'true' : 'false'}
-      emptyLabel="(not set)"
-      options={[
-        { value: 'true', label: 'true' },
-        { value: 'false', label: 'false' },
-      ]}
-      onChange={(v) => onChange(v === undefined ? undefined : v === 'true')}
-    />
-  );
-}
+  "aria-label"?: string;
+}) => (
+  <Select
+    id={id}
+    aria-label={ariaLabel}
+    value={value === undefined ? undefined : String(value)}
+    emptyLabel="(not set)"
+    options={[
+      { value: "true", label: "true" },
+      { value: "false", label: "false" },
+    ]}
+    onChange={(v) => onChange(v === undefined ? undefined : v === "true")}
+  />
+);
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   icon?: ComponentType<{ size?: number }>;
-  variant?: 'default' | 'primary' | 'ghost' | 'danger';
-  size?: 'sm' | 'md';
+  variant?: "default" | "primary" | "ghost" | "danger";
+  size?: "sm" | "md";
 }
 
-export function Button({ icon: Icon, variant = 'default', size = 'md', className, children, type = 'button', ...rest }: ButtonProps) {
-  return (
-    <button type={type} className={cx('anvil-btn', `anvil-btn-${variant}`, `anvil-btn-${size}`, className)} {...rest}>
-      {Icon && <Icon size={size === 'sm' ? 14 : 16} />}
-      {children && <span>{children}</span>}
-    </button>
-  );
-}
+export const Button = ({
+  icon: Icon,
+  variant = "default",
+  size = "md",
+  className,
+  children,
+  type = "button",
+  ...rest
+}: ButtonProps) => (
+  <button
+    type={type}
+    className={cx(
+      "anvil-btn",
+      `anvil-btn-${variant}`,
+      `anvil-btn-${size}`,
+      className,
+    )}
+    {...rest}
+  >
+    {Icon && <Icon size={size === "sm" ? 14 : 16} />}
+    {children ?
+      <span>{children}</span>
+    : null}
+  </button>
+);
 
 /** A square button with only an icon; `label` becomes its accessible name and tooltip. */
-export function IconButton({
+export const IconButton = ({
   icon: Icon,
   label,
   className,
-  variant = 'ghost',
+  variant = "ghost",
   ...rest
-}: Omit<ButtonProps, 'icon' | 'children'> & { icon: ComponentType<{ size?: number }>; label: string }) {
-  return (
-    <button type="button" aria-label={label} title={label} className={cx('anvil-btn', 'anvil-icon-btn', `anvil-btn-${variant}`, className)} {...rest}>
-      <Icon size={15} />
-    </button>
-  );
-}
+}: Omit<ButtonProps, "icon" | "children"> & {
+  icon: ComponentType<{ size?: number }>;
+  label: string;
+}) => (
+  <button
+    type="button"
+    aria-label={label}
+    title={label}
+    className={cx(
+      "anvil-btn",
+      "anvil-icon-btn",
+      `anvil-btn-${variant}`,
+      className,
+    )}
+    {...rest}
+  >
+    <Icon size={15} />
+  </button>
+);
 
-export function CodingInput({ value, onChange, compact }: { value: Coding | undefined; onChange: (value: Coding | undefined) => void; compact?: boolean }) {
-  const set = (key: 'system' | 'code' | 'display', v: string | undefined) => {
+export const CodingInput = ({
+  value,
+  onChange,
+  compact,
+}: {
+  value: Coding | undefined;
+  onChange: (value: Coding | undefined) => void;
+  compact?: boolean;
+}) => {
+  const set = (key: "system" | "code" | "display", v: string | undefined) => {
     const next: Coding = { ...value };
-    if (v === undefined) delete next[key];
+    if (v === undefined) Reflect.deleteProperty(next, key);
     else next[key] = v;
     onChange(Object.keys(next).length ? next : undefined);
   };
   return (
-    <div className={cx('anvil-coding', compact && 'anvil-coding-compact')}>
-      <TextInput aria-label="Code" placeholder="code" value={value?.code} onChange={(v) => set('code', v)} pattern={FHIR_PATTERNS.code} />
-      <TextInput aria-label="Display" placeholder="display" value={value?.display} onChange={(v) => set('display', v)} />
-      <TextInput aria-label="System" placeholder="system (URI)" value={value?.system} onChange={(v) => set('system', v)} className="anvil-coding-system" />
+    <div className={cx("anvil-coding", compact && "anvil-coding-compact")}>
+      <TextInput
+        aria-label="Code"
+        placeholder="code"
+        value={value?.code}
+        onChange={(v) => set("code", v)}
+        pattern={FHIR_PATTERNS.code}
+      />
+      <TextInput
+        aria-label="Display"
+        placeholder="display"
+        value={value?.display}
+        onChange={(v) => set("display", v)}
+      />
+      <TextInput
+        aria-label="System"
+        placeholder="system (URI)"
+        value={value?.system}
+        onChange={(v) => set("system", v)}
+        className="anvil-coding-system"
+      />
     </div>
   );
-}
+};
 
-function QuantityInput({ value, onChange }: { value: Quantity | undefined; onChange: (v: Quantity | undefined) => void }) {
-  const set = <K extends 'value' | 'unit' | 'system' | 'code'>(key: K, v: Quantity[K] | undefined) => {
+const QuantityInput = ({
+  value,
+  onChange,
+}: {
+  value: Quantity | undefined;
+  onChange: (v: Quantity | undefined) => void;
+}) => {
+  const set = <K extends "value" | "unit" | "system" | "code">(
+    key: K,
+    v: Quantity[K] | undefined,
+  ) => {
     const next: Quantity = { ...value };
-    if (v === undefined) delete next[key];
+    if (v === undefined) Reflect.deleteProperty(next, key);
     else next[key] = v;
     onChange(Object.keys(next).length ? next : undefined);
   };
   return (
     <div className="anvil-coding">
-      <NumberInput aria-label="Value" placeholder="value" value={value?.value} onChange={(v) => set('value', v)} />
-      <TextInput aria-label="Unit" placeholder="unit" value={value?.unit} onChange={(v) => set('unit', v)} />
-      <TextInput aria-label="Unit code" placeholder="UCUM code" value={value?.code} onChange={(v) => set('code', v)} />
+      <NumberInput
+        aria-label="Value"
+        placeholder="value"
+        value={value?.value}
+        onChange={(v) => set("value", v)}
+      />
+      <TextInput
+        aria-label="Unit"
+        placeholder="unit"
+        value={value?.unit}
+        onChange={(v) => set("unit", v)}
+      />
+      <TextInput
+        aria-label="Unit code"
+        placeholder="UCUM code"
+        value={value?.code}
+        onChange={(v) => set("code", v)}
+      />
     </div>
   );
-}
+};
 
-function ReferenceInput({ value, onChange }: { value: Reference | undefined; onChange: (v: Reference | undefined) => void }) {
-  const set = (key: 'reference' | 'display', v: string | undefined) => {
+const ReferenceInput = ({
+  value,
+  onChange,
+}: {
+  value: Reference | undefined;
+  onChange: (v: Reference | undefined) => void;
+}) => {
+  const set = (key: "reference" | "display", v: string | undefined) => {
     const next: Reference = { ...value };
-    if (v === undefined) delete next[key];
+    if (v === undefined) Reflect.deleteProperty(next, key);
     else next[key] = v;
     onChange(Object.keys(next).length ? next : undefined);
   };
   return (
     <div className="anvil-coding">
-      <TextInput aria-label="Reference" placeholder="Patient/123" value={value?.reference} onChange={(v) => set('reference', v)} />
-      <TextInput aria-label="Display" placeholder="display" value={value?.display} onChange={(v) => set('display', v)} />
+      <TextInput
+        aria-label="Reference"
+        placeholder="Patient/123"
+        value={value?.reference}
+        onChange={(v) => set("reference", v)}
+      />
+      <TextInput
+        aria-label="Display"
+        placeholder="display"
+        value={value?.display}
+        onChange={(v) => set("display", v)}
+      />
     </div>
   );
-}
+};
 
-function AttachmentInput({ value, onChange }: { value: Attachment | undefined; onChange: (v: Attachment | undefined) => void }) {
-  const set = (key: 'contentType' | 'url' | 'title', v: string | undefined) => {
+const AttachmentInput = ({
+  value,
+  onChange,
+}: {
+  value: Attachment | undefined;
+  onChange: (v: Attachment | undefined) => void;
+}) => {
+  const set = (key: "contentType" | "url" | "title", v: string | undefined) => {
     const next: Attachment = { ...value };
-    if (v === undefined) delete next[key];
+    if (v === undefined) Reflect.deleteProperty(next, key);
     else next[key] = v;
     onChange(Object.keys(next).length ? next : undefined);
   };
   return (
     <div className="anvil-coding">
-      <TextInput aria-label="Content type" placeholder="content type" value={value?.contentType} onChange={(v) => set('contentType', v)} />
-      <TextInput aria-label="URL" placeholder="url" value={value?.url} onChange={(v) => set('url', v)} />
-      <TextInput aria-label="Title" placeholder="title" value={value?.title} onChange={(v) => set('title', v)} />
+      <TextInput
+        aria-label="Content type"
+        placeholder="content type"
+        value={value?.contentType}
+        onChange={(v) => set("contentType", v)}
+      />
+      <TextInput
+        aria-label="URL"
+        placeholder="url"
+        value={value?.url}
+        onChange={(v) => set("url", v)}
+      />
+      <TextInput
+        aria-label="Title"
+        placeholder="title"
+        value={value?.title}
+        onChange={(v) => set("title", v)}
+      />
     </div>
   );
-}
+};
 
-const PRIMITIVE_PATTERNS: Record<string, { pattern: RegExp; message: string; placeholder: string }> = {
-  Date: { pattern: FHIR_PATTERNS.date, message: 'Use YYYY, YYYY-MM or YYYY-MM-DD', placeholder: 'YYYY-MM-DD' },
+const PRIMITIVE_PATTERNS: Record<
+  string,
+  { pattern: RegExp; message: string; placeholder: string }
+> = {
+  Date: {
+    pattern: FHIR_PATTERNS.date,
+    message: "Use YYYY, YYYY-MM or YYYY-MM-DD",
+    placeholder: "YYYY-MM-DD",
+  },
   DateTime: {
     pattern: FHIR_PATTERNS.dateTime,
-    message: 'Use YYYY-MM-DD or YYYY-MM-DDThh:mm:ss+zz:zz',
-    placeholder: 'YYYY-MM-DDThh:mm:ss+00:00',
+    message: "Use YYYY-MM-DD or YYYY-MM-DDThh:mm:ss+zz:zz",
+    placeholder: "YYYY-MM-DDThh:mm:ss+00:00",
   },
-  Time: { pattern: FHIR_PATTERNS.time, message: 'Use hh:mm:ss', placeholder: 'hh:mm:ss' },
-  Code: { pattern: FHIR_PATTERNS.code, message: 'Codes cannot contain leading, trailing or repeated spaces', placeholder: 'code' },
+  Time: {
+    pattern: FHIR_PATTERNS.time,
+    message: "Use hh:mm:ss",
+    placeholder: "hh:mm:ss",
+  },
+  Code: {
+    pattern: FHIR_PATTERNS.code,
+    message: "Codes cannot contain leading, trailing or repeated spaces",
+    placeholder: "code",
+  },
 };
 
 export interface ValueInputProps {
@@ -408,32 +629,81 @@ export interface ValueInputProps {
   type: string;
   value: unknown;
   onChange: (value: unknown) => void;
-  'aria-label'?: string;
+  "aria-label"?: string;
 }
 
 /** An input for any FHIR value type that appears in `value[x]` / `answer[x]` / `initial[x]`. */
-export function ValueInput({ type, value, onChange, 'aria-label': ariaLabel }: ValueInputProps) {
+export const ValueInput = ({
+  type,
+  value,
+  onChange,
+  "aria-label": ariaLabel,
+}: ValueInputProps) => {
   switch (type) {
-    case 'Boolean':
-      return <BooleanSelect aria-label={ariaLabel} value={value as boolean | undefined} onChange={onChange} />;
-    case 'Integer':
-    case 'PositiveInt':
-    case 'UnsignedInt':
-      return <NumberInput aria-label={ariaLabel} integer value={value as number | undefined} onChange={onChange} />;
-    case 'Decimal':
-      return <NumberInput aria-label={ariaLabel} value={value as number | undefined} onChange={onChange} />;
-    case 'Coding':
-      return <CodingInput value={value as Coding | undefined} onChange={onChange} />;
-    case 'Quantity':
-      return <QuantityInput value={value as Quantity | undefined} onChange={onChange} />;
-    case 'Reference':
-      return <ReferenceInput value={value as Reference | undefined} onChange={onChange} />;
-    case 'Attachment':
-      return <AttachmentInput value={value as Attachment | undefined} onChange={onChange} />;
-    case 'Markdown':
-      return <TextInput aria-label={ariaLabel} multiline value={value as string | undefined} onChange={onChange} />;
+    case "Boolean":
+      return (
+        <BooleanSelect
+          aria-label={ariaLabel}
+          value={value as boolean | undefined}
+          onChange={onChange}
+        />
+      );
+    case "Integer":
+    case "PositiveInt":
+    case "UnsignedInt":
+      return (
+        <NumberInput
+          aria-label={ariaLabel}
+          integer
+          value={value as number | undefined}
+          onChange={onChange}
+        />
+      );
+    case "Decimal":
+      return (
+        <NumberInput
+          aria-label={ariaLabel}
+          value={value as number | undefined}
+          onChange={onChange}
+        />
+      );
+    case "Coding":
+      return (
+        <CodingInput value={value as Coding | undefined} onChange={onChange} />
+      );
+    case "Quantity":
+      return (
+        <QuantityInput
+          value={value as Quantity | undefined}
+          onChange={onChange}
+        />
+      );
+    case "Reference":
+      return (
+        <ReferenceInput
+          value={value as Reference | undefined}
+          onChange={onChange}
+        />
+      );
+    case "Attachment":
+      return (
+        <AttachmentInput
+          value={value as Attachment | undefined}
+          onChange={onChange}
+        />
+      );
+    case "Markdown":
+      return (
+        <TextInput
+          aria-label={ariaLabel}
+          multiline
+          value={value as string | undefined}
+          onChange={onChange}
+        />
+      );
     default: {
-      if (typeof value === 'object' && value !== null) return <JsonValueInput value={value} onChange={onChange} />;
+      if (typeof value === "object" && value !== null)
+        return <JsonValueInput value={value} onChange={onChange} />;
       const p = PRIMITIVE_PATTERNS[type];
       return (
         <TextInput
@@ -447,10 +717,18 @@ export function ValueInput({ type, value, onChange, 'aria-label': ariaLabel }: V
       );
     }
   }
-}
+};
 
 /** Edit an arbitrary JSON value as text; applies when the text parses. */
-export function JsonValueInput({ value, onChange, rows = 4 }: { value: unknown; onChange: (value: unknown) => void; rows?: number }) {
+export const JsonValueInput = ({
+  value,
+  onChange,
+  rows = 4,
+}: {
+  value: unknown;
+  onChange: (value: unknown) => void;
+  rows?: number;
+}) => {
   const [text, setText] = useState(() => JSON.stringify(value, null, 2));
   const [error, setError] = useState<string>();
   const [shown, setShown] = useState(value);
@@ -471,22 +749,28 @@ export function JsonValueInput({ value, onChange, rows = 4 }: { value: unknown; 
   return (
     <>
       <textarea
-        className={cx('anvil-input', 'anvil-mono', error && 'anvil-invalid')}
+        className={cx("anvil-input", "anvil-mono", error && "anvil-invalid")}
         rows={rows}
         value={text}
         spellCheck={false}
-        onChange={(e) => {
-          setText(e.target.value);
+        onChange={(event) => {
+          setText(event.target.value);
           try {
-            const parsed: unknown = JSON.parse(e.target.value);
+            const parsed: unknown = JSON.parse(event.target.value);
             setError(undefined);
             onChange(parsed);
           } catch (err) {
-            setError(err instanceof Error ? err.message : 'Invalid JSON');
+            setError(err instanceof Error ? err.message : "Invalid JSON");
           }
         }}
       />
-      {error && <IssueMessages issues={[{ severity: 'error', code: 'input', message: error, path: '' }]} />}
+      {error && (
+        <IssueMessages
+          issues={[
+            { severity: "error", code: "input", message: error, path: "" },
+          ]}
+        />
+      )}
     </>
   );
-}
+};
