@@ -47,6 +47,20 @@ const under = (issues: ValidationIssue[], path: string) =>
       i.path.startsWith(`${path}[`),
   );
 
+/**
+ * Entry `index` of a `contained` list, read only when `index` is a number that
+ * names one of the list's own entries, so a key such as `__proto__` cannot
+ * reach a prototype.
+ */
+const containedAt = (contained: unknown, index: unknown): unknown =>
+  (
+    Array.isArray(contained) &&
+    typeof index === "number" &&
+    Object.hasOwn(contained, index)
+  ) ?
+    contained[index]
+  : undefined;
+
 /** compose.include[j] of `vs`, replacing missing or malformed parts with empty ones. */
 const includeAt = (vs: ValueSet, j: number): ValueSetInclude => {
   const compose: NonNullable<ValueSet["compose"]> =
@@ -118,7 +132,7 @@ const ContainedIdInput = ({
     setDraft(next);
     store.update(
       (doc) => {
-        const target = doc.root.contained?.[index];
+        const target = containedAt(doc.root.contained, index);
         if (!isObject(target)) return;
         if (next === undefined) delete target.id;
         else target.id = next;
@@ -163,7 +177,7 @@ export const ValueSetEditor = ({
   const { store } = useEditor();
   const base = `Questionnaire.contained[${index}]`;
   const issues = under(useItemIssues(null), base);
-  const vs = document.root.contained?.[index];
+  const vs = containedAt(document.root.contained, index);
   if (!isValueSet(vs)) return null;
 
   const id = typeof vs.id === "string" ? vs.id : undefined;
@@ -176,7 +190,7 @@ export const ValueSetEditor = ({
   ) =>
     store.update(
       (doc) => {
-        const target = doc.root.contained?.[index];
+        const target = containedAt(doc.root.contained, index);
         if (isValueSet(target)) recipe(target);
       },
       {
