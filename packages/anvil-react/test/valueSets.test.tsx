@@ -20,7 +20,12 @@ import {
   render,
   within,
 } from "@testing-library/react";
-import { AnvilEditor, defaultPlugins } from "../src";
+import {
+  AnvilEditor,
+  defaultPlugins,
+  definePlugin,
+  ValueSetEditor,
+} from "../src";
 import { at } from "./helpers";
 
 afterEach(cleanup);
@@ -210,6 +215,44 @@ describe("editor UI", () => {
       },
     });
     expect(problems(out)).toEqual([]);
+  });
+
+  it("ignores an index that is not a number, such as a prototype property", () => {
+    const keys = ["__proto__", "constructor", "prototype", "0"];
+    const Editors = () => (
+      <>
+        <ValueSetEditor index={0} />
+        {keys.map((key) => (
+          <ValueSetEditor key={key} index={key as unknown as number} />
+        ))}
+      </>
+    );
+    const plugin = definePlugin({
+      id: "host",
+      sections: [{ id: "host", label: "Host", target: "questionnaire" }],
+      questionnaireFields: [
+        { id: "host.valueSets", section: "host", component: Editors },
+      ],
+    });
+    const store = createEditorStore(base);
+    const { getAllByRole } = render(
+      <AnvilEditor store={store} plugins={[...defaultPlugins, plugin]} />,
+    );
+
+    // One editor from the core value set field and one for index 0; none for the keys.
+    const editors = getAllByRole("region", { name: /^Value set / });
+    expect(editors.map((region) => region.getAttribute("aria-label"))).toEqual([
+      "Value set frequency",
+      "Value set frequency",
+    ]);
+    const id = within(at(editors, 1)).getByLabelText("Value set id");
+    fireEvent.change(id, { target: { value: "often" } });
+    fireEvent.blur(id);
+    expect(at(toQuestionnaire(store.getState().document).contained, 0)).toEqual(
+      { ...frequency, id: "often" },
+    );
+    expect(Object.hasOwn(Array.prototype, "id")).toBe(false);
+    expect(Object.hasOwn(Object.prototype, "id")).toBe(false);
   });
 
   it("adds units with UCUM defaults", () => {
