@@ -112,6 +112,13 @@ Use `isValidPreviewTemporalValue` to check date, dateTime and time input against
 The flat helpers leave conditions that require instance-specific answers unevaluated.
 Use `previewOccurrences` to evaluate those conditions.
 
+`previewResponseItems(roots)` returns the FHIR R4 `QuestionnaireResponse.item` data for a partial preview using the Grove Questionnaire response nesting and answer types.
+It uses the active answer indexes recorded by `previewOccurrences`, and any answer that fails wire validation is omitted with its follow-ups.
+Enabled groups keep their positions, and each retained answer carries its own follow-ups.
+The result omits item text and keeps only supported fields of Coding, Quantity, and Attachment answers.
+Codings carry their system and code without display fields.
+The host sets the response metadata.
+
 ## Validation
 
 `validateQuestionnaire(input, { validators })` checks structure (element names, cardinality, primitive formats), the Questionnaire invariants, contained resources and value sets, conditions and answer types, and common authoring mistakes.
