@@ -1,0 +1,79 @@
+//
+// This source file is part of the Anvil open-source project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
+//
+// SPDX-License-Identifier: MIT
+//
+
+// Editor
+export {
+  AnvilEditor,
+  defaultPlugins,
+  Dialog,
+  type AnvilEditorProps,
+} from "./ui/AnvilEditor";
+export { type ExternalIssues, type SidePanelDefinition } from "./host";
+export {
+  useDocument,
+  useEditor,
+  useEditorState,
+  useItemIssues,
+  useSelectedItem,
+  useSelection,
+  useValidation,
+  type ConfirmOptions,
+  type Notice,
+  type NoticeOptions,
+  type ValidationResult,
+} from "./store/context";
+
+// Plugin API
+export * from "./plugins/types";
+export {
+  extensionField,
+  questionnaireExtensionField,
+  type ExtensionFieldOptions,
+  type ExtensionOption,
+} from "./plugins/fields";
+export {
+  CodingListEditor,
+  CORE_SECTIONS,
+  corePlugin,
+  ITEM_TYPE_CATEGORIES,
+  ITEM_TYPE_ICONS,
+  ITEM_TYPE_ORDER,
+  ValueSetEditor,
+  ValueSetPicker,
+  ValueSetsField,
+  type ValueSetPickerProps,
+} from "./plugins/core";
+export { standardExtensionsPlugin } from "./plugins/standard";
+
+// Controls for plugin fields
+export * from "./ui/controls";
+export * as editorActions from "./ui/actions";
+export { flashPath } from "./ui/flash";
+export {
+  DragHandle,
+  moveInArray,
+  ReorderList,
+  useReorder,
+  type Reorder,
+} from "./ui/reorder";
+export {
+  ContextMenu,
+  type ContextMenuProps,
+  type MenuEntry,
+} from "./ui/ContextMenu";
+
+// Preview
+export { Preview } from "./preview/Preview";
+export {
+  BooleanControl,
+  ChoiceControl,
+  DefaultControl,
+  optionEntries,
+  type ChoiceControlProps,
+  type OptionEntry,
+} from "./preview/controls";

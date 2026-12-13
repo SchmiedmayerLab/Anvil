@@ -1,45 +1,65 @@
 {
-  "name": "anvil-core",
-  "version": "0.1.0",
-  "private": true,
-  "description": "Generic, extensible FHIR R4 Questionnaire editor (model, validation, React UI).",
-  "type": "module",
-  "exports": {
-    ".": "./src/index.ts",
-    "./styles.css": "./src/styles.css"
+  "name": "@schmiedmayerlab/anvil-core",
+  "version": "0.0.0",
+  "description": "FHIR Questionnaire editing without UI: model, import and export, validation, translations, conditions, plugins and undo history",
+  "author": "Schmiedmayer Lab",
+  "license": "MIT",
+  "keywords": [
+    "anvil",
+    "fhir",
+    "questionnaire",
+    "editor"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SchmiedmayerLab/Anvil.git",
+    "directory": "packages/anvil-core"
   },
-  "sideEffects": [
-    "*.css"
+  "bugs": {
+    "url": "https://github.com/SchmiedmayerLab/Anvil/issues"
+  },
+  "homepage": "https://github.com/SchmiedmayerLab/Anvil#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
+    "build": "tsdown",
+    "clean": "rimraf dist coverage",
+    "lint": "eslint .",
+    "lint:ci": "eslint --max-warnings 0 .",
+    "lint:fix": "eslint . --fix",
     "test": "vitest run --coverage",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json",
-    "lint": "eslint .",
-    "lint:ci": "eslint --max-warnings 0 .",
-    "lint:fix": "eslint . --fix"
+    "prepublishOnly": "npm run clean && npm run build"
   },
   "dependencies": {
+    "@schmiedmayerlab/grove-fhir": "^0.1.2",
     "immer": "^11.2.10",
-    "lucide-react": "^1.82.0"
-  },
-  "peerDependencies": {
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@schmiedmayerlab/grove-configurations": "^0.1.2",
-    "@testing-library/dom": "^10.4.2",
-    "@testing-library/react": "^16.3.3",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "^5.1.1",
     "eslint": "^10.15.0",
     "eslint-import-resolver-typescript": "^4.4.5",
-    "jsdom": "^31.0.1",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
+    "rimraf": "^6.1.4",
+    "tsdown": "^0.23.7",
     "typescript": "~6.0.3",
     "vitest": "^5.1.1"
   },

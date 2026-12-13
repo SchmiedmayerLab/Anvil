@@ -17,7 +17,7 @@ path = [
   ".nvmrc",
   ".node-version",
   "packages/anvil/src/examples/*.json",
-  "packages/anvil-core/test/fixtures/*.json",
+  "packages/*/test/fixtures/**/*.json",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Stanford University and the project authors (see CONTRIBUTORS.md)"

@@ -10,8 +10,11 @@ import {
   computeEnabled,
   evaluateCondition,
   fromQuestionnaire,
+  initialAnswerMap,
   initialAnswers,
+  type PreviewAnswer,
   type Questionnaire,
+  type QuestionnaireEnableWhen,
 } from "../src";
 import sample from "./fixtures/sample.json";
 import { at } from "./helpers";
@@ -67,6 +70,55 @@ describe("enableWhen evaluation", () => {
         answers,
       ),
     ).toBe(false);
+  });
+
+  it("orders numbers, quantities and text, and treats unrelated values as unequal", () => {
+    const holds = (
+      answer: PreviewAnswer,
+      operator: QuestionnaireEnableWhen["operator"],
+      expected: Partial<QuestionnaireEnableWhen>,
+    ) =>
+      evaluateCondition(
+        { question: "q", operator, ...expected },
+        new Map([["q", [answer]]]),
+      );
+    const decimal = { type: "Decimal", value: 2.5 };
+    expect(holds(decimal, ">=", { answerDecimal: 2.5 })).toBe(true);
+    expect(holds(decimal, "<", { answerDecimal: 3 })).toBe(true);
+    expect(holds(decimal, "<", { answerDecimal: 2 })).toBe(false);
+    expect(holds(decimal, ">=", { answerDecimal: 3 })).toBe(false);
+
+    const quantity = { type: "Quantity", value: { value: 70, code: "kg" } };
+    expect(holds(quantity, ">", { answerQuantity: { value: 60 } })).toBe(true);
+    expect(holds(quantity, "<=", { answerQuantity: { value: 60 } })).toBe(
+      false,
+    );
+    expect(holds(quantity, ">", { answerQuantity: {} })).toBe(false);
+    expect(
+      holds({ type: "Quantity", value: "70 kg" }, ">", {
+        answerQuantity: { value: 60 },
+      }),
+    ).toBe(false);
+
+    const date = { type: "Date", value: "2024-05-01" };
+    expect(holds(date, ">", { answerDate: "2024-01-01" })).toBe(true);
+    expect(holds(date, "<", { answerDate: "2024-01-01" })).toBe(false);
+    expect(holds(date, "<=", { answerDate: "2024-05-01" })).toBe(true);
+    expect(holds(date, ">=", { answerDate: "2025-01-01" })).toBe(false);
+
+    // Different value types and kinds of values are never ordered.
+    expect(holds(date, ">", { answerInteger: 1 })).toBe(false);
+    expect(
+      holds({ type: "Integer", value: "5" }, ">", { answerInteger: 1 }),
+    ).toBe(false);
+    // An unknown operator never holds.
+    expect(
+      holds(decimal, "~" as QuestionnaireEnableWhen["operator"], {
+        answerDecimal: 1,
+      }),
+    ).toBe(false);
+    // A condition without an answer value only works with "exists".
+    expect(holds(decimal, "=", {})).toBe(false);
   });
 
   it("matches codings by system and code", () => {
@@ -141,5 +193,32 @@ describe("enableWhen evaluation", () => {
         initial: [{ valueString: "hi" }],
       }),
     ).toEqual([{ type: "String", value: "hi" }]);
+  });
+
+  it("collects the initial answers of nested items by linkId", () => {
+    const answers = initialAnswerMap(
+      fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        item: [
+          {
+            linkId: "group",
+            type: "group",
+            item: [
+              {
+                linkId: "name",
+                type: "string",
+                initial: [{ valueString: "Ada" }],
+              },
+              { linkId: "empty", type: "string" },
+            ],
+          },
+          { linkId: "", type: "string", initial: [{ valueString: "lost" }] },
+        ],
+      }).items,
+    );
+    expect([...answers]).toEqual([
+      ["name", [{ type: "String", value: "Ada" }]],
+    ]);
   });
 });

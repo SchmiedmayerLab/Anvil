@@ -8,11 +8,11 @@
 
 import {
   createRegistry,
-  defaultPlugins,
   prepareForExport,
   validateQuestionnaire,
   type Questionnaire,
-} from "anvil-core";
+} from "@schmiedmayerlab/anvil-core";
+import { defaultPlugins } from "@schmiedmayerlab/anvil-react";
 import example from "../src/examples/wellbeing-check-in.json";
 import { appPlugins } from "../src/plugins";
 

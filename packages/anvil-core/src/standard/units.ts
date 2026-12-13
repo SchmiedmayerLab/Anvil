@@ -1,0 +1,219 @@
+//
+// This source file is part of the Anvil open-source project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
+//
+// SPDX-License-Identifier: MIT
+//
+
+import { type EditorDocument, type ItemData } from "../document/model";
+import { getExtension, getExtensionValue } from "../fhir/extensions";
+import { type Coding, type Extension, type Quantity } from "../fhir/types";
+import { resolveValueSet, valueSetCodings } from "../fhir/valueSets";
+import { isObject } from "../json";
+import {
+  itemIssue,
+  type ItemVisit,
+  type ValidationContext,
+  type ValidationIssue,
+} from "../validation/types";
+
+const SD = "http://hl7.org/fhir/StructureDefinition";
+export const UNIT_OPTION_URL = `${SD}/questionnaire-unitOption`;
+export const UNIT_VALUE_SET_URL = `${SD}/questionnaire-unitValueSet`;
+export const UCUM_SYSTEM = "http://unitsofmeasure.org";
+
+/** Common UCUM units, suggested while typing a unit code. */
+export const COMMON_UCUM_UNITS: ReadonlyArray<{
+  code: string;
+  display: string;
+}> = [
+  { code: "kg", display: "kg" },
+  { code: "g", display: "g" },
+  { code: "[lb_av]", display: "lb" },
+  { code: "cm", display: "cm" },
+  { code: "m", display: "m" },
+  { code: "[in_i]", display: "in" },
+  { code: "[ft_i]", display: "ft" },
+  { code: "Cel", display: "°C" },
+  { code: "[degF]", display: "°F" },
+  { code: "mm[Hg]", display: "mmHg" },
+  { code: "/min", display: "per minute" },
+  { code: "%", display: "%" },
+  { code: "L", display: "L" },
+  { code: "mL", display: "mL" },
+  { code: "mg", display: "mg" },
+  { code: "mg/dL", display: "mg/dL" },
+  { code: "mmol/L", display: "mmol/L" },
+  { code: "kcal", display: "kcal" },
+  { code: "min", display: "minutes" },
+  { code: "h", display: "hours" },
+  { code: "d", display: "days" },
+  { code: "wk", display: "weeks" },
+];
+
+/** The entries of an item's extension list; an imported list may hold anything. */
+const extensionEntries = (item: { extension?: unknown }): unknown[] =>
+  Array.isArray(item.extension) ? item.extension : [];
+
+/** The unitOption extensions of an item with their positions in the extension list. */
+export const unitOptions = <T extends Extension>(item: {
+  extension?: T[];
+}): Array<{ index: number; ext: T }> =>
+  extensionEntries(item).flatMap((ext, index) =>
+    isObject<T>(ext) && ext.url === UNIT_OPTION_URL ? [{ index, ext }] : [],
+  );
+
+/** Positions of the unitOption extensions in the item's extension list. */
+export const unitOptionIndices = (item: ItemData): number[] =>
+  unitOptions(item).map(({ index }) => index);
+
+/** Position of the first extension with `url`, or -1. */
+export const extensionIndex = (item: ItemData, url: string): number =>
+  extensionEntries(item).findIndex(
+    (ext) => isObject<Extension>(ext) && ext.url === url,
+  );
+
+/** The Coding of a unitOption extension, when it is one. */
+export const unitCoding = (ext: Extension): Coding | undefined => {
+  const coding: unknown = ext.valueCoding;
+  return isObject<Coding>(coding) ? coding : undefined;
+};
+
+export const hasUnits = (item: ItemData): boolean =>
+  unitOptionIndices(item).length > 0 ||
+  getExtension(item, UNIT_VALUE_SET_URL) !== undefined;
+
+/** The units a respondent can pick: the unit options, else the codes of a contained unit value set. */
+export const unitChoices = (
+  item: ItemData,
+  document?: EditorDocument,
+): Coding[] => {
+  const options = unitOptions(item).flatMap(({ ext }) => {
+    const c = unitCoding(ext);
+    return c?.code ? [c] : [];
+  });
+  if (options.length > 0 || !document) return options;
+  const vs = resolveValueSet(
+    document.root,
+    getExtensionValue<string>(item, UNIT_VALUE_SET_URL, "Canonical"),
+  );
+  return vs ? valueSetCodings(vs) : [];
+};
+
+export const unitLabel = (c: Coding): string => {
+  if (c.display) return c.display;
+  return c.code ?? "";
+};
+
+/** The system every unit shares, null when they differ, UCUM when there are none. */
+export const sharedSystem = (
+  units: readonly Coding[],
+): string | undefined | null => {
+  const systems = new Set(units.map((u) => u.system));
+  if (systems.size > 1) return null;
+  if (systems.size === 1) return [...systems][0];
+  return UCUM_SYSTEM;
+};
+
+/** Unit options without a code, and units listed twice. */
+const unitOptionIssues = (v: ItemVisit): ValidationIssue[] => {
+  const issues: ValidationIssue[] = [];
+  const seen = new Set<string>();
+  for (const { index: n, ext } of unitOptions(v.item)) {
+    const c = unitCoding(ext);
+    if (!c?.code) {
+      issues.push(
+        itemIssue(
+          v,
+          "warning",
+          "std.unitOption.code",
+          "Unit has no code",
+          `extension[${n}]`,
+        ),
+      );
+      continue;
+    }
+    const key = `${c.system ?? ""}|${c.code}`;
+    if (seen.has(key))
+      issues.push(
+        itemIssue(
+          v,
+          "warning",
+          "std.unitOption.duplicate",
+          `Unit "${c.code}" is listed twice`,
+          `extension[${n}]`,
+        ),
+      );
+    seen.add(key);
+  }
+  return issues;
+};
+
+/** Initial values whose unit is not one of `units`. */
+const initialUnitIssues = (
+  v: ItemVisit,
+  units: readonly Coding[],
+): ValidationIssue[] => {
+  const issues: ValidationIssue[] = [];
+  const initial: unknown[] =
+    Array.isArray(v.item.initial) ? v.item.initial : [];
+  for (const [i, init] of initial.entries()) {
+    const q: unknown = isObject(init) ? init.valueQuantity : undefined;
+    if (!isObject<Quantity>(q) || (!q.code && !q.unit)) continue;
+    const known = units.some((u) =>
+      q.code ?
+        u.code === q.code && (!q.system || !u.system || q.system === u.system)
+      : unitLabel(u) === q.unit,
+    );
+    if (!known)
+      issues.push(
+        itemIssue(
+          v,
+          "warning",
+          "std.unit.initial",
+          "The initial value uses a unit that is not one of the units",
+          `initial[${i}]`,
+        ),
+      );
+  }
+  return issues;
+};
+
+export const validateUnits = (ctx: ValidationContext): ValidationIssue[] => {
+  const issues: ValidationIssue[] = [];
+  for (const v of ctx.items) {
+    const item = v.item;
+    const indices = unitOptionIndices(item);
+    const vsAt = extensionIndex(item, UNIT_VALUE_SET_URL);
+    if (indices.length === 0 && vsAt < 0) continue;
+    const first = `extension[${indices[0] ?? vsAt}]`;
+    if (item.type !== "quantity") {
+      issues.push(
+        itemIssue(
+          v,
+          "warning",
+          "std.unit.type",
+          `Units only apply to quantity questions, not ${item.type}`,
+          first,
+        ),
+      );
+      continue;
+    }
+    if (indices.length > 0 && vsAt >= 0) {
+      issues.push(
+        itemIssue(
+          v,
+          "warning",
+          "std.unit.both",
+          "Use either a list of units or a unit value set, not both",
+          `extension[${vsAt}]`,
+        ),
+      );
+    }
+    issues.push(...unitOptionIssues(v));
+    const units = unitChoices(item, { root: ctx.questionnaire, items: [] });
+    if (units.length > 0) issues.push(...initialUnitIssues(v, units));
+  }
+  return issues;
+};

@@ -54,6 +54,17 @@ export const itemFhirPath = (
 };
 
 /**
+ * The index path of the item a FHIRPath-style location points into, such as
+ * `[0, 2]` for `Questionnaire.item[0].item[2].text`, or undefined when the
+ * location is not inside an item.
+ */
+export const itemPathOf = (path: string): number[] | undefined => {
+  const match = /^Questionnaire((?:\.item\[\d+\])+)/.exec(path);
+  if (!match?.[1]) return undefined;
+  return [...match[1].matchAll(/\[(\d+)\]/g)].map((entry) => Number(entry[1]));
+};
+
+/**
  * True when an issue is about `element` of its own item (or of the questionnaire
  * root), e.g. `issueIsAt(issue, 'extension[2]')`. Issues on nested elements with
  * the same name (an answer option's extension, say) do not count.

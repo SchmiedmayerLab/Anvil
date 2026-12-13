@@ -314,7 +314,7 @@ describe("moving options into a value set", () => {
       id = moveOptionsToValueSet(draft, uid)?.id;
     });
     expect(id).toBe("answers");
-    expect(next.data.contained).toEqual([
+    expect(next.root.contained).toEqual([
       {
         resourceType: "ValueSet",
         id: "answers",
@@ -534,13 +534,13 @@ describe("change descriptions", () => {
       "answerOption[0].valueCoding.code",
     ]);
     const noExtension = produce(before, (draft) => {
-      delete draft.data.extension;
+      delete draft.root.extension;
     });
     expect(describeChange(before, noExtension)).toBe(
       "Changed an extension of the questionnaire",
     );
     const renamed = produce(before, (draft) => {
-      const vs = at(draft.data.contained, 0) as unknown as { status: string };
+      const vs = at(draft.root.contained, 0) as unknown as { status: string };
       vs.status = "retired";
     });
     expect(describeChange(before, renamed)).toBe("Changed value set #colors");
@@ -633,7 +633,7 @@ describe("editor store", () => {
     expect(
       toQuestionnaire(createEditorStore(questionnaire()).getState().document),
     ).toEqual(questionnaire());
-    expect(doc.data.title).toBe("Untitled questionnaire");
+    expect(doc.root.title).toBe("Untitled questionnaire");
   });
 
   it("names a coalesced step after its latest label", () => {
@@ -658,7 +658,7 @@ describe("editor store", () => {
     );
     const { undo } = store.getHistory();
     expect(undo.map((s) => s.label)).toEqual(["Changed title"]);
-    expect(store.getState().document.data.title).toBe("ABC");
+    expect(store.getState().document.root.title).toBe("ABC");
   });
 
   it("updates an item's data", () => {

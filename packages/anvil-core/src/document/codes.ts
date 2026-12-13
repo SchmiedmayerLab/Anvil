@@ -103,7 +103,7 @@ export const convertStringOptionsToCodes = (
     delete option._valueString;
     option.valueCoding = {
       ...coding,
-      ...(primitive !== undefined ? { _display: primitive } : {}),
+      ...(isObject(primitive) ? { _display: primitive } : {}),
     };
     result.options += 1;
   });
@@ -122,7 +122,7 @@ export const convertStringOptionsToCodes = (
     delete (init as Record<string, unknown>)._valueString;
     init.valueCoding = {
       ...coding,
-      ...(primitive !== undefined ? { _display: primitive } : {}),
+      ...(isObject(primitive) ? { _display: primitive } : {}),
     };
     result.initial += 1;
   }

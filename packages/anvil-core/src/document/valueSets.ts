@@ -44,7 +44,7 @@ export const renameContainedReferences = (
   const a = localReference(from);
   const b = localReference(to);
   // Includes references from other contained resources, e.g. a value set that includes this one.
-  let count = replaceLocalReferences(doc.data, a, b);
+  let count = replaceLocalReferences(doc.root, a, b);
   walkItems(doc.items, (item) => {
     count += replaceLocalReferences(item.data, a, b);
   });
@@ -86,23 +86,23 @@ export const addValueSet = (
   doc: EditorDocument,
   base = "value-set",
 ): string => {
-  const id = uniqueContainedId(doc.data, base);
+  const id = uniqueContainedId(doc.root, base);
   const valueSet: ValueSet = {
     resourceType: "ValueSet",
     id,
     status: "active",
     compose: { include: [{ system: "", concept: [] }] },
   };
-  doc.data.contained ??= [];
-  doc.data.contained.push(valueSet);
+  doc.root.contained ??= [];
+  doc.root.contained.push(valueSet);
   return id;
 };
 
 /** Remove a contained resource. References to it stay, so validation points them out. */
 export const removeContained = (doc: EditorDocument, index: number): void => {
-  if (!Array.isArray(doc.data.contained)) return;
-  doc.data.contained.splice(index, 1);
-  if (doc.data.contained.length === 0) delete doc.data.contained;
+  if (!Array.isArray(doc.root.contained)) return;
+  doc.root.contained.splice(index, 1);
+  if (doc.root.contained.length === 0) delete doc.root.contained;
 };
 
 /**
@@ -162,7 +162,7 @@ const conceptFromOption = (
   option: QuestionnaireAnswerOption,
   coding: Coding,
 ): ValueSetConcept => {
-  const c = coding as Coding & Record<string, unknown>;
+  const c = coding;
   const extension = [
     ...(Array.isArray(option.extension) ? option.extension : []),
     ...(Array.isArray(c.extension) ? c.extension : []),
@@ -211,7 +211,7 @@ export const moveOptionsToValueSet = (
     if (option.initialSelected === true) initial.push({ ...coding });
   }
 
-  const id = uniqueContainedId(doc.data, data.linkId || "answers");
+  const id = uniqueContainedId(doc.root, data.linkId || "answers");
   const valueSet: ValueSet = {
     resourceType: "ValueSet",
     id,
@@ -219,8 +219,8 @@ export const moveOptionsToValueSet = (
     status: "active",
     compose: { include: includes },
   };
-  doc.data.contained ??= [];
-  doc.data.contained.push(valueSet);
+  doc.root.contained ??= [];
+  doc.root.contained.push(valueSet);
   delete data.answerOption;
   data.answerValueSet = localReference(id);
   if (initial.length > 0)

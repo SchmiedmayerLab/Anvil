@@ -7,240 +7,113 @@
 //
 
 /**
- * TypeScript types for the parts of FHIR R4 (4.0.1) that a Questionnaire uses.
+ * The FHIR types of a Questionnaire, taken from the schemas that
+ * `@schmiedmayerlab/grove-fhir` validates with (FHIR R4B, whose Questionnaire
+ * equals R4's).
  *
- * Every interface carries an index signature so that elements this editor
- * does not model (or that come from a later FHIR version) survive an
- * import/export round trip untouched.
+ * Each type also admits members it does not name, because imported resources
+ * can carry elements of later FHIR versions or mistakes, and the editor keeps
+ * every element it does not edit through an import and export round trip.
  */
 
-export interface Element {
+import {
+  type questionnaireSchema,
+  type valueSetSchema,
+} from "@schmiedmayerlab/grove-fhir";
+import { type output } from "zod";
+
+/** Members a type does not name, as they appear in imported JSON. */
+type Unnamed = Record<string, unknown>;
+
+type Open<T> = T & Unnamed;
+
+type FhirQuestionnaire = output<typeof questionnaireSchema>;
+type FhirItem = NonNullable<FhirQuestionnaire["item"]>[number];
+type FhirValueSet = output<typeof valueSetSchema>;
+type Entry<T> =
+  NonNullable<T> extends ReadonlyArray<infer Element> ? Element : never;
+
+export type Extension = Open<Entry<FhirItem["extension"]>>;
+export type Coding = Open<Entry<FhirItem["code"]>>;
+export type Quantity = Open<
+  NonNullable<Entry<FhirItem["initial"]>["valueQuantity"]>
+>;
+export type Reference = Open<
+  NonNullable<Entry<FhirItem["initial"]>["valueReference"]>
+>;
+export type Attachment = Open<
+  NonNullable<Entry<FhirItem["initial"]>["valueAttachment"]>
+>;
+export type CodeableConcept = Open<Entry<FhirQuestionnaire["jurisdiction"]>>;
+export type Identifier = Open<Entry<FhirQuestionnaire["identifier"]>>;
+export type Period = Open<NonNullable<FhirQuestionnaire["effectivePeriod"]>>;
+export type Meta = Open<NonNullable<FhirQuestionnaire["meta"]>>;
+export type Narrative = Open<NonNullable<FhirQuestionnaire["text"]>>;
+export type Expression = Open<NonNullable<Extension["valueExpression"]>>;
+
+/** Any element: an id and extensions, plus members it does not name. */
+export interface Element extends Unnamed {
   id?: string;
   extension?: Extension[];
-  [key: string]: unknown;
 }
 
-export interface BackboneElement extends Element {
-  modifierExtension?: Extension[];
-}
+export type PublicationStatus = FhirQuestionnaire["status"];
+/** The item types FHIR R4 defines; R4B's abstract `question` is not one an item can have. */
+export type QuestionnaireItemType = Exclude<FhirItem["type"], "question">;
+export type EnableWhenOperator = Entry<FhirItem["enableWhen"]>["operator"];
 
-export interface Coding extends Element {
-  system?: string;
-  version?: string;
-  code?: string;
-  display?: string;
-  userSelected?: boolean;
-}
+/** Replaces the Coding members of a type with the open Coding. */
+type WithCoding<T, Key extends keyof T> = Open<
+  Omit<T, Key> & Partial<Record<Key, Coding>>
+>;
 
-export interface CodeableConcept extends Element {
-  coding?: Coding[];
-  text?: string;
-}
-
-export interface Quantity extends Element {
-  value?: number;
-  comparator?: "<" | "<=" | ">=" | ">";
-  unit?: string;
-  system?: string;
-  code?: string;
-}
-
-export interface Reference extends Element {
-  reference?: string;
-  type?: string;
-  identifier?: Identifier;
-  display?: string;
-}
-
-export interface Attachment extends Element {
-  contentType?: string;
-  language?: string;
-  data?: string;
-  url?: string;
-  size?: number;
-  hash?: string;
-  title?: string;
-  creation?: string;
-}
-
-export interface Identifier extends Element {
-  use?: "usual" | "official" | "temp" | "secondary" | "old";
-  type?: CodeableConcept;
-  system?: string;
-  value?: string;
-}
-
-export interface Period extends Element {
-  start?: string;
-  end?: string;
-}
-
-export interface Meta extends Element {
-  versionId?: string;
-  lastUpdated?: string;
-  source?: string;
-  profile?: string[];
-  security?: Coding[];
-  tag?: Coding[];
-}
-
-export interface Narrative extends Element {
-  status: "generated" | "extensions" | "additional" | "empty";
-  div: string;
-}
-
-export interface Expression extends Element {
-  description?: string;
-  name?: string;
-  language: string;
-  expression?: string;
-  reference?: string;
-}
-
-/** An extension. `value[x]` is open-ended: any `valueFoo` key is allowed. */
-export interface Extension extends Element {
-  url: string;
-  valueBoolean?: boolean;
-  valueInteger?: number;
-  valueDecimal?: number;
-  valueString?: string;
-  valueCode?: string;
-  valueUri?: string;
-  valueUrl?: string;
-  valueCanonical?: string;
-  valueMarkdown?: string;
-  valueDate?: string;
-  valueDateTime?: string;
-  valueTime?: string;
-  valueCoding?: Coding;
-  valueCodeableConcept?: CodeableConcept;
-  valueQuantity?: Quantity;
-  valueReference?: Reference;
-  valueExpression?: Expression;
-  valueAttachment?: Attachment;
-}
-
-export type PublicationStatus = "draft" | "active" | "retired" | "unknown";
-
-export type QuestionnaireItemType =
-  | "group"
-  | "display"
-  | "boolean"
-  | "decimal"
-  | "integer"
-  | "date"
-  | "dateTime"
-  | "time"
-  | "string"
-  | "text"
-  | "url"
-  | "choice"
-  | "open-choice"
-  | "attachment"
-  | "reference"
-  | "quantity";
-
-export type EnableWhenOperator =
-  "exists" | "=" | "!=" | ">" | "<" | ">=" | "<=";
-
-export interface QuestionnaireEnableWhen extends BackboneElement {
-  question: string;
-  operator: EnableWhenOperator;
-  answerBoolean?: boolean;
-  answerDecimal?: number;
-  answerInteger?: number;
-  answerDate?: string;
-  answerDateTime?: string;
-  answerTime?: string;
-  answerString?: string;
-  answerCoding?: Coding;
-  answerQuantity?: Quantity;
-  answerReference?: Reference;
-}
-
-export interface QuestionnaireAnswerOption extends BackboneElement {
-  valueInteger?: number;
-  valueDate?: string;
-  valueTime?: string;
-  valueString?: string;
-  valueCoding?: Coding;
-  valueReference?: Reference;
-  initialSelected?: boolean;
-}
-
-export interface QuestionnaireInitial extends BackboneElement {
-  valueBoolean?: boolean;
-  valueDecimal?: number;
-  valueInteger?: number;
-  valueDate?: string;
-  valueDateTime?: string;
-  valueTime?: string;
-  valueString?: string;
-  valueUri?: string;
-  valueAttachment?: Attachment;
-  valueCoding?: Coding;
-  valueQuantity?: Quantity;
-  valueReference?: Reference;
-}
+export type QuestionnaireEnableWhen = WithCoding<
+  Entry<FhirItem["enableWhen"]>,
+  "answerCoding"
+>;
+export type QuestionnaireAnswerOption = WithCoding<
+  Entry<FhirItem["answerOption"]>,
+  "valueCoding"
+>;
+export type QuestionnaireInitial = WithCoding<
+  Entry<FhirItem["initial"]>,
+  "valueCoding"
+>;
 
 /** A Questionnaire item's own elements, without its nested items. */
-export interface QuestionnaireItemFields extends BackboneElement {
-  linkId: string;
-  definition?: string;
-  code?: Coding[];
-  prefix?: string;
-  text?: string;
-  type: QuestionnaireItemType;
-  enableWhen?: QuestionnaireEnableWhen[];
-  enableBehavior?: "all" | "any";
-  required?: boolean;
-  repeats?: boolean;
-  readOnly?: boolean;
-  maxLength?: number;
-  answerValueSet?: string;
-  answerOption?: QuestionnaireAnswerOption[];
-  initial?: QuestionnaireInitial[];
-}
+export type QuestionnaireItemFields = Open<
+  Omit<
+    FhirItem,
+    "item" | "type" | "enableWhen" | "answerOption" | "initial" | "code"
+  > & {
+    type: QuestionnaireItemType;
+    code?: Coding[];
+    enableWhen?: QuestionnaireEnableWhen[];
+    answerOption?: QuestionnaireAnswerOption[];
+    initial?: QuestionnaireInitial[];
+    extension?: Extension[];
+  }
+>;
 
-export interface QuestionnaireItem extends QuestionnaireItemFields {
+export type QuestionnaireItem = QuestionnaireItemFields & {
   item?: QuestionnaireItem[];
-}
+};
 
 /** A Questionnaire's own elements, without its items. */
-export interface QuestionnaireFields extends Element {
-  resourceType: "Questionnaire";
-  meta?: Meta;
-  implicitRules?: string;
-  language?: string;
-  text?: Narrative;
-  contained?: Array<{ resourceType: string; [key: string]: unknown }>;
-  modifierExtension?: Extension[];
-  url?: string;
-  identifier?: Identifier[];
-  version?: string;
-  name?: string;
-  title?: string;
-  derivedFrom?: string[];
-  status: PublicationStatus;
-  experimental?: boolean;
-  subjectType?: string[];
-  date?: string;
-  publisher?: string;
-  contact?: unknown[];
-  description?: string;
-  useContext?: unknown[];
-  jurisdiction?: CodeableConcept[];
-  purpose?: string;
-  copyright?: string;
-  approvalDate?: string;
-  lastReviewDate?: string;
-  effectivePeriod?: Period;
-  code?: Coding[];
-}
+export type QuestionnaireFields = Open<
+  Omit<FhirQuestionnaire, "item" | "contained" | "code" | "extension"> & {
+    contained?: Array<Open<{ resourceType: string }>>;
+    code?: Coding[];
+    extension?: Extension[];
+  }
+>;
 
-export interface Questionnaire extends QuestionnaireFields {
+export type Questionnaire = QuestionnaireFields & {
   item?: QuestionnaireItem[];
-}
+};
+
+/** A FHIR ValueSet, as grove-fhir types it. */
+export type ValueSetResource = Open<FhirValueSet>;
 
 /**
  * The FHIR data types a choice element (`value[x]`, `answer[x]`, `initial[x]`)

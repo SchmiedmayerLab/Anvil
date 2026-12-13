@@ -6,12 +6,26 @@
 // SPDX-License-Identifier: MIT
 //
 
-import { AnvilEditor, Button, useEditor, type Questionnaire } from "anvil-core";
+import {
+  createEditorStore,
+  type Questionnaire,
+} from "@schmiedmayerlab/anvil-core";
+import {
+  AnvilEditor,
+  Button,
+  defaultPlugins,
+  useEditor,
+} from "@schmiedmayerlab/anvil-react";
 import { BookOpen } from "lucide-react";
+import { useEffect, useState } from "react";
 import example from "./examples/wellbeing-check-in.json";
+import { FileActions } from "./FileActions";
 import { appPlugins } from "./plugins";
+import { persistStore, readStoredQuestionnaire } from "./storage";
 
 const exampleQuestionnaire = example as unknown as Questionnaire;
+const storageKey = "anvil:document";
+const plugins = [...defaultPlugins, ...appPlugins];
 
 const LoadExampleButton = () => {
   const { store, notify } = useEditor();
@@ -21,7 +35,9 @@ const LoadExampleButton = () => {
       variant="ghost"
       icon={BookOpen}
       onClick={() => {
-        store.load(exampleQuestionnaire, "Loaded the example questionnaire");
+        store.load(exampleQuestionnaire, {
+          label: "Loaded the example questionnaire",
+        });
         notify("success", "Loaded the example questionnaire (undo to go back)");
       }}
     >
@@ -30,17 +46,31 @@ const LoadExampleButton = () => {
   );
 };
 
-export const App = () => (
-  <AnvilEditor
-    plugins={appPlugins}
-    persistKey="anvil:document"
-    initialQuestionnaire={exampleQuestionnaire}
-    brand={
-      <span className="app-logo">
-        <img src="./favicon.svg" alt="" />
-        Anvil
-      </span>
-    }
-    toolbarActions={<LoadExampleButton />}
-  />
-);
+export const App = () => {
+  const [store] = useState(() =>
+    createEditorStore(
+      readStoredQuestionnaire(storageKey) ?? exampleQuestionnaire,
+    ),
+  );
+  useEffect(() => persistStore(store, storageKey), [store]);
+  return (
+    <AnvilEditor
+      store={store}
+      plugins={plugins}
+      toolbar={{
+        start: (
+          <span className="app-logo">
+            <img src="./favicon.svg" alt="" />
+            Anvil
+          </span>
+        ),
+        end: (
+          <>
+            <FileActions />
+            <LoadExampleButton />
+          </>
+        ),
+      }}
+    />
+  );
+};

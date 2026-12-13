@@ -112,4 +112,87 @@ describe("editor store", () => {
     });
     expect(listener).toHaveBeenCalledTimes(2);
   });
+
+  it("returns to the earlier revision on undo and to the later one on redo", () => {
+    const store = createEditorStore(q);
+    const uid = at(store.getState().document.items, 1).uid;
+    const initial = store.getState().revision;
+    store.updateItem(uid, (draft) => {
+      draft.text = "First";
+    });
+    const first = store.getState().revision;
+    store.updateItem(uid, (draft) => {
+      draft.text = "Second";
+    });
+    const second = store.getState().revision;
+    expect(new Set([initial, first, second]).size).toBe(3);
+    store.undo();
+    expect(store.getState().revision).toBe(first);
+    store.undo();
+    expect(store.getState().revision).toBe(initial);
+    store.redo(2);
+    expect(store.getState().revision).toBe(second);
+    store.undo();
+    store.updateItem(uid, (draft) => {
+      draft.text = "Third";
+    });
+    expect([initial, first, second]).not.toContain(store.getState().revision);
+  });
+
+  it("starts a session on load and returns to the earlier one on undo", () => {
+    const store = createEditorStore(q);
+    expect(store.getState().session).toBe(0);
+    store.load({ resourceType: "Questionnaire", status: "draft" });
+    expect(store.getState().session).toBe(1);
+    store.undo();
+    expect(store.getState().session).toBe(0);
+    store.redo();
+    expect(store.getState().session).toBe(1);
+  });
+
+  it("loads without history when asked to reset it", () => {
+    const store = createEditorStore(q);
+    store.updateRoot((draft) => {
+      draft.title = "Changed";
+    });
+    store.load(
+      { resourceType: "Questionnaire", status: "draft" },
+      { resetHistory: true },
+    );
+    expect(store.getState().canUndo).toBe(false);
+    expect(store.getHistory().undo).toEqual([]);
+    expect(store.questionnaire()).toEqual({
+      resourceType: "Questionnaire",
+      status: "draft",
+    });
+  });
+
+  it("selects an item by its index path", () => {
+    const store = createEditorStore(q);
+    const nested = at(at(store.getState().document.items, 0).children, 0);
+    expect(store.selectPath([0, 0])).toBe(true);
+    expect(store.getState().selection).toBe(nested.uid);
+    expect(store.selectPath([99])).toBe(false);
+    expect(store.getState().selection).toBe(nested.uid);
+  });
+
+  it("keeps the edited language and added languages until the next load", () => {
+    const store = createEditorStore(q);
+    store.setLanguage("de");
+    store.addLanguage("fr");
+    store.addLanguage("FR");
+    expect(store.getState().language).toBe("de");
+    expect(store.getState().addedLanguages).toEqual(["fr"]);
+    store.load({ resourceType: "Questionnaire", status: "draft" });
+    expect(store.getState().language).toBeNull();
+    expect(store.getState().addedLanguages).toEqual([]);
+  });
+
+  it("notifies subscribers once per load", () => {
+    const store = createEditorStore(q);
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.load({ resourceType: "Questionnaire", status: "draft" });
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
 });

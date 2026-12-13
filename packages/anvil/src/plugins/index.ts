@@ -6,12 +6,12 @@
 // SPDX-License-Identifier: MIT
 //
 
-import { definePlugin, type AnvilPlugin } from "anvil-core";
+import { definePlugin, type Plugin } from "@schmiedmayerlab/anvil-react";
 
 /**
  * Anvil's own additions to the generic editor in anvil-core: custom item
  * controls, extension fields, item templates, validators and preview
- * renderers. See the anvil-core README for the plugin API.
+ * renderers. See the anvil-react README for the plugin API.
  *
  * Empty for now; our custom extensions get added here.
  */
@@ -21,4 +21,4 @@ const anvilPlugin = definePlugin({
 });
 
 /** Every plugin the app adds on top of anvil-core's defaults. */
-export const appPlugins: readonly AnvilPlugin[] = [anvilPlugin];
+export const appPlugins: readonly Plugin[] = [anvilPlugin];
