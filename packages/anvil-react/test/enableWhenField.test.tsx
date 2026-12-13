@@ -24,7 +24,10 @@ import { AnvilEditor } from "../src";
 import { defined } from "../src/assert";
 import { at } from "./helpers";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const LONG_TEXT =
   "Which of the following colors describes the sample best, in your opinion?";
@@ -141,6 +144,29 @@ describe("enableWhen field", () => {
         .getAllByRole("option")
         .map((o) => o.textContent),
     ).toEqual(["is answered?", "=", "≠", ">", "<", "≥", "≤"]);
+  });
+
+  it("offers a link ID shared by several questions once, for the first of them", () => {
+    const error = vi.spyOn(console, "error");
+    const { row, select } = setup(
+      {
+        linkId: "t",
+        type: "string",
+        enableWhen: [{ question: "dup", operator: "=", answerString: "x" }],
+      },
+      [
+        { linkId: "dup", type: "string", text: "First" },
+        { linkId: "dup", type: "boolean", text: "Second" },
+      ],
+    );
+    expect(
+      within(select(row(0), "Condition 1 question"))
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["(choose a question)", "dup — First"]);
+    // The answer follows the first question's type.
+    expect(within(row(0)).getByLabelText("Answer").tagName).toBe("INPUT");
+    expect(error).not.toHaveBeenCalled();
   });
 
   it("starts an attachment condition as an exists check", () => {
