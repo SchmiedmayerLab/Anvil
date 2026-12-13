@@ -10,6 +10,14 @@ import { createContext, use } from "react";
 import { createTranslator } from "use-intl/core";
 
 const en = {
+  groveQuestionnaireProfile: "Grove Questionnaire profile",
+  applyGroveProfile: "Apply Grove profile",
+  groveProfileApplied: "Grove profile applied",
+  groveGuideRevision: "Guide revision {revision}.",
+  groveProfileSubjectType:
+    "Applying the profile sets the only subject type to {subjectType}.",
+  groveProfileSubjectTypeBlocked:
+    "Resolve the shape and alignment of _subjectType in JSON before applying the profile. The questionnaire remains unchanged.",
   preview: "Preview",
   flow: "Flow",
   language: "Preview language",
@@ -101,6 +109,14 @@ const en = {
 };
 
 const de: typeof en = {
+  groveQuestionnaireProfile: "Grove-Fragebogenprofil",
+  applyGroveProfile: "Grove-Profil anwenden",
+  groveProfileApplied: "Grove-Profil angewendet",
+  groveGuideRevision: "Leitfadenrevision {revision}.",
+  groveProfileSubjectType:
+    "Beim Anwenden des Profils wird {subjectType} als einziger Subjekttyp festgelegt.",
+  groveProfileSubjectTypeBlocked:
+    "Korrigieren Sie das Format und die Zuordnung der _subjectType-Metadaten im JSON, bevor Sie das Profil anwenden. Der Fragebogen bleibt unverändert.",
   preview: "Vorschau",
   flow: "Ablauf",
   language: "Sprache der Vorschau",
