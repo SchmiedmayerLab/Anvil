@@ -21,6 +21,7 @@ export {
   sharedSystem,
   UCUM_SYSTEM,
   UNIT_OPTION_URL,
+  UNIT_URL,
   UNIT_VALUE_SET_URL,
   unitChoices,
   unitCoding,

@@ -27,7 +27,6 @@ import {
   type ItemData,
   itemName,
   localReference,
-  type Quantity,
   removeExtension,
   resolveContained,
   setExtensionValue,
@@ -35,14 +34,11 @@ import {
   UCUM_SYSTEM,
   UNIT_OPTION_URL,
   UNIT_VALUE_SET_URL,
-  unitChoices,
-  unitLabel,
   unitOptionIndices,
   unitOptions,
 } from "@schmiedmayerlab/anvil-core";
 import { Plus, Trash2 } from "lucide-react";
-import { useId, useState } from "react";
-import { DefaultControl } from "../../preview/controls";
+import { useId } from "react";
 import { useEditor, useItemIssues } from "../../store/context";
 import {
   Button,
@@ -54,7 +50,7 @@ import {
 import { flashPath } from "../../ui/flash";
 import { DragHandle, moveInArray, ReorderList } from "../../ui/reorder";
 import { ValueSetEditor, ValueSetPicker } from "../core/valueSetFields";
-import { type ItemFieldProps, type PreviewItemProps } from "../types";
+import { type ItemFieldProps } from "../types";
 
 const UnitOptionsField = ({ item, uid, update }: ItemFieldProps) => {
   const listId = useId();
@@ -316,78 +312,3 @@ export const unitFields = [
     component: UnitValueSetField,
   },
 ];
-
-/** Number input plus a unit picker built from the item's units. */
-export const QuantityWithUnitsControl = (props: PreviewItemProps) => {
-  const { item, answers, setAnswers, inputId, disabled, document } = props;
-  // The unit picked before a number is entered (an answer needs a value).
-  const [picked, setPicked] = useState(0);
-  const units = unitChoices(item, document);
-  if (units.length === 0) return <DefaultControl {...props} />;
-  const q = (answers[0]?.value as Quantity | undefined) ?? {};
-  const answered = units.findIndex(
-    (u) =>
-      u.code === q.code && (!q.system || !u.system || u.system === q.system),
-  );
-  const index = answered >= 0 ? answered : Math.min(picked, units.length - 1);
-  const onlyUnit = units.length === 1 ? units[0] : undefined;
-  const write = (value: number | undefined, unit: Coding) =>
-    setAnswers(
-      value === undefined ?
-        []
-      : [
-          {
-            type: "Quantity",
-            value: {
-              value,
-              unit: unitLabel(unit),
-              ...(unit.system ? { system: unit.system } : {}),
-              code: unit.code,
-            },
-          },
-        ],
-    );
-  return (
-    <span className="anvil-pv-quantity-input">
-      <input
-        id={inputId}
-        className="anvil-pv-input anvil-pv-narrow"
-        type="number"
-        step="any"
-        disabled={disabled}
-        value={q.value ?? ""}
-        onChange={(event) => {
-          const unit = units[index];
-          if (unit)
-            write(
-              event.target.value === "" ?
-                undefined
-              : Number(event.target.value),
-              unit,
-            );
-        }}
-      />
-      {onlyUnit ?
-        <span className="anvil-pv-unit">{unitLabel(onlyUnit)}</span>
-      : <select
-          className="anvil-pv-input anvil-pv-narrow"
-          aria-label="Unit"
-          disabled={disabled}
-          value={index}
-          onChange={(event) => {
-            const choice = Number(event.target.value);
-            setPicked(choice);
-            const unit = units[choice];
-            if (unit) write(q.value, unit);
-          }}
-        >
-          {units.map((u, i) => (
-            <option key={i} value={i}>
-              {unitLabel(u)}
-            </option>
-          ))}
-        </select>
-      }
-    </span>
-  );
-};

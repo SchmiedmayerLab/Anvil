@@ -21,7 +21,7 @@ import {
   type ValidationContext,
   type ValidationIssue,
 } from "../validation/types";
-import { UNIT_OPTION_URL, UNIT_VALUE_SET_URL } from "./units";
+import { UNIT_OPTION_URL, UNIT_URL, UNIT_VALUE_SET_URL } from "./units";
 
 const SD = "http://hl7.org/fhir/StructureDefinition";
 
@@ -35,7 +35,7 @@ export const STANDARD_EXTENSIONS = {
   maxDecimalPlaces: `${SD}/maxDecimalPlaces`,
   regex: `${SD}/regex`,
   sliderStepValue: `${SD}/questionnaire-sliderStepValue`,
-  unit: `${SD}/questionnaire-unit`,
+  unit: UNIT_URL,
   unitOption: UNIT_OPTION_URL,
   unitValueSet: UNIT_VALUE_SET_URL,
   choiceOrientation: `${SD}/questionnaire-choiceOrientation`,

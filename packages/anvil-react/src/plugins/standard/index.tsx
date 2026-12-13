@@ -19,7 +19,6 @@ import {
   getExtensionValue,
   getItemControl,
   hasItemControl,
-  hasUnits,
   issueIsAt,
   ITEM_CONTROL_SYSTEM,
   type ItemData,
@@ -43,7 +42,7 @@ import {
   type ItemFieldProps,
   type PreviewItemProps,
 } from "../types";
-import { QuantityWithUnitsControl, unitFields } from "./units";
+import { unitFields } from "./units";
 
 const SD = "http://hl7.org/fhir/StructureDefinition";
 const CHOICE: QuestionnaireItemType[] = ["choice", "open-choice"];
@@ -325,7 +324,10 @@ export const standardExtensionsPlugin = definePlugin({
       label: "Unit",
       hint: 'Unit of the answer, e.g. UCUM "kg"',
       valueType: "Coding",
-      appliesTo: NUMERIC,
+      appliesTo: (item) =>
+        NUMERIC.includes(item.type) ||
+        (item.type === "quantity" &&
+          !!getExtension(item, STANDARD_EXTENSIONS.unit)),
     }),
     extensionField({
       id: "std.hidden",
@@ -514,11 +516,6 @@ export const standardExtensionsPlugin = definePlugin({
           orientation={orientation(props.item)}
         />
       ),
-    },
-    {
-      id: "std.quantity-units",
-      matches: (item) => item.type === "quantity" && hasUnits(item),
-      component: QuantityWithUnitsControl,
     },
     {
       id: "std.slider",

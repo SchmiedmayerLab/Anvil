@@ -36,6 +36,9 @@ const en = {
   other: "Other…",
   unit: "Unit",
   unitPlaceholder: "unit",
+  selectUnit: "Select unit…",
+  noPreviewUnits: "The declared units are unavailable in Preview.",
+  noPreviewUnitSet: "Unit value set {reference} is unavailable in Preview.",
   clear: "Clear",
   yes: "Yes",
   no: "No",
@@ -120,6 +123,11 @@ const de: typeof en = {
   other: "Andere…",
   unit: "Einheit",
   unitPlaceholder: "Einheit",
+  selectUnit: "Einheit auswählen…",
+  noPreviewUnits:
+    "Die angegebenen Einheiten sind in der Vorschau nicht verfügbar.",
+  noPreviewUnitSet:
+    "Die Wertemenge {reference} ist in der Vorschau nicht verfügbar.",
   clear: "Auswahl aufheben",
   yes: "Ja",
   no: "Nein",
