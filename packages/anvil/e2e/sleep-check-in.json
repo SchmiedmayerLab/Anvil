@@ -1,0 +1,540 @@
+{
+  "resourceType": "Questionnaire",
+  "id": "sleep-check-in",
+  "contained": [
+    {
+      "resourceType": "ValueSet",
+      "id": "frequency",
+      "title": "How often",
+      "status": "active",
+      "compose": {
+        "include": [
+          {
+            "system": "http://example.org/fhir/CodeSystem/frequency",
+            "concept": [
+              {
+                "code": "never",
+                "display": "Never",
+                "designation": [
+                  {
+                    "language": "de",
+                    "value": "Nie"
+                  }
+                ]
+              },
+              {
+                "code": "sometimes",
+                "display": "Sometimes",
+                "designation": [
+                  {
+                    "language": "de",
+                    "value": "Manchmal"
+                  }
+                ]
+              },
+              {
+                "code": "often",
+                "display": "Often",
+                "designation": [
+                  {
+                    "language": "de",
+                    "value": "Oft"
+                  }
+                ]
+              },
+              {
+                "code": "always",
+                "display": "Always",
+                "designation": [
+                  {
+                    "language": "de",
+                    "value": "Immer"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "url": "http://example.org/fhir/Questionnaire/sleep-check-in",
+  "version": "1.0.0",
+  "name": "SleepCheckIn",
+  "title": "Sleep and wellbeing check-in",
+  "_title": {
+    "extension": [
+      {
+        "url": "http://hl7.org/fhir/StructureDefinition/translation",
+        "extension": [
+          {
+            "url": "lang",
+            "valueCode": "de"
+          },
+          {
+            "url": "content",
+            "valueString": "Check-in zu Schlaf und Wohlbefinden"
+          }
+        ]
+      }
+    ]
+  },
+  "status": "draft",
+  "experimental": true,
+  "subjectType": ["Patient"],
+  "date": "2026-11-30",
+  "language": "en",
+  "description": "A synthetic example questionnaire in English with German translations.",
+  "item": [
+    {
+      "linkId": "intro",
+      "text": "These questions take about two minutes.",
+      "_text": {
+        "extension": [
+          {
+            "url": "http://hl7.org/fhir/StructureDefinition/translation",
+            "extension": [
+              {
+                "url": "lang",
+                "valueCode": "de"
+              },
+              {
+                "url": "content",
+                "valueString": "Diese Fragen dauern etwa zwei Minuten."
+              }
+            ]
+          }
+        ]
+      },
+      "type": "display"
+    },
+    {
+      "linkId": "last-night",
+      "text": "Last night",
+      "_text": {
+        "extension": [
+          {
+            "url": "http://hl7.org/fhir/StructureDefinition/translation",
+            "extension": [
+              {
+                "url": "lang",
+                "valueCode": "de"
+              },
+              {
+                "url": "content",
+                "valueString": "Letzte Nacht"
+              }
+            ]
+          }
+        ]
+      },
+      "type": "group",
+      "item": [
+        {
+          "linkId": "sleep-quality",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-choiceOrientation",
+              "valueCode": "horizontal"
+            }
+          ],
+          "prefix": "1.",
+          "text": "How did you sleep last night?",
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "de"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Wie haben Sie letzte Nacht geschlafen?"
+                  }
+                ]
+              }
+            ]
+          },
+          "type": "choice",
+          "required": true,
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "http://example.org/fhir/CodeSystem/sleep-quality",
+                "code": "well",
+                "display": "Well",
+                "_display": {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                      "extension": [
+                        {
+                          "url": "lang",
+                          "valueCode": "de"
+                        },
+                        {
+                          "url": "content",
+                          "valueString": "Gut"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "http://example.org/fhir/CodeSystem/sleep-quality",
+                "code": "ok",
+                "display": "OK",
+                "_display": {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                      "extension": [
+                        {
+                          "url": "lang",
+                          "valueCode": "de"
+                        },
+                        {
+                          "url": "content",
+                          "valueString": "Mittel"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "http://example.org/fhir/CodeSystem/sleep-quality",
+                "code": "poorly",
+                "display": "Poorly",
+                "_display": {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                      "extension": [
+                        {
+                          "url": "lang",
+                          "valueCode": "de"
+                        },
+                        {
+                          "url": "content",
+                          "valueString": "Schlecht"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "awake-reason",
+          "prefix": "1a.",
+          "text": "What kept you awake?",
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "de"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Was hat Sie wach gehalten?"
+                  }
+                ]
+              }
+            ]
+          },
+          "type": "open-choice",
+          "enableWhen": [
+            {
+              "question": "sleep-quality",
+              "operator": "=",
+              "answerCoding": {
+                "system": "http://example.org/fhir/CodeSystem/sleep-quality",
+                "code": "poorly"
+              }
+            }
+          ],
+          "repeats": true,
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "http://example.org/fhir/CodeSystem/awake-reason",
+                "code": "noise",
+                "display": "Noise",
+                "_display": {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                      "extension": [
+                        {
+                          "url": "lang",
+                          "valueCode": "de"
+                        },
+                        {
+                          "url": "content",
+                          "valueString": "Lärm"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "http://example.org/fhir/CodeSystem/awake-reason",
+                "code": "pain",
+                "display": "Pain",
+                "_display": {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                      "extension": [
+                        {
+                          "url": "lang",
+                          "valueCode": "de"
+                        },
+                        {
+                          "url": "content",
+                          "valueString": "Schmerzen"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "http://example.org/fhir/CodeSystem/awake-reason",
+                "code": "worry",
+                "display": "Worry",
+                "_display": {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                      "extension": [
+                        {
+                          "url": "lang",
+                          "valueCode": "de"
+                        },
+                        {
+                          "url": "content",
+                          "valueString": "Sorgen"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "sleep-hours",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 24
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "h",
+                "display": "hours"
+              }
+            }
+          ],
+          "prefix": "2.",
+          "text": "About how many hours did you sleep?",
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "de"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Wie viele Stunden haben Sie ungefähr geschlafen?"
+                  }
+                ]
+              }
+            ]
+          },
+          "type": "decimal"
+        }
+      ]
+    },
+    {
+      "linkId": "today",
+      "text": "Today",
+      "_text": {
+        "extension": [
+          {
+            "url": "http://hl7.org/fhir/StructureDefinition/translation",
+            "extension": [
+              {
+                "url": "lang",
+                "valueCode": "de"
+              },
+              {
+                "url": "content",
+                "valueString": "Heute"
+              }
+            ]
+          }
+        ]
+      },
+      "type": "group",
+      "item": [
+        {
+          "linkId": "mood",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/questionnaire-item-control",
+                    "code": "slider",
+                    "display": "Slider"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueInteger": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueInteger": 10
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-sliderStepValue",
+              "valueInteger": 1
+            }
+          ],
+          "prefix": "3.",
+          "text": "How would you rate your mood today?",
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "de"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Wie würden Sie Ihre Stimmung heute bewerten?"
+                  }
+                ]
+              }
+            ]
+          },
+          "type": "integer",
+          "required": true
+        },
+        {
+          "linkId": "stress",
+          "prefix": "4.",
+          "text": "How often did you feel stressed this week?",
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "de"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Wie oft haben Sie sich diese Woche gestresst gefühlt?"
+                  }
+                ]
+              }
+            ]
+          },
+          "type": "choice",
+          "answerValueSet": "#frequency"
+        },
+        {
+          "linkId": "contact",
+          "prefix": "5.",
+          "text": "Would you like the care team to contact you?",
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "de"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Möchten Sie, dass das Behandlungsteam Sie kontaktiert?"
+                  }
+                ]
+              }
+            ]
+          },
+          "type": "boolean"
+        },
+        {
+          "linkId": "contact-time",
+          "prefix": "5a.",
+          "text": "When is a good time to call?",
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "de"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Wann können wir Sie am besten anrufen?"
+                  }
+                ]
+              }
+            ]
+          },
+          "type": "time",
+          "enableWhen": [
+            {
+              "question": "contact",
+              "operator": "=",
+              "answerBoolean": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

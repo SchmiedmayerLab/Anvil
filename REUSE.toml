@@ -17,6 +17,8 @@ path = [
   ".nvmrc",
   ".node-version",
   "packages/anvil/src/examples/*.json",
+  "packages/anvil/e2e/*.json",
+  "docs/images/*.png",
   "packages/*/test/fixtures/**/*.json",
 ]
 precedence = "aggregate"
