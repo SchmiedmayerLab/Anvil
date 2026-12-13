@@ -91,14 +91,18 @@ describe("enableWhen evaluation", () => {
     expect(holds(decimal, "<", { answerDecimal: 2 })).toBe(false);
     expect(holds(decimal, ">=", { answerDecimal: 3 })).toBe(false);
 
-    const quantity = { type: "Quantity", value: { value: 70, code: "kg" } };
+    const unit = { system: "http://unitsofmeasure.org", code: "kg" };
+    const quantity = { type: "Quantity", value: { value: 70, ...unit } };
     expect(
-      holds(quantity, ">", { answerQuantity: { value: 60, code: "kg" } }),
+      holds(quantity, ">", { answerQuantity: { value: 60, ...unit } }),
     ).toBe(true);
     expect(holds(quantity, "<=", { answerQuantity: { value: 60 } })).toBe(
       false,
     );
     expect(holds(quantity, ">", { answerQuantity: {} })).toBe(false);
+    expect(
+      holds(quantity, "=", { answerQuantity: { value: 70, unit: "kg" } }),
+    ).toBe(false);
     expect(
       holds({ type: "Quantity", value: "70 kg" }, ">", {
         answerQuantity: { value: 60 },
@@ -386,14 +390,40 @@ it("compares temporal precision and quantity units without guessing", () => {
       "enabled",
     ],
     [
-      { type: "Quantity", value: { value: 80, code: "kg" } },
+      {
+        type: "Quantity",
+        value: { value: 80, system: "urn:local", code: "kg" },
+      },
       {
         question: "q",
         operator: ">",
-        answerQuantity: { value: 60, code: "lb" },
+        answerQuantity: { value: 60, code: "kg" },
       },
       "quantity",
       "notEvaluated",
+    ],
+    [
+      {
+        type: "Quantity",
+        value: { value: 80, system: "urn:local", code: "kg" },
+      },
+      {
+        question: "q",
+        operator: ">",
+        answerQuantity: { value: 60, system: "urn:local", code: "lb" },
+      },
+      "quantity",
+      "notEvaluated",
+    ],
+    [
+      { type: "Quantity", value: { system: "urn:local", code: "kg" } },
+      {
+        question: "q",
+        operator: "=",
+        answerQuantity: { value: 60, system: "urn:local", code: "kg" },
+      },
+      "quantity",
+      "disabled",
     ],
     [
       { type: "Coding", value: { system: "s", code: "red" } },

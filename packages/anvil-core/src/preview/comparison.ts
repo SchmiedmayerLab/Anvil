@@ -143,6 +143,12 @@ const optionalStrings = (value: Record<string, unknown>, keys: string[]) =>
     (key) => value[key] === undefined || typeof value[key] === "string",
   );
 
+const hasCodedQuantityUnit = (value: Record<string, unknown>): boolean =>
+  typeof value.system === "string" &&
+  value.system !== "" &&
+  typeof value.code === "string" &&
+  value.code !== "";
+
 const validValue = ({ type, value }: PreviewAnswer): boolean => {
   if (type === "Boolean") return typeof value === "boolean";
   if (type === "String") return typeof value === "string";
@@ -181,7 +187,11 @@ export const expectedAnswer = (
       return;
     if (
       answer.type === "Quantity" &&
-      (!finite(answer.value.value) || answer.value.comparator !== undefined)
+      (!finite(answer.value.value) ||
+        answer.value.comparator !== undefined ||
+        (condition.operator !== "=" &&
+          condition.operator !== "!=" &&
+          !hasCodedQuantityUnit(answer.value)))
     )
       return;
   }
@@ -200,23 +210,32 @@ export const matchesQuestion = (
   );
 };
 
-const quantityOrder = (
-  a: Record<string, unknown>,
-  b: Record<string, unknown>,
-) => {
-  let sameUnit = a.code === undefined && a.unit === undefined;
-  if (b.code !== undefined)
-    sameUnit =
-      a.code === b.code && (b.system === undefined || a.system === b.system);
-  else if (b.unit !== undefined) sameUnit = a.unit === b.unit;
-  if (
-    !sameUnit ||
-    a.comparator !== undefined ||
-    !finite(a.value) ||
-    !finite(b.value)
-  )
-    return;
-  return order(a.value, b.value);
+const compareQuantities = (
+  operator: EnableWhenOperator,
+  answer: Record<string, unknown>,
+  expected: Record<string, unknown>,
+): Truth => {
+  if (answer.comparator !== undefined) return undefined;
+  const equality = operator === "=" || operator === "!=";
+  if (!finite(answer.value) || !finite(expected.value))
+    return equality ? false : undefined;
+  const sameCodedUnit =
+    hasCodedQuantityUnit(answer) &&
+    answer.system === expected.system &&
+    answer.code === expected.code;
+  if (equality) {
+    const sameUncodedUnit =
+      answer.system === undefined &&
+      answer.code === undefined &&
+      expected.system === undefined &&
+      expected.code === undefined &&
+      answer.unit === expected.unit;
+    return (
+      answer.value === expected.value && (sameCodedUnit || sameUncodedUnit)
+    );
+  }
+  if (!sameCodedUnit) return undefined;
+  return satisfies(operator, order(answer.value, expected.value));
 };
 
 const satisfies = (
@@ -245,8 +264,7 @@ const compareFields = (
 ): Truth => {
   if (type === "Coding") return valuesEqual("Coding", answer, expected);
   if (type === "Reference") return answer.reference === expected.reference;
-  const comparison = quantityOrder(answer, expected);
-  return comparison === undefined ? undefined : satisfies(operator, comparison);
+  return compareQuantities(operator, answer, expected);
 };
 
 const compareAnswer = (
