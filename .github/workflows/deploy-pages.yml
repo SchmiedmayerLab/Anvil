@@ -18,7 +18,7 @@ concurrency:
 jobs:
   build-and-deploy:
     name: Build and Deploy to GitHub Pages
-    uses: SchmiedmayerLab/.github/.github/workflows/npm-pages.yml@v0.5
+    uses: SchmiedmayerLab/.github/.github/workflows/npm-pages.yml@e3794bcec4db85775d97d16712391ce9e5f2da11 # v0.5.27
     permissions:
       contents: read
       pages: write
