@@ -97,6 +97,18 @@ export const useEditorState = <T,>(selector: (state: EditorState) => T): T => {
   return useSyncExternalStore(store.subscribe, get, get);
 };
 
+/** Source-backed documents require raw text rather than decoded field replacements. */
+export const useSourceBacked = (): boolean => {
+  const store = use(EditorContext)?.store;
+  const get = useCallback(
+    () => store?.getState().sourceBacked ?? false,
+    [store],
+  );
+  return useSyncExternalStore(store?.subscribe ?? noSubscription, get, get);
+};
+
+const noSubscription = () => () => undefined;
+
 const selectDocument = (s: EditorState) => s.document;
 const selectSelection = (s: EditorState) => s.selection;
 
@@ -128,7 +140,6 @@ export interface ValidationResult {
 const ValidationContext = createContext<ValidationResult | null>(null);
 
 const NO_ISSUES: readonly ValidationIssue[] = [];
-const selectRevision = (state: EditorState) => state.revision;
 
 const withItemPath = (path: string): { itemPath?: number[] } => {
   const itemPath = itemPathOf(path);
@@ -136,13 +147,14 @@ const withItemPath = (path: string): { itemPath?: number[] } => {
 };
 
 const ValidationProvider = ({ children }: { children: ReactNode }) => {
-  const { registry, externalIssues } = useEditor();
+  const { store, registry, externalIssues } = useEditor();
   // Validation can lag a keystroke behind; typing stays responsive on large questionnaires.
-  const doc = useDeferredValue(useDocument());
-  const revision = useEditorState(selectRevision);
-  // Findings computed for another revision are stale and stay hidden.
+  const { document, revision } = useEditorState((state) => state);
+  const doc = useDeferredValue(document);
   const external =
-    externalIssues?.revision === revision ? externalIssues.issues : NO_ISSUES;
+    externalIssues?.store === store && externalIssues.revision === revision ?
+      externalIssues.issues
+    : NO_ISSUES;
   const local = useMemo(
     () =>
       validateQuestionnaire(toQuestionnaire(doc), {
@@ -151,19 +163,19 @@ const ValidationProvider = ({ children }: { children: ReactNode }) => {
     [doc, registry],
   );
   const value = useMemo<ValidationResult>(() => {
-    const issues = [
-      ...local,
-      ...external.map((issue) =>
-        issue.itemPath === undefined ?
-          { ...issue, ...withItemPath(issue.path) }
-        : issue,
-      ),
-    ];
+    const resolvedExternal = external.map((issue) =>
+      issue.itemPath === undefined ?
+        { ...issue, ...withItemPath(issue.path) }
+      : issue,
+    );
+    const issues = [...local, ...resolvedExternal];
     const byUid = new Map<string, ValidationIssue[]>();
     const uidOf = new Map<ValidationIssue, string>();
     const root: ValidationIssue[] = [];
-    for (const issue of issues) {
-      const item = issue.itemPath ? itemAtPath(doc, issue.itemPath) : undefined;
+    for (const [index, issue] of issues.entries()) {
+      const issueDocument = index < local.length ? doc : document;
+      const item =
+        issue.itemPath ? itemAtPath(issueDocument, issue.itemPath) : undefined;
       if (!item) {
         root.push(issue);
         continue;
@@ -174,7 +186,7 @@ const ValidationProvider = ({ children }: { children: ReactNode }) => {
       byUid.set(item.uid, list);
     }
     return { issues, counts: countIssues(issues), byUid, root, uidOf };
-  }, [doc, local, external]);
+  }, [doc, document, local, external]);
   return <ValidationContext value={value}>{children}</ValidationContext>;
 };
 

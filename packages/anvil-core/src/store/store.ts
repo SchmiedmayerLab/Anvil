@@ -6,16 +6,30 @@
 // SPDX-License-Identifier: MIT
 //
 
-import { type Draft, produce } from "immer";
+import { type Draft, freeze, produce } from "immer";
+import {
+  describeShapeProblem,
+  prepareForExport,
+  serializeQuestionnaire,
+} from "../document/io";
 import {
   type EditorDocument,
   type ItemData,
   type RootData,
   fromQuestionnaire,
+  itemToFhir,
   toQuestionnaire,
 } from "../document/model";
-import { findItem, itemAtPath } from "../document/tree";
+import { type ItemLocation, findItem, itemAtPath } from "../document/tree";
 import { type Questionnaire } from "../fhir/types";
+import {
+  type Source,
+  assertJsonTree,
+  editSource,
+  readSource,
+  resetSourceBindings,
+  sourceItemText,
+} from "../json/source";
 
 /** Options for a document update. */
 export interface UpdateOptions {
@@ -55,6 +69,8 @@ export interface EditorState {
    * computed for a revision stay valid exactly while it is current.
    */
   revision: number;
+  /** The current revision was loaded from JSON text. */
+  sourceBacked: boolean;
   /**
    * Increases with every `load`, so views can reset their own state, such as
    * preview answers. Undoing a load returns to the earlier session.
@@ -79,10 +95,16 @@ export interface LoadOptions {
   resetHistory?: boolean;
 }
 
+export type EditorInput = EditorDocument | Questionnaire | string;
+
 export interface EditorStore {
+  /** The frozen current snapshot. Its identity is stable until the store changes. */
   getState: () => EditorState;
   subscribe: (listener: () => void) => () => void;
-  /** Changes the document. The recipe mutates an immer draft. */
+  /**
+   * Changes the document. The recipe mutates an immer draft and must insert
+   * JSON data properties.
+   */
   update: (
     recipe: (draft: Draft<EditorDocument>) => void,
     options?: UpdateOptions,
@@ -101,14 +123,18 @@ export interface EditorStore {
   selectPath: (itemPath: readonly number[]) => boolean;
   setLanguage: (language: string | null) => void;
   addLanguage: (language: string) => void;
-  /** Replaces the whole document. */
-  load: (input: EditorDocument | Questionnaire, options?: LoadOptions) => void;
+  /** Replaces the document. JSON text also supplies the original source for text export. */
+  load: (input: EditorInput, options?: LoadOptions) => void;
   undo: (steps?: number) => void;
   redo: (steps?: number) => void;
   /** Undoable steps (most recent first) and redoable steps (next first). */
   getHistory: () => { undo: HistoryStep[]; redo: HistoryStep[] };
   /** The current document as a FHIR Questionnaire. */
   questionnaire: () => Questionnaire;
+  /** The current FHIR JSON, retaining unchanged text from the loaded source. */
+  text: () => string;
+  /** The current JSON for one item and its descendants. */
+  itemText: (uid: string) => string | undefined;
 }
 
 const HISTORY_LIMIT = 200;
@@ -118,12 +144,26 @@ const isQuestionnaire = (
   input: EditorDocument | Questionnaire,
 ): input is Questionnaire => "resourceType" in input;
 
-const toDocument = (input: EditorDocument | Questionnaire): EditorDocument =>
-  isQuestionnaire(input) ? fromQuestionnaire(input) : input;
+const toDocument = (input: EditorDocument | Questionnaire): EditorDocument => {
+  const owned = structuredClone(input);
+  return isQuestionnaire(owned) ? fromQuestionnaire(owned) : owned;
+};
+
+const decodeInput = (input: EditorInput) => {
+  if (typeof input !== "string") return { document: toDocument(input) };
+  const value: unknown = JSON.parse(input);
+  const problem = describeShapeProblem(value);
+  if (problem) throw new TypeError(problem);
+  return {
+    document: freeze(fromQuestionnaire(value as Questionnaire), true),
+    source: readSource(input),
+  };
+};
 
 /** A history entry: a document with the revision it had, and the label of the change that followed it. */
 interface Entry {
   document: EditorDocument;
+  source?: Source;
   revision: number;
   session: number;
   label?: string;
@@ -137,17 +177,44 @@ const sameLanguage = (left: string, right: string) =>
  * document, the selection, the edited language and the undo history. The store
  * has no UI and no persistence; hosts subscribe to it and save where they want.
  */
-export const createEditorStore = (
-  initial: EditorDocument | Questionnaire,
-): EditorStore => {
+export const createEditorStore = (initial: EditorInput): EditorStore => {
+  const decoded = decodeInput(initial);
+  let source = decoded.source;
   let past: Entry[] = [];
   let future: Entry[] = [];
   let lastCoalesce: { key: string; at: number } | undefined;
   let revisions = 0;
+  let sessions = 0;
   let moves = 0;
+  // A frozen parent can still contain mutable recipe input. Skip only objects
+  // whose children the store has already visited.
+  const frozen = new WeakSet<object>();
+  const freezeSnapshot = (value: object): void => {
+    if (frozen.has(value)) return;
+    const pending = new Set([value]);
+    for (const object of pending) {
+      for (const key of Reflect.ownKeys(object)) {
+        const property = Object.getOwnPropertyDescriptor(object, key);
+        if (!property) continue;
+        if (!("value" in property)) {
+          throw new TypeError("Questionnaire data cannot contain accessors.");
+        }
+        const child: unknown = property.value;
+        if (child !== null && typeof child === "object" && !frozen.has(child)) {
+          pending.add(child);
+        }
+      }
+    }
+    for (const object of pending) {
+      Object.freeze(object);
+      frozen.add(object);
+    }
+  };
+
   let state: EditorState = {
-    document: toDocument(initial),
+    document: decoded.document,
     revision: 0,
+    sourceBacked: source !== undefined,
     session: 0,
     selection: null,
     language: null,
@@ -155,8 +222,10 @@ export const createEditorStore = (
     canUndo: false,
     canRedo: false,
   };
+  freezeSnapshot(state);
   const listeners = new Set<() => void>();
   const emit = () => {
+    freezeSnapshot(state);
     for (const listener of listeners) listener();
   };
 
@@ -165,9 +234,22 @@ export const createEditorStore = (
       state.selection
     : null;
 
+  const current = (label: string | undefined): Entry => ({
+    document: state.document,
+    source,
+    revision: state.revision,
+    session: state.session,
+    label,
+  });
+
   /** Records a new document; returns false when nothing changed. */
-  const record = (next: EditorDocument, options: UpdateOptions = {}) => {
-    if (next === state.document) return false;
+  const record = (
+    next: EditorDocument,
+    nextSource: Source | undefined,
+    options: UpdateOptions = {},
+  ) => {
+    if (next === state.document && nextSource === source) return false;
+    freezeSnapshot(next);
     const now = Date.now();
     const coalesce =
       options.coalesce !== undefined &&
@@ -175,15 +257,7 @@ export const createEditorStore = (
       now - lastCoalesce.at < COALESCE_MS &&
       past.length > 0;
     if (!coalesce) {
-      past = [
-        ...past,
-        {
-          document: state.document,
-          revision: state.revision,
-          session: state.session,
-          label: options.label,
-        },
-      ].slice(-HISTORY_LIMIT);
+      past = [...past, current(options.label)].slice(-HISTORY_LIMIT);
     } else if (options.label !== undefined) {
       past = past.map((entry, index) =>
         index === past.length - 1 ? { ...entry, label: options.label } : entry,
@@ -195,10 +269,12 @@ export const createEditorStore = (
       : { key: options.coalesce, at: now };
     future = [];
     revisions += 1;
+    source = nextSource;
     state = {
       ...state,
       document: next,
       revision: revisions,
+      sourceBacked: source !== undefined,
       selection: keepSelection(next),
       canUndo: true,
       canRedo: false,
@@ -207,22 +283,14 @@ export const createEditorStore = (
     return true;
   };
 
-  const commit = (next: EditorDocument, options?: UpdateOptions) => {
-    if (record(next, options)) emit();
-  };
-
-  const current = (label: string | undefined): Entry => ({
-    document: state.document,
-    revision: state.revision,
-    session: state.session,
-    label,
-  });
-
   const restore = (entry: Entry) => {
+    source = entry.source;
+    if (source) resetSourceBindings(source);
     state = {
       ...state,
       document: entry.document,
       revision: entry.revision,
+      sourceBacked: source !== undefined,
       session: entry.session,
     };
   };
@@ -281,6 +349,29 @@ export const createEditorStore = (
     emit();
   };
 
+  const updateDocument = (
+    recipe: (draft: Draft<EditorDocument>) => void,
+    options?: UpdateOptions,
+    item?: ItemLocation,
+  ) => {
+    const edit = source && editSource(source, state.document, item);
+    let nextSource = source;
+    let changed: boolean;
+    try {
+      const next = produce(state.document, (draft) => {
+        recipe(edit ? edit.wrap(draft) : draft);
+        if (edit) nextSource = edit.write(draft);
+      });
+      if (edit?.needsTreeValidation() && next !== state.document)
+        assertJsonTree(next);
+      changed = record(next, nextSource, options);
+    } catch (error) {
+      if (source) resetSourceBindings(source);
+      throw error;
+    }
+    if (changed) emit();
+  };
+
   const store: EditorStore = {
     getState: () => state,
     subscribe: (listener) => {
@@ -289,19 +380,18 @@ export const createEditorStore = (
         listeners.delete(listener);
       };
     },
-    update: (recipe, options) => {
-      commit(
-        produce(state.document, (draft) => {
-          recipe(draft);
-        }),
-        options,
-      );
-    },
+    update: (recipe, options) => updateDocument(recipe, options),
     updateItem: (uid, recipe, options) => {
-      store.update((document) => {
-        const location = findItem(document, uid);
-        if (location) recipe(location.item.data);
-      }, options);
+      const item = findItem(state.document, uid);
+      if (!item) return;
+      updateDocument(
+        (document) => {
+          const target = itemAtPath(document, item.path);
+          if (target) recipe(target.data);
+        },
+        options,
+        item,
+      );
     },
     updateRoot: (recipe, options) => {
       store.update((document) => {
@@ -333,26 +423,31 @@ export const createEditorStore = (
       emit();
     },
     load: (input, options = {}) => {
-      const document = toDocument(input);
+      const decoded = decodeInput(input);
+      const { document } = decoded;
       if (options.resetHistory) {
         past = [];
         future = [];
         lastCoalesce = undefined;
         revisions += 1;
+        source = decoded.source;
         state = {
           ...state,
           document,
           revision: revisions,
+          sourceBacked: source !== undefined,
           canUndo: false,
           canRedo: false,
           lastHistoryMove: undefined,
         };
       } else {
-        record(document, { label: options.label ?? "Opened a questionnaire" });
+        record(document, decoded.source, {
+          label: options.label ?? "Opened a questionnaire",
+        });
       }
       state = {
         ...state,
-        session: state.session + 1,
+        session: ++sessions,
         selection: null,
         language: null,
         addedLanguages: [],
@@ -380,7 +475,20 @@ export const createEditorStore = (
       }
       return { undo, redo };
     },
-    questionnaire: () => toQuestionnaire(state.document),
+    questionnaire: () => structuredClone(toQuestionnaire(state.document)),
+    text: () =>
+      source?.text ?? serializeQuestionnaire(toQuestionnaire(state.document)),
+    itemText: (uid) => {
+      const location = findItem(state.document, uid);
+      if (!location) return undefined;
+      if (source) return sourceItemText(source, location.path);
+      const prepared = prepareForExport({
+        resourceType: "Questionnaire",
+        status: "draft",
+        item: [itemToFhir(location.item)],
+      }).item?.[0];
+      return prepared && `${JSON.stringify(prepared, null, 2)}\n`;
+    },
   };
   return store;
 };

@@ -51,7 +51,29 @@ export {
 export { standardExtensionsPlugin } from "./plugins/standard";
 
 // Controls for plugin fields
-export * from "./ui/controls";
+export {
+  BooleanSelect,
+  Button,
+  Checkbox,
+  CodingInput,
+  Field,
+  IconButton,
+  IssueMessages,
+  JsonValueInput,
+  NumberInput,
+  Select,
+  TextInput,
+  ValueInput,
+  cx,
+  type ButtonProps,
+  type CheckboxProps,
+  type FieldProps,
+  type NumberInputProps,
+  type SelectOption,
+  type SelectProps,
+  type TextInputProps,
+  type ValueInputProps,
+} from "./ui/controls";
 export * as editorActions from "./ui/actions";
 export { flashPath } from "./ui/flash";
 export {

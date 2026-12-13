@@ -11,7 +11,7 @@ import {
   PUBLICATION_STATUSES,
   type RootData,
 } from "@schmiedmayerlab/anvil-core";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { useItemIssues } from "../../store/context";
 import { Checkbox, Field, Select, TextInput } from "../../ui/controls";
 import { flashPath } from "../../ui/flash";
@@ -19,7 +19,7 @@ import {
   type QuestionnaireField,
   type QuestionnaireFieldProps,
 } from "../types";
-import { CodingListEditor } from "./generalFields";
+import { CodingListEditor, editCodingMember } from "./generalFields";
 
 type StringKey =
   | "id"
@@ -134,6 +134,7 @@ const ExperimentalField = ({ data, update }: QuestionnaireFieldProps) => (
 
 const SubjectTypeField = ({ data, update }: QuestionnaireFieldProps) => {
   const id = useId();
+  const [error, setError] = useState<string>();
   const issues = useItemIssues(null).filter((i) =>
     i.path.startsWith("Questionnaire.subjectType"),
   );
@@ -148,22 +149,44 @@ const SubjectTypeField = ({ data, update }: QuestionnaireFieldProps) => {
         id={id}
         value={data.subjectType?.join(", ")}
         placeholder="Patient"
-        onChange={(v) =>
-          update(
-            (d: RootData) => {
-              const list = (v ?? "")
-                .split(",")
-                .map((s) => s.trim())
-                .filter(Boolean);
-              // Validation reports entries that are not resource types.
-              if (list.length)
-                d.subjectType = list as NonNullable<RootData["subjectType"]>;
-              else delete d.subjectType;
-            },
-            { coalesce: "root:subjectType" },
-          )
-        }
+        onChange={(v) => {
+          try {
+            update(
+              (d: RootData) => {
+                const list = (v ?? "")
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean);
+                // Validation reports entries that are not resource types.
+                const next = list as NonNullable<RootData["subjectType"]>;
+                const previous = d.subjectType;
+                if (!next.length) delete d.subjectType;
+                else if (!previous) d.subjectType = next;
+                else {
+                  let prefix = 0;
+                  while (
+                    prefix < previous.length &&
+                    previous[prefix] === next[prefix]
+                  )
+                    prefix++;
+                  if (prefix < previous.length || prefix < next.length) {
+                    previous.splice(
+                      prefix,
+                      previous.length - prefix,
+                      ...next.slice(prefix),
+                    );
+                  }
+                }
+              },
+              { coalesce: "root:subjectType" },
+            );
+            setError(undefined);
+          } catch (error) {
+            setError(error instanceof Error ? error.message : String(error));
+          }
+        }}
       />
+      {error && <p role="alert">{error}</p>}
     </Field>
   );
 };
@@ -174,6 +197,11 @@ const QuestionnaireCodeField = ({ data, update }: QuestionnaireFieldProps) => (
     hint="Concepts that describe the whole questionnaire, e.g. a LOINC panel code"
     flashBase={flashPath(null, "code")}
     value={data.code}
+    onMemberChange={(index, next, member) =>
+      update((draft) => editCodingMember(draft.code?.[index], next, member), {
+        coalesce: "root:code",
+      })
+    }
     onChange={(v, coalesce) =>
       update(
         (d) => {

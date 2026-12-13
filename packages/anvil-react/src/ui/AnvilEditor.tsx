@@ -14,7 +14,6 @@ import {
   focusOfChange,
   type HistoryStep,
   type Questionnaire,
-  toQuestionnaire,
 } from "@schmiedmayerlab/anvil-core";
 import { Braces, PanelRight, Play, Redo2, Undo2, X } from "lucide-react";
 import {
@@ -66,6 +65,8 @@ export interface AnvilEditorProps {
    * as soon as the document changes.
    */
   externalIssues?: ExternalIssues;
+  /** Show the built-in JSON toolbar toggle and tab. Defaults to true. */
+  showJsonPanel?: boolean;
   /** Extra side panel tabs, after the built-in ones. */
   sidePanels?: readonly SidePanelDefinition[];
   /** Content at the start and the end of the toolbar, such as a brand or host actions. */
@@ -109,6 +110,7 @@ export const AnvilEditor = ({
   plugins = defaultPlugins,
   onChange,
   externalIssues,
+  showJsonPanel = true,
   sidePanels = NO_PANELS,
   toolbar,
   className,
@@ -199,12 +201,12 @@ export const AnvilEditor = ({
     onChangeRef.current = onChange;
   });
   useEffect(() => {
-    let last = store.getState().document;
+    let last = store.getState().revision;
     return store.subscribe(() => {
-      const doc = store.getState().document;
-      if (doc === last) return;
-      last = doc;
-      onChangeRef.current?.(toQuestionnaire(doc));
+      const { revision } = store.getState();
+      if (revision === last) return;
+      last = revision;
+      onChangeRef.current?.(store.questionnaire());
     });
   }, [store]);
 
@@ -213,6 +215,7 @@ export const AnvilEditor = ({
       <FlashContext value={flash}>
         <EditorLayout
           toolbar={toolbar}
+          showJsonPanel={showJsonPanel}
           sidePanels={sidePanels}
           className={className}
         />
@@ -259,14 +262,18 @@ interface SideState {
 
 const EditorLayout = ({
   toolbar,
+  showJsonPanel,
   sidePanels,
   className,
 }: Pick<AnvilEditorProps, "toolbar" | "className"> & {
+  showJsonPanel: boolean;
   sidePanels: readonly SidePanelDefinition[];
 }) => {
   const { store } = useEditor();
   // Closed at first: the preview, JSON and issues open on demand.
   const [side, setSide] = useState<SideState>({ open: false, tab: "preview" });
+  if (!showJsonPanel && side.tab === "json")
+    setSide({ open: false, tab: "preview" });
   /** Show `tab`, or close the panel when that tab is already showing. */
   const toggleSide = (tab: string) =>
     setSide((s) =>
@@ -302,6 +309,7 @@ const EditorLayout = ({
         start={toolbar?.start}
         end={toolbar?.end}
         side={side}
+        showJsonPanel={showJsonPanel}
         sidePanels={sidePanels}
         onToggleSide={toggleSide}
       />
@@ -316,6 +324,7 @@ const EditorLayout = ({
           <PaneBoundary name="This panel">
             <SidePanel
               tab={side.tab}
+              showJsonPanel={showJsonPanel}
               panels={sidePanels}
               onTab={(tab) => setSide({ open: true, tab })}
               onClose={() => setSide((s) => ({ ...s, open: false }))}
@@ -331,12 +340,14 @@ const Toolbar = ({
   start,
   end,
   side,
+  showJsonPanel,
   sidePanels,
   onToggleSide,
 }: {
   start: ReactNode;
   end: ReactNode;
   side: SideState;
+  showJsonPanel: boolean;
   sidePanels: readonly SidePanelDefinition[];
   onToggleSide: (tab: string) => void;
 }) => {
@@ -369,14 +380,16 @@ const Toolbar = ({
           side={side}
           onToggle={onToggleSide}
         />
-        <PanelToggle
-          tab="json"
-          icon={Braces}
-          label="JSON"
-          hint="Show the questionnaire's FHIR JSON"
-          side={side}
-          onToggle={onToggleSide}
-        />
+        {showJsonPanel && (
+          <PanelToggle
+            tab="json"
+            icon={Braces}
+            label="JSON"
+            hint="Show the questionnaire's FHIR JSON"
+            side={side}
+            onToggle={onToggleSide}
+          />
+        )}
         {sidePanels.map((panel) => (
           <PanelToggle
             key={panel.id}

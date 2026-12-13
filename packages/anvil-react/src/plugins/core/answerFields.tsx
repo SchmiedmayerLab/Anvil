@@ -43,6 +43,7 @@ import {
   Select,
   TextInput,
   ValueInput,
+  applyValueEdit,
 } from "../../ui/controls";
 import { flashPath } from "../../ui/flash";
 import { DragHandle, moveInArray, ReorderList } from "../../ui/reorder";
@@ -283,10 +284,14 @@ export const AnswerOptionsField = ({ item, uid, update }: ItemFieldProps) => {
                   aria-label={`Option ${i + 1}`}
                   type={choice.type}
                   value={choice.value}
-                  onChange={(v) =>
+                  onChange={(v, member) =>
                     setOption(
                       i,
-                      (o) => setChoice(o, "value", choice.type, v),
+                      (o) => {
+                        if (member === undefined)
+                          setChoice(o, "value", choice.type, v);
+                        else applyValueEdit(o, choice.key, v, member);
+                      },
                       true,
                     )
                   }
@@ -473,11 +478,14 @@ export const InitialValuesField = ({ item, uid, update }: ItemFieldProps) => {
                 aria-label={`Initial value ${i + 1}`}
                 type={type}
                 value={init[key]}
-                onChange={(v) =>
+                onChange={(v, member) =>
                   update(
                     (d) => {
                       const value = d.initial?.[i];
-                      if (value) setChoice(value, "value", type, v);
+                      if (!value) return;
+                      if (member === undefined)
+                        setChoice(value, "value", type, v);
+                      else applyValueEdit(value, key, v, member);
                     },
                     { coalesce: `${uid}:initial:${i}` },
                   )

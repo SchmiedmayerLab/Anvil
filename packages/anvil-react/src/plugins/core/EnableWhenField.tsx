@@ -9,9 +9,12 @@
 import {
   allowedEnableWhenAnswerTypes,
   choiceKeys,
+  copyJsonValue,
   defaultValueFor,
+  type EditorDocument,
   type EditorItem,
   type EnableWhenOperator,
+  findItem,
   flattenItems,
   formatValue,
   getChoice,
@@ -24,7 +27,7 @@ import {
 } from "@schmiedmayerlab/anvil-core";
 import { Plus, Trash2 } from "lucide-react";
 import { useMemo } from "react";
-import { useItemIssues } from "../../store/context";
+import { useEditor, useItemIssues } from "../../store/context";
 import {
   Button,
   Field,
@@ -32,6 +35,7 @@ import {
   IssueMessages,
   Select,
   ValueInput,
+  applyValueEdit,
 } from "../../ui/controls";
 import { type ItemFieldProps } from "../types";
 
@@ -67,6 +71,22 @@ const answerTypeFor = (
   return allowedEnableWhenAnswerTypes(target.data.type)[0];
 };
 
+/** Read the option from the live draft so a copied Coding carries its exact JSON tokens. */
+const setAnswerFromOption = (
+  condition: QuestionnaireEnableWhen,
+  type: string,
+  option?: NonNullable<EditorItem["data"]["answerOption"]>[number],
+) => {
+  const choice = getChoice(option, "value");
+  const value = choice?.type === type ? choice.value : defaultValueFor(type);
+  setChoice(
+    condition,
+    "answer",
+    type,
+    typeof value === "object" && value !== null ? copyJsonValue(value) : value,
+  );
+};
+
 const ConditionRow = ({
   condition,
   index,
@@ -83,7 +103,7 @@ const ConditionRow = ({
   questions: EditorItem[];
   issues: ReturnType<typeof useItemIssues>;
   onChange: (
-    recipe: (c: QuestionnaireEnableWhen) => void,
+    recipe: (c: QuestionnaireEnableWhen, draft: EditorDocument) => void,
     coalesce?: boolean,
   ) => void;
   onRemove: () => void;
@@ -103,7 +123,7 @@ const ConditionRow = ({
   const options = target?.data.answerOption ?? [];
 
   const selectQuestion = (linkId: string | undefined) =>
-    onChange((c) => {
+    onChange((c, draft) => {
       c.question = linkId ?? "";
       const next = questions.find((q) => q.data.linkId === linkId);
       const type = answerTypeFor(next);
@@ -111,19 +131,12 @@ const ConditionRow = ({
       if (!type || !operatorsForAnswerType(type).includes(c.operator))
         c.operator = "=";
       const current = choiceKeys(c, "answer")[0]?.slice(6);
-      if (type && current !== type) {
-        const firstOption = next?.data.answerOption?.[0];
-        const optionValue =
-          firstOption ? getChoice(firstOption, "value") : undefined;
-        setChoice(
+      if (type && current !== type)
+        setAnswerFromOption(
           c,
-          "answer",
           type,
-          optionValue?.type === type ?
-            structuredClone(optionValue.value)
-          : defaultValueFor(type),
+          next && findItem(draft, next.uid)?.item.data.answerOption?.[0],
         );
-      }
     });
 
   const selectOperator = (op: EnableWhenOperator | undefined) =>
@@ -176,14 +189,13 @@ const ConditionRow = ({
           };
         })}
         onChange={(v) => {
-          const o =
-            v === undefined ? undefined : (
-              getChoice(options[Number(v)], "value")
-            );
-          if (o)
-            onChange((c) =>
-              setChoice(c, "answer", o.type, structuredClone(o.value)),
-            );
+          if (v === undefined || !target) return;
+          onChange((c, draft) => {
+            const option = findItem(draft, target.uid)?.item.data
+              .answerOption?.[Number(v)];
+            const type = getChoice(option, "value")?.type;
+            if (type) setAnswerFromOption(c, type, option);
+          });
         }}
       />
     );
@@ -193,8 +205,11 @@ const ConditionRow = ({
         aria-label="Answer"
         type={answer.type}
         value={answer.value}
-        onChange={(v) =>
-          onChange((c) => setChoice(c, "answer", answer.type, v), true)
+        onChange={(v, member) =>
+          onChange((c) => {
+            if (member === undefined) setChoice(c, "answer", answer.type, v);
+            else applyValueEdit(c, `answer${answer.type}`, v, member);
+          }, true)
         }
       />
     );
@@ -255,6 +270,7 @@ export const EnableWhenField = ({
   document,
   update,
 }: ItemFieldProps) => {
+  const { store } = useEditor();
   const conditions = item.enableWhen ?? [];
   const issues = useItemIssues(uid);
   const questions = useMemo(
@@ -267,24 +283,20 @@ export const EnableWhenField = ({
   const listIssues = issues.filter((i) => i.path.endsWith(".enableBehavior"));
 
   const add = () =>
-    update((d) => {
+    store.update((draft) => {
+      const d = findItem(draft, uid)?.item.data;
+      if (!d) return;
       const first = questions[0];
       const type = answerTypeFor(first);
       const condition: QuestionnaireEnableWhen = {
         question: first?.data.linkId ?? "",
         operator: type ? "=" : "exists",
       };
-      const firstOption = first?.data.answerOption?.[0];
-      const optionValue =
-        firstOption ? getChoice(firstOption, "value") : undefined;
       if (type)
-        setChoice(
+        setAnswerFromOption(
           condition,
-          "answer",
           type,
-          optionValue?.type === type ?
-            structuredClone(optionValue.value)
-          : defaultValueFor(type),
+          first && findItem(draft, first.uid)?.item.data.answerOption?.[0],
         );
       else setChoice(condition, "answer", "Boolean", true);
       d.enableWhen ??= [];
@@ -331,10 +343,12 @@ export const EnableWhenField = ({
             questions={questions}
             issues={issues.filter((x) => x.path.includes(`.enableWhen[${i}]`))}
             onChange={(recipe, coalesce) =>
-              update(
-                (d) => {
-                  const target = d.enableWhen?.[i];
-                  if (target) recipe(target);
+              store.update(
+                (draft) => {
+                  const target = findItem(draft, uid)?.item.data.enableWhen?.[
+                    i
+                  ];
+                  if (target) recipe(target, draft);
                 },
                 coalesce ? { coalesce: `${uid}:enableWhen:${i}` } : undefined,
               )

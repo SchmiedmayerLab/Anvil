@@ -21,7 +21,7 @@ import { useEffect, useState } from "react";
 import example from "./examples/wellbeing-check-in.json";
 import { FileActions } from "./FileActions";
 import { appPlugins } from "./plugins";
-import { persistStore, readStoredQuestionnaire } from "./storage";
+import { persistStore, readStoredEditor } from "./storage";
 
 const exampleQuestionnaire = example as unknown as Questionnaire;
 const storageKey = "anvil:document";
@@ -47,10 +47,9 @@ const LoadExampleButton = () => {
 };
 
 export const App = () => {
-  const [store] = useState(() =>
-    createEditorStore(
-      readStoredQuestionnaire(storageKey) ?? exampleQuestionnaire,
-    ),
+  const [store] = useState(
+    () =>
+      readStoredEditor(storageKey) ?? createEditorStore(exampleQuestionnaire),
   );
   useEffect(() => persistStore(store, storageKey), [store]);
   return (

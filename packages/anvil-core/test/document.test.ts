@@ -45,6 +45,22 @@ describe("import", () => {
     if (result.ok) expect(result.questionnaires).toHaveLength(1);
   });
 
+  it.each([
+    [
+      '{"resourceType":"Questionnaire","status":"draft","status":"active"}',
+      "status",
+    ],
+    [
+      '{"resourceType":"Questionnaire","status":"draft","unknown":[{"a":1,"\\u0061":2}]}',
+      "a",
+    ],
+  ])("rejects duplicate JSON members in %s", (text, member) => {
+    expect(parseQuestionnaireJson(text)).toEqual({
+      ok: false,
+      error: `Invalid JSON: Repeated JSON member "${member}"`,
+    });
+  });
+
   it("reports JSON syntax errors with a line number", () => {
     const result = parseQuestionnaireJson(
       '{\n  "resourceType": "Questionnaire",\n  oops\n}',
@@ -82,6 +98,14 @@ describe("import", () => {
 });
 
 describe("round trip", () => {
+  it("retains unknown values when exporting by default", () => {
+    const resource = {
+      ...q,
+      futureField: { label: "x", rows: [], value: null },
+    };
+    expect(JSON.parse(serializeQuestionnaire(resource))).toEqual(resource);
+  });
+
   it("exports exactly what it imported, including unknown elements and primitive extensions", () => {
     const doc = fromQuestionnaire(q);
     const out = prepareForExport(toQuestionnaire(doc));

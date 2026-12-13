@@ -9,7 +9,7 @@
 import { type Coding } from "@schmiedmayerlab/anvil-core";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { Plus } from "lucide-react";
-import { Button, CodingInput } from "../src";
+import { Button, CodingInput, JsonValueInput } from "../src";
 import { query } from "./helpers";
 
 afterEach(cleanup);
@@ -51,5 +51,23 @@ describe("controls for plugin fields", () => {
     );
     fireEvent.change(getByLabelText("Code"), { target: { value: "" } });
     expect(changes).toEqual([undefined]);
+  });
+
+  it("edits a JSON value outside an editor and rejects numbers that would lose precision", () => {
+    const changes: unknown[] = [];
+    const { container, getByText } = render(
+      <JsonValueInput value={{ a: 1 }} onChange={(v) => changes.push(v)} />,
+    );
+    const input = query(container, "textarea");
+    fireEvent.change(input, { target: { value: '{"a": 2.50}' } });
+    fireEvent.change(input, {
+      target: { value: '{"a": 1.00000000000000001}' },
+    });
+    expect(changes).toEqual([{ a: 2.5 }]);
+    expect(
+      getByText(
+        "This number would lose precision. Enter it in the full JSON panel.",
+      ),
+    ).toBeTruthy();
   });
 });

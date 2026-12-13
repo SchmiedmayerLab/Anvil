@@ -273,6 +273,49 @@ describe("importing", () => {
     );
   });
 
+  it("keeps the dialog open with the reason when the editor refuses a questionnaire", async () => {
+    const utils = setup();
+    vi.spyOn(utils.store, "load").mockImplementation(() => {
+      throw new TypeError("Refused for the test");
+    });
+    const dialog = await paste(utils, JSON.stringify({ ...q, title: "Other" }));
+    expect(dialog.querySelector(".anvil-dialog-error")?.textContent).toBe(
+      "Refused for the test",
+    );
+    expect(utils.notices()).toContain(
+      "Could not import pasted JSON: Refused for the test",
+    );
+    expect(utils.doc().title).toBe("Check-in");
+  });
+
+  it("leaves partial and empty pastes to the text field", async () => {
+    const utils = setup();
+    fireEvent.click(utils.button("Paste"));
+    const dialog = await dialogNamed("Paste Questionnaire JSON");
+    const input =
+      within(dialog).getByLabelText<HTMLTextAreaElement>("Questionnaire JSON");
+    fireEvent.change(input, { target: { value: "{}" } });
+    input.setSelectionRange(1, 1);
+    const crlf = '{"resourceType":"Questionnaire",\r\n"status":"draft"}';
+    expect(
+      fireEvent.paste(input, { clipboardData: { getData: () => crlf } }),
+    ).toBe(true);
+    input.setSelectionRange(0, 1);
+    expect(
+      fireEvent.paste(input, { clipboardData: { getData: () => crlf } }),
+    ).toBe(true);
+    input.select();
+    expect(
+      fireEvent.paste(input, { clipboardData: { getData: () => "" } }),
+    ).toBe(true);
+    expect(input.value).toBe("{}");
+    // Without a full paste, typed line breaks stay as typed.
+    const typed = '{"resourceType":"Questionnaire",\n"status":"draft"}';
+    fireEvent.change(input, { target: { value: typed } });
+    fireEvent.click(buttonIn(dialog, "Import"));
+    expect(utils.store.text()).toBe(typed);
+  });
+
   it("asks which questionnaire of a Bundle to open", async () => {
     const utils = setup();
     const choose = async (label: string) => {

@@ -7,21 +7,66 @@
 //
 
 import {
+  allowedInitialTypes,
   computeEnabled,
+  type EditorDocument,
   type EditorItem,
-  initialAnswerMap,
+  initialAnswers,
+  type ItemData,
   type PreviewAnswer,
+  resolveValueSet,
+  valuesEqual,
+  walkItems,
 } from "@schmiedmayerlab/anvil-core";
 import { RotateCcw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useDocument, useEditor, useEditorState } from "../store/context";
 import { Button, Checkbox, cx } from "../ui/controls";
-import { DefaultControl } from "./controls";
+import {
+  type AnswerWithOrigin,
+  DefaultControl,
+  fromOption,
+  optionEntries,
+  type OptionEntry,
+} from "./controls";
+
+const matchesOption = (
+  answer: PreviewAnswer,
+  entries: readonly OptionEntry[],
+): boolean =>
+  entries.some(
+    (entry) =>
+      answer.type === entry.answer.type &&
+      valuesEqual(answer.type, answer.value, entry.answer.value),
+  );
+
+const reconcileOverrides = (
+  item: ItemData,
+  document: EditorDocument,
+  overrides: AnswerWithOrigin[],
+): AnswerWithOrigin[] => {
+  if (overrides.length === 0) return overrides;
+  const types = allowedInitialTypes(item.type);
+  const entries = optionEntries(item, document);
+  const restrictToOptions =
+    item.type === "choice" ||
+    item.type === "open-choice" ||
+    (item.answerOption?.length ?? 0) > 0 ||
+    resolveValueSet(document.root, item.answerValueSet) !== undefined;
+  const valid = overrides.filter((answer) => {
+    if (!types.some((type) => type === answer.type)) return false;
+    if (answer[fromOption]) return matchesOption(answer, entries);
+    if (item.type === "open-choice" && answer.type === "String") return true;
+    return !restrictToOptions || matchesOption(answer, entries);
+  });
+  if (item.repeats !== true && valid.length > 1) return valid.slice(0, 1);
+  return valid.length === overrides.length ? overrides : valid;
+};
 
 interface ItemProps {
   item: EditorItem;
   answers: ReadonlyMap<string, PreviewAnswer[]>;
-  setAnswers: (linkId: string, answers: PreviewAnswer[]) => void;
+  setAnswers: (item: EditorItem, answers: PreviewAnswer[]) => void;
   enabled: Set<string>;
   showDisabled: boolean;
   depth: number;
@@ -44,8 +89,8 @@ const PreviewItem = ({
   const inputId = `anvil-pv-${item.uid}`;
   const props = {
     item: data,
-    answers: answers.get(data.linkId) ?? [],
-    setAnswers: (next: PreviewAnswer[]) => setAnswers(data.linkId, next),
+    answers: answers.get(item.uid) ?? [],
+    setAnswers: (next: PreviewAnswer[]) => setAnswers(item, next),
     inputId,
     disabled: !isEnabled || data.readOnly === true,
     registry,
@@ -133,29 +178,72 @@ const PreviewItem = ({
 
 /** A live, fillable rendering of the questionnaire, with enableWhen logic applied. */
 export const Preview = () => {
-  const doc = useDocument();
-  const revision = useEditorState((s) => s.revision);
-  const [answerMap, setAnswerMap] = useState(() => initialAnswerMap(doc.items));
+  const { store } = useEditor();
+  const { document: doc, session } = useEditorState((state) => state);
+  const [answerState, setAnswerState] = useState(() => ({
+    owner: { store, session, generation: 0 },
+    overrides: new Map<string, AnswerWithOrigin[]>(),
+  }));
+  const { owner, overrides } = answerState;
   const [showDisabled, setShowDisabled] = useState(false);
-  const [answersRevision, setAnswersRevision] = useState(revision);
 
-  // A newly loaded document starts with fresh answers.
-  if (revision !== answersRevision) {
-    setAnswersRevision(revision);
-    setAnswerMap(initialAnswerMap(doc.items));
+  const resetAnswers = () =>
+    setAnswerState({
+      owner: { store, session, generation: owner.generation + 1 },
+      overrides: new Map(),
+    });
+
+  const { answersByUid, enabled, reconciled } = useMemo(() => {
+    const answersByUid = new Map<string, PreviewAnswer[]>();
+    const answersByLinkId = new Map<string, PreviewAnswer[]>();
+    const nextOverrides = new Map<string, AnswerWithOrigin[]>();
+    walkItems(doc.items, (item) => {
+      const saved = overrides.get(item.uid);
+      const current = saved && reconcileOverrides(item.data, doc, saved);
+      if (current) nextOverrides.set(item.uid, current);
+      // An empty override still suppresses the item's defaults.
+      const answers = current ?? initialAnswers(item.data);
+      if (answers.length === 0) return;
+      answersByUid.set(item.uid, answers);
+      if (item.data.linkId) answersByLinkId.set(item.data.linkId, answers);
+    });
+    const changed =
+      nextOverrides.size !== overrides.size ||
+      [...nextOverrides].some(
+        ([uid, answers]) => overrides.get(uid) !== answers,
+      );
+    return {
+      answersByUid,
+      enabled: computeEnabled(doc.items, answersByLinkId),
+      reconciled: changed ? nextOverrides : overrides,
+    };
+  }, [doc, overrides]);
+
+  // Opening a document or switching stores starts with fresh answers.
+  if (owner.store !== store || owner.session !== session) {
+    resetAnswers();
+  } else if (reconciled !== overrides) {
+    setAnswerState({ owner, overrides: reconciled });
   }
 
-  const enabled = useMemo(
-    () => computeEnabled(doc.items, answerMap),
-    [doc.items, answerMap],
-  );
-  const setAnswers = (linkId: string, next: PreviewAnswer[]) =>
-    setAnswerMap((prev) => {
-      const map = new Map(prev);
-      if (next.length > 0) map.set(linkId, next);
-      else map.delete(linkId);
-      return map;
+  const setAnswers = (item: EditorItem, next: AnswerWithOrigin[]) => {
+    // A load can happen before React has rendered the new session.
+    if (store.getState().session !== session) return;
+    setAnswerState((prev) => {
+      if (prev.owner !== owner) return prev;
+      const map = new Map(prev.overrides);
+      const entries = optionEntries(item.data, doc);
+      map.set(
+        item.uid,
+        next.map((answer) =>
+          answer[fromOption] === undefined ?
+            { ...answer, [fromOption]: matchesOption(answer, entries) }
+          : answer,
+        ),
+      );
+      return { owner, overrides: map };
     });
+  };
 
   return (
     <div className="anvil-preview">
@@ -165,15 +253,12 @@ export const Preview = () => {
           checked={showDisabled}
           onChange={(v) => setShowDisabled(v === true)}
         />
-        <Button
-          size="sm"
-          icon={RotateCcw}
-          onClick={() => setAnswerMap(initialAnswerMap(doc.items))}
-        >
+        <Button size="sm" icon={RotateCcw} onClick={resetAnswers}>
           Reset answers
         </Button>
       </div>
       <form
+        key={owner.generation}
         className="anvil-pv-form"
         onSubmit={(event) => event.preventDefault()}
       >
@@ -185,7 +270,7 @@ export const Preview = () => {
           <PreviewItem
             key={item.uid}
             item={item}
-            answers={answerMap}
+            answers={answersByUid}
             setAnswers={setAnswers}
             enabled={enabled}
             showDisabled={showDisabled}

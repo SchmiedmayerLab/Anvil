@@ -12,9 +12,7 @@ import {
   isDescendant,
   ITEM_TYPE_LABELS,
   itemName,
-  itemToFhir,
   moveItem,
-  prepareForExport,
   walkItems,
   whyCannotIndent,
   whyCannotOutdent,
@@ -567,15 +565,8 @@ export const Outline = () => {
         label: "Copy as JSON",
         icon: Braces,
         onSelect: () => {
-          const exported = prepareForExport({
-            resourceType: "Questionnaire",
-            status: "draft",
-            item: [itemToFhir(item)],
-          }).item?.[0];
-          copy(
-            `${JSON.stringify(exported, null, 2)}\n`,
-            `${itemName(item)} as JSON`,
-          );
+          const text = store.itemText(uid);
+          if (text !== undefined) copy(text, `${itemName(item)} as JSON`);
         },
       },
       { kind: "separator", id: "s3" },

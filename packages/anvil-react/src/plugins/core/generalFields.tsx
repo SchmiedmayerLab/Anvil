@@ -360,12 +360,18 @@ export const CodingListEditor = ({
   hint,
   value,
   onChange,
+  onMemberChange,
   flashBase,
 }: {
   label: string;
   hint?: string;
   value: Coding[] | undefined;
   onChange: (value: Coding[] | undefined, coalesce?: boolean) => void;
+  onMemberChange?: (
+    index: number,
+    next: Coding | undefined,
+    member: string,
+  ) => void;
   /** Where the list sits, e.g. `flashPath(uid, 'code')`, so an undo can highlight a single row. */
   flashBase?: string;
 }) => {
@@ -380,12 +386,14 @@ export const CodingListEditor = ({
         >
           <CodingInput
             value={c}
-            onChange={(next) =>
-              onChange(
-                list.map((x, j) => (j === i ? (next ?? {}) : x)),
-                true,
-              )
-            }
+            onChange={(next, member) => {
+              if (onMemberChange) onMemberChange(i, next, member);
+              else
+                onChange(
+                  list.map((x, j) => (j === i ? (next ?? {}) : x)),
+                  true,
+                );
+            }}
           />
           <IconButton
             icon={Trash2}
@@ -413,12 +421,28 @@ export const CodingListEditor = ({
   );
 };
 
+export const editCodingMember = (
+  coding: Coding | undefined,
+  next: Coding | undefined,
+  member: string,
+): void => {
+  if (!coding) return;
+  const value = next?.[member];
+  if (value === undefined) Reflect.deleteProperty(coding, member);
+  else coding[member] = value;
+};
+
 export const ItemCodeField = ({ item, uid, update }: ItemFieldProps) => (
   <CodingListEditor
     label="Codes"
     hint="Terminology codes for the question, e.g. LOINC"
     flashBase={flashPath(uid, "code")}
     value={item.code}
+    onMemberChange={(index, next, member) =>
+      update((draft) => editCodingMember(draft.code?.[index], next, member), {
+        coalesce: `${uid}:code`,
+      })
+    }
     onChange={(v, coalesce) =>
       update(
         (d) => {

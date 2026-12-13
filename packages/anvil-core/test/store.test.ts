@@ -26,6 +26,143 @@ const textOf = (store: EditorStore, uid: string) =>
 const changeNothing = (): undefined => undefined;
 
 describe("editor store", () => {
+  it("keeps exact source bytes and untouched number text through visual edits", () => {
+    const original =
+      ' { "resourceType": "Questionnaire", "status": "draft", "title": "\\u0041", "item": [{"linkId":"weight","type":"decimal","initial":[{"valueDecimal":1.500}]}] }\r\n';
+    const store = createEditorStore(original);
+    expect(store.text()).toBe(original);
+
+    const uid = at(store.getState().document.items, 0).uid;
+    store.updateItem(uid, (item) => {
+      item.text = "Weight";
+    });
+    const edited = store.text();
+    expect(edited).toContain('"valueDecimal":1.500');
+    expect(edited).toContain('"title": "\\u0041"');
+    expect(JSON.parse(edited)).toEqual(store.questionnaire());
+    store.undo();
+    expect(store.text()).toBe(original);
+    store.redo();
+    expect(store.text()).toBe(edited);
+  });
+
+  it("restores the correct source after undoing and redoing a load", () => {
+    const first =
+      '{"resourceType":"Questionnaire","status":"draft","title":"First"}';
+    const second =
+      ' {"resourceType":"Questionnaire","status":"draft","title":"Second"}\n';
+    const store = createEditorStore(first);
+    store.load(second);
+    expect(store.text()).toBe(second);
+    store.undo();
+    expect(store.text()).toBe(first);
+    store.redo();
+    expect(store.text()).toBe(second);
+    store.load(first, { resetHistory: true });
+    expect(store.getState().canUndo).toBe(false);
+    expect(store.text()).toBe(first);
+  });
+
+  it("keeps the active revision and source when invalid text fails to load", () => {
+    const original = '{"resourceType":"Questionnaire","status":"draft"}';
+    const store = createEditorStore(original);
+    const state = store.getState();
+    expect(() =>
+      store.load('{"resourceType":"Questionnaire","item":7}'),
+    ).toThrow("Questionnaire.item must be an array");
+    expect(store.getState()).toBe(state);
+    expect(store.text()).toBe(original);
+  });
+
+  it("owns loaded content and returns an independent Questionnaire", () => {
+    const input: Questionnaire = {
+      resourceType: "Questionnaire",
+      status: "draft",
+      extension: [
+        { url: "http://example.org/extension", valueString: "Original" },
+      ],
+    };
+    const store = createEditorStore(input);
+    at(defined(input.extension, "source extension"), 0).valueString = "Input";
+    const exported = store.questionnaire();
+    at(defined(exported.extension, "exported extension"), 0).valueString =
+      "Output";
+    expect(store.questionnaire().extension).toEqual([
+      { url: "http://example.org/extension", valueString: "Original" },
+    ]);
+    expect(store.getState().revision).toBe(0);
+  });
+
+  it("freezes the published snapshot, including language and history metadata", () => {
+    const store = createEditorStore(q);
+    store.addLanguage("en");
+    store.updateRoot((draft) => {
+      draft.title = "Changed";
+    });
+    store.undo();
+    const snapshot = store.getState();
+    const move = defined(snapshot.lastHistoryMove, "undo metadata");
+    expect(store.getState()).toBe(snapshot);
+    expect(() => Object.assign(snapshot, { revision: 999 })).toThrow(TypeError);
+    expect(() => Object.assign(snapshot.addedLanguages, { 0: "de" })).toThrow(
+      TypeError,
+    );
+    expect(() => Object.assign(move, { kind: "redo" })).toThrow(TypeError);
+    expect(() => move.steps.pop()).toThrow(TypeError);
+    expect(() => Object.assign(at(move.steps, 0), { label: "Other" })).toThrow(
+      TypeError,
+    );
+  });
+
+  it("freezes nested recipe input even under a shallow frozen object", () => {
+    const nested = { url: "child", valueString: "Original" };
+    const input = Object.freeze({ url: "parent", extension: [nested] });
+    const store = createEditorStore(q);
+    store.updateRoot((draft) => {
+      draft.extension = [input];
+    });
+    const revision = store.getState().revision;
+    expect(() => {
+      nested.valueString = "Outside edit";
+    }).toThrow(TypeError);
+    expect(store.questionnaire().extension).toEqual([
+      { url: "parent", extension: [{ url: "child", valueString: "Original" }] },
+    ]);
+    expect(store.getState().revision).toBe(revision);
+  });
+
+  it("rejects a recipe accessor before publishing or changing history", () => {
+    let external = "Original";
+    const extension = Object.freeze({
+      url: "http://example.org/extension",
+      get valueString() {
+        return external;
+      },
+    });
+    const store = createEditorStore(q);
+    const snapshot = store.getState();
+    const listener = vi.fn();
+    store.subscribe(listener);
+
+    const insert = () =>
+      store.updateRoot((draft) => {
+        draft.title = "Uncommitted";
+        draft.extension = [extension];
+      });
+    expect(insert).toThrow(/accessor/i);
+    external = "Outside edit";
+    expect(insert).toThrow(/accessor/i);
+    expect(store.getState()).toBe(snapshot);
+    expect(store.getHistory().undo).toEqual([]);
+    expect(listener).not.toHaveBeenCalled();
+
+    store.updateRoot((draft) => {
+      draft.title = "Committed";
+    });
+    expect(store.getState().revision).toBe(snapshot.revision + 1);
+    expect(store.getState().document.items).toBe(snapshot.document.items);
+  });
+
   it("undoes and redoes document changes", () => {
     const store = createEditorStore(q);
     const uid = at(store.getState().document.items, 1).uid;

@@ -32,10 +32,7 @@ import "@schmiedmayerlab/anvil-react/styles.css";
 The host application creates the store and manages persistence.
 
 ```tsx
-import {
-  createEditorStore,
-  type Questionnaire,
-} from "@schmiedmayerlab/anvil-core";
+import { createEditorStore } from "@schmiedmayerlab/anvil-core";
 import { AnvilEditor } from "@schmiedmayerlab/anvil-react";
 import { useState } from "react";
 
@@ -43,29 +40,33 @@ export function QuestionnaireEditor({
   questionnaire,
   onSave,
 }: {
-  questionnaire: Questionnaire;
-  onSave: (questionnaire: Questionnaire) => void;
+  questionnaire: string;
+  onSave: (text: string) => void;
 }) {
   const [store] = useState(() => createEditorStore(questionnaire));
-  return <AnvilEditor store={store} onChange={onSave} />;
+  return <AnvilEditor store={store} onChange={() => onSave(store.text())} />;
 }
 ```
 
 ## Host Properties
 
-| Property         | Purpose                                                                  |
-| ---------------- | ------------------------------------------------------------------------ |
-| `store`          | The store that holds the questionnaire, created with `createEditorStore` |
-| `plugins`        | Editor plugins in order (defaults to `defaultPlugins`)                   |
-| `onChange`       | Called with the questionnaire after every change of the document         |
-| `externalIssues` | Findings computed elsewhere for one revision of the document             |
-| `sidePanels`     | Extra side panel tabs that the host renders                              |
-| `toolbar`        | Content at the start and the end of the toolbar                          |
+| Property         | Purpose                                                                       |
+| ---------------- | ----------------------------------------------------------------------------- |
+| `store`          | The store that holds the questionnaire, created with `createEditorStore`      |
+| `plugins`        | Editor plugins in order (defaults to `defaultPlugins`)                        |
+| `onChange`       | Called with the questionnaire after every change of the document              |
+| `externalIssues` | Findings computed elsewhere for one revision of the document                  |
+| `showJsonPanel`  | Whether to show the built-in JSON toolbar button and tab. Defaults to `true`. |
+| `sidePanels`     | Extra side panel tabs that the host renders                                   |
+| `toolbar`        | Content at the start and the end of the toolbar                               |
+
+The `onChange` callback also runs for edits that only change a source token and when those edits are undone or redone.
+Use `store.text()` in the callback when saving exact JSON.
 
 ### External Issues
 
-Findings that a host computes elsewhere, such as on a server, carry the store revision they were computed for.
-The editor shows them in the outline, the inspector and the Issues tab while that revision is current, and hides them as stale as soon as the document changes.
+Findings that a host computes elsewhere, such as on a server, carry the store and revision they were computed for.
+The editor shows them in the outline, the inspector and the Issues tab while that store and revision are current.
 An undo back to that revision shows them again.
 A finding without `itemPath` is placed at the item its `path` points into.
 
@@ -74,8 +75,8 @@ const [findings, setFindings] = useState<ExternalIssues>();
 
 const check = async () => {
   const revision = store.getState().revision;
-  const issues = await validateOnServer(store.questionnaire());
-  setFindings({ revision, issues });
+  const issues = await validateOnServer(store.text());
+  setFindings({ store, revision, issues });
 };
 
 <AnvilEditor store={store} externalIssues={findings} />;
@@ -84,6 +85,9 @@ const check = async () => {
 Validator plugins stay synchronous and run locally on every change.
 
 ### Side Panels
+
+Set `showJsonPanel={false}` when the host provides its own full-document JSON editor.
+Disabling the built-in JSON panel while it is open closes it and discards any unapplied JSON draft.
 
 A host can render a side panel and select items through the store.
 
@@ -183,6 +187,12 @@ The `update` function takes an Immer recipe.
 For text inputs, pass `{ coalesce: someKey }` to group keystrokes into one undo step.
 Plugin fields can use the exported inspector controls, including `Field`, `TextInput`, and `ValueInput`.
 If a field throws, the editor displays an error in its place.
+
+For Attachment, Coding, Quantity, and Reference inputs, `ValueInput` passes the edited member name as the second argument to `onChange`.
+Apply that member edit to the existing draft object to preserve the source text of its other members.
+`CodingListEditor` also accepts `onMemberChange` for editing an existing draft coding.
+For documents loaded from text, use the full JSON panel or the host’s source editor for raw JSON editing.
+Visual number inputs reject edits that would round the entered decimal.
 
 The editor derives undo and redo step names from each change.
 Plugins can supply labels and highlight targets.

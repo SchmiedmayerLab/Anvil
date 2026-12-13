@@ -488,7 +488,7 @@ describe("preview choice controls", () => {
     expect(checked(item("c"))).toEqual([false, false]);
   });
 
-  it("picks a single answer from a drop-down and keeps free text", () => {
+  it("picks a single answer from a drop-down or free text, one at a time", () => {
     const { input, change } = preview(
       [
         {
@@ -507,11 +507,15 @@ describe("preview choice controls", () => {
       "y",
     ]);
     change(input("c", ".anvil-pv-other"), "z");
+    // A single-answer item keeps one answer, so the option replaces the free text.
     change(select, "1");
     expect(select.value).toBe("1");
-    expect(input("c", ".anvil-pv-other").value).toBe("z");
+    expect(input("c", ".anvil-pv-other").value).toBe("");
+    change(input("c", ".anvil-pv-other"), "w");
+    expect(select.value).toBe("");
     change(select, "");
     expect(select.value).toBe("");
+    expect(input("c", ".anvil-pv-other").value).toBe("w");
   });
 
   it("picks several answers from a multi-select drop-down", () => {

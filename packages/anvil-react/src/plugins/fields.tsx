@@ -25,17 +25,25 @@ import {
   type CodeableConcept,
   type Coding,
   type Element,
+  getExtension,
   getExtensionValue,
   issueIsAt,
   type ItemData,
+  preservesDecimal,
   type QuestionnaireItemType,
   setExtensionValue,
   type UpdateOptions,
 } from "@schmiedmayerlab/anvil-core";
 import type { Draft } from "immer";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { useItemIssues } from "../store/context";
-import { Checkbox, Field, Select, ValueInput } from "../ui/controls";
+import {
+  Checkbox,
+  Field,
+  Select,
+  ValueInput,
+  applyValueEdit,
+} from "../ui/controls";
 import {
   type ItemField,
   type ItemFieldProps,
@@ -114,6 +122,7 @@ const ExtensionValueEditor = ({
   update,
 }: EditorProps) => {
   const id = useId();
+  const [inputError, setInputError] = useState<string>();
   const raw = getExtensionValue(element, url);
   const storedType = choiceKeys(
     element.extension?.find((extension) => extension.url === url),
@@ -192,8 +201,19 @@ const ExtensionValueEditor = ({
           label: optionLabel(o),
         }))}
         onChange={(v) => {
-          if (v === undefined) set(undefined);
-          else set(numeric ? Number(v) : v);
+          if (v !== undefined && numeric) {
+            const number = Number(v);
+            if (!preservesDecimal(v, number)) {
+              setInputError(
+                "This option cannot be stored without losing precision.",
+              );
+              return;
+            }
+            set(number);
+          } else {
+            set(v);
+          }
+          setInputError(undefined);
         }}
       />
     );
@@ -203,7 +223,23 @@ const ExtensionValueEditor = ({
         aria-label={label}
         type={valueType}
         value={raw}
-        onChange={(v) => set(v, true)}
+        onChange={(v, member) => {
+          if (member === undefined || storedType !== valueType) {
+            set(v, true);
+          } else {
+            update(
+              (draft) => {
+                const extension = getExtension(draft, url);
+                if (!extension) return;
+                applyValueEdit(extension, `value${valueType}`, v, member);
+                if (extension[`value${valueType}`] === undefined) {
+                  setExtensionValue(draft, url, valueType, undefined);
+                }
+              },
+              { coalesce: coalesceKey },
+            );
+          }
+        }}
       />
     );
   }
@@ -218,7 +254,7 @@ const ExtensionValueEditor = ({
       hint={hint}
       htmlFor={id}
       issues={issues}
-      error={typeMismatch}
+      error={inputError ?? typeMismatch}
     >
       {input}
     </Field>

@@ -88,6 +88,7 @@ describe("importing JSON", () => {
     expect(result).toEqual({
       ok: true,
       questionnaires: [questionnaire({ id: "first" })],
+      texts: [JSON.stringify(questionnaire({ id: "first" }))],
       source: "Bundle",
     });
   });
@@ -113,6 +114,14 @@ describe("importing JSON", () => {
 });
 
 describe("exporting JSON", () => {
+  it("keeps empty values unless pruning is requested", () => {
+    const q = questionnaire({ title: "", code: [] });
+    expect(JSON.parse(serializeQuestionnaire(q))).toEqual(q);
+    expect(JSON.parse(serializeQuestionnaire(q, { prune: true }))).toEqual(
+      questionnaire(),
+    );
+  });
+
   it("orders nested extensions, entries and value sets and keeps other values", () => {
     const q = questionnaire({
       item: [
@@ -627,9 +636,11 @@ describe("editor identifiers", () => {
 });
 
 describe("editor store", () => {
-  it("accepts an editor document or a Questionnaire", () => {
+  it("accepts an editor document or a Questionnaire and keeps its own copy", () => {
     const doc = createEmptyDocument();
-    expect(createEditorStore(doc).getState().document).toBe(doc);
+    const stored = createEditorStore(doc).getState().document;
+    expect(stored).toEqual(doc);
+    expect(stored).not.toBe(doc);
     expect(
       toQuestionnaire(createEditorStore(questionnaire()).getState().document),
     ).toEqual(questionnaire());
