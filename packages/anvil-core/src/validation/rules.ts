@@ -10,6 +10,7 @@
  * Questionnaire rules: the FHIR R4 invariants (que-0 … que-13) plus checks
  * that catch mistakes FHIR allows but that break forms in practice.
  */
+import type { EditorItem } from "../document/model";
 import {
   allowedEnableWhenAnswerTypes,
   allowedInitialTypes,
@@ -29,6 +30,7 @@ import type {
 import { choiceKeys, valuesEqual } from "../fhir/values";
 import { resolveValueSet, valueSetCodings } from "../fhir/valueSets";
 import { isObject, objectsOf } from "../json";
+import { cyclicEnablement, enableExpression } from "../preview/logic";
 import { checkContained } from "./contained";
 import {
   itemIssue,
@@ -484,6 +486,42 @@ const checkEnableWhen = (ctx: ValidationContext): ValidationIssue[] => {
   return issues;
 };
 
+/** Branches the preview cannot evaluate, also available after an edit invalidates host findings. */
+const checkUndecidedBranches = (ctx: ValidationContext): ValidationIssue[] => {
+  const roots: EditorItem[] = [];
+  const byPath = new Map<string, EditorItem>();
+  for (const visit of ctx.items) {
+    const uid = visit.itemPath.join(".");
+    const item = { uid, data: visit.item, children: [] };
+    byPath.set(uid, item);
+    const parent = byPath.get(visit.itemPath.slice(0, -1).join("."));
+    (parent?.children ?? roots).push(item);
+  }
+  const cycles = cyclicEnablement(roots);
+  return ctx.items.flatMap((visit) => {
+    const issues: ValidationIssue[] = [];
+    if (cycles.has(visit.itemPath.join(".")))
+      issues.push(
+        itemIssue(
+          visit,
+          "error",
+          "anvil.enableWhen.dependency-cycle",
+          "This item’s visibility depends on itself.",
+        ),
+      );
+    if (enableExpression(visit.item))
+      issues.push(
+        itemIssue(
+          visit,
+          "warning",
+          "anvil.enableWhen.expression-unevaluated",
+          "Preview cannot evaluate this enableWhenExpression.",
+        ),
+      );
+    return issues;
+  });
+};
+
 /** Things that are valid FHIR but almost certainly mistakes. */
 const checkAuthoring = (ctx: ValidationContext): ValidationIssue[] => {
   const issues: ValidationIssue[] = [];
@@ -544,6 +582,7 @@ export const CORE_RULES = [
   checkItemInvariants,
   checkValues,
   checkEnableWhen,
+  checkUndecidedBranches,
   checkContained,
   checkAuthoring,
 ];

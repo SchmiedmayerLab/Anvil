@@ -7,6 +7,8 @@
 //
 
 import {
+  enableExpression,
+  isObject,
   type FlowCondition,
   type FlowConditionStatus,
   type FlowEdge,
@@ -18,6 +20,7 @@ import {
   type Severity,
   type ValidationIssue,
 } from "@schmiedmayerlab/anvil-core";
+import { Badge } from "@schmiedmayerlab/grove-design-system/components/Badge";
 import { CircleAlert, EyeOff, FileText, TriangleAlert } from "lucide-react";
 import {
   useEffect,
@@ -32,9 +35,10 @@ import {
   useDocument,
   useEditor,
   useSelection,
-  useValidation,
+  useValidationState,
 } from "../store/context";
 import { cx } from "./controls";
+import { useUi, type UiText } from "./locale";
 
 // Every row has a fixed height, so the edges can be drawn next to the rows without measuring them.
 const ITEM_HEIGHT = 34;
@@ -59,12 +63,13 @@ const OPERATOR_TEXT: Record<string, string> = {
 };
 
 /** What a condition's status means, for statuses that need the author's attention. */
-const STATUS_TEXT: Partial<Record<FlowConditionStatus, string>> = {
-  missing: "No item has this linkId",
-  "not-a-question": "Refers to an item without an answer",
-  self: "Refers to the item itself",
-  later: "Refers to a later item",
-};
+const STATUS_TEXT = {
+  missing: "missing",
+  ambiguous: "ambiguous",
+  "not-a-question": "unanswerable",
+  self: "self",
+  later: "later",
+} as const satisfies Partial<Record<FlowConditionStatus, string>>;
 
 /** A stable key for a row: an item's uid, or `uid#index` for one of its conditions. */
 const keyOf = (row: FlowRow): string =>
@@ -85,28 +90,39 @@ const STATUS_CODES = new Set([
 ]);
 
 /** How a condition reads after its question: `= Yes (y)` or `is answered`. */
-const comparisonText = (condition: FlowCondition): string => {
+const comparisonText = (condition: FlowCondition, t: UiText): string => {
   if (condition.operator === "exists")
-    return condition.answered === false ? "is not answered" : "is answered";
+    return t(condition.answered === false ? "unanswered" : "answered");
   const operator =
-    condition.operator ? OPERATOR_TEXT[condition.operator] : "(no operator)";
-  return `${operator} ${condition.answer ?? "(no answer)"}`;
+    condition.operator ? OPERATOR_TEXT[condition.operator] : t("noOperator");
+  return `${operator} ${condition.answer ?? t("noAnswer")}`;
 };
 
-const plural = (n: number, one: string, many = `${one}s`) =>
-  `${n} ${n === 1 ? one : many}`;
-
-/** The text after a condition's status: its status, then the findings the status does not cover. */
+/** The condition status, followed by findings it does not cover. */
 const notesOf = (
   status: FlowConditionStatus,
   issues: readonly ValidationIssue[],
+  coreIssues: ReadonlySet<ValidationIssue>,
+  locale: string,
+  t: UiText,
 ): string[] => {
-  const text = STATUS_TEXT[status];
+  const text = status === "ok" ? undefined : t(STATUS_TEXT[status]);
   return [
     ...(text ? [text] : []),
     ...issues
-      .filter((i) => !(text && STATUS_CODES.has(i.code)))
-      .map((i) => i.message),
+      .filter(
+        (issue) =>
+          !(text && coreIssues.has(issue) && STATUS_CODES.has(issue.code)),
+      )
+      .map((issue) => {
+        if (locale.startsWith("de") && coreIssues.has(issue)) {
+          if (issue.code === "anvil.enableWhen.answer-type")
+            return t("conditionType");
+          if (issue.code === "anvil.enableWhen.operator")
+            return t("conditionOperator");
+        }
+        return issue.message;
+      }),
   ];
 };
 
@@ -120,36 +136,36 @@ const severityOf = (
 };
 
 /** One sentence per finding, such as "1 item is never shown". */
-const summaryOf = (flow: FlowLayout): string[] => {
-  let items = 0;
-  let conditions = 0;
-  let never = 0;
-  const statuses = new Map<FlowConditionStatus, number>();
-  for (const row of flow.rows) {
-    if (row.kind === "item") {
-      items += 1;
-      if (!row.reachable) never += 1;
-    } else {
-      conditions += 1;
-      const { status } = row.condition;
-      statuses.set(status, (statuses.get(status) ?? 0) + 1);
-    }
-  }
-  const missing = statuses.get("missing") ?? 0;
-  const later = statuses.get("later") ?? 0;
+const summaryOf = (flow: FlowLayout, t: UiText): string[] => {
+  const items = flow.rows.filter((row) => row.kind === "item");
+  const conditions = flow.rows.filter((row) => row.kind === "condition");
+  const counts = [
+    [
+      "neverCount",
+      items.filter((row) => !row.reachable && !row.cyclic && !row.unresolved)
+        .length,
+    ],
+    ["cycleCount", items.filter((row) => row.cyclic).length],
+    ["expressionCount", items.filter((row) => row.expression).length],
+    ["unresolvedCount", items.filter((row) => row.ancestorExpression).length],
+    [
+      "invalidCount",
+      items.filter(
+        (row) => row.unresolved && !row.ancestorExpression && !row.expression,
+      ).length,
+    ],
+    [
+      "missingCount",
+      conditions.filter((row) => row.condition.status === "missing").length,
+    ],
+    [
+      "laterCount",
+      conditions.filter((row) => row.condition.status === "later").length,
+    ],
+  ] as const;
   return [
-    `${plural(items, "item")}, ${plural(conditions, "condition")}.`,
-    ...(never > 0 ? [`${plural(never, "item")} can never be shown.`] : []),
-    ...(missing > 0 ?
-      [
-        `${plural(missing, "condition")} ${missing === 1 ? "refers" : "refer"} to no item.`,
-      ]
-    : []),
-    ...(later > 0 ?
-      [
-        `${plural(later, "condition")} ${later === 1 ? "refers" : "refer"} to a later item.`,
-      ]
-    : []),
+    t("counts", { items: items.length, conditions: conditions.length }),
+    ...counts.flatMap(([key, count]) => (count > 0 ? [t(key, { count })] : [])),
   ];
 };
 
@@ -185,10 +201,11 @@ const edgePath = (
  * tree that keyboards and screen readers use; the edges repeat what the rows say.
  */
 export const FlowPanel = () => {
+  const { locale, t } = useUi();
   const doc = useDocument();
   const selection = useSelection();
   const { store } = useEditor();
-  const { byUid } = useValidation();
+  const { byUid, coreIssues } = useValidationState();
   const flow = useMemo(() => layoutFlow(doc), [doc]);
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
@@ -304,11 +321,14 @@ export const FlowPanel = () => {
     if (target) activate(target);
   };
 
-  if (rows.length === 0) return <p className="anvil-empty">No items yet.</p>;
+  if (rows.length === 0) return <p className="anvil-empty">{t("noItems")}</p>;
 
-  const summary = summaryOf(flow);
+  const summary = summaryOf(flow, t);
+  const activeItem = selection && itemRows.get(selection);
+  const activeExpression =
+    activeItem && enableExpression(activeItem.item.data)?.valueExpression;
   return (
-    <div className="anvil-flow">
+    <div className="anvil-flow" lang={locale}>
       <div className="anvil-flow-summary" id={summaryId}>
         {summary.join(" ")}
       </div>
@@ -379,7 +399,7 @@ export const FlowPanel = () => {
           ref={treeRef}
           className="anvil-flow-rows"
           role="tree"
-          aria-label="Questionnaire flow"
+          aria-label={t("flowTree")}
           aria-describedby={summaryId}
           onKeyDown={onKeyDown}
         >
@@ -407,27 +427,57 @@ export const FlowPanel = () => {
             const previous = rows[i - 1];
             const first =
               previous?.kind !== "condition" || previous.uid !== row.uid;
-            let joiner = "when";
+            let joiner: "when" | "or" | "and" = "when";
             if (!first)
               joiner = itemRows.get(row.uid)?.behavior === "any" ? "or" : "and";
+            const issues = issuesOf(row.uid, row.condition.index);
             return (
               <ConditionRow
                 key={key}
                 {...props}
                 condition={row.condition}
                 level={row.depth + 1}
-                joiner={joiner}
-                issues={issuesOf(row.uid, row.condition.index)}
+                joiner={t(joiner)}
+                issues={issues}
+                notes={notesOf(
+                  row.condition.status,
+                  issues,
+                  coreIssues,
+                  locale,
+                  t,
+                )}
                 onSource={() => goToSource(row)}
               />
             );
           })}
         </div>
       </div>
-      <div className="anvil-outline-help">
-        ↑↓ move, ← to the item or group, → into it, Enter on a condition goes to
-        its question
-      </div>
+      {activeItem && (activeItem.cyclic || activeItem.unresolved) && (
+        <div className="anvil-flow-details">
+          {activeItem.cyclic && <p>{t("cycleDetail")}</p>}
+          {activeItem.unresolved && !activeItem.expression && (
+            <p>
+              {t(
+                activeItem.ancestorExpression ? "ancestorExpression" : (
+                  "conditionUnresolved"
+                ),
+              )}
+            </p>
+          )}
+          {activeItem.expression && (
+            <p>
+              <span>enableWhenExpression</span>{" "}
+              {(
+                isObject(activeExpression) &&
+                typeof activeExpression.expression === "string"
+              ) ?
+                <code>{activeExpression.expression}</code>
+              : t("noExpressionText")}
+            </p>
+          )}
+        </div>
+      )}
+      <div className="anvil-outline-help">{t("flowHelp")}</div>
     </div>
   );
 };
@@ -448,10 +498,11 @@ const ItemRow = ({
   row: Extract<FlowRow, { kind: "item" }>;
   selected: boolean;
 }) => {
+  const { t } = useUi();
   const { item } = row;
   const Icon = typeIcons[item.data.type] ?? FileText;
   const typeLabel =
-    typeLabels[item.data.type] ?? textOf(item.data.type) ?? "Item";
+    typeLabels[item.data.type] ?? textOf(item.data.type) ?? t("item");
   const title = textOf(item.data.text);
   const prefix = textOf(item.data.prefix);
   const linkId = textOf(item.data.linkId);
@@ -460,9 +511,11 @@ const ItemRow = ({
     typeLabel,
     [prefix, title].filter(Boolean).join(" ") || undefined,
     linkId && `linkId ${linkId}`,
-    !row.reachable && "never shown",
-    dependents > 0 &&
-      `${plural(dependents, "condition")} ${dependents === 1 ? "depends" : "depend"} on it`,
+    row.cyclic && t("dependencyCycle"),
+    row.expression && "enableWhenExpression",
+    row.unresolved && t("unresolved"),
+    !row.reachable && !row.cyclic && !row.unresolved && t("neverSpoken"),
+    dependents > 0 && t("dependents", { count: dependents }),
   ]
     .filter(Boolean)
     .join(", ");
@@ -487,10 +540,37 @@ const ItemRow = ({
         {prefix && <span className="anvil-row-prefix">{prefix} </span>}
         {title ?? <span className="anvil-muted">{typeLabel}</span>}
       </span>
-      {!row.reachable && (
+      {row.cyclic && (
+        <Badge
+          asChild
+          variant="destructiveLight"
+          className="anvil-flow-diagnostic anvil-sev-error"
+        >
+          <span title={t("cycleDetail")}>{t("cycle")}</span>
+        </Badge>
+      )}
+      {row.expression && (
+        <Badge asChild variant="outline" className="anvil-flow-diagnostic">
+          <span title={t("expressionHelp")}>{t("expression")}</span>
+        </Badge>
+      )}
+      {row.unresolved && !row.expression && (
+        <Badge asChild variant="outline" className="anvil-flow-diagnostic">
+          <span
+            title={t(
+              row.ancestorExpression ? "ancestorExpression" : (
+                "conditionUnresolved"
+              ),
+            )}
+          >
+            {t("unresolved")}
+          </span>
+        </Badge>
+      )}
+      {!row.reachable && !row.cyclic && !row.unresolved && (
         <span className="anvil-flow-note anvil-sev-warning">
           <EyeOff size={13} aria-hidden="true" />
-          <span className="anvil-flow-note-text">Never shown</span>
+          <span className="anvil-flow-note-text">{t("never")}</span>
         </span>
       )}
       {linkId && <code className="anvil-flow-link">{linkId}</code>}
@@ -503,6 +583,7 @@ const ConditionRow = ({
   level,
   joiner,
   issues,
+  notes,
   onSource,
   ...props
 }: RowProps & {
@@ -510,16 +591,17 @@ const ConditionRow = ({
   level: number;
   joiner: string;
   issues: ValidationIssue[];
+  notes: string[];
   /** Selects the question the condition refers to; false when there is none. */
   onSource: () => boolean;
 }) => {
-  const notes = notesOf(condition.status, issues);
+  const { t } = useUi();
   const tone =
     severityOf(issues) ??
     (condition.status === "later" ? "warning" : undefined);
   const Icon = tone === "error" ? CircleAlert : TriangleAlert;
-  const question = condition.question || "(no question)";
-  const comparison = comparisonText(condition);
+  const question = condition.question || t("noQuestion");
+  const comparison = comparisonText(condition, t);
   const text = `${joiner} ${question} ${comparison}`;
   return (
     <div

@@ -10,6 +10,7 @@ import {
   createEditorStore,
   flattenItems,
   type Questionnaire,
+  type ValidationIssue,
 } from "@schmiedmayerlab/anvil-core";
 import {
   act,
@@ -85,6 +86,55 @@ const setup = () => {
   return { ...utils, store, tree, uidOf, row, errors };
 };
 
+it("localizes core Flow notes and preserves current host text with the same rule code", () => {
+  const store = createEditorStore(q);
+  const hostMessage = "Règle du serveur : vérifier le type de réponse.";
+  const hostStatus = "Règle du serveur : vérifier la référence.";
+  const issues: ValidationIssue[] = [
+    {
+      code: "anvil.enableWhen.answer-type",
+      severity: "error",
+      path: "Questionnaire.item[1].item[1].enableWhen[1]",
+      message: hostMessage,
+    },
+    {
+      code: "anvil.enableWhen.unknown-question",
+      severity: "error",
+      path: "Questionnaire.item[2].enableWhen[0].question",
+      message: hostStatus,
+      source: "anvil.core",
+    },
+  ];
+  const { getByRole } = render(
+    <AnvilEditor
+      store={store}
+      uiLocale="de-CH"
+      externalIssues={{ store, revision: store.getState().revision, issues }}
+    />,
+  );
+  fireEvent.click(getByRole("button", { name: "Ablauf" }));
+  const tree = within(getByRole("tree", { name: "Ablauf des Fragebogens" }));
+  const notes = (name: RegExp) =>
+    tree.getByRole("treeitem", { name }).querySelector(".anvil-flow-note");
+  const localMessage =
+    "Der Antworttyp des Vergleichs passt nicht zu dieser Frage.";
+  expect(
+    notes(/later = 3/)
+      ?.getAttribute("title")
+      ?.split("\n"),
+  ).toEqual(["Verweist auf ein späteres Element", localMessage, hostMessage]);
+  expect(notes(/gone = /)?.getAttribute("title")).toContain(hostStatus);
+
+  act(() => {
+    store.updateRoot((draft) => {
+      draft.title = "Changed";
+    });
+  });
+  expect(notes(/later = 3/)?.getAttribute("title")).toContain(localMessage);
+  expect(notes(/later = 3/)?.getAttribute("title")).not.toContain(hostMessage);
+  expect(notes(/gone = /)?.getAttribute("title")).not.toContain(hostStatus);
+});
+
 describe("flow panel", () => {
   it("lists every item and condition as a tree with a summary", () => {
     const { tree, getByRole, errors } = setup();
@@ -101,7 +151,7 @@ describe("flow panel", () => {
       "Boolean, Tried to quit?, linkId quit",
       "when packs ≥ 1",
       'or later = 3, Refers to a later item, "later" is a string question; comparing it with a Integer never matches',
-      "String, Ghost question, linkId ghost, never shown",
+      "String, Ghost question, linkId ghost, Unevaluated",
       "when gone = “x”, No item has this linkId",
       "String, Anything else?, linkId later, 1 condition depends on it",
     ]);
@@ -126,7 +176,7 @@ describe("flow panel", () => {
       flowTree.getAttribute("aria-describedby") ?? "",
     );
     expect(summary?.textContent).toBe(
-      "6 items, 4 conditions. 1 item can never be shown. 1 condition refers to no item. 1 condition refers to a later item.",
+      "6 items, 4 conditions. 1 item with unresolved conditions. 1 condition refers to no item. 1 condition refers to a later item.",
     );
     expect(errors).not.toHaveBeenCalled();
   });
@@ -176,7 +226,7 @@ describe("flow panel", () => {
     ).getAllByRole("treeitem");
     expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual([
       "Choice, linkId c, 1 condition depends on it",
-      "String, Odd linkId",
+      "String, Odd linkId, Unevaluated",
       "when c = (no answer), Questionnaire.item[1].enableWhen[0].answerCoding must be an object",
     ]);
     expect(errors).not.toHaveBeenCalled();
@@ -271,4 +321,78 @@ describe("flow panel", () => {
     act(() => store.load('{"resourceType":"Questionnaire","status":"draft"}'));
     expect(getByText("No items yet.")).toBeTruthy();
   });
+});
+
+it("shows the expression gate in the Flow tree", () => {
+  const store = createEditorStore({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      {
+        linkId: "adult-only",
+        type: "display",
+        extension: [
+          {
+            url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+            valueExpression: { language: "text/fhirpath", expression: "false" },
+          },
+        ],
+      },
+    ],
+  });
+  const { getByRole, getByText } = render(<AnvilEditor store={store} />);
+  fireEvent.click(getByRole("button", { name: "Flow" }));
+  const flow = within(getByRole("tree", { name: "Questionnaire flow" }));
+  const item = flow.getByRole("treeitem", { name: /enableWhenExpression/i });
+  expect(within(item).getByText("Expression").getAttribute("data-slot")).toBe(
+    "badge",
+  );
+  fireEvent.click(item);
+  expect(getByText("false", { selector: "code" })).toBeTruthy();
+});
+
+it("uses the independent UI locale for Preview controls and Flow diagnostics for an unresolved branch", () => {
+  const questionnaire: Questionnaire = {
+    resourceType: "Questionnaire",
+    status: "draft",
+    language: "ar",
+    title: "الفحص",
+    item: [
+      { linkId: "consent", type: "boolean", text: "الموافقة", required: true },
+      {
+        linkId: "gated",
+        type: "group",
+        text: "بوابة",
+        extension: [
+          {
+            url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+            valueExpression: { language: "text/fhirpath", expression: "false" },
+          },
+        ],
+        item: [{ linkId: "child", type: "string", text: "فرع" }],
+      },
+    ],
+  };
+  const source = JSON.stringify(questionnaire, null, 2);
+  const store = createEditorStore(source);
+  const { getByRole, getByText, queryByText } = render(
+    <AnvilEditor store={store} uiLocale="de-CH" />,
+  );
+  fireEvent.click(getByRole("button", { name: "Vorschau" }));
+  expect(getByRole("button", { name: "Antworten zurücksetzen" })).toBeTruthy();
+  expect(getByRole("radio", { name: "Ja" })).toBeTruthy();
+  expect(
+    getByText("الموافقة", { selector: "form label" }).closest("form")?.dir,
+  ).toBe("rtl");
+  expect(queryByText("فرع", { selector: "form label" })).toBeNull();
+  fireEvent.click(getByRole("tab", { name: "Ablauf" }));
+  const flow = within(getByRole("tree", { name: "Ablauf des Fragebogens" }));
+  expect(
+    flow.getByRole("treeitem", { name: /بوابة.*Unausgewertet/ }),
+  ).toBeTruthy();
+  fireEvent.click(flow.getByRole("treeitem", { name: /فرع.*Unausgewertet/ }));
+  expect(
+    getByText("Ein übergeordnetes Element verwendet enableWhenExpression."),
+  ).toBeTruthy();
+  expect(store.text()).toBe(source);
 });

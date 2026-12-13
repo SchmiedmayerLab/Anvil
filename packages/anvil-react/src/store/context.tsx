@@ -137,7 +137,11 @@ export interface ValidationResult {
   uidOf: Map<ValidationIssue, string>;
 }
 
-const ValidationContext = createContext<ValidationResult | null>(null);
+interface ValidationState extends ValidationResult {
+  coreIssues: ReadonlySet<ValidationIssue>;
+}
+
+const ValidationContext = createContext<ValidationState | null>(null);
 
 const NO_ISSUES: readonly ValidationIssue[] = [];
 
@@ -162,12 +166,12 @@ const ValidationProvider = ({ children }: { children: ReactNode }) => {
       }),
     [doc, registry],
   );
-  const value = useMemo<ValidationResult>(() => {
-    const resolvedExternal = external.map((issue) =>
-      issue.itemPath === undefined ?
-        { ...issue, ...withItemPath(issue.path) }
-      : issue,
-    );
+  const value = useMemo<ValidationState>(() => {
+    // Keep host findings distinct even if the host returns a local issue object.
+    const resolvedExternal = external.map((issue) => ({
+      ...issue,
+      ...(issue.itemPath === undefined ? withItemPath(issue.path) : {}),
+    }));
     const issues = [...local, ...resolvedExternal];
     const byUid = new Map<string, ValidationIssue[]>();
     const uidOf = new Map<ValidationIssue, string>();
@@ -185,16 +189,28 @@ const ValidationProvider = ({ children }: { children: ReactNode }) => {
       list.push(issue);
       byUid.set(item.uid, list);
     }
-    return { issues, counts: countIssues(issues), byUid, root, uidOf };
+    const coreIssues = new Set(
+      local.filter((issue) => issue.source === undefined),
+    );
+    return {
+      issues,
+      counts: countIssues(issues),
+      byUid,
+      root,
+      uidOf,
+      coreIssues,
+    };
   }, [doc, document, local, external]);
   return <ValidationContext value={value}>{children}</ValidationContext>;
 };
 
-export const useValidation = (): ValidationResult => {
+export const useValidationState = (): ValidationState => {
   const ctx = use(ValidationContext);
   if (!ctx) throw new Error("useValidation must be used inside <AnvilEditor>");
   return ctx;
 };
+
+export const useValidation = (): ValidationResult => useValidationState();
 
 /** Issues for one item, optionally only those whose path ends in a given element (e.g. "linkId"). */
 export const useItemIssues = (

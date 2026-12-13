@@ -91,7 +91,20 @@ Disabling the built-in JSON panel while it is open closes it and discards any un
 
 The built-in tabs are Preview, JSON, Flow and Issues, with the ids `preview`, `json`, `flow` and `issues`, so host panels need other ids.
 Flow lists every item in document order with its conditions, draws an edge from each referenced question to the condition, and marks conditions on missing or later items and items that it finds can never be shown.
+Flow marks dependency cycles and SDC `enableWhenExpression` gates, with their details shown when the item is selected.
 Selecting a row selects its item in the outline and the inspector.
+Preview offers questionnaire languages from the FHIR translations in titles, item labels, and inline answer options.
+It follows the store's selected language, falls back to the source text where a translation is missing, and applies the language's writing direction to the form.
+Preview renderers receive that language as the optional `locale` property.
+Switching languages preserves the source JSON and the preview answers.
+Preview lets authors add repeating groups and fill each group's answers independently.
+Nested questions under repeated answers keep their own values, and conditions read the nearest applicable question occurrence.
+Reordering default choices keeps each set of follow-up answers with its choice.
+Autocomplete distinguishes duplicate display labels by showing their answer details.
+The preview hides unevaluated branches by default.
+Pass `uiLocale` to `AnvilEditor` to choose the language of Preview controls and Flow diagnostics independently of the questionnaire.
+English and German are built in, with English as the fallback.
+Additional findings from host validators keep their supplied text.
 A host can render a side panel and select items through the store.
 
 ```tsx

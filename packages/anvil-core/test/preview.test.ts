@@ -12,9 +12,12 @@ import {
   fromQuestionnaire,
   initialAnswerMap,
   initialAnswers,
+  previewEnablement,
+  validateQuestionnaire,
   type PreviewAnswer,
   type Questionnaire,
   type QuestionnaireEnableWhen,
+  type QuestionnaireItem,
 } from "../src";
 import sample from "./fixtures/sample.json";
 import { at } from "./helpers";
@@ -51,7 +54,7 @@ describe("enableWhen evaluation", () => {
         { question: "n", operator: "=", answerDecimal: 5 },
         answers,
       ),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       evaluateCondition(
         { question: "n", operator: "exists", answerBoolean: true },
@@ -69,10 +72,10 @@ describe("enableWhen evaluation", () => {
         { question: "x", operator: "!=", answerInteger: 1 },
         answers,
       ),
-    ).toBe(false);
+    ).toBe(true);
   });
 
-  it("orders numbers, quantities and text, and treats unrelated values as unequal", () => {
+  it("orders comparable numbers, quantities and dates", () => {
     const holds = (
       answer: PreviewAnswer,
       operator: QuestionnaireEnableWhen["operator"],
@@ -89,7 +92,9 @@ describe("enableWhen evaluation", () => {
     expect(holds(decimal, ">=", { answerDecimal: 3 })).toBe(false);
 
     const quantity = { type: "Quantity", value: { value: 70, code: "kg" } };
-    expect(holds(quantity, ">", { answerQuantity: { value: 60 } })).toBe(true);
+    expect(
+      holds(quantity, ">", { answerQuantity: { value: 60, code: "kg" } }),
+    ).toBe(true);
     expect(holds(quantity, "<=", { answerQuantity: { value: 60 } })).toBe(
       false,
     );
@@ -117,7 +122,7 @@ describe("enableWhen evaluation", () => {
         answerDecimal: 1,
       }),
     ).toBe(false);
-    // A condition without an answer value only works with "exists".
+    // A condition must supply an answer value.
     expect(holds(decimal, "=", {})).toBe(false);
   });
 
@@ -221,4 +226,300 @@ describe("enableWhen evaluation", () => {
       ["name", [{ type: "String", value: "Ada" }]],
     ]);
   });
+});
+
+it("keeps cyclic items hidden even when their defaults satisfy each other", () => {
+  const items = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: ["left", "right"].map((linkId) => ({
+      linkId,
+      type: "boolean",
+      initial: [{ valueBoolean: true }],
+      enableWhen: [
+        {
+          question: linkId === "left" ? "right" : "left",
+          operator: "=",
+          answerBoolean: true,
+        },
+      ],
+    })),
+  }).items;
+  expect(computeEnabled(items, initialAnswerMap(items)).size).toBe(0);
+  expect([
+    ...previewEnablement(items, initialAnswerMap(items)).values(),
+  ]).toEqual(["notEvaluated", "notEvaluated"]);
+});
+
+it("propagates hidden answers through chains longer than twenty items", () => {
+  const items = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: Array.from({ length: 25 }, (_, index) => ({
+      linkId: `q-${index}`,
+      type: "boolean",
+      initial: [{ valueBoolean: true }],
+      enableWhen: [
+        { question: `q-${index - 1}`, operator: "=", answerBoolean: true },
+      ],
+    })),
+  }).items;
+  expect(computeEnabled(items, initialAnswerMap(items)).size).toBe(0);
+});
+
+it("reports local findings on a cycle and an expression after validation", () => {
+  const issues = validateQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      {
+        linkId: "self",
+        type: "boolean",
+        enableWhen: [
+          { question: "self", operator: "exists", answerBoolean: true },
+        ],
+      },
+      {
+        linkId: "expression",
+        type: "display",
+        extension: [
+          {
+            url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+            valueExpression: { language: "text/fhirpath", expression: "false" },
+          },
+        ],
+      },
+    ],
+  });
+  expect(issues).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        path: "Questionnaire.item[0]",
+        code: "anvil.enableWhen.dependency-cycle",
+      }),
+      expect.objectContaining({
+        path: "Questionnaire.item[1]",
+        code: "anvil.enableWhen.expression-unevaluated",
+      }),
+    ]),
+  );
+});
+
+it("preserves uncertainty in broken conditions and resolves decisive all and any results", () => {
+  const broken = {
+    question: "missing",
+    operator: "exists",
+    answerBoolean: false,
+  } as const;
+  const answered = {
+    question: "known",
+    operator: "=",
+    answerBoolean: true,
+  } as const;
+  const items = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      { linkId: "known", type: "boolean" },
+      { linkId: "broken", type: "display", enableWhen: [broken] },
+      { linkId: "noMode", type: "display", enableWhen: [answered, answered] },
+      {
+        linkId: "any",
+        type: "display",
+        enableBehavior: "any",
+        enableWhen: [answered, broken],
+      },
+      {
+        linkId: "all",
+        type: "display",
+        enableBehavior: "all",
+        enableWhen: [answered, broken],
+      },
+      {
+        linkId: "different",
+        type: "display",
+        enableWhen: [{ ...answered, operator: "!=" }],
+      },
+    ],
+  }).items;
+  const states = (answers: Map<string, PreviewAnswer[]>) => [
+    ...previewEnablement(items, answers).values(),
+  ];
+  expect(states(new Map())).toEqual([
+    "enabled",
+    "notEvaluated",
+    "notEvaluated",
+    "notEvaluated",
+    "disabled",
+    "enabled",
+  ]);
+  expect(
+    states(new Map([["known", [{ type: "Boolean", value: true }]]])),
+  ).toEqual([
+    "enabled",
+    "notEvaluated",
+    "notEvaluated",
+    "enabled",
+    "notEvaluated",
+    "disabled",
+  ]);
+});
+
+it("compares temporal precision and quantity units without guessing", () => {
+  const cases: Array<
+    [PreviewAnswer, QuestionnaireEnableWhen, QuestionnaireItem["type"], string]
+  > = [
+    [
+      { type: "Date", value: "2020" },
+      { question: "q", operator: "<", answerDate: "2020-05-01" },
+      "date",
+      "notEvaluated",
+    ],
+    [
+      { type: "DateTime", value: "2024-03-01T12:00:00.1234Z" },
+      {
+        question: "q",
+        operator: ">",
+        answerDateTime: "2024-03-01T13:00:00.1233+01:00",
+      },
+      "dateTime",
+      "enabled",
+    ],
+    [
+      { type: "Quantity", value: { value: 80, code: "kg" } },
+      {
+        question: "q",
+        operator: ">",
+        answerQuantity: { value: 60, code: "lb" },
+      },
+      "quantity",
+      "notEvaluated",
+    ],
+    [
+      { type: "Coding", value: { system: "s", code: "red" } },
+      { question: "q", operator: "=", answerCoding: { code: "red" } },
+      "choice",
+      "disabled",
+    ],
+  ];
+  for (const [answer, condition, type, expected] of cases) {
+    const items = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        { linkId: "q", type },
+        { linkId: "target", type: "display", enableWhen: [condition] },
+      ],
+    }).items;
+    expect(
+      previewEnablement(items, new Map([["q", [answer]]])).get(
+        at(items, 1).uid,
+      ),
+    ).toBe(expected);
+  }
+});
+
+it.each([
+  ["12:59:59.9", "<", "12:59:60", "enabled"],
+  ["12:59:60", "<", "13:00:00", "enabled"],
+  ["13:00:00", "<", "12:59:60", "disabled"],
+  ["12:59:60", "=", "13:00:00", "disabled"],
+  ["12:59:60", "=", "12:59:60", "enabled"],
+  ["12:59:60.0", "<", "13:00:00", "notEvaluated"],
+  ["12:59:59", "<", "12:59:60.0", "notEvaluated"],
+  ["11:30:00.0", "<", "11:30:00", "notEvaluated"],
+  ["11:30:00", "=", "11:30:00.0", "notEvaluated"],
+  ["11:30:00.1", "!=", "11:30:00.10", "notEvaluated"],
+  ["11:30:00.19", "<", "11:30:00.2", "enabled"],
+  ["11:30:00.0", "=", "11:30:00.0", "enabled"],
+] as const)(
+  "evaluates time %s %s %s as %s",
+  (value, operator, bound, state) => {
+    const items = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        { linkId: "time", type: "time" },
+        {
+          linkId: "branch",
+          type: "display",
+          enableWhen: [{ question: "time", operator, answerTime: bound }],
+        },
+      ],
+    }).items;
+    const answers = new Map<string, PreviewAnswer[]>([
+      ["time", [{ type: "Time", value }]],
+    ]);
+    expect(previewEnablement(items, answers).get(at(items, 1).uid)).toBe(state);
+  },
+);
+
+it.each([
+  ["2026-06-30T23:59:60Z", "<", "2026-07-01T01:00:00+01:00", "enabled"],
+  ["2026-06-30T23:59:60Z", "=", "2026-07-01T00:59:60+01:00", "enabled"],
+  ["2026-06-30T11:30:00.0Z", "=", "2026-06-30T12:30:00+01:00", "notEvaluated"],
+  ["2026-06-30", "<", "2026-07-01T00:00:00Z", "notEvaluated"],
+] as const)(
+  "evaluates dateTime %s %s %s as %s",
+  (value, operator, bound, state) => {
+    const items = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        { linkId: "time", type: "dateTime" },
+        {
+          linkId: "branch",
+          type: "display",
+          enableWhen: [{ question: "time", operator, answerDateTime: bound }],
+        },
+      ],
+    }).items;
+    const answers = new Map<string, PreviewAnswer[]>([
+      ["time", [{ type: "DateTime", value }]],
+    ]);
+    expect(previewEnablement(items, answers).get(at(items, 1).uid)).toBe(state);
+  },
+);
+
+it("leaves occurrence-dependent references unresolved without flattening repeated answers", () => {
+  const items = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      {
+        linkId: "visits",
+        type: "group",
+        repeats: true,
+        item: [{ linkId: "score", type: "integer" }],
+      },
+      {
+        linkId: "notice",
+        type: "display",
+        enableWhen: [{ question: "score", operator: ">", answerInteger: 2 }],
+      },
+      { linkId: "choices", type: "choice", repeats: true },
+      {
+        linkId: "anyChoice",
+        type: "display",
+        enableWhen: [
+          { question: "choices", operator: "exists", answerBoolean: true },
+        ],
+      },
+    ],
+  }).items;
+  const states = previewEnablement(
+    items,
+    new Map([
+      ["score", [{ type: "Integer", value: 3 }]],
+      [
+        "choices",
+        [
+          { type: "Coding", value: { code: "red" } },
+          { type: "Coding", value: { code: "blue" } },
+        ],
+      ],
+    ]),
+  );
+  expect(states.get(at(items, 1).uid)).toBe("notEvaluated");
+  expect(states.get(at(items, 3).uid)).toBe("enabled");
 });

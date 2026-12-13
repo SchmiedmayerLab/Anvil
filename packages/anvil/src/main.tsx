@@ -17,6 +17,6 @@ if (!container) throw new Error("The page has no #root element");
 
 createRoot(container).render(
   <StrictMode>
-    <App />
+    <App uiLocale={navigator.language} />
   </StrictMode>,
 );
