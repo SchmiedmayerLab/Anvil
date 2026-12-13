@@ -15,6 +15,7 @@ import {
   type EditorDocument,
   formatValue,
   getChoice,
+  isValidPreviewTemporalValue,
   type ItemData,
   type PreviewAnswer,
   resolveValueSet,
@@ -22,6 +23,7 @@ import {
   valueSetCodings,
 } from "@schmiedmayerlab/anvil-core";
 import { X } from "lucide-react";
+import { createContext, use } from "react";
 import { type PreviewItemProps } from "../plugins/types";
 import { cx } from "../ui/controls";
 import { uiText, useUi, type UiText } from "../ui/locale";
@@ -30,6 +32,8 @@ import { previewText } from "./language";
 import { QuantityInput } from "./QuantityInput";
 
 export type { OptionEntry } from "./Autocomplete";
+
+export const PreviewLabelContext = createContext<string | undefined>(undefined);
 
 /**
  * The answer options of an item as selectable entries. Without options, the codes of
@@ -114,6 +118,7 @@ export const ChoiceControl = ({
   locale,
 }: ChoiceControlProps) => {
   const { locale: uiLocale, t } = useUi();
+  const labelledBy = use(PreviewLabelContext);
   const entries = optionEntries(item, document, locale, t);
   const multiple = item.repeats === true;
   const effective = mode ?? (multiple ? "checkbox" : "radio");
@@ -206,6 +211,7 @@ export const ChoiceControl = ({
         )}
         role={kind === "radio" ? "radiogroup" : "group"}
         id={inputId}
+        aria-labelledby={labelledBy}
       >
         {entries.map((entry) => (
           <label key={entry.key} className="anvil-pv-option">
@@ -249,6 +255,47 @@ export const ChoiceControl = ({
   );
 };
 
+const TemporalInput = ({
+  type,
+  value,
+  onChange,
+  inputId,
+  disabled,
+}: {
+  type: "Time" | "DateTime";
+  value: string;
+  onChange: (value: string) => void;
+  inputId: string;
+  disabled: boolean;
+}) => {
+  const labelledBy = use(PreviewLabelContext);
+  const { locale, t } = useUi();
+  const invalid = value !== "" && !isValidPreviewTemporalValue(type, value);
+  const hintId = inputId + "-format";
+  return (
+    <div>
+      <input
+        id={inputId}
+        aria-labelledby={labelledBy}
+        disabled={disabled}
+        className="anvil-pv-input"
+        type="text"
+        dir="ltr"
+        spellCheck={false}
+        autoComplete="off"
+        aria-describedby={hintId}
+        aria-invalid={invalid || undefined}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <div className="anvil-pv-note" id={hintId} lang={locale}>
+        {t(type === "Time" ? "previewTimeFormat" : "previewDateTimeFormat")}
+        {invalid && <> {t("previewInvalidTemporal")}</>}
+      </div>
+    </div>
+  );
+};
+
 /** One input for one value of a simple type. */
 const SingleInput = ({
   item,
@@ -267,6 +314,8 @@ const SingleInput = ({
   document: EditorDocument;
   locale?: Intl.Locale;
 }) => {
+  const labelledBy = use(PreviewLabelContext);
+  const field = { id: inputId, "aria-labelledby": labelledBy, disabled };
   const v = answer?.value;
   const text = (type: string) => (value: string) =>
     onChange(value === "" ? undefined : { type, value });
@@ -276,11 +325,10 @@ const SingleInput = ({
       const type = item.type === "integer" ? "Integer" : "Decimal";
       return (
         <input
-          id={inputId}
+          {...field}
           className="anvil-pv-input anvil-pv-narrow"
           type="number"
           step={item.type === "integer" ? 1 : "any"}
-          disabled={disabled}
           value={typeof v === "number" ? v : ""}
           onChange={(event) =>
             onChange(
@@ -295,44 +343,32 @@ const SingleInput = ({
     case "date":
       return (
         <input
-          id={inputId}
+          {...field}
           className="anvil-pv-input anvil-pv-narrow"
           type="date"
-          disabled={disabled}
           value={typeof v === "string" ? v : ""}
           onChange={(event) => text("Date")(event.target.value)}
         />
       );
     case "dateTime":
+    case "time": {
+      const type = item.type === "time" ? "Time" : "DateTime";
       return (
-        <input
-          id={inputId}
-          className="anvil-pv-input anvil-pv-narrow"
-          type="datetime-local"
-          disabled={disabled}
-          value={typeof v === "string" ? v.slice(0, 16) : ""}
-          onChange={(event) => text("DateTime")(event.target.value)}
-        />
-      );
-    case "time":
-      return (
-        <input
-          id={inputId}
-          className="anvil-pv-input anvil-pv-narrow"
-          type="time"
-          step={1}
-          disabled={disabled}
+        <TemporalInput
+          type={type}
           value={typeof v === "string" ? v : ""}
-          onChange={(event) => text("Time")(event.target.value)}
+          onChange={text(type)}
+          inputId={inputId}
+          disabled={disabled}
         />
       );
+    }
     case "text":
       return (
         <textarea
-          id={inputId}
+          {...field}
           className="anvil-pv-input"
           rows={3}
-          disabled={disabled}
           maxLength={item.maxLength}
           value={typeof v === "string" ? v : ""}
           onChange={(event) => text("String")(event.target.value)}
@@ -341,10 +377,9 @@ const SingleInput = ({
     case "url":
       return (
         <input
-          id={inputId}
+          {...field}
           className="anvil-pv-input"
           type="url"
-          disabled={disabled}
           value={typeof v === "string" ? v : ""}
           onChange={(event) => text("Uri")(event.target.value)}
         />
@@ -352,10 +387,9 @@ const SingleInput = ({
     case "reference":
       return (
         <input
-          id={inputId}
+          {...field}
           className="anvil-pv-input"
           placeholder="ResourceType/id"
-          disabled={disabled}
           value={(v as { reference?: string } | undefined)?.reference ?? ""}
           onChange={(event) =>
             onChange(
@@ -369,10 +403,9 @@ const SingleInput = ({
     case "attachment":
       return (
         <input
-          id={inputId}
+          {...field}
           className="anvil-pv-input"
           type="file"
-          disabled={disabled}
           onChange={(event) => {
             const file = event.target.files?.[0];
             onChange(
@@ -397,6 +430,7 @@ const SingleInput = ({
           answer={answer}
           onChange={onChange}
           inputId={inputId}
+          labelledBy={labelledBy}
           disabled={disabled}
           document={document}
           locale={locale}
@@ -405,9 +439,8 @@ const SingleInput = ({
     default:
       return (
         <input
-          id={inputId}
+          {...field}
           className="anvil-pv-input"
-          disabled={disabled}
           maxLength={item.maxLength}
           value={typeof v === "string" ? v : ""}
           onChange={(event) => text("String")(event.target.value)}
@@ -424,12 +457,14 @@ export const BooleanControl = ({
   disabled,
 }: PreviewItemProps) => {
   const { locale: uiLocale, t } = useUi();
+  const labelledBy = use(PreviewLabelContext);
   const value = answers[0]?.value;
   return (
     <div
       className="anvil-pv-options anvil-pv-horizontal"
       role="radiogroup"
       id={inputId}
+      aria-labelledby={labelledBy}
     >
       {[true, false].map((b) => (
         <label key={String(b)} className="anvil-pv-option">
@@ -467,6 +502,7 @@ const preserveAnswerKey = (
 /** The default control for an item, by type. Handles `repeats` for non-choice types. */
 export const DefaultControl = (props: PreviewItemProps) => {
   const { locale: uiLocale, t } = useUi();
+  const labelId = use(PreviewLabelContext);
   const { item, answers, setAnswers, inputId, disabled } = props;
   if (item.type === "display" || item.type === "group") return null;
   if (item.type === "boolean" && !item.repeats)
@@ -498,6 +534,9 @@ export const DefaultControl = (props: PreviewItemProps) => {
     <div className="anvil-pv-repeats">
       {rows.map((answer: AnswerWithOrigin | undefined, i) => {
         const id = i === 0 ? inputId : `${inputId}-${i}`;
+        const ordinalId = `${id}-ordinal`;
+        const labelledBy = labelId ? `${labelId} ${ordinalId}` : ordinalId;
+        const removeLabelId = `${id}-remove-label`;
         const change = (a: PreviewAnswer | undefined) => {
           const next = [...rows];
           next[i] = a && preserveAnswerKey(a, answer);
@@ -505,32 +544,41 @@ export const DefaultControl = (props: PreviewItemProps) => {
         };
         return (
           <div key={i} className="anvil-pv-repeat">
-            {item.type === "boolean" ?
-              <BooleanControl
-                {...props}
-                answers={answer ? [answer] : []}
-                inputId={id}
-                setAnswers={(values) => change(values[0])}
-              />
-            : <SingleInput
-                item={item}
-                document={props.document}
-                locale={props.locale}
-                answer={answer}
-                inputId={id}
-                disabled={disabled}
-                onChange={change}
-              />
-            }
+            <span hidden id={ordinalId} lang={uiLocale}>
+              {t("answerInstance", { number: i + 1 })}
+            </span>
+            <PreviewLabelContext value={labelledBy}>
+              {item.type === "boolean" ?
+                <BooleanControl
+                  {...props}
+                  answers={answer ? [answer] : []}
+                  inputId={id}
+                  setAnswers={(values) => change(values[0])}
+                />
+              : <SingleInput
+                  item={item}
+                  document={props.document}
+                  locale={props.locale}
+                  answer={answer}
+                  inputId={id}
+                  disabled={disabled}
+                  onChange={change}
+                />
+              }
+            </PreviewLabelContext>
             {answer && (
               <button
                 type="button"
                 className="anvil-pv-clear"
                 lang={uiLocale}
-                aria-label={t("removeAnswer")}
+                aria-labelledby={`${removeLabelId} ${labelledBy}`}
+                disabled={disabled}
                 onClick={() => setAnswers(answers.filter((_, j) => j !== i))}
               >
-                <X size={14} />
+                <span hidden id={removeLabelId} lang={uiLocale}>
+                  {t("removeAnswer")}
+                </span>
+                <X size={14} aria-hidden="true" />
               </button>
             )}
           </div>

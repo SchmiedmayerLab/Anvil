@@ -17,13 +17,17 @@ import type {
   QuestionnaireEnableWhen,
   ValueType,
 } from "../fhir/types";
-import { valuesEqual } from "../fhir/values";
+import { FHIR_PATTERNS, valuesEqual } from "../fhir/values";
 import { isObject } from "../json";
 import type { PreviewAnswer } from "../plugins/types";
 
 type Truth = boolean | undefined;
 
-const temporalTypes = new Set(["Date", "DateTime", "Time"]);
+const temporalPatterns: ReadonlyMap<string, RegExp> = new Map([
+  ["Date", FHIR_PATTERNS.date],
+  ["DateTime", FHIR_PATTERNS.dateTime],
+  ["Time", FHIR_PATTERNS.time],
+]);
 const numeric = (type: string) => type === "Integer" || type === "Decimal";
 const finite = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
@@ -42,8 +46,6 @@ const order = <T extends number | string>(a: T, b: T): number => {
 };
 
 const datePart = (value: string): string | undefined => {
-  if (!/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(value) || value.startsWith("0000"))
-    return;
   const full = value + "-01-01".slice(0, 10 - value.length);
   const date = new Date(full + "T00:00:00Z");
   if (
@@ -82,7 +84,12 @@ const zoneOffset = (zone: string): number | undefined => {
 };
 
 const temporal = (type: string, value: unknown): Temporal | undefined => {
-  if (typeof value !== "string") return;
+  if (
+    typeof value !== "string" ||
+    value !== value.trim() ||
+    !temporalPatterns.get(type)?.test(value)
+  )
+    return;
   if (type === "Time") return clock(value);
   const [rawDate = "", rawTime, extra] = value.split("T");
   const date = datePart(rawDate);
@@ -99,6 +106,12 @@ const temporal = (type: string, value: unknown): Temporal | undefined => {
     seconds: Date.parse(date + "T00:00:00Z") / 1000 + time.seconds - offset,
   };
 };
+
+/** Whether a temporal value is valid for Preview comparisons at its stated precision. */
+export const isValidPreviewTemporalValue = (
+  type: "Date" | "DateTime" | "Time",
+  value: unknown,
+): boolean => temporal(type, value) !== undefined;
 
 const temporalOrder = (a: Temporal, b: Temporal): number | undefined => {
   if ("date" in a || "date" in b) {
@@ -135,7 +148,7 @@ const validValue = ({ type, value }: PreviewAnswer): boolean => {
       value <= 2147483647
     );
   if (type === "Decimal") return finite(value);
-  if (temporalTypes.has(type)) return temporal(type, value) !== undefined;
+  if (temporalPatterns.has(type)) return temporal(type, value) !== undefined;
   if (!isObject(value)) return false;
   if (type === "Coding") return optionalStrings(value, ["system", "code"]);
   if (type === "Reference") return optionalStrings(value, ["reference"]);
@@ -249,10 +262,8 @@ const compareAnswer = (
     finite(expected.value)
   )
     return satisfies(operator, order(answer.value, expected.value));
-  const a =
-    temporalTypes.has(answer.type) && temporal(answer.type, answer.value);
-  const b =
-    temporalTypes.has(expected.type) && temporal(expected.type, expected.value);
+  const a = temporal(answer.type, answer.value);
+  const b = temporal(expected.type, expected.value);
   if (a && b && answer.type === expected.type) {
     const comparison = temporalOrder(a, b);
     return comparison === undefined ? undefined : (

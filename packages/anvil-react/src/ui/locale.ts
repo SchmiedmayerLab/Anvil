@@ -16,6 +16,11 @@ const en = {
   source: "Source language",
   hidden: "Show hidden by conditions",
   reset: "Reset answers",
+  previewTimeFormat: "Use HH:mm:ss, with optional fractional seconds.",
+  previewDateTimeFormat:
+    "Enter a date, or a date and time with seconds and a time zone, for example 2026-07-01T01:00:00+01:00.",
+  previewInvalidTemporal:
+    "Complete or correct the value to use it in conditions.",
   addGroup: "Add another group",
   removeGroup: "Remove group {number}",
   groupInstance: "({number})",
@@ -102,6 +107,12 @@ const de: typeof en = {
   source: "Originalsprache",
   hidden: "Durch Bedingungen ausgeblendete Elemente anzeigen",
   reset: "Antworten zurücksetzen",
+  previewTimeFormat:
+    "Verwenden Sie HH:mm:ss mit optionalen Sekundenbruchteilen.",
+  previewDateTimeFormat:
+    "Geben Sie ein Datum ein. Ergänzen Sie eine Uhrzeit mit Sekunden und Zeitzone, zum Beispiel 2026-07-01T01:00:00+01:00.",
+  previewInvalidTemporal:
+    "Vervollständigen oder korrigieren Sie den Wert, damit er in Bedingungen verwendet wird.",
   addGroup: "Weitere Gruppe hinzufügen",
   removeGroup: "Gruppe {number} entfernen",
   groupInstance: "({number})",
