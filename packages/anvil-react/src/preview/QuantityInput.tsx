@@ -16,9 +16,9 @@ import {
   hasUnits,
   isObject,
   UNIT_VALUE_SET_URL,
+  unitChoiceIndex,
   unitChoices,
   unitLabel,
-  valuesEqual,
 } from "@schmiedmayerlab/anvil-core";
 import { useState } from "react";
 import { useUi } from "../ui/locale";
@@ -50,12 +50,8 @@ export const QuantityInput = ({
   const { unit, ...other } = quantity;
   delete other.code;
   delete other.system;
-  const answered = units.findIndex((choice) =>
-    valuesEqual("Coding", choice, quantity),
-  );
-  const pending = units.findIndex((choice) =>
-    valuesEqual("Coding", choice, picked),
-  );
+  const answered = unitChoiceIndex(units, quantity);
+  const pending = unitChoiceIndex(units, picked);
   if (quantity.value !== undefined && picked) setPicked(undefined);
   const preferred = pending >= 0 ? pending : answered;
   const selected =

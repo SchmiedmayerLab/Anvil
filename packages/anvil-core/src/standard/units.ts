@@ -7,9 +7,15 @@
 //
 
 import { type EditorDocument, type ItemData } from "../document/model";
-import { getExtension, getExtensionValue } from "../fhir/extensions";
+import { getExtension, getExtensions } from "../fhir/extensions";
 import { type Coding, type Extension, type Quantity } from "../fhir/types";
-import { resolveValueSet, valueSetCodings } from "../fhir/valueSets";
+import { valuesEqual } from "../fhir/values";
+import {
+  resolveValueSet,
+  type ValueSet,
+  type ValueSetInclude,
+  valueSetCodings,
+} from "../fhir/valueSets";
 import { isObject } from "../json";
 import {
   itemIssue,
@@ -86,27 +92,100 @@ export const hasUnits = (item: ItemData): boolean =>
   unitOptionIndices(item).length > 0 ||
   getExtension(item, UNIT_VALUE_SET_URL) !== undefined;
 
-/** The fixed unit, inline unit options, or the explicit codes of a contained unit value set. */
+const validUnitCoding = (coding: Coding | undefined): coding is Coding =>
+  typeof coding?.code === "string" &&
+  coding.code.length > 0 &&
+  (coding.system === undefined ||
+    (typeof coding.system === "string" && coding.system.length > 0));
+
+const explicitUnitClauses = (clauses: unknown): clauses is ValueSetInclude[] =>
+  Array.isArray(clauses) &&
+  clauses.every(
+    (clause: unknown) =>
+      isObject<ValueSetInclude>(clause) &&
+      typeof clause.system === "string" &&
+      clause.system.length > 0 &&
+      clause.version === undefined &&
+      (clause.filter === undefined ||
+        (Array.isArray(clause.filter) && clause.filter.length === 0)) &&
+      (clause.valueSet === undefined ||
+        (Array.isArray(clause.valueSet) && clause.valueSet.length === 0)) &&
+      Array.isArray(clause.concept) &&
+      clause.concept.length > 0 &&
+      clause.concept.every(
+        (concept) =>
+          isObject(concept) &&
+          typeof concept.code === "string" &&
+          concept.code.length > 0,
+      ),
+  );
+
+const containedUnitChoices = (valueSet: ValueSet): Coding[] => {
+  if (valueSet.compose === undefined) {
+    const expansion = valueSet.expansion;
+    if (!isObject(expansion)) return [];
+    const { contains, offset, total } = expansion;
+    if (
+      !Array.isArray(contains) ||
+      (offset !== undefined && offset !== 0) ||
+      (total !== undefined && total !== contains.length) ||
+      !contains.every(
+        (entry) =>
+          isObject(entry) &&
+          entry.system &&
+          validUnitCoding(entry) &&
+          entry.abstract !== true &&
+          entry.inactive !== true &&
+          entry.contains === undefined,
+      )
+    )
+      return [];
+    return valueSetCodings(valueSet);
+  }
+  if (!isObject(valueSet.compose)) return [];
+  const { include, exclude = [] } = valueSet.compose;
+  if (
+    !explicitUnitClauses(include) ||
+    !include.length ||
+    !explicitUnitClauses(exclude)
+  )
+    return [];
+  return valueSetCodings(valueSet).filter(
+    (choice) =>
+      !exclude.some(
+        (clause) =>
+          clause.system === choice.system &&
+          clause.concept?.some((concept) => concept.code === choice.code),
+      ),
+  );
+};
+
+/** Resolve a single unit declaration. Unsupported or conflicting declarations have no choices. */
 export const unitChoices = (
   item: ItemData,
   document?: EditorDocument,
 ): Coding[] => {
-  const fixed = getExtension(item, UNIT_URL);
-  if (fixed) {
-    const coding = unitCoding(fixed);
-    return coding?.code ? [coding] : [];
+  const fixed = getExtensions(item, UNIT_URL);
+  const inline = unitOptions(item);
+  const sets = getExtensions(item, UNIT_VALUE_SET_URL);
+  if (fixed.length + sets.length + Number(inline.length > 0) !== 1) return [];
+  if (fixed[0]) {
+    const coding = unitCoding(fixed[0]);
+    return validUnitCoding(coding) ? [coding] : [];
   }
-  const options = unitOptions(item).flatMap(({ ext }) => {
-    const c = unitCoding(ext);
-    return c?.code ? [c] : [];
-  });
-  if (options.length > 0 || !document) return options;
-  const vs = resolveValueSet(
-    document.root,
-    getExtensionValue<string>(item, UNIT_VALUE_SET_URL, "Canonical"),
-  );
-  return vs ? valueSetCodings(vs) : [];
+  if (inline.length)
+    return inline.map(({ ext }) => unitCoding(ext)).filter(validUnitCoding);
+  const set =
+    document && resolveValueSet(document.root, sets[0]?.valueCanonical);
+  return set ? containedUnitChoices(set) : [];
 };
+
+/** A declared unit must match the same Coding used by the control. */
+export const unitChoiceIndex = (
+  choices: readonly Coding[],
+  value: unknown,
+): number =>
+  choices.findIndex((choice) => valuesEqual("Coding", choice, value));
 
 export const unitLabel = (c: Coding): string => {
   if (c.display) return c.display;

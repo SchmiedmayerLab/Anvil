@@ -225,11 +225,10 @@ const evaluateOccurrences = (
         uid,
         positions.get(uid) ?? [],
       );
-      const source =
-        sourceIndex === undefined ? undefined : (
-          entries[sourceIndex]?.occurrence
-        );
-      if (!source) return undefined;
+      const sourceEntry =
+        sourceIndex === undefined ? undefined : entries[sourceIndex];
+      if (!sourceEntry) return undefined;
+      const { occurrence: source, activeAnswers } = sourceEntry;
       // The legacy linkId map cannot distinguish answers under repeated containers.
       if (
         flatAnswers &&
@@ -245,11 +244,12 @@ const evaluateOccurrences = (
         return undefined;
       return {
         source,
+        activeAnswers,
         withoutAnswer: compareAnswers(condition.operator, rule.expected, []),
         withAnswer: compareAnswers(
           condition.operator,
           rule.expected,
-          source.answers,
+          activeAnswers,
         ),
       };
     }),
@@ -312,12 +312,14 @@ const evaluateOccurrences = (
       (outcome, condition): PreviewOccurrenceCondition => {
         if (cyclic.has(occurrence.item.uid))
           return { state: "notEvaluated", answers: [] };
-        const source = rules[index]?.[condition]?.source;
+        const rule = rules[index]?.[condition];
+        const source = rule?.source;
         const resolved = outcome ? "met" : "notMet";
         return {
           state: outcome === undefined ? "notEvaluated" : resolved,
           source: source && { path: source.path, instance: source.instance },
-          answers: source && source.state !== "disabled" ? source.answers : [],
+          answers:
+            rule && rule.source.state !== "disabled" ? rule.activeAnswers : [],
         };
       },
     );

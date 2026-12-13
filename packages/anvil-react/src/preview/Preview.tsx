@@ -9,6 +9,7 @@
 import {
   allowedInitialTypes,
   enableExpression,
+  hasUnits,
   type EditorDocument,
   newUid,
   previewOccurrences,
@@ -17,9 +18,12 @@ import {
   isObject,
   objectsOf,
   type QuestionnaireAnswerOption,
+  type Quantity,
   type ItemData,
   type PreviewAnswer,
   resolveValueSet,
+  unitChoiceIndex,
+  unitChoices,
   valuesEqual,
   walkItems,
 } from "@schmiedmayerlab/anvil-core";
@@ -322,8 +326,11 @@ export const Preview = () => {
   const { roots, nextOverrides, nextGroups, nextDefaults, hasExpressions } =
     useMemo(() => {
       const nextDefaults = new Map<string, readonly DefaultAnswer[]>();
+      const declaredUnits = new Map<string, ReturnType<typeof unitChoices>>();
       let hasExpressions = false;
       walkItems(doc.items, ({ uid, data }) => {
+        if (data.type === "quantity" && hasUnits(data))
+          declaredUnits.set(uid, unitChoices(data, doc));
         if (enableExpression(data)) hasExpressions = true;
         const entries = identifyDefaults(
           initialAnswerEntries(data),
@@ -338,6 +345,17 @@ export const Preview = () => {
           const saved = groups.get(key);
           if (saved) nextGroups.set(key, saved);
           return saved;
+        },
+        isAnswerActive: ({ item }, answer) => {
+          const units = declaredUnits.get(item.uid);
+          if (!units) return true;
+          const value = answer.value;
+          return (
+            answer.type === "Quantity" &&
+            isObject<Quantity>(value) &&
+            Number.isFinite(value.value) &&
+            unitChoiceIndex(units, value) >= 0
+          );
         },
         answers: ({ item, key }) => {
           const saved = overrides.get(key);

@@ -9,6 +9,7 @@
 import {
   createEditorStore,
   evaluateCondition,
+  findItem,
   ITEM_CONTROL_SYSTEM,
   STANDARD_EXTENSIONS,
   UCUM_SYSTEM,
@@ -869,6 +870,71 @@ describe("preview inputs", () => {
     change(select, "0");
     expect(shown("matches")).toBe(true);
     expect(input("q").disabled).toBe(false);
+  });
+
+  it("keeps blocked authored and stored quantities out of active enableWhen evidence", () => {
+    const unit = (code: string) => ({
+      url: UNIT_OPTION_URL,
+      valueCoding: { system: UCUM_SYSTEM, code },
+    });
+    const numeric = { value: 5, system: UCUM_SYSTEM, code: "kg", unit: "kg" };
+    const { store, uid, input, change, shown, item } = preview([
+      {
+        linkId: "external",
+        type: "quantity",
+        extension: [
+          { url: UNIT_VALUE_SET_URL, valueCanonical: "urn:external" },
+        ],
+        initial: [{ valueQuantity: numeric }],
+      },
+      { linkId: "local", type: "quantity", extension: [unit("kg")] },
+      ...["external", "local"].flatMap((question) => [
+        shownWhen(`${question}-exists`, {
+          question,
+          operator: "exists",
+          answerBoolean: true,
+        }),
+        shownWhen(`${question}-equals`, {
+          question,
+          operator: "=",
+          answerQuantity: numeric,
+        }),
+      ]),
+    ]);
+    const before = store.text();
+    expect(input("external").value).toBe("5");
+    expect(input("external").disabled).toBe(true);
+    expect([shown("external-exists"), shown("external-equals")]).toEqual([
+      false,
+      false,
+    ]);
+    change(input("local"), "5");
+    expect([shown("local-exists"), shown("local-equals")]).toEqual([
+      true,
+      true,
+    ]);
+    expect(store.text()).toBe(before);
+    const localUid = uid("local");
+    act(() =>
+      store.update((doc) => {
+        const quantity = findItem(doc, localUid);
+        if (quantity) quantity.item.data.extension = [unit("g")];
+      }),
+    );
+    const revised = store.text();
+    expect(input("local").value).toBe("5");
+    expect(input("local").disabled).toBe(true);
+    expect([shown("local-exists"), shown("local-equals")]).toEqual([
+      false,
+      false,
+    ]);
+    change(within(item("local")).getByRole("combobox", { name: "Unit" }), "0");
+    expect(input("local").disabled).toBe(false);
+    expect([shown("local-exists"), shown("local-equals")]).toEqual([
+      true,
+      false,
+    ]);
+    expect(store.text()).toBe(revised);
   });
 
   it("answers, changes and clears a yes / no question", () => {
