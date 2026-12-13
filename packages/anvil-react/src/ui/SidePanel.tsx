@@ -272,7 +272,8 @@ const JsonPanel = () => {
           </>
         : <>
             <span className="anvil-muted">
-              {(json.length / 1024).toFixed(1)} KB · edit to change
+              {(json.length / 1024).toFixed(1)} KB. Edit the JSON to change the
+              questionnaire.
             </span>
             <Button
               size="sm"
@@ -358,7 +359,7 @@ const IssuesPanel = () => {
               <span className="anvil-issue-body">
                 <span>{issue.message}</span>
                 <span className="anvil-issue-where">
-                  <code>{where}</code> · {issue.code}
+                  <code>{where}</code> <span>{issue.code}</span>
                 </span>
               </span>
             </button>

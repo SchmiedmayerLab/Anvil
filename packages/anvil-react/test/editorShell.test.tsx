@@ -244,7 +244,7 @@ describe("toolbar", () => {
       },
     );
     const status = () => getByRole("button", { name: /Valid|error|warning/ });
-    expect(status().textContent).toBe("1 error · 1 warning");
+    expect(status().textContent).toBe("1 error, 1 warning");
     expect(status().classList).toContain("anvil-sev-error");
     const setName = (name: string) =>
       act(() =>
@@ -253,7 +253,7 @@ describe("toolbar", () => {
         }),
       );
     setName("e2w1");
-    expect(status().textContent).toBe("2 errors · 2 warnings");
+    expect(status().textContent).toBe("2 errors, 2 warnings");
     setName("e0w0");
     expect(status().textContent).toBe("1 warning");
     expect(status().classList).toContain("anvil-sev-warning");
@@ -287,7 +287,7 @@ describe("history menus", () => {
     const menu = utils.getByRole("menu", { name: "Undo history" });
     const steps = within(menu).getAllByRole("menuitem");
     expect(steps).toHaveLength(15);
-    expect(menu.textContent).toContain("2 older not shown");
+    expect(menu.textContent).toContain("2 older steps not shown");
     expect(menu.textContent).toContain(
       "Click a step to undo it and everything above",
     );
@@ -326,7 +326,7 @@ describe("history menus", () => {
     expect(redoMenu.textContent).toContain(
       "Click a step to redo it and everything above",
     );
-    expect(redoMenu.textContent).not.toContain("older not shown");
+    expect(redoMenu.textContent).not.toContain("not shown");
     fireEvent.click(at(within(redoMenu).getAllByRole("menuitem"), 0));
     expect(utils.doc().title).toBe("T16");
     fireEvent.mouseLeave(redo);

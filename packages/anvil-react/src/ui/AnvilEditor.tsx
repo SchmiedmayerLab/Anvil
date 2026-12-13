@@ -360,7 +360,7 @@ const Toolbar = ({
 
   return (
     <header className="anvil-toolbar">
-      <div className="anvil-toolbar-group">
+      <div className="anvil-toolbar-group anvil-toolbar-start">
         {start}
         <span className="anvil-doc-title" title={title}>
           {title === undefined || title === "" ? "Untitled" : title}
@@ -421,7 +421,7 @@ const Toolbar = ({
                 `${counts.warning} warning${counts.warning === 1 ? "" : "s"}`,
             ]
               .filter(Boolean)
-              .join(" · ")
+              .join(", ")
           }
         </button>
       </div>
@@ -598,10 +598,10 @@ const HistoryButton = ({
             </ol>
             <div className="anvil-history-hint">
               {steps.length > HISTORY_SHOWN ?
-                `${steps.length - HISTORY_SHOWN} older not shown · `
+                `${steps.length - HISTORY_SHOWN} older steps not shown. `
               : ""}
               Click a step to {undo ? "undo" : "redo"} it and everything above
-              it
+              it.
             </div>
           </div>
         </div>
