@@ -1,7 +1,7 @@
 /*
- * This source file is part of the Anvil project
+ * This source file is part of the Anvil open-source project
  *
- * SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+ * SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
  *
  * SPDX-License-Identifier: MIT
  */
@@ -11,8 +11,11 @@
 .anvil-editor,
 .anvil-notices,
 .anvil-dialog {
-  --anvil-font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --anvil-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+  --anvil-font:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --anvil-mono:
+    ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   --anvil-bg: #f6f7f9;
   --anvil-surface: #ffffff;
   --anvil-surface-2: #f1f3f6;
@@ -33,7 +36,8 @@
   --anvil-ok: #1f7a4d;
   --anvil-ok-weak: #e5f5ec;
   --anvil-radius: 6px;
-  --anvil-shadow: 0 8px 24px rgba(20, 30, 50, 0.14), 0 1px 3px rgba(20, 30, 50, 0.1);
+  --anvil-shadow:
+    0 8px 24px rgba(20, 30, 50, 0.14), 0 1px 3px rgba(20, 30, 50, 0.1);
   font-family: var(--anvil-font);
   font-size: 14px;
   line-height: 1.45;
@@ -41,7 +45,8 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) :is(.anvil-editor, .anvil-notices, .anvil-dialog) {
+  :root:not([data-theme="light"])
+    :is(.anvil-editor, .anvil-notices, .anvil-dialog) {
     --anvil-bg: #101318;
     --anvil-surface: #171b22;
     --anvil-surface-2: #1e232c;
@@ -66,7 +71,7 @@
   }
 }
 
-:root[data-theme='dark'] :is(.anvil-editor, .anvil-notices, .anvil-dialog) {
+:root[data-theme="dark"] :is(.anvil-editor, .anvil-notices, .anvil-dialog) {
   --anvil-bg: #101318;
   --anvil-surface: #171b22;
   --anvil-surface-2: #1e232c;
@@ -108,7 +113,10 @@
 
 .anvil-main {
   display: grid;
-  grid-template-columns: minmax(240px, 300px) minmax(360px, 1fr) minmax(320px, 440px);
+  grid-template-columns: minmax(240px, 300px) minmax(360px, 1fr) minmax(
+      320px,
+      440px
+    );
   flex: 1;
   min-height: 0;
 }
@@ -146,7 +154,10 @@
 
 @media (max-width: 1100px) {
   .anvil-main {
-    grid-template-columns: minmax(220px, 260px) minmax(320px, 1fr) minmax(280px, 340px);
+    grid-template-columns: minmax(220px, 260px) minmax(320px, 1fr) minmax(
+        280px,
+        340px
+      );
   }
   .anvil-main.anvil-side-closed {
     grid-template-columns: minmax(220px, 260px) minmax(320px, 1fr);
@@ -484,7 +495,7 @@ textarea.anvil-input {
 
 .anvil-drop-before::before,
 .anvil-drop-after::after {
-  content: '';
+  content: "";
   position: absolute;
   left: 8px;
   right: 8px;
@@ -800,7 +811,10 @@ textarea.anvil-input {
 
 .anvil-coding {
   display: grid;
-  grid-template-columns: minmax(70px, 1fr) minmax(90px, 1.4fr) minmax(90px, 1.4fr);
+  grid-template-columns: minmax(70px, 1fr) minmax(90px, 1.4fr) minmax(
+      90px,
+      1.4fr
+    );
   gap: 6px;
   min-width: 0;
   flex: 1;

@@ -1,65 +1,117 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
 
-import { Library, Plus, Trash2 } from 'lucide-react';
-import { useId, useState } from 'react';
-import { convertStringOptionsToCodes, hasStringOptions, type CodeConversion } from '../../document/codes';
-import { itemName } from '../../document/diff';
-import { findItem } from '../../document/tree';
-import { addValueSet, canMoveOptionsToValueSet, moveOptionsToValueSet, type ValueSetMove } from '../../document/valueSets';
-import type { ItemData } from '../../document/model';
-import { allowedInitialTypes, ANSWER_LIST_ITEM_TYPES, ANSWER_OPTION_VALUE_TYPES } from '../../fhir/constants';
-import type { Coding, QuestionnaireAnswerOption, ValueType } from '../../fhir/types';
-import { choiceKeys, defaultValueFor, FHIR_PATTERNS, getChoice, setChoice } from '../../fhir/values';
-import { isValueSet, localReference, resolveContained } from '../../fhir/valueSets';
-import { useEditor, useItemIssues } from '../../store/context';
-import { Button, Field, IconButton, IssueMessages, Select, TextInput, ValueInput } from '../../ui/controls';
-import type { ItemFieldProps } from '../types';
-import { ValueSetEditor, ValueSetPicker } from './valueSetFields';
-import { flashPath } from '../../ui/flash';
-import { DragHandle, moveInArray, ReorderList } from '../../ui/reorder';
+import { Library, Plus, Trash2 } from "lucide-react";
+import { useId, useState } from "react";
+import {
+  convertStringOptionsToCodes,
+  hasStringOptions,
+  type CodeConversion,
+} from "../../document/codes";
+import { itemName } from "../../document/diff";
+import type { ItemData } from "../../document/model";
+import { findItem } from "../../document/tree";
+import {
+  addValueSet,
+  canMoveOptionsToValueSet,
+  moveOptionsToValueSet,
+  type ValueSetMove,
+} from "../../document/valueSets";
+import {
+  allowedInitialTypes,
+  ANSWER_LIST_ITEM_TYPES,
+  ANSWER_OPTION_VALUE_TYPES,
+} from "../../fhir/constants";
+import type {
+  Coding,
+  QuestionnaireAnswerOption,
+  ValueType,
+} from "../../fhir/types";
+import {
+  choiceKeys,
+  defaultValueFor,
+  FHIR_PATTERNS,
+  getChoice,
+  setChoice,
+} from "../../fhir/values";
+import {
+  isValueSet,
+  localReference,
+  resolveContained,
+} from "../../fhir/valueSets";
+import { useEditor, useItemIssues } from "../../store/context";
+import {
+  Button,
+  Field,
+  IconButton,
+  IssueMessages,
+  Select,
+  TextInput,
+  ValueInput,
+} from "../../ui/controls";
+import { flashPath } from "../../ui/flash";
+import { DragHandle, moveInArray, ReorderList } from "../../ui/reorder";
+import type { ItemFieldProps } from "../types";
+import { ValueSetEditor, ValueSetPicker } from "./valueSetFields";
 
 /** The value type new answer options get: Coding for choice items, the item's own type otherwise. */
-function optionTypesFor(item: ItemData): ValueType[] {
-  if (item.type === 'choice' || item.type === 'open-choice') return [...ANSWER_OPTION_VALUE_TYPES];
-  return allowedInitialTypes(item.type).filter((t) => ANSWER_OPTION_VALUE_TYPES.includes(t));
-}
-
-export function answerOptionsApply(item: ItemData): boolean {
-  return (
-    item.type === 'choice' ||
-    item.type === 'open-choice' ||
-    item.answerOption !== undefined ||
-    (ANSWER_LIST_ITEM_TYPES.includes(item.type) && optionTypesFor(item).length > 0)
+const optionTypesFor = (item: ItemData): ValueType[] => {
+  if (item.type === "choice" || item.type === "open-choice")
+    return [...ANSWER_OPTION_VALUE_TYPES];
+  return allowedInitialTypes(item.type).filter((t) =>
+    ANSWER_OPTION_VALUE_TYPES.includes(t),
   );
-}
+};
 
-function describeConversion({ options, initial, conditions }: CodeConversion): string {
-  const parts = [`Converted ${options} ${options === 1 ? 'option' : 'options'} to codes`];
-  if (initial > 0) parts.push(`${initial} initial ${initial === 1 ? 'value' : 'values'}`);
-  if (conditions > 0) parts.push(`${conditions} ${conditions === 1 ? 'condition' : 'conditions'}`);
-  return parts.length === 1 ? parts[0]! : `${parts[0]}, and updated ${parts.slice(1).join(' and ')} that used them`;
-}
+export const answerOptionsApply = (item: ItemData): boolean =>
+  item.type === "choice" ||
+  item.type === "open-choice" ||
+  item.answerOption !== undefined ||
+  (ANSWER_LIST_ITEM_TYPES.includes(item.type) &&
+    optionTypesFor(item).length > 0);
 
-function commonSystem(options: QuestionnaireAnswerOption[]): string | undefined | null {
-  const systems = new Set(options.filter((o) => o.valueCoding).map((o) => o.valueCoding?.system));
+const describeConversion = ({
+  options,
+  initial,
+  conditions,
+}: CodeConversion): string => {
+  const converted = `Converted ${options} ${options === 1 ? "option" : "options"} to codes`;
+  const updated: string[] = [];
+  if (initial > 0)
+    updated.push(`${initial} initial ${initial === 1 ? "value" : "values"}`);
+  if (conditions > 0)
+    updated.push(
+      `${conditions} ${conditions === 1 ? "condition" : "conditions"}`,
+    );
+  return updated.length === 0 ?
+      converted
+    : `${converted}, and updated ${updated.join(" and ")} that used them`;
+};
+
+const commonSystem = (
+  options: QuestionnaireAnswerOption[],
+): string | undefined | null => {
+  const systems = new Set(
+    options.filter((o) => o.valueCoding).map((o) => o.valueCoding?.system),
+  );
   if (systems.size === 0) return undefined;
   if (systems.size > 1) return null; // mixed
   return [...systems][0];
-}
+};
 
-export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
+export const AnswerOptionsField = ({ item, uid, update }: ItemFieldProps) => {
   const options = item.answerOption ?? [];
   const types = optionTypesFor(item);
-  const presentType = getChoice(options[0], 'value')?.type as ValueType | undefined;
+  const presentType = getChoice(options[0], "value")?.type as
+    ValueType | undefined;
   // Undefined until the author picks a type: new options then follow the existing ones.
   const [pickedType, setPickedType] = useState<ValueType>();
-  const issues = useItemIssues(uid, 'answerOption');
+  const issues = useItemIssues(uid, "answerOption");
   const coalesce = { coalesce: `${uid}:answerOption` };
   const system = commonSystem(options);
   const systemId = useId();
@@ -68,46 +120,102 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
 
   if (types.length === 0 && options.length === 0) return null;
 
-  const setOptions = (fn: (draft: QuestionnaireAnswerOption[]) => void, merge = false) =>
-    update((d) => {
-      d.answerOption ??= [];
-      fn(d.answerOption);
-      if (d.answerOption.length === 0) delete d.answerOption;
-    }, merge ? coalesce : undefined);
+  const setOptions = (
+    fn: (draft: QuestionnaireAnswerOption[]) => void,
+    merge = false,
+  ) =>
+    update(
+      (d) => {
+        d.answerOption ??= [];
+        fn(d.answerOption);
+        if (d.answerOption.length === 0) delete d.answerOption;
+      },
+      merge ? coalesce : undefined,
+    );
+
+  /** Change the option at `index`, if it still exists. */
+  const setOption = (
+    index: number,
+    fn: (option: QuestionnaireAnswerOption) => void,
+    merge = false,
+  ) =>
+    setOptions((list) => {
+      const option = list[index];
+      if (option) fn(option);
+    }, merge);
+
+  /** Change the Coding of the option at `index`, creating it when missing. */
+  const setOptionCoding = (index: number, fn: (coding: Coding) => void) =>
+    setOption(
+      index,
+      (option) => {
+        option.valueCoding ??= {};
+        fn(option.valueCoding);
+      },
+      true,
+    );
 
   // The item's type may have changed since the type was picked.
-  const addType = [pickedType, presentType].find((t) => t !== undefined && types.includes(t)) ?? types[0] ?? 'Coding';
+  const addType =
+    [pickedType, presentType].find(
+      (t) => t !== undefined && types.includes(t),
+    ) ??
+    types[0] ??
+    "Coding";
   const addOption = () =>
     setOptions((list) => {
       const value = defaultValueFor(addType);
-      if (addType === 'Coding' && system) (value as Coding).system = system;
+      if (addType === "Coding" && system) (value as Coding).system = system;
       list.push({ [`value${addType}`]: value });
     });
 
   const convertToCodes = () => {
     let result: CodeConversion | undefined;
-    store.update((doc) => void (result = convertStringOptionsToCodes(doc, uid)), { label: `Converted the options of ${name} to codes` });
+    store.update(
+      (doc) => {
+        result = convertStringOptionsToCodes(doc, uid);
+      },
+      { label: `Converted the options of ${name} to codes` },
+    );
     setPickedType(undefined);
-    if (result && result.options > 0) notify('success', describeConversion(result));
+    if (result && result.options > 0)
+      notify("success", describeConversion(result));
   };
 
   const moveToValueSet = () => {
     let moved: ValueSetMove | undefined;
-    store.update((doc) => void (moved = moveOptionsToValueSet(doc, uid)), { label: `Moved the options of ${name} into a shared value set` });
+    store.update(
+      (doc) => {
+        moved = moveOptionsToValueSet(doc, uid);
+      },
+      { label: `Moved the options of ${name} into a shared value set` },
+    );
     if (!moved) return;
-    const converted = moved.conversion.options > 0 ? ' (text options became codes)' : '';
-    notify('success', `Moved ${moved.options === 1 ? '1 option' : `${moved.options} options`} into the value set #${moved.id}${converted}. Other questions can pick it now.`);
+    const converted =
+      moved.conversion.options > 0 ? " (text options became codes)" : "";
+    const count = moved.options === 1 ? "1 option" : `${moved.options} options`;
+    notify(
+      "success",
+      `Moved ${count} into the value set #${moved.id}${converted}. Other questions can pick it now.`,
+    );
   };
 
   return (
     <Field
       label="Answer options"
       issues={issues.filter((i) => !/answerOption\[\d+\]/.test(i.path))}
-      hint={item.type !== 'choice' && item.type !== 'open-choice' ? `Restricts the ${item.type} answer to these values` : undefined}
+      hint={
+        item.type !== "choice" && item.type !== "open-choice" ?
+          `Restricts the ${item.type} answer to these values`
+        : undefined
+      }
     >
       {hasStringOptions(item) && (
         <div className="anvil-callout anvil-callout-info">
-          <span>Text options have no code: responses store the text itself, so rewording an option changes the answer.</span>
+          <span>
+            Text options have no code: responses store the text itself, so
+            rewording an option changes the answer.
+          </span>
           <Button size="sm" onClick={convertToCodes}>
             Convert to codes
           </Button>
@@ -119,7 +227,11 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
           <TextInput
             id={systemId}
             monospace
-            placeholder={system === null ? '(differs between options)' : 'code system URI for every option'}
+            placeholder={
+              system === null ?
+                "(differs between options)"
+              : "code system URI for every option"
+            }
             value={system ?? undefined}
             pattern={FHIR_PATTERNS.uri}
             onChange={(v) =>
@@ -134,89 +246,125 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
           />
         </div>
       )}
-      <ReorderList className="anvil-option-list" count={options.length} onMove={(from, to) => setOptions((list) => moveInArray(list, from, to))}>
-        {(reorder) => options.map((option, i) => {
-          const choice = getChoice(option, 'value');
-          const rowIssues = issues.filter((x) => x.path.includes(`answerOption[${i}]`));
-          return (
-            <li key={i} {...reorder.rowProps(i, 'anvil-option')} data-flash-path={flashPath(uid, `answerOption[${i}]`)}>
-              <div className="anvil-option-main">
-                <DragHandle label={`Move option ${i + 1}`} {...reorder.handleProps(i)} />
-                {choice?.type === 'Coding' ? (
-                  <>
-                    <TextInput
-                      aria-label={`Option ${i + 1} code`}
-                      placeholder="code"
-                      monospace
-                      value={(choice.value as Coding | undefined)?.code}
-                      onChange={(v) =>
-                        setOptions((list) => {
-                          const c = (list[i]!.valueCoding ??= {});
-                          if (v === undefined) delete c.code;
-                          else c.code = v;
-                        }, true)
-                      }
-                    />
-                    <TextInput
-                      aria-label={`Option ${i + 1} display`}
-                      placeholder="display text"
-                      value={(choice.value as Coding | undefined)?.display}
-                      onChange={(v) =>
-                        setOptions((list) => {
-                          const c = (list[i]!.valueCoding ??= {});
-                          if (v === undefined) delete c.display;
-                          else c.display = v;
-                        }, true)
-                      }
-                    />
-                  </>
-                ) : choice ? (
-                  <ValueInput
-                    aria-label={`Option ${i + 1}`}
-                    type={choice.type}
-                    value={choice.value}
-                    onChange={(v) => setOptions((list) => setChoice(list[i]!, 'value', choice.type, v), true)}
-                  />
-                ) : (
-                  <span className="anvil-muted">No value</span>
-                )}
-                <label className="anvil-option-default" title="Initially selected">
-                  <input
-                    type="checkbox"
-                    checked={option.initialSelected === true}
-                    onChange={(e) =>
-                      setOptions((list) => {
-                        if (e.target.checked) list[i]!.initialSelected = true;
-                        else delete list[i]!.initialSelected;
+      <ReorderList
+        className="anvil-option-list"
+        count={options.length}
+        onMove={(from, to) => setOptions((list) => moveInArray(list, from, to))}
+      >
+        {(reorder) =>
+          options.map((option, i) => {
+            const choice = getChoice(option, "value");
+            const rowIssues = issues.filter((x) =>
+              x.path.includes(`answerOption[${i}]`),
+            );
+            let valueEditor;
+            if (choice?.type === "Coding") {
+              const coding = choice.value as Coding | undefined;
+              valueEditor = (
+                <>
+                  <TextInput
+                    aria-label={`Option ${i + 1} code`}
+                    placeholder="code"
+                    monospace
+                    value={coding?.code}
+                    onChange={(v) =>
+                      setOptionCoding(i, (c) => {
+                        if (v === undefined) delete c.code;
+                        else c.code = v;
                       })
                     }
                   />
-                  <span>default</span>
-                </label>
-                <div className="anvil-row-actions">
-                  <IconButton icon={Trash2} label="Remove option" onClick={() => setOptions((list) => void list.splice(i, 1))} />
-                </div>
-              </div>
-              {choice?.type === 'Coding' && system === null && (
-                <TextInput
-                  aria-label={`Option ${i + 1} system`}
-                  className="anvil-option-system"
-                  monospace
-                  placeholder="system"
-                  value={(choice.value as Coding | undefined)?.system}
+                  <TextInput
+                    aria-label={`Option ${i + 1} display`}
+                    placeholder="display text"
+                    value={coding?.display}
+                    onChange={(v) =>
+                      setOptionCoding(i, (c) => {
+                        if (v === undefined) delete c.display;
+                        else c.display = v;
+                      })
+                    }
+                  />
+                </>
+              );
+            } else if (choice) {
+              valueEditor = (
+                <ValueInput
+                  aria-label={`Option ${i + 1}`}
+                  type={choice.type}
+                  value={choice.value}
                   onChange={(v) =>
-                    setOptions((list) => {
-                      const c = (list[i]!.valueCoding ??= {});
-                      if (v === undefined) delete c.system;
-                      else c.system = v;
-                    }, true)
+                    setOption(
+                      i,
+                      (o) => setChoice(o, "value", choice.type, v),
+                      true,
+                    )
                   }
                 />
-              )}
-              <IssueMessages issues={rowIssues} />
-            </li>
-          );
-        })}
+              );
+            } else {
+              valueEditor = <span className="anvil-muted">No value</span>;
+            }
+            return (
+              <li
+                key={i}
+                {...reorder.rowProps(i, "anvil-option")}
+                data-flash-path={flashPath(uid, `answerOption[${i}]`)}
+              >
+                <div className="anvil-option-main">
+                  <DragHandle
+                    label={`Move option ${i + 1}`}
+                    {...reorder.handleProps(i)}
+                  />
+                  {valueEditor}
+                  <label
+                    className="anvil-option-default"
+                    title="Initially selected"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={option.initialSelected === true}
+                      onChange={(event) =>
+                        setOption(i, (o) => {
+                          if (event.target.checked) o.initialSelected = true;
+                          else delete o.initialSelected;
+                        })
+                      }
+                    />
+                    <span>default</span>
+                  </label>
+                  <div className="anvil-row-actions">
+                    <IconButton
+                      icon={Trash2}
+                      label="Remove option"
+                      onClick={() =>
+                        setOptions((list) => {
+                          list.splice(i, 1);
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+                {choice?.type === "Coding" && system === null && (
+                  <TextInput
+                    aria-label={`Option ${i + 1} system`}
+                    className="anvil-option-system"
+                    monospace
+                    placeholder="system"
+                    value={(choice.value as Coding | undefined)?.system}
+                    onChange={(v) =>
+                      setOptionCoding(i, (c) => {
+                        if (v === undefined) delete c.system;
+                        else c.system = v;
+                      })
+                    }
+                  />
+                )}
+                <IssueMessages issues={rowIssues} />
+              </li>
+            );
+          })
+        }
       </ReorderList>
       <div className="anvil-row anvil-row-wrap">
         <Button size="sm" icon={Plus} onClick={addOption}>
@@ -232,16 +380,27 @@ export function AnswerOptionsField({ item, uid, update }: ItemFieldProps) {
           />
         )}
         {canMoveOptionsToValueSet(item) && (
-          <Button size="sm" variant="ghost" icon={Library} title="Put these options in a value set that other questions can use too" onClick={moveToValueSet}>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={Library}
+            title="Put these options in a value set that other questions can use too"
+            onClick={moveToValueSet}
+          >
             Move to shared value set
           </Button>
         )}
       </div>
     </Field>
   );
-}
+};
 
-export function AnswerValueSetField({ item, uid, update, document }: ItemFieldProps) {
+export const AnswerValueSetField = ({
+  item,
+  uid,
+  update,
+  document,
+}: ItemFieldProps) => {
   const id = useId();
   const { store } = useEditor();
   const local = resolveContained(document.data, item.answerValueSet);
@@ -249,35 +408,51 @@ export function AnswerValueSetField({ item, uid, update, document }: ItemFieldPr
     <Field
       label="Answer value set"
       htmlFor={id}
-      hint={local ? undefined : 'The allowed answers, from a value set instead of a list of options'}
-      issues={useItemIssues(uid, 'answerValueSet')}
+      hint={
+        local ? undefined : (
+          "The allowed answers, from a value set instead of a list of options"
+        )
+      }
+      issues={useItemIssues(uid, "answerValueSet")}
     >
       <ValueSetPicker
         id={id}
         value={item.answerValueSet}
         onChange={(v) =>
-          update((d) => void (v === undefined ? delete d.answerValueSet : (d.answerValueSet = v)), { coalesce: `${uid}:answerValueSet` })
+          update(
+            (d) => {
+              if (v === undefined) delete d.answerValueSet;
+              else d.answerValueSet = v;
+            },
+            { coalesce: `${uid}:answerValueSet` },
+          )
         }
         onCreate={() =>
           store.update(
             (doc) => {
               const loc = findItem(doc, uid);
               if (!loc) return;
-              loc.item.data.answerValueSet = localReference(addValueSet(doc, loc.item.data.linkId || 'answers'));
+              loc.item.data.answerValueSet = localReference(
+                addValueSet(doc, loc.item.data.linkId || "answers"),
+              );
             },
-            { label: `Created a value set for ${itemName({ uid, data: item, children: [] })}` },
+            {
+              label: `Created a value set for ${itemName({ uid, data: item, children: [] })}`,
+            },
           )
         }
       />
-      {local && isValueSet(local.resource) && <ValueSetEditor index={local.index} />}
+      {local && isValueSet(local.resource) && (
+        <ValueSetEditor index={local.index} />
+      )}
     </Field>
   );
-}
+};
 
-export function InitialValuesField({ item, uid, update }: ItemFieldProps) {
+export const InitialValuesField = ({ item, uid, update }: ItemFieldProps) => {
   const types = allowedInitialTypes(item.type);
   const initial = item.initial ?? [];
-  const issues = useItemIssues(uid, 'initial');
+  const issues = useItemIssues(uid, "initial");
   const [newType, setNewType] = useState<ValueType | undefined>(types[0]);
   const hasOptions = (item.answerOption?.length ?? 0) > 0;
   if (types.length === 0 && initial.length === 0) return null;
@@ -286,34 +461,47 @@ export function InitialValuesField({ item, uid, update }: ItemFieldProps) {
 
   return (
     <Field
-      label={item.repeats ? 'Initial values' : 'Initial value'}
+      label={item.repeats ? "Initial values" : "Initial value"}
       issues={issues}
-      hint={hasOptions ? 'This item has answer options: tick "default" on an option to preselect it.' : undefined}
+      hint={
+        hasOptions ?
+          'This item has answer options: tick "default" on an option to preselect it.'
+        : undefined
+      }
     >
       {initial.map((init, i) => {
-        const key = choiceKeys(init, 'value')[0];
+        const key = choiceKeys(init, "value")[0];
         const type = key?.slice(5);
         return (
-          <div key={i} className="anvil-row" data-flash-path={flashPath(uid, `initial[${i}]`)}>
-            {type ? (
+          <div
+            key={i}
+            className="anvil-row"
+            data-flash-path={flashPath(uid, `initial[${i}]`)}
+          >
+            {key && type ?
               <ValueInput
                 aria-label={`Initial value ${i + 1}`}
                 type={type}
-                value={init[key!]}
+                value={init[key]}
                 onChange={(v) =>
-                  update((d) => setChoice(d.initial![i]!, 'value', type, v), { coalesce: `${uid}:initial:${i}` })
+                  update(
+                    (d) => {
+                      const value = d.initial?.[i];
+                      if (value) setChoice(value, "value", type, v);
+                    },
+                    { coalesce: `${uid}:initial:${i}` },
+                  )
                 }
               />
-            ) : (
-              <span className="anvil-muted">No value</span>
-            )}
+            : <span className="anvil-muted">No value</span>}
             <IconButton
               icon={Trash2}
               label="Remove initial value"
               onClick={() =>
                 update((d) => {
-                  d.initial!.splice(i, 1);
-                  if (d.initial!.length === 0) delete d.initial;
+                  if (!d.initial) return;
+                  d.initial.splice(i, 1);
+                  if (d.initial.length === 0) delete d.initial;
                 })
               }
             />
@@ -325,9 +513,16 @@ export function InitialValuesField({ item, uid, update }: ItemFieldProps) {
           <Button
             size="sm"
             icon={Plus}
-            onClick={() => update((d) => void (d.initial ??= []).push({ [`value${addType}`]: defaultValueFor(addType) }))}
+            onClick={() =>
+              update((d) => {
+                d.initial ??= [];
+                d.initial.push({
+                  [`value${addType}`]: defaultValueFor(addType),
+                });
+              })
+            }
           >
-            {initial.length === 0 ? 'Set initial value' : 'Add initial value'}
+            {initial.length === 0 ? "Set initial value" : "Add initial value"}
           </Button>
           {types.length > 1 && (
             <Select
@@ -342,4 +537,4 @@ export function InitialValuesField({ item, uid, update }: ItemFieldProps) {
       )}
     </Field>
   );
-}
+};

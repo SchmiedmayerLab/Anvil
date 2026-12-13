@@ -40,9 +40,7 @@
   "title": "Wellbeing check-in",
   "status": "draft",
   "experimental": true,
-  "subjectType": [
-    "Patient"
-  ],
+  "subjectType": ["Patient"],
   "date": "2026-11-17",
   "description": "An example questionnaire that shows groups, answer options, item controls and conditions.",
   "item": [

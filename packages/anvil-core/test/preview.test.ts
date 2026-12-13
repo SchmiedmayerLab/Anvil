@@ -1,13 +1,20 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
 
-import { computeEnabled, evaluateCondition, fromQuestionnaire, initialAnswers, type Questionnaire } from '../src';
-import sample from './fixtures/sample.json';
+import {
+  computeEnabled,
+  evaluateCondition,
+  fromQuestionnaire,
+  initialAnswers,
+  type Questionnaire,
+} from "../src";
+import sample from "./fixtures/sample.json";
+import { at } from "./helpers";
 
 const doc = fromQuestionnaire(sample as unknown as Questionnaire);
 const uids = (linkIds: string[]) => {
@@ -21,41 +28,118 @@ const uids = (linkIds: string[]) => {
   return out;
 };
 
-describe('enableWhen evaluation', () => {
-  it('compares answers by type', () => {
-    const answers = new Map([['n', [{ type: 'Integer', value: 5 }]]]);
-    expect(evaluateCondition({ question: 'n', operator: '>', answerInteger: 3 }, answers)).toBe(true);
-    expect(evaluateCondition({ question: 'n', operator: '<=', answerInteger: 4 }, answers)).toBe(false);
-    expect(evaluateCondition({ question: 'n', operator: '=', answerDecimal: 5 }, answers)).toBe(false);
-    expect(evaluateCondition({ question: 'n', operator: 'exists', answerBoolean: true }, answers)).toBe(true);
-    expect(evaluateCondition({ question: 'x', operator: 'exists', answerBoolean: false }, answers)).toBe(true);
-    expect(evaluateCondition({ question: 'x', operator: '!=', answerInteger: 1 }, answers)).toBe(false);
+describe("enableWhen evaluation", () => {
+  it("compares answers by type", () => {
+    const answers = new Map([["n", [{ type: "Integer", value: 5 }]]]);
+    expect(
+      evaluateCondition(
+        { question: "n", operator: ">", answerInteger: 3 },
+        answers,
+      ),
+    ).toBe(true);
+    expect(
+      evaluateCondition(
+        { question: "n", operator: "<=", answerInteger: 4 },
+        answers,
+      ),
+    ).toBe(false);
+    expect(
+      evaluateCondition(
+        { question: "n", operator: "=", answerDecimal: 5 },
+        answers,
+      ),
+    ).toBe(false);
+    expect(
+      evaluateCondition(
+        { question: "n", operator: "exists", answerBoolean: true },
+        answers,
+      ),
+    ).toBe(true);
+    expect(
+      evaluateCondition(
+        { question: "x", operator: "exists", answerBoolean: false },
+        answers,
+      ),
+    ).toBe(true);
+    expect(
+      evaluateCondition(
+        { question: "x", operator: "!=", answerInteger: 1 },
+        answers,
+      ),
+    ).toBe(false);
   });
 
-  it('matches codings by system and code', () => {
-    const answers = new Map([['c', [{ type: 'Coding', value: { system: 's', code: 'a', display: 'A' } }]]]);
-    expect(evaluateCondition({ question: 'c', operator: '=', answerCoding: { system: 's', code: 'a' } }, answers)).toBe(true);
-    expect(evaluateCondition({ question: 'c', operator: '=', answerCoding: { system: 't', code: 'a' } }, answers)).toBe(false);
+  it("matches codings by system and code", () => {
+    const answers = new Map([
+      [
+        "c",
+        [{ type: "Coding", value: { system: "s", code: "a", display: "A" } }],
+      ],
+    ]);
+    expect(
+      evaluateCondition(
+        {
+          question: "c",
+          operator: "=",
+          answerCoding: { system: "s", code: "a" },
+        },
+        answers,
+      ),
+    ).toBe(true);
+    expect(
+      evaluateCondition(
+        {
+          question: "c",
+          operator: "=",
+          answerCoding: { system: "t", code: "a" },
+        },
+        answers,
+      ),
+    ).toBe(false);
   });
 
-  it('enables items from answers, ignoring answers of disabled items', () => {
+  it("enables items from answers, ignoring answers of disabled items", () => {
     const none = computeEnabled(doc.items, new Map());
-    expect(uids(['cigarettes', 'mood-detail']).some((u) => none.has(u))).toBe(false);
+    expect(uids(["cigarettes", "mood-detail"]).some((u) => none.has(u))).toBe(
+      false,
+    );
 
-    const smoker = computeEnabled(doc.items, new Map([['smoker', [{ type: 'Boolean', value: true }]]]));
-    expect(smoker.has(uids(['cigarettes'])[0]!)).toBe(true);
+    const smoker = computeEnabled(
+      doc.items,
+      new Map([["smoker", [{ type: "Boolean", value: true }]]]),
+    );
+    expect(smoker.has(at(uids(["cigarettes"]), 0))).toBe(true);
 
     const bad = computeEnabled(
       doc.items,
-      new Map([['mood', [{ type: 'Coding', value: { system: 'http://example.org/mood', code: 'bad' } }]]]),
+      new Map([
+        [
+          "mood",
+          [
+            {
+              type: "Coding",
+              value: { system: "http://example.org/mood", code: "bad" },
+            },
+          ],
+        ],
+      ]),
     );
-    expect(bad.has(uids(['mood-detail'])[0]!)).toBe(true);
+    expect(bad.has(at(uids(["mood-detail"]), 0))).toBe(true);
   });
 
-  it('starts from initial values and initially selected options', () => {
-    expect(initialAnswers(doc.items[1]!.data)).toEqual([
-      { type: 'Coding', value: { system: 'http://example.org/mood', code: 'ok', display: 'OK' } },
+  it("starts from initial values and initially selected options", () => {
+    expect(initialAnswers(at(doc.items, 1).data)).toEqual([
+      {
+        type: "Coding",
+        value: { system: "http://example.org/mood", code: "ok", display: "OK" },
+      },
     ]);
-    expect(initialAnswers({ linkId: 'x', type: 'string', initial: [{ valueString: 'hi' }] })).toEqual([{ type: 'String', value: 'hi' }]);
+    expect(
+      initialAnswers({
+        linkId: "x",
+        type: "string",
+        initial: [{ valueString: "hi" }],
+      }),
+    ).toEqual([{ type: "String", value: "hi" }]);
   });
 });

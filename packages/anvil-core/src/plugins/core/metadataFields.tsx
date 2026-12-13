@@ -1,35 +1,35 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
 
-import { useId } from 'react';
-import type { RootData } from '../../document/model';
-import { PUBLICATION_STATUSES } from '../../fhir/constants';
-import { FHIR_PATTERNS } from '../../fhir/values';
-import { useItemIssues } from '../../store/context';
-import { Checkbox, Field, Select, TextInput } from '../../ui/controls';
-import type { QuestionnaireField, QuestionnaireFieldProps } from '../types';
-import { flashPath } from '../../ui/flash';
-import { CodingListEditor } from './generalFields';
+import { useId } from "react";
+import type { RootData } from "../../document/model";
+import { PUBLICATION_STATUSES } from "../../fhir/constants";
+import { FHIR_PATTERNS } from "../../fhir/values";
+import { useItemIssues } from "../../store/context";
+import { Checkbox, Field, Select, TextInput } from "../../ui/controls";
+import { flashPath } from "../../ui/flash";
+import type { QuestionnaireField, QuestionnaireFieldProps } from "../types";
+import { CodingListEditor } from "./generalFields";
 
 type StringKey =
-  | 'id'
-  | 'url'
-  | 'version'
-  | 'name'
-  | 'title'
-  | 'publisher'
-  | 'description'
-  | 'purpose'
-  | 'copyright'
-  | 'language'
-  | 'date'
-  | 'approvalDate'
-  | 'lastReviewDate';
+  | "id"
+  | "url"
+  | "version"
+  | "name"
+  | "title"
+  | "publisher"
+  | "description"
+  | "purpose"
+  | "copyright"
+  | "language"
+  | "date"
+  | "approvalDate"
+  | "lastReviewDate";
 
 interface TextFieldSpec {
   key: StringKey;
@@ -44,10 +44,12 @@ interface TextFieldSpec {
   patternMessage?: string;
 }
 
-function textField(spec: TextFieldSpec): QuestionnaireField {
-  function Component({ data, update }: QuestionnaireFieldProps) {
+const textField = (spec: TextFieldSpec): QuestionnaireField => {
+  const Component = ({ data, update }: QuestionnaireFieldProps) => {
     const id = useId();
-    const issues = useItemIssues(null).filter((i) => i.path === `Questionnaire.${spec.key}`);
+    const issues = useItemIssues(null).filter(
+      (i) => i.path === `Questionnaire.${spec.key}`,
+    );
     return (
       <Field label={spec.label} hint={spec.hint} htmlFor={id} issues={issues}>
         <TextInput
@@ -59,134 +61,248 @@ function textField(spec: TextFieldSpec): QuestionnaireField {
           pattern={spec.pattern}
           patternMessage={spec.patternMessage}
           onChange={(v) =>
-            update((d) => void (v === undefined ? delete d[spec.key] : ((d as Record<string, unknown>)[spec.key] = v)), {
-              coalesce: `root:${spec.key}`,
-            })
+            update(
+              (d) => {
+                if (v === undefined) Reflect.deleteProperty(d, spec.key);
+                else (d as Record<string, unknown>)[spec.key] = v;
+              },
+              {
+                coalesce: `root:${spec.key}`,
+              },
+            )
           }
         />
       </Field>
     );
-  }
+  };
   Component.displayName = `MetadataField(${spec.key})`;
-  return { id: `core.q.${spec.key}`, section: spec.section, order: spec.order, elements: [spec.key], component: Component };
-}
+  return {
+    id: `core.q.${spec.key}`,
+    section: spec.section,
+    order: spec.order,
+    elements: [spec.key],
+    component: Component,
+  };
+};
 
-const DATE = { pattern: FHIR_PATTERNS.date, patternMessage: 'Use YYYY, YYYY-MM or YYYY-MM-DD', placeholder: 'YYYY-MM-DD' };
+const DATE = {
+  pattern: FHIR_PATTERNS.date,
+  patternMessage: "Use YYYY, YYYY-MM or YYYY-MM-DD",
+  placeholder: "YYYY-MM-DD",
+};
 
-function StatusField({ data, update }: QuestionnaireFieldProps) {
+const StatusField = ({ data, update }: QuestionnaireFieldProps) => {
   const id = useId();
-  const issues = useItemIssues(null).filter((i) => i.path === 'Questionnaire.status');
+  const issues = useItemIssues(null).filter(
+    (i) => i.path === "Questionnaire.status",
+  );
   return (
     <Field label="Status" htmlFor={id} issues={issues}>
       <Select
         id={id}
         value={data.status}
         options={PUBLICATION_STATUSES.map((s) => ({ value: s, label: s }))}
-        onChange={(v) => v && update((d) => void (d.status = v))}
+        onChange={(v) => {
+          if (v)
+            update((d) => {
+              d.status = v;
+            });
+        }}
       />
     </Field>
   );
-}
+};
 
-function ExperimentalField({ data, update }: QuestionnaireFieldProps) {
-  return (
-    <Checkbox
-      label="Experimental"
-      hint="For testing, not for real use"
-      checked={data.experimental}
-      onChange={(v) => update((d) => void (v === undefined ? delete d.experimental : (d.experimental = v)))}
-    />
-  );
-}
+const ExperimentalField = ({ data, update }: QuestionnaireFieldProps) => (
+  <Checkbox
+    label="Experimental"
+    hint="For testing, not for real use"
+    checked={data.experimental}
+    onChange={(v) =>
+      update((d) => {
+        if (v === undefined) delete d.experimental;
+        else d.experimental = v;
+      })
+    }
+  />
+);
 
-function SubjectTypeField({ data, update }: QuestionnaireFieldProps) {
+const SubjectTypeField = ({ data, update }: QuestionnaireFieldProps) => {
   const id = useId();
-  const issues = useItemIssues(null).filter((i) => i.path.startsWith('Questionnaire.subjectType'));
+  const issues = useItemIssues(null).filter((i) =>
+    i.path.startsWith("Questionnaire.subjectType"),
+  );
   return (
-    <Field label="Subject types" htmlFor={id} hint="FHIR resource types the answers can be about, separated by commas, e.g. Patient" issues={issues}>
+    <Field
+      label="Subject types"
+      htmlFor={id}
+      hint="FHIR resource types the answers can be about, separated by commas, e.g. Patient"
+      issues={issues}
+    >
       <TextInput
         id={id}
-        value={data.subjectType?.join(', ')}
+        value={data.subjectType?.join(", ")}
         placeholder="Patient"
         onChange={(v) =>
           update(
             (d: RootData) => {
-              const list = (v ?? '')
-                .split(',')
+              const list = (v ?? "")
+                .split(",")
                 .map((s) => s.trim())
                 .filter(Boolean);
               if (list.length) d.subjectType = list;
               else delete d.subjectType;
             },
-            { coalesce: 'root:subjectType' },
+            { coalesce: "root:subjectType" },
           )
         }
       />
     </Field>
   );
-}
+};
 
-function QuestionnaireCodeField({ data, update }: QuestionnaireFieldProps) {
-  return (
-    <CodingListEditor
-      label="Codes"
-      hint="Concepts that describe the whole questionnaire, e.g. a LOINC panel code"
-      flashBase={flashPath(null, 'code')}
-      value={data.code}
-      onChange={(v, coalesce) => update((d) => void (v === undefined ? delete d.code : (d.code = v)), coalesce ? { coalesce: 'root:code' } : undefined)}
-    />
-  );
-}
+const QuestionnaireCodeField = ({ data, update }: QuestionnaireFieldProps) => (
+  <CodingListEditor
+    label="Codes"
+    hint="Concepts that describe the whole questionnaire, e.g. a LOINC panel code"
+    flashBase={flashPath(null, "code")}
+    value={data.code}
+    onChange={(v, coalesce) =>
+      update(
+        (d) => {
+          if (v === undefined) delete d.code;
+          else d.code = v;
+        },
+        coalesce ? { coalesce: "root:code" } : undefined,
+      )
+    }
+  />
+);
 
 export const metadataFields: QuestionnaireField[] = [
-  textField({ key: 'title', label: 'Title', section: 'q.identity', order: 10 }),
+  textField({ key: "title", label: "Title", section: "q.identity", order: 10 }),
   textField({
-    key: 'name',
-    label: 'Name',
-    section: 'q.identity',
+    key: "name",
+    label: "Name",
+    section: "q.identity",
     order: 20,
-    hint: 'Machine-friendly name, e.g. PatientIntake',
+    hint: "Machine-friendly name, e.g. PatientIntake",
     monospace: true,
   }),
   textField({
-    key: 'url',
-    label: 'Canonical URL',
-    section: 'q.identity',
+    key: "url",
+    label: "Canonical URL",
+    section: "q.identity",
     order: 30,
     monospace: true,
-    placeholder: 'http://example.org/fhir/Questionnaire/…',
+    placeholder: "http://example.org/fhir/Questionnaire/…",
     pattern: FHIR_PATTERNS.uri,
-    patternMessage: 'A URL cannot contain spaces',
+    patternMessage: "A URL cannot contain spaces",
   }),
-  textField({ key: 'version', label: 'Version', section: 'q.identity', order: 40, monospace: true }),
   textField({
-    key: 'id',
-    label: 'Resource id',
-    section: 'q.identity',
+    key: "version",
+    label: "Version",
+    section: "q.identity",
+    order: 40,
+    monospace: true,
+  }),
+  textField({
+    key: "id",
+    label: "Resource id",
+    section: "q.identity",
     order: 50,
     monospace: true,
     pattern: FHIR_PATTERNS.id,
     patternMessage: 'Up to 64 letters, digits, "-" and "."',
   }),
-  { id: 'core.q.status', section: 'q.publication', order: 10, elements: ['status'], component: StatusField },
-  { id: 'core.q.experimental', section: 'q.publication', order: 20, elements: ['experimental'], component: ExperimentalField },
+  {
+    id: "core.q.status",
+    section: "q.publication",
+    order: 10,
+    elements: ["status"],
+    component: StatusField,
+  },
+  {
+    id: "core.q.experimental",
+    section: "q.publication",
+    order: 20,
+    elements: ["experimental"],
+    component: ExperimentalField,
+  },
   textField({
-    key: 'date',
-    label: 'Date',
-    section: 'q.publication',
+    key: "date",
+    label: "Date",
+    section: "q.publication",
     order: 30,
-    hint: 'When this version was last changed',
+    hint: "When this version was last changed",
     pattern: FHIR_PATTERNS.dateTime,
-    patternMessage: 'Use YYYY-MM-DD or YYYY-MM-DDThh:mm:ss+zz:zz',
-    placeholder: 'YYYY-MM-DD',
+    patternMessage: "Use YYYY-MM-DD or YYYY-MM-DDThh:mm:ss+zz:zz",
+    placeholder: "YYYY-MM-DD",
   }),
-  textField({ key: 'publisher', label: 'Publisher', section: 'q.publication', order: 40 }),
-  textField({ key: 'approvalDate', label: 'Approval date', section: 'q.publication', order: 50, ...DATE }),
-  textField({ key: 'lastReviewDate', label: 'Last review date', section: 'q.publication', order: 60, ...DATE }),
-  textField({ key: 'description', label: 'Description', section: 'q.content', order: 10, multiline: true, hint: 'Markdown' }),
-  textField({ key: 'purpose', label: 'Purpose', section: 'q.content', order: 20, multiline: true, hint: 'Markdown' }),
-  textField({ key: 'copyright', label: 'Copyright', section: 'q.content', order: 30, multiline: true, hint: 'Markdown' }),
-  { id: 'core.q.subjectType', section: 'q.content', order: 40, elements: ['subjectType'], component: SubjectTypeField },
-  textField({ key: 'language', label: 'Language', section: 'q.content', order: 50, placeholder: 'en-US', monospace: true }),
-  { id: 'core.q.code', section: 'q.content', order: 60, elements: ['code'], component: QuestionnaireCodeField },
+  textField({
+    key: "publisher",
+    label: "Publisher",
+    section: "q.publication",
+    order: 40,
+  }),
+  textField({
+    key: "approvalDate",
+    label: "Approval date",
+    section: "q.publication",
+    order: 50,
+    ...DATE,
+  }),
+  textField({
+    key: "lastReviewDate",
+    label: "Last review date",
+    section: "q.publication",
+    order: 60,
+    ...DATE,
+  }),
+  textField({
+    key: "description",
+    label: "Description",
+    section: "q.content",
+    order: 10,
+    multiline: true,
+    hint: "Markdown",
+  }),
+  textField({
+    key: "purpose",
+    label: "Purpose",
+    section: "q.content",
+    order: 20,
+    multiline: true,
+    hint: "Markdown",
+  }),
+  textField({
+    key: "copyright",
+    label: "Copyright",
+    section: "q.content",
+    order: 30,
+    multiline: true,
+    hint: "Markdown",
+  }),
+  {
+    id: "core.q.subjectType",
+    section: "q.content",
+    order: 40,
+    elements: ["subjectType"],
+    component: SubjectTypeField,
+  },
+  textField({
+    key: "language",
+    label: "Language",
+    section: "q.content",
+    order: 50,
+    placeholder: "en-US",
+    monospace: true,
+  }),
+  {
+    id: "core.q.code",
+    section: "q.content",
+    order: 60,
+    elements: ["code"],
+    component: QuestionnaireCodeField,
+  },
 ];

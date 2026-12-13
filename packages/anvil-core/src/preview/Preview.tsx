@@ -1,19 +1,19 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
 
-import { RotateCcw } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import type { EditorItem } from '../document/model';
-import type { PreviewAnswer } from '../plugins/types';
-import { useDocument, useEditor, useEditorState } from '../store/context';
-import { Button, Checkbox, cx } from '../ui/controls';
-import { DefaultControl } from './controls';
-import { computeEnabled, initialAnswerMap } from './logic';
+import { RotateCcw } from "lucide-react";
+import { useMemo, useState } from "react";
+import type { EditorItem } from "../document/model";
+import type { PreviewAnswer } from "../plugins/types";
+import { useDocument, useEditor, useEditorState } from "../store/context";
+import { Button, Checkbox, cx } from "../ui/controls";
+import { DefaultControl } from "./controls";
+import { computeEnabled, initialAnswerMap } from "./logic";
 
 interface ItemProps {
   item: EditorItem;
@@ -24,7 +24,14 @@ interface ItemProps {
   depth: number;
 }
 
-function PreviewItem({ item, answers, setAnswers, enabled, showDisabled, depth }: ItemProps) {
+const PreviewItem = ({
+  item,
+  answers,
+  setAnswers,
+  enabled,
+  showDisabled,
+  depth,
+}: ItemProps) => {
   const { registry, store } = useEditor();
   const document = useDocument();
   const isEnabled = enabled.has(item.uid);
@@ -44,10 +51,22 @@ function PreviewItem({ item, answers, setAnswers, enabled, showDisabled, depth }
   const renderer = registry.previewRendererFor(data);
   const select = () => store.select(item.uid);
   const children = item.children.map((child) => (
-    <PreviewItem key={child.uid} item={child} answers={answers} setAnswers={setAnswers} enabled={enabled} showDisabled={showDisabled} depth={depth + 1} />
+    <PreviewItem
+      key={child.uid}
+      item={child}
+      answers={answers}
+      setAnswers={setAnswers}
+      enabled={enabled}
+      showDisabled={showDisabled}
+      depth={depth + 1}
+    />
   ));
 
-  const className = cx('anvil-pv-item', `anvil-pv-${data.type}`, !isEnabled && 'anvil-pv-disabled');
+  const className = cx(
+    "anvil-pv-item",
+    `anvil-pv-${data.type}`,
+    !isEnabled && "anvil-pv-disabled",
+  );
   if (renderer?.replacesItem) {
     const Component = renderer.component;
     return (
@@ -61,15 +80,23 @@ function PreviewItem({ item, answers, setAnswers, enabled, showDisabled, depth }
     <>
       {data.prefix && <span className="anvil-pv-prefix">{data.prefix} </span>}
       {data.text ?? <span className="anvil-muted">{data.linkId}</span>}
-      {data.required && <span className="anvil-pv-required" aria-label="required"> *</span>}
+      {data.required && (
+        <span className="anvil-pv-required" aria-label="required">
+          {" "}
+          *
+        </span>
+      )}
     </>
   );
   const Control = renderer?.component ?? DefaultControl;
 
-  if (data.type === 'group') {
+  if (data.type === "group") {
     return (
       <fieldset className={className} data-uid={item.uid}>
-        <legend className={depth === 0 ? 'anvil-pv-heading' : 'anvil-pv-subheading'} onClick={select}>
+        <legend
+          className={depth === 0 ? "anvil-pv-heading" : "anvil-pv-subheading"}
+          onClick={select}
+        >
           {label}
         </legend>
         {renderer && <Control {...props} />}
@@ -77,7 +104,7 @@ function PreviewItem({ item, answers, setAnswers, enabled, showDisabled, depth }
       </fieldset>
     );
   }
-  if (data.type === 'display') {
+  if (data.type === "display") {
     return (
       <div className={className} data-uid={item.uid}>
         <p className="anvil-pv-display" onClick={select}>
@@ -94,16 +121,18 @@ function PreviewItem({ item, answers, setAnswers, enabled, showDisabled, depth }
         {label}
       </label>
       <Control {...props} />
-      {children.length > 0 && <div className="anvil-pv-children">{children}</div>}
+      {children.length > 0 && (
+        <div className="anvil-pv-children">{children}</div>
+      )}
     </div>
   );
-}
+};
 
 /** A live, fillable rendering of the questionnaire, with enableWhen logic applied. */
-export function Preview() {
+export const Preview = () => {
   const doc = useDocument();
   const revision = useEditorState((s) => s.revision);
-  const [answers, setAnswerMap] = useState(() => initialAnswerMap(doc.items));
+  const [answerMap, setAnswerMap] = useState(() => initialAnswerMap(doc.items));
   const [showDisabled, setShowDisabled] = useState(false);
   const [answersRevision, setAnswersRevision] = useState(revision);
 
@@ -113,7 +142,10 @@ export function Preview() {
     setAnswerMap(initialAnswerMap(doc.items));
   }
 
-  const enabled = useMemo(() => computeEnabled(doc.items, answers), [doc.items, answers]);
+  const enabled = useMemo(
+    () => computeEnabled(doc.items, answerMap),
+    [doc.items, answerMap],
+  );
   const setAnswers = (linkId: string, next: PreviewAnswer[]) =>
     setAnswerMap((prev) => {
       const map = new Map(prev);
@@ -125,18 +157,39 @@ export function Preview() {
   return (
     <div className="anvil-preview">
       <div className="anvil-panel-toolbar">
-        <Checkbox label="Show hidden by conditions" checked={showDisabled} onChange={(v) => setShowDisabled(v === true)} />
-        <Button size="sm" icon={RotateCcw} onClick={() => setAnswerMap(initialAnswerMap(doc.items))}>
+        <Checkbox
+          label="Show hidden by conditions"
+          checked={showDisabled}
+          onChange={(v) => setShowDisabled(v === true)}
+        />
+        <Button
+          size="sm"
+          icon={RotateCcw}
+          onClick={() => setAnswerMap(initialAnswerMap(doc.items))}
+        >
           Reset answers
         </Button>
       </div>
-      <form className="anvil-pv-form" onSubmit={(e) => e.preventDefault()}>
+      <form
+        className="anvil-pv-form"
+        onSubmit={(event) => event.preventDefault()}
+      >
         {doc.data.title && <h2 className="anvil-pv-title">{doc.data.title}</h2>}
-        {doc.items.length === 0 && <p className="anvil-muted">Add items to see them here.</p>}
+        {doc.items.length === 0 && (
+          <p className="anvil-muted">Add items to see them here.</p>
+        )}
         {doc.items.map((item) => (
-          <PreviewItem key={item.uid} item={item} answers={answers} setAnswers={setAnswers} enabled={enabled} showDisabled={showDisabled} depth={0} />
+          <PreviewItem
+            key={item.uid}
+            item={item}
+            answers={answerMap}
+            setAnswers={setAnswers}
+            enabled={enabled}
+            showDisabled={showDisabled}
+            depth={0}
+          />
         ))}
       </form>
     </div>
   );
-}
+};

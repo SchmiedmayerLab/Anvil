@@ -1,17 +1,17 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
 
-import type { Draft } from 'immer';
-import type { ComponentType } from 'react';
-import type { EditorDocument, ItemData, RootData } from '../document/model';
-import type { QuestionnaireItem, QuestionnaireItemType } from '../fhir/types';
-import type { Validator } from '../validation/types';
-import type { PluginRegistry } from './registry';
+import type { Draft } from "immer";
+import type { ComponentType } from "react";
+import type { EditorDocument, ItemData, RootData } from "../document/model";
+import type { QuestionnaireItem, QuestionnaireItemType } from "../fhir/types";
+import type { Validator } from "../validation/types";
+import type { PluginRegistry } from "./registry";
 
 /** Options for a document update. */
 export interface UpdateOptions {
@@ -34,7 +34,10 @@ export interface ItemFieldProps {
   uid: string;
   document: EditorDocument;
   /** Change the item. The recipe mutates an immer draft. */
-  update: (recipe: (draft: Draft<ItemData>) => void, options?: UpdateOptions) => void;
+  update: (
+    recipe: (draft: Draft<ItemData>) => void,
+    options?: UpdateOptions,
+  ) => void;
   registry: PluginRegistry;
 }
 
@@ -42,7 +45,10 @@ export interface ItemFieldProps {
 export interface QuestionnaireFieldProps {
   data: RootData;
   document: EditorDocument;
-  update: (recipe: (draft: Draft<RootData>) => void, options?: UpdateOptions) => void;
+  update: (
+    recipe: (draft: Draft<RootData>) => void,
+    options?: UpdateOptions,
+  ) => void;
   registry: PluginRegistry;
 }
 
@@ -52,7 +58,7 @@ export interface SectionDefinition {
   label: string;
   /** Sections sort by this; core sections use 10, 20, … 90. Default 100. */
   order?: number;
-  target: 'item' | 'questionnaire';
+  target: "item" | "questionnaire";
   description?: string;
   /** Start collapsed. */
   collapsed?: boolean;
@@ -130,7 +136,7 @@ export interface ExtensionDefinition {
   /** Default `value[x]` type when adding it from the generic list, e.g. "Boolean". */
   valueType?: string;
   /** Where it can be added. Default: both. */
-  context?: ReadonlyArray<'questionnaire' | 'item'>;
+  context?: ReadonlyArray<"questionnaire" | "item">;
 }
 
 /** The current answers of one item in the preview. */
@@ -185,6 +191,4 @@ export interface AnvilPlugin {
 }
 
 /** Identity function that gives plugin objects full type checking and inference. */
-export function definePlugin(plugin: AnvilPlugin): AnvilPlugin {
-  return plugin;
-}
+export const definePlugin = (plugin: AnvilPlugin): AnvilPlugin => plugin;

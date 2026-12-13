@@ -1,19 +1,34 @@
 //
-// This source file is part of the Anvil project
+// This source file is part of the Anvil open-source project
 //
-// SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
 //
 // SPDX-License-Identifier: MIT
 //
 
-import { createContext, useCallback, useContext, useDeferredValue, useMemo, useSyncExternalStore, type ReactNode } from 'react';
-import type { EditorDocument, EditorItem } from '../document/model';
-import { toQuestionnaire } from '../document/model';
-import { findItem, itemAtPath } from '../document/tree';
-import type { PluginRegistry } from '../plugins/registry';
-import { countIssues, validateQuestionnaire } from '../validation';
-import { issueIsAt, type Severity, type ValidationIssue } from '../validation/types';
-import type { EditorState, EditorStore } from './store';
+import {
+  createContext,
+  use,
+  useCallback,
+  useDeferredValue,
+  useMemo,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import {
+  type EditorDocument,
+  type EditorItem,
+  toQuestionnaire,
+} from "../document/model";
+import { findItem, itemAtPath } from "../document/tree";
+import type { PluginRegistry } from "../plugins/registry";
+import { countIssues, validateQuestionnaire } from "../validation";
+import {
+  issueIsAt,
+  type Severity,
+  type ValidationIssue,
+} from "../validation/types";
+import type { EditorState, EditorStore } from "./store";
 
 export interface NoticeOptions {
   /** A new notice with the same key replaces the old one (e.g. repeated undos). */
@@ -24,7 +39,7 @@ export interface NoticeOptions {
 
 export interface Notice extends NoticeOptions {
   id: number;
-  kind: 'success' | 'error' | 'info';
+  kind: "success" | "error" | "info";
   message: string;
 }
 
@@ -40,52 +55,60 @@ export interface ConfirmOptions {
 interface EditorContextValue {
   store: EditorStore;
   registry: PluginRegistry;
-  notify: (kind: Notice['kind'], message: string, options?: NoticeOptions) => void;
+  notify: (
+    kind: Notice["kind"],
+    message: string,
+    options?: NoticeOptions,
+  ) => void;
   /** Ask the author to confirm; resolves to true when they go ahead. */
   confirm: (options: ConfirmOptions) => Promise<boolean>;
 }
 
 const EditorContext = createContext<EditorContextValue | null>(null);
 
-export function EditorProvider({ value, children }: { value: EditorContextValue; children: ReactNode }) {
-  return (
-    <EditorContext.Provider value={value}>
-      <ValidationProvider>{children}</ValidationProvider>
-    </EditorContext.Provider>
-  );
-}
+export const EditorProvider = ({
+  value,
+  children,
+}: {
+  value: EditorContextValue;
+  children: ReactNode;
+}) => (
+  <EditorContext value={value}>
+    <ValidationProvider>{children}</ValidationProvider>
+  </EditorContext>
+);
 
 /** The editor's store, plugin registry and notifier. Use inside `<AnvilEditor>`. */
-export function useEditor(): EditorContextValue {
-  const ctx = useContext(EditorContext);
-  if (!ctx) throw new Error('useEditor must be used inside <AnvilEditor>');
+export const useEditor = (): EditorContextValue => {
+  const ctx = use(EditorContext);
+  if (!ctx) throw new Error("useEditor must be used inside <AnvilEditor>");
   return ctx;
-}
+};
 
 /** Subscribe to a slice of editor state. The selector must return a stable reference. */
-export function useEditorState<T>(selector: (state: EditorState) => T): T {
+export const useEditorState = <T,>(selector: (state: EditorState) => T): T => {
   const { store } = useEditor();
   const get = useCallback(() => selector(store.getState()), [store, selector]);
   return useSyncExternalStore(store.subscribe, get, get);
-}
+};
 
 const selectDocument = (s: EditorState) => s.document;
 const selectSelection = (s: EditorState) => s.selection;
 
-export function useDocument(): EditorDocument {
-  return useEditorState(selectDocument);
-}
+export const useDocument = (): EditorDocument => useEditorState(selectDocument);
 
-export function useSelection(): string | null {
-  return useEditorState(selectSelection);
-}
+export const useSelection = (): string | null =>
+  useEditorState(selectSelection);
 
 /** The selected item, or undefined when the questionnaire itself is selected. */
-export function useSelectedItem(): EditorItem | undefined {
+export const useSelectedItem = (): EditorItem | undefined => {
   const doc = useDocument();
   const selection = useSelection();
-  return useMemo(() => (selection ? findItem(doc, selection)?.item : undefined), [doc, selection]);
-}
+  return useMemo(
+    () => (selection ? findItem(doc, selection)?.item : undefined),
+    [doc, selection],
+  );
+};
 
 export interface ValidationResult {
   issues: ValidationIssue[];
@@ -99,12 +122,14 @@ export interface ValidationResult {
 
 const ValidationContext = createContext<ValidationResult | null>(null);
 
-function ValidationProvider({ children }: { children: ReactNode }) {
+const ValidationProvider = ({ children }: { children: ReactNode }) => {
   const { registry } = useEditor();
   // Validation can lag a keystroke behind; typing stays responsive on large questionnaires.
   const doc = useDeferredValue(useDocument());
   const value = useMemo<ValidationResult>(() => {
-    const issues = validateQuestionnaire(toQuestionnaire(doc), { validators: registry.validators });
+    const issues = validateQuestionnaire(toQuestionnaire(doc), {
+      validators: registry.validators,
+    });
     const byUid = new Map<string, ValidationIssue[]>();
     const uidOf = new Map<ValidationIssue, string>();
     const root: ValidationIssue[] = [];
@@ -121,20 +146,23 @@ function ValidationProvider({ children }: { children: ReactNode }) {
     }
     return { issues, counts: countIssues(issues), byUid, root, uidOf };
   }, [doc, registry]);
-  return <ValidationContext.Provider value={value}>{children}</ValidationContext.Provider>;
-}
+  return <ValidationContext value={value}>{children}</ValidationContext>;
+};
 
-export function useValidation(): ValidationResult {
-  const ctx = useContext(ValidationContext);
-  if (!ctx) throw new Error('useValidation must be used inside <AnvilEditor>');
+export const useValidation = (): ValidationResult => {
+  const ctx = use(ValidationContext);
+  if (!ctx) throw new Error("useValidation must be used inside <AnvilEditor>");
   return ctx;
-}
+};
 
 /** Issues for one item, optionally only those whose path ends in a given element (e.g. "linkId"). */
-export function useItemIssues(uid: string | null, element?: string): ValidationIssue[] {
+export const useItemIssues = (
+  uid: string | null,
+  element?: string,
+): ValidationIssue[] => {
   const { byUid, root } = useValidation();
   return useMemo(() => {
     const list = uid ? (byUid.get(uid) ?? []) : root;
     return element ? list.filter((i) => issueIsAt(i, element)) : list;
   }, [byUid, root, uid, element]);
-}
+};

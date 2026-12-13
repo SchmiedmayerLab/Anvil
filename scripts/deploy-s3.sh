@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# This source file is part of the Anvil project
+# This source file is part of the Anvil open-source project
 #
-# SPDX-FileCopyrightText: 2026 Stanford University and the project authors
+# SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
 #
 # SPDX-License-Identifier: MIT
 #
@@ -28,16 +28,16 @@ prefix="${prefix%/}"
 dest="s3://${bucket}/${prefix:+${prefix}/}"
 
 cd "$(dirname "$0")/.."
-pnpm install --frozen-lockfile
-pnpm build
+npm ci
+npm run build
 
 dist="packages/anvil/dist"
 
 # Assets first, so the new index.html never points at files that are not uploaded yet.
-aws s3 sync "${dist}/assets" "${dest}assets" --delete \
+aws s3 sync "${dist}/assets" "${dest}assets" \
   --cache-control "public, max-age=31536000, immutable"
 
-aws s3 sync "${dist}" "${dest}" --delete --exclude "assets/*" \
+aws s3 sync "${dist}" "${dest}" --exclude "assets/*" \
   --cache-control "no-cache"
 
 echo "Deployed to ${dest}"
