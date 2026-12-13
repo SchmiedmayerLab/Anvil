@@ -18,13 +18,17 @@ export type AnswerMap = ReadonlyMap<string, PreviewAnswer[]>;
 
 /** Answers an item starts with: its `initial` values, or its initially selected options. */
 export const initialAnswers = (item: ItemData): PreviewAnswer[] => {
-  const fromOptions = (item.answerOption ?? [])
-    .filter((o) => o.initialSelected === true)
+  // Imported JSON: the lists are not guaranteed to be arrays of objects.
+  const fromOptions = (
+    Array.isArray(item.answerOption) ?
+      item.answerOption
+    : [])
+    .filter((o) => isObject(o) && o.initialSelected === true)
     .map((o) => getChoice(o, "value"))
     .filter((v): v is NonNullable<typeof v> => v !== undefined)
     .map(({ type, value }) => ({ type, value }));
   if (fromOptions.length > 0) return fromOptions;
-  return (item.initial ?? [])
+  return (Array.isArray(item.initial) ? item.initial : [])
     .map((i) => getChoice(i, "value"))
     .filter((v): v is NonNullable<typeof v> => v !== undefined)
     .map(({ type, value }) => ({ type, value }));
@@ -97,7 +101,10 @@ export const evaluateCondition = (
 };
 
 export const isItemEnabled = (item: ItemData, answers: AnswerMap): boolean => {
-  const conditions = item.enableWhen ?? [];
+  const conditions =
+    Array.isArray(item.enableWhen) ?
+      item.enableWhen.filter((c) => isObject<QuestionnaireEnableWhen>(c))
+    : [];
   if (conditions.length === 0) return true;
   const results = conditions.map((c) => evaluateCondition(c, answers));
   return item.enableBehavior === "any" ?

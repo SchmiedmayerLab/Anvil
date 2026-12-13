@@ -22,6 +22,7 @@ export * from "./document/io";
 export * from "./document/codes";
 export * from "./document/valueSets";
 export * from "./document/diff";
+export * from "./document/flow";
 
 // Validation
 export * from "./validation";

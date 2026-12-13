@@ -110,6 +110,16 @@ Open [http://localhost:5173](http://localhost:5173).
 The app starts with a synthetic example questionnaire.
 `npm run build` produces a static site in `packages/anvil/dist` that works at a domain root or under any sub-path.
 
+## Features
+
+- Import a Questionnaire or select one from a FHIR Bundle.
+- Organize questions and groups using the outline and edit their fields in the inspector.
+- Configure conditional questions, coded answers, contained value sets, and quantity units.
+- Follow which questions depend on which answers in the flow view, which also marks conditions on missing or later items and items that can never be shown.
+- See validation findings while you edit and try the questionnaire in the interactive preview.
+- Edit or export the questionnaire as JSON and undo or redo document edits.
+- Resume the current draft from the browser's local storage.
+
 ## Packages
 
 | Package                                                | Use it for                                                                                                     |
