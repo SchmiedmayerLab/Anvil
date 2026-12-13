@@ -231,7 +231,13 @@ describe("importing", () => {
           id: "ided",
         },
       },
-      { resource: { resourceType: "Questionnaire", status: "draft" } },
+      {
+        resource: {
+          resourceType: "Questionnaire",
+          status: "draft",
+          item: [{ linkId: "only", type: "string" }],
+        },
+      },
     ],
   };
 
@@ -341,9 +347,9 @@ describe("importing", () => {
     };
     expect(await choices()).toEqual([
       "Titled2 items",
-      "namedhttp://example.org/q · 2 · 0 items",
+      "namedhttp://example.org/q, version 2, 0 items",
       "Questionnaire 30 items",
-      "Questionnaire 40 items",
+      "Questionnaire 41 item",
     ]);
     expect(document.querySelector("dialog")).toBeNull();
     // Closing the choice keeps the current questionnaire.

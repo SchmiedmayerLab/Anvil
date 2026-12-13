@@ -331,9 +331,13 @@ const ChooseDialog = ({
             >
               <strong>{q.title ?? q.name ?? `Questionnaire ${i + 1}`}</strong>
               <span className="anvil-muted">
-                {[q.url, q.version, `${q.item?.length ?? 0} items`]
+                {[
+                  q.url,
+                  q.version && `version ${q.version}`,
+                  `${q.item?.length ?? 0} item${q.item?.length === 1 ? "" : "s"}`,
+                ]
                   .filter(Boolean)
-                  .join(" · ")}
+                  .join(", ")}
               </span>
             </button>
           </li>

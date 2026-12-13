@@ -26,6 +26,24 @@ Run these commands from the repository root.
 ESLint and Prettier use the shared [`@schmiedmayerlab/grove-configurations`](https://github.com/SchmiedmayerLab/grove-ts/tree/main/packages/configurations).
 To run only the core tests, use `npm test --workspace @schmiedmayerlab/anvil-core`.
 
+## Screenshots
+
+The README screenshots in [`docs/images`](images) come from the running app.
+Capture them again on macOS after a visible change:
+
+```bash
+npx playwright install chromium
+npm run screenshots
+```
+
+The [capture test](../packages/anvil/e2e/documentation.capture.ts) starts the app, imports a FHIR Bundle with the synthetic [sleep and wellbeing questionnaire](../packages/anvil/e2e/sleep-check-in.json), and captures each view in Chromium at 1440 × 960 CSS pixels in the light and dark appearance.
+[`scripts/frame-screenshot.swift`](../scripts/frame-screenshot.swift) draws a Safari-style window with an `anvil` address and the view's title around each capture, on a transparent background.
+It uses AppKit, so the test refuses to run on other systems or in other browsers.
+The test checks that every framed image is 1584 × 1190 pixels and that the page logs no errors, and only then replaces the files in `docs/images`.
+Files are named `name.png` and `name~dark.png`, and the README selects the matching appearance.
+Raw captures stay in the ignored `packages/anvil/test-results` directory.
+Review every image for the expected view and content before committing it.
+
 ## Deployment
 
 The [npm workflow](../.github/workflows/deployment.yml) publishes the public packages with Trusted Publishing after a GitHub release is published from a signed tag.

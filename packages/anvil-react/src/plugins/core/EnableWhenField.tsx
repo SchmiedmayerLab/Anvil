@@ -273,13 +273,20 @@ export const EnableWhenField = ({
   const { store } = useEditor();
   const conditions = item.enableWhen ?? [];
   const issues = useItemIssues(uid);
-  const questions = useMemo(
-    () =>
-      flattenItems(document.items).filter(
-        (q) => q.uid !== uid && isQuestionType(q.data.type) && q.data.linkId,
-      ),
-    [document.items, uid],
-  );
+  // The condition editor resolves a link ID to the first other question that has it.
+  // Duplicate link IDs are invalid but editable, so the picker offers each link ID once,
+  // for that question.
+  const questions = useMemo(() => {
+    const seen = new Set<string>();
+    return flattenItems(document.items).filter((q) => {
+      const { linkId } = q.data;
+      if (q.uid === uid || !isQuestionType(q.data.type) || !linkId)
+        return false;
+      if (seen.has(linkId)) return false;
+      seen.add(linkId);
+      return true;
+    });
+  }, [document.items, uid]);
   const listIssues = issues.filter((i) => i.path.endsWith(".enableBehavior"));
 
   const add = () =>

@@ -368,6 +368,43 @@ describe("outline rows", () => {
     ).toEqual(["Boolean", "custom"]);
   });
 
+  it("keeps items with the same link ID apart", () => {
+    const error = vi.spyOn(console, "error");
+    const { container, store, getByRole } = setup({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        { linkId: "dup", type: "string", text: "First" },
+        { linkId: "dup", type: "string", text: "Second" },
+      ],
+    });
+    const rows = [
+      ...container.querySelectorAll<HTMLElement>(".anvil-row-item[data-uid]"),
+    ];
+    expect(rows.map((r) => query(r, ".anvil-row-text").textContent)).toEqual([
+      "First",
+      "Second",
+    ]);
+    const [first, second] = store.getState().document.items;
+    expect(rows.map((r) => r.dataset.uid)).toEqual([first?.uid, second?.uid]);
+
+    fireEvent.click(at(rows, 1));
+    expect(store.getState().selection).toBe(second?.uid);
+    fireEvent.change(
+      within(getByRole("main", { name: "Properties" })).getByLabelText(
+        "Question",
+      ),
+      { target: { value: "Changed" } },
+    );
+    expect(
+      toQuestionnaire(store.getState().document).item?.map((i) => i.text),
+    ).toEqual(["First", "Changed"]);
+    expect(
+      container.querySelectorAll(".anvil-row-item[data-uid]"),
+    ).toHaveLength(2);
+    expect(error).not.toHaveBeenCalled();
+  });
+
   it("uses a matching template's icon or the type icon", () => {
     const plugin = definePlugin({
       id: "marked",

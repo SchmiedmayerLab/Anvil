@@ -781,8 +781,8 @@ export const Outline = () => {
         )}
       </div>
       <div className="anvil-outline-help">
-        ↑↓ select · ⌥↑↓ move · ⌥←→ nest · ⌫ delete · drag to reorder ·
-        right-click for more
+        Use ↑↓ to select, ⌥↑↓ to move, ⌥←→ to nest, and ⌫ to delete. Drag to
+        reorder and right-click for more.
       </div>
       {menu && (
         <ContextMenu
