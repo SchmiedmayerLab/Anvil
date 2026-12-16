@@ -1656,16 +1656,32 @@ it("does not automatically select one of two Arabic autocomplete labels", () => 
     ],
     { standard: true, extra: { language: "ar" } },
   );
-  change(input("autocomplete"), "أحمر");
-  expect([shown("branch-a"), shown("branch-b")]).toEqual([false, false]);
   const combo = input("autocomplete");
+  act(() => combo.focus());
+  change(combo, "أحمر");
+  expect([shown("branch-a"), shown("branch-b")]).toEqual([false, false]);
   const optionA = getByRole("option", { name: "أحمر (red, urn:colors-a)" });
   const optionB = getByRole("option", { name: "أحمر (r, urn:colors-b)" });
-  fireEvent.keyDown(combo, { key: "ArrowDown" });
+  fireEvent.keyDown(combo, { key: "ArrowUp" });
+  expect(combo.getAttribute("aria-activedescendant")).toBe(optionB.id);
+  fireEvent.keyDown(combo, { key: "ArrowUp" });
   expect(combo.getAttribute("aria-activedescendant")).toBe(optionA.id);
   fireEvent.keyDown(combo, { key: "ArrowDown" });
   expect(combo.getAttribute("aria-activedescendant")).toBe(optionB.id);
   fireEvent.keyDown(combo, { key: "Enter" });
+  expect([shown("branch-a"), shown("branch-b")]).toEqual([false, true]);
+  const selectedLabel = combo.value;
+  change(combo, "أحمر");
+  expect(combo.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.keyDown(combo, { key: "ArrowDown" });
+  expect(combo.getAttribute("aria-activedescendant")).toBe(
+    getByRole("option", { name: "أحمر (red, urn:colors-a)" }).id,
+  );
+  fireEvent.keyDown(combo, { key: "Escape" });
+  expect(combo.getAttribute("aria-expanded")).toBe("false");
+  expect(combo.hasAttribute("aria-activedescendant")).toBe(false);
+  expect(document.activeElement).toBe(combo);
+  expect(combo.value).toBe(selectedLabel);
   expect([shown("branch-a"), shown("branch-b")]).toEqual([false, true]);
   change(combo, "أحمر");
   fireEvent.click(getByRole("option", { name: "أحمر (red, urn:colors-a)" }));

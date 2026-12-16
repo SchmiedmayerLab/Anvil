@@ -523,3 +523,66 @@ it("leaves occurrence-dependent references unresolved without flattening repeate
   expect(states.get(at(items, 1).uid)).toBe("notEvaluated");
   expect(states.get(at(items, 3).uid)).toBe("enabled");
 });
+it.each([
+  ["2024-02-30T00:00:00Z", "2024-02-29T00:00:00Z", "notEvaluated"],
+  ["2024-02-29T00:00:00+14:01", "2024-02-29T00:00:00Z", "notEvaluated"],
+  ["2024-02-28T19:00:00-05:00", "2024-02-29T00:00:00Z", "enabled"],
+  ["2024-02-29", "2024-02-29T00:00:00Z", "notEvaluated"],
+] as const)("compares imported dateTime %s with %s", (value, bound, state) => {
+  const items = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      { linkId: "when", type: "dateTime" },
+      {
+        linkId: "target",
+        type: "display",
+        enableWhen: [
+          { question: "when", operator: "=", answerDateTime: bound },
+        ],
+      },
+    ],
+  }).items;
+  expect(
+    previewEnablement(
+      items,
+      new Map([["when", [{ type: "DateTime", value }]]]),
+    ).get(at(items, 1).uid),
+  ).toBe(state);
+});
+
+it.each([
+  [{ reference: "Patient/example", display: "Different label" }, "enabled"],
+  [{ reference: "Patient/other" }, "disabled"],
+  [
+    { identifier: { system: "urn:subjects", value: "example" } },
+    "notEvaluated",
+  ],
+] as const)(
+  "matches a Reference only against a concrete bound %j",
+  (bound, state) => {
+    const items = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        { linkId: "subject", type: "reference" },
+        {
+          linkId: "target",
+          type: "display",
+          enableWhen: [
+            { question: "subject", operator: "=", answerReference: bound },
+          ],
+        },
+      ],
+    }).items;
+    const answer = {
+      type: "Reference",
+      value: { reference: "Patient/example" },
+    };
+    expect(
+      previewEnablement(items, new Map([["subject", [answer]]])).get(
+        at(items, 1).uid,
+      ),
+    ).toBe(state);
+  },
+);
