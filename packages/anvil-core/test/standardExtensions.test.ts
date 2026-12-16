@@ -16,6 +16,7 @@ import {
   sharedSystem,
   STANDARD_EXTENSIONS,
   UCUM_SYSTEM,
+  UNIT_URL,
   unitChoices,
   unitCoding,
   unitLabel,
@@ -427,6 +428,20 @@ describe("standard extension helpers", () => {
     expect(choices.map(unitLabel)).toEqual(["grams", "kg"]);
     expect(unitChoices(missing, document)).toEqual([]);
     expect(unitLabel({})).toBe("");
+  });
+
+  it("uses the authored fixed unit and leaves an incomplete fixed unit unresolved", () => {
+    const fixed = { system: UCUM_SYSTEM, code: "kg", display: "kilograms" };
+    const choices = (extension: Extension) =>
+      unitChoices({
+        linkId: "weight",
+        type: "quantity",
+        extension: [extension],
+      });
+    expect(choices({ url: UNIT_URL, valueCoding: fixed })).toEqual([fixed]);
+    expect(
+      choices({ url: UNIT_URL, valueCoding: { display: "kilograms" } }),
+    ).toEqual([]);
   });
 
   it("names the system all units share", () => {

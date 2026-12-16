@@ -1,0 +1,161 @@
+//
+// This source file is part of the Anvil open-source project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
+//
+// SPDX-License-Identifier: MIT
+//
+
+import {
+  type Coding,
+  type EditorDocument,
+  type ItemData,
+  type PreviewAnswer,
+  type Quantity,
+  getExtensionValue,
+  hasUnits,
+  isObject,
+  UNIT_VALUE_SET_URL,
+  unitChoices,
+  unitLabel,
+  valuesEqual,
+} from "@schmiedmayerlab/anvil-core";
+import { useState } from "react";
+import { useUi } from "../ui/locale";
+import { suggestionsFor } from "./Autocomplete";
+import { previewText } from "./language";
+
+export const QuantityInput = ({
+  item,
+  document,
+  answer,
+  onChange,
+  inputId,
+  disabled,
+  locale,
+}: {
+  item: ItemData;
+  document: EditorDocument;
+  answer?: PreviewAnswer;
+  onChange: (answer: PreviewAnswer | undefined) => void;
+  inputId: string;
+  disabled: boolean;
+  locale?: Intl.Locale;
+}) => {
+  const { locale: uiLocale, t } = useUi();
+  const [picked, setPicked] = useState<Coding>();
+  const declared = hasUnits(item);
+  const units = declared ? unitChoices(item, document) : [];
+  const quantity = isObject<Quantity>(answer?.value) ? answer.value : {};
+  const { unit, ...other } = quantity;
+  delete other.code;
+  delete other.system;
+  const answered = units.findIndex((choice) =>
+    valuesEqual("Coding", choice, quantity),
+  );
+  const pending = units.findIndex((choice) =>
+    valuesEqual("Coding", choice, picked),
+  );
+  if (quantity.value !== undefined && picked) setPicked(undefined);
+  const preferred = pending >= 0 ? pending : answered;
+  const selected =
+    quantity.value !== undefined ? answered : Math.max(0, preferred);
+  const unavailable = declared && units.length === 0;
+  const label = (choice: Coding) =>
+    previewText(choice.display, choice._display, locale) ?? unitLabel(choice);
+  const write = (value: Quantity) => onChange({ type: "Quantity", value });
+  const writeCoded = (value: number, choice: Coding) =>
+    write({
+      ...other,
+      value,
+      unit: unitLabel(choice),
+      system: choice.system,
+      code: choice.code,
+    });
+  const reference = getExtensionValue<string>(
+    item,
+    UNIT_VALUE_SET_URL,
+    "Canonical",
+  );
+  const fixed = units.length === 1 && selected === 0 ? units[0] : undefined;
+  const options = suggestionsFor(
+    units.map((choice, i) => ({
+      key: String(i),
+      label: label(choice),
+      answer: { type: "Coding", value: choice },
+    })),
+    t,
+  );
+  return (
+    <>
+      <span className="anvil-pv-quantity-input">
+        <input
+          id={inputId}
+          className="anvil-pv-input anvil-pv-narrow"
+          type="number"
+          step="any"
+          disabled={disabled || unavailable || selected < 0}
+          aria-describedby={unavailable ? `${inputId}-units` : undefined}
+          value={quantity.value ?? ""}
+          onChange={(event) => {
+            const text = event.target.value;
+            if (!text) onChange(undefined);
+            else if (!declared) write({ ...quantity, value: Number(text) });
+            else {
+              const choice = fixed ?? units[selected];
+              if (choice) writeCoded(Number(text), choice);
+            }
+          }}
+        />
+        {!declared && (
+          <input
+            className="anvil-pv-input anvil-pv-narrow"
+            placeholder={t("unitPlaceholder")}
+            lang={uiLocale}
+            aria-label={t("unit")}
+            disabled={disabled}
+            value={unit ?? ""}
+            onChange={(event) =>
+              write({ ...other, unit: event.target.value || undefined })
+            }
+          />
+        )}
+        {fixed && <span className="anvil-pv-unit">{label(fixed)}</span>}
+        {units.length > 0 && !fixed && (
+          <select
+            className="anvil-pv-input anvil-pv-narrow"
+            lang={uiLocale}
+            aria-label={t("unit")}
+            disabled={disabled}
+            value={selected < 0 ? "" : selected}
+            onChange={(event) => {
+              if (event.target.value === "") return;
+              const choice = units[Number(event.target.value)];
+              if (!choice) return;
+              if (quantity.value === undefined) setPicked(choice);
+              else writeCoded(quantity.value, choice);
+            }}
+          >
+            {selected < 0 && (
+              <option value="" disabled>
+                {t("selectUnit")}
+              </option>
+            )}
+            {options.map(({ entry, text }) => (
+              <option key={entry.key} value={entry.key}>
+                {text}
+              </option>
+            ))}
+          </select>
+        )}
+      </span>
+      {unavailable && (
+        <p id={`${inputId}-units`} className="anvil-pv-note" lang={uiLocale}>
+          {typeof reference === "string" && reference ?
+            t("noPreviewUnitSet", { reference })
+          : t("noPreviewUnits")}
+        </p>
+      )}
+    </>
+  );
+};

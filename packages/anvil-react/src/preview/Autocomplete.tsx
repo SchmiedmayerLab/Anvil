@@ -39,7 +39,7 @@ const qualifier = (entry: OptionEntry, index: number, t: UiText): string => {
   return t("option", { number: index + 1 });
 };
 
-const suggestionsFor = (entries: readonly OptionEntry[], t: UiText) => {
+export const suggestionsFor = (entries: readonly OptionEntry[], t: UiText) => {
   const authoredLabels = entries.map(({ label }) => label);
   const labels = countsOf(authoredLabels);
   const labelsWithQualifiers = entries.map((entry, index) =>
