@@ -31,6 +31,7 @@ export const QuantityInput = ({
   answer,
   onChange,
   inputId,
+  labelledBy,
   disabled,
   locale,
 }: {
@@ -39,6 +40,7 @@ export const QuantityInput = ({
   answer?: PreviewAnswer;
   onChange: (answer: PreviewAnswer | undefined) => void;
   inputId: string;
+  labelledBy?: string;
   disabled: boolean;
   locale?: Intl.Locale;
 }) => {
@@ -74,6 +76,13 @@ export const QuantityInput = ({
     "Canonical",
   );
   const fixed = units.length === 1 && selected === 0 ? units[0] : undefined;
+  const unitLabelId = `${inputId}-unit-label`;
+  const unitLabelledBy =
+    item.repeats && labelledBy ? `${labelledBy} ${unitLabelId}` : undefined;
+  const unitName =
+    unitLabelledBy ?
+      { "aria-labelledby": unitLabelledBy }
+    : { "aria-label": t("unit") };
   const options = suggestionsFor(
     units.map((choice, i) => ({
       key: String(i),
@@ -87,6 +96,7 @@ export const QuantityInput = ({
       <span className="anvil-pv-quantity-input">
         <input
           id={inputId}
+          aria-labelledby={labelledBy}
           className="anvil-pv-input anvil-pv-narrow"
           type="number"
           step="any"
@@ -103,12 +113,17 @@ export const QuantityInput = ({
             }
           }}
         />
+        {unitLabelledBy && (
+          <span hidden id={unitLabelId} lang={uiLocale}>
+            {t("unit")}
+          </span>
+        )}
         {!declared && (
           <input
             className="anvil-pv-input anvil-pv-narrow"
             placeholder={t("unitPlaceholder")}
             lang={uiLocale}
-            aria-label={t("unit")}
+            {...unitName}
             disabled={disabled}
             value={unit ?? ""}
             onChange={(event) =>
@@ -121,7 +136,7 @@ export const QuantityInput = ({
           <select
             className="anvil-pv-input anvil-pv-narrow"
             lang={uiLocale}
-            aria-label={t("unit")}
+            {...unitName}
             disabled={disabled}
             value={selected < 0 ? "" : selected}
             onChange={(event) => {

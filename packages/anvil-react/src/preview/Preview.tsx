@@ -16,6 +16,7 @@ import {
   type PreviewOccurrence,
   initialAnswerEntries,
   isObject,
+  isValidPreviewTemporalValue,
   objectsOf,
   type QuestionnaireAnswerOption,
   type Quantity,
@@ -38,6 +39,7 @@ import {
   fromOption,
   optionEntries,
   type OptionEntry,
+  PreviewLabelContext,
 } from "./controls";
 import { type DefaultAnswer, identifyDefaults } from "./defaults";
 import {
@@ -129,6 +131,7 @@ const PreviewItem = ({
   const document = useDocument();
   const { item, group } = occurrence;
   const inputId = useId();
+  const labelId = `${inputId}-label`;
   const isEnabled = occurrence.state === "enabled";
   if (!isEnabled && !showDisabled) return null;
 
@@ -260,10 +263,17 @@ const PreviewItem = ({
   }
   return (
     <div className={className} data-uid={item.uid}>
-      <label className="anvil-pv-label" htmlFor={inputId} onClick={select}>
+      <label
+        className="anvil-pv-label"
+        id={labelId}
+        htmlFor={inputId}
+        onClick={select}
+      >
         {label}
       </label>
-      <Control {...props} />
+      <PreviewLabelContext value={labelId}>
+        <Control {...props} />
+      </PreviewLabelContext>
       {children.length > 0 && (
         <div className="anvil-pv-children">{children}</div>
       )}
@@ -347,6 +357,9 @@ export const Preview = () => {
           return saved;
         },
         isAnswerActive: ({ item }, answer) => {
+          // Keep the draft visible in its input without applying it to branches.
+          if (answer.type === "DateTime" || answer.type === "Time")
+            return isValidPreviewTemporalValue(answer.type, answer.value);
           const units = declaredUnits.get(item.uid);
           if (!units) return true;
           const value = answer.value;

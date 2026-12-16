@@ -108,6 +108,7 @@ Preview reads the nearest ancestor, preceding occurrence, or following occurrenc
 The following axis excludes descendants.
 A disabled source contributes no answers.
 It leaves malformed conditions, dependency cycles, SDC `enableWhenExpression` gates and comparisons with unknown outcomes unevaluated.
+Use `isValidPreviewTemporalValue` to check date, dateTime and time input against the same validation used by Preview comparisons.
 The flat helpers leave conditions that require instance-specific answers unevaluated.
 Use `previewOccurrences` to evaluate those conditions.
 
