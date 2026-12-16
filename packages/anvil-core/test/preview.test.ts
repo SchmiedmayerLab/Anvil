@@ -450,6 +450,70 @@ it("compares temporal precision and quantity units without guessing", () => {
 });
 
 it.each([
+  [
+    "rejects an ordered observation with a comparator",
+    { value: 80, comparator: ">", system: "urn:units", code: "kg" },
+    ">",
+    { value: 60, system: "urn:units", code: "kg" },
+    "notEvaluated",
+  ],
+  [
+    "rejects an authored bound with a comparator",
+    { value: 80, system: "urn:units", code: "kg" },
+    "=",
+    { value: 80, comparator: ">", system: "urn:units", code: "kg" },
+    "notEvaluated",
+  ],
+  [
+    "rejects an ordered observation without a magnitude",
+    { system: "urn:units", code: "kg" },
+    ">",
+    { value: 60, system: "urn:units", code: "kg" },
+    "notEvaluated",
+  ],
+  [
+    "matches equal uncoded quantities with the same unit",
+    { value: 80, unit: "kg" },
+    "=",
+    { value: 80, unit: "kg" },
+    "enabled",
+  ],
+  [
+    "keeps uncoded units distinct for inequality",
+    { value: 80, unit: "kg" },
+    "!=",
+    { value: 80, unit: "lb" },
+    "enabled",
+  ],
+  [
+    "does not treat a partially coded bound as an uncoded match",
+    { value: 80, unit: "kg" },
+    "=",
+    { value: 80, unit: "kg", system: "urn:units" },
+    "disabled",
+  ],
+] as const)("Quantity Preview %s", (_label, value, operator, bound, state) => {
+  const items = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      { linkId: "q", type: "quantity" },
+      {
+        linkId: "target",
+        type: "display",
+        enableWhen: [{ question: "q", operator, answerQuantity: bound }],
+      },
+    ],
+  }).items;
+  expect(
+    previewEnablement(
+      items,
+      new Map([["q", [{ type: "Quantity", value }]]]),
+    ).get(at(items, 1).uid),
+  ).toBe(state);
+});
+
+it.each([
   ["12:59:59.9", "<", "12:59:60", "enabled"],
   ["12:59:60", "<", "13:00:00", "enabled"],
   ["13:00:00", "<", "12:59:60", "disabled"],
