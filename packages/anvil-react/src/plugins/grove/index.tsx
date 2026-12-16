@@ -32,6 +32,7 @@ import {
 } from "@schmiedmayerlab/anvil-core";
 import { useId, useState } from "react";
 import { Button, CodingInput, Field, Select } from "../../ui/controls";
+import { useUi } from "../../ui/locale";
 import { editCodingMember } from "../core/generalFields";
 import {
   definePlugin,
@@ -61,6 +62,7 @@ type Measurement = CatalogEntry &
 /** The subset of Grove FHIR QuestionnaireAuthoringData used by the editor. */
 export interface GroveQuestionnaireAuthoringData {
   readonly revision: string;
+  readonly questionnaireSubjectType: string;
   readonly profiles: { readonly questionnaire: string };
   readonly extensions: ReadonlyArray<
     Readonly<{
@@ -103,6 +105,12 @@ const extractionRole = (
 export const createGroveQuestionnairePlugin = (
   data: GroveQuestionnaireAuthoringData,
 ) => {
+  const subjectType = data.questionnaireSubjectType;
+  if (typeof subjectType !== "string" || !subjectType)
+    throw new Error(
+      `Grove guide ${data.revision} is missing the fixed subject type`,
+    );
+
   const extension = (path: string, name: string) => {
     const entry = data.extensions.find(
       (candidate) => candidate.path === path && candidate.name === name,
@@ -134,6 +142,22 @@ export const createGroveQuestionnairePlugin = (
     root.meta.profile.some(
       (value) => typeof value === "string" && value.split("|")[0] === profile,
     );
+  const hasSubjectType = (root: RootData) =>
+    root.subjectType?.length === 1 && root.subjectType[0] === subjectType;
+  const blocksProfileApplication = (root: RootData) => {
+    // Raw FHIR primitive arrays can have null alignment slots.
+    const metadata: unknown = root._subjectType;
+    if (metadata === undefined) return false;
+    if (!Array.isArray(metadata)) return true;
+    if (!hasSubjectType(root))
+      return metadata.some((element: unknown) => element !== null);
+    return (
+      metadata.length > 1 ||
+      metadata.some(
+        (element: unknown) => element !== null && !isObject(element),
+      )
+    );
+  };
   const addCoding = (
     codes: Coding[] | undefined,
     coding: CatalogCoding,
@@ -218,30 +242,49 @@ export const createGroveQuestionnairePlugin = (
   };
 
   const ProfileField = ({ data: root, update }: QuestionnaireFieldProps) => {
+    const { t } = useUi();
+    const hintId = useId();
+    const blocked = blocksProfileApplication(root);
     const applied =
+      !blocked &&
       hasProfile(root) &&
+      hasSubjectType(root) &&
       sameCoding(
         getExtensionValue(root, algorithm.url, "Coding"),
         algorithmCoding,
       );
     return (
       <Field
-        label="Grove Questionnaire profile"
+        label={t("groveQuestionnaireProfile")}
         hint={
-          <>
-            Guide revision <code>{data.revision}</code>
-          </>
+          <span id={hintId}>
+            {t("groveGuideRevision", { revision: data.revision })}{" "}
+            {blocked ?
+              t("groveProfileSubjectTypeBlocked")
+            : t("groveProfileSubjectType", { subjectType })}
+          </span>
         }
       >
         <Button
           size="sm"
           disabled={applied}
-          onClick={() =>
+          aria-disabled={blocked || undefined}
+          aria-describedby={hintId}
+          onClick={() => {
+            if (blocked) return;
             update((draft) => {
+              if (blocksProfileApplication(draft)) return;
               if (!hasProfile(draft)) {
                 draft.meta ??= {};
                 draft.meta.profile ??= [];
                 draft.meta.profile.push(profile);
+              }
+              if (!hasSubjectType(draft)) {
+                // The SDK derives this fixed resource type from the signed profile.
+                draft.subjectType = [
+                  subjectType as NonNullable<RootData["subjectType"]>[number],
+                ];
+                delete draft._subjectType;
               }
               if (
                 !sameCoding(
@@ -253,10 +296,10 @@ export const createGroveQuestionnairePlugin = (
                   ...algorithmCoding,
                 });
               }
-            })
-          }
+            });
+          }}
         >
-          {applied ? "Grove profile applied" : "Apply Grove profile"}
+          {t(applied ? "groveProfileApplied" : "applyGroveProfile")}
         </Button>
       </Field>
     );
