@@ -428,6 +428,20 @@ describe("standard extension helpers", () => {
     expect(unitLabel({})).toBe("");
   });
 
+  it("uses the authored fixed unit and leaves an incomplete fixed unit unresolved", () => {
+    const fixed = { system: UCUM_SYSTEM, code: "kg", display: "kilograms" };
+    const choices = (extension: Extension) =>
+      unitChoices({
+        linkId: "weight",
+        type: "quantity",
+        extension: [extension],
+      });
+    expect(choices({ url: UNIT_URL, valueCoding: fixed })).toEqual([fixed]);
+    expect(
+      choices({ url: UNIT_URL, valueCoding: { display: "kilograms" } }),
+    ).toEqual([]);
+  });
+
   it("subtracts explicit unit concepts by exact system and code and blocks unresolvable sets", () => {
     const item: QuestionnaireItem = {
       linkId: "q",
