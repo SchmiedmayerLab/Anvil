@@ -97,6 +97,20 @@ An update that introduces an accessor throws before recording the change.
 
 Hosts can subscribe to store changes to implement persistence.
 
+## Preview Enablement
+
+`previewEnablement(items, answers)` returns `enabled`, `disabled`, or `notEvaluated` for each item UID.
+`computeEnabled` returns the UIDs of the enabled items.
+Both functions accept a flat answer list per linkId for callers that do not model occurrences.
+`previewOccurrences(items, input)` uses answer lists and group instances supplied by the caller.
+It returns the item tree in display order with questionnaire definition paths, instance indexes, and the source occurrence of each evaluated condition.
+Preview reads the nearest ancestor, preceding occurrence, or following occurrence, in that order.
+The following axis excludes descendants.
+A disabled source contributes no answers.
+It leaves malformed conditions, dependency cycles, SDC `enableWhenExpression` gates and comparisons with unknown outcomes unevaluated.
+The flat helpers leave conditions that require instance-specific answers unevaluated.
+Use `previewOccurrences` to evaluate those conditions.
+
 ## Validation
 
 `validateQuestionnaire(input, { validators })` checks structure (element names, cardinality, primitive formats), the Questionnaire invariants, contained resources and value sets, conditions and answer types, and common authoring mistakes.

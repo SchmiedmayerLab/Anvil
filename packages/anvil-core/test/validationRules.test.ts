@@ -452,14 +452,13 @@ describe("questionnaire rules", () => {
 
   it("accepts conditions that match each question type", () => {
     const targets: Array<[string, string, unknown]> = [
-      ["decimal", "Decimal", 1.5],
-      ["integer", "Integer", 2],
+      ["decimal", "Integer", 1],
+      ["integer", "Decimal", 2.5],
       ["date", "Date", "2020-01-01"],
       ["dateTime", "DateTime", "2020-01-01T10:00:00Z"],
       ["time", "Time", "10:00:00"],
       ["string", "String", "a"],
       ["text", "String", "a"],
-      ["url", "String", "http://example.org"],
       ["quantity", "Quantity", { value: 1 }],
       ["reference", "Reference", { reference: "Patient/1" }],
     ];

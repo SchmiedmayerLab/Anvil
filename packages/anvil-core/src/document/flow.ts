@@ -7,20 +7,24 @@
 //
 
 import { defined } from "../assert";
-import {
-  allowedEnableWhenAnswerTypes,
-  isItemType,
-  isQuestionType,
-  operatorsForAnswerType,
-} from "../fhir/constants";
+import { isQuestionType } from "../fhir/constants";
 import type {
   EnableWhenOperator,
   QuestionnaireEnableWhen,
-  ValueType,
 } from "../fhir/types";
 import { formatValue, getChoice, valuesEqual } from "../fhir/values";
 import { isObject } from "../json";
-import { computeEnabled, initialAnswerMap } from "../preview/logic";
+import {
+  combine,
+  compareAnswers,
+  expectedAnswer,
+  matchesQuestion,
+} from "../preview/comparison";
+import {
+  cyclicEnablement,
+  enableExpression,
+  invalidBehavior,
+} from "../preview/logic";
 import type { EditorDocument, EditorItem } from "./model";
 import { walkItems } from "./tree";
 
@@ -30,7 +34,7 @@ import { walkItems } from "./tree";
  * comes after the item in document order (`later`).
  */
 export type FlowConditionStatus =
-  "ok" | "missing" | "not-a-question" | "self" | "later";
+  "ok" | "missing" | "ambiguous" | "not-a-question" | "self" | "later";
 
 /** One enableWhen condition of an item. */
 export interface FlowCondition {
@@ -43,7 +47,7 @@ export interface FlowCondition {
   answer: string | undefined;
   /** For `exists`: whether the question must be answered (true) or unanswered (false). */
   answered: boolean | undefined;
-  /** The item the condition refers to (the first one with that linkId). */
+  /** The unique item the condition refers to. */
   sourceUid: string | undefined;
   status: FlowConditionStatus;
 }
@@ -57,6 +61,12 @@ export interface FlowItemRow {
   behavior: "all" | "any";
   /** False when the layout finds that no answers can enable the item. */
   reachable: boolean;
+  cyclic: boolean;
+  expression: boolean;
+  /** This row has an unevaluated expression or an unresolved condition. */
+  unresolved: boolean;
+  /** This row remains unevaluated because an ancestor has an expression gate. */
+  ancestorExpression: boolean;
   /** The conditions of other items (and the item itself) that refer to this item. */
   dependents: Array<{ uid: string; index: number }>;
 }
@@ -162,39 +172,46 @@ const statusOf = (
     : "ok";
 };
 
-/**
- * Whether one condition can hold on its own, given which items can be enabled, by the
- * rules of `evaluateCondition`: an unanswered question only satisfies `exists` with
- * `false`, a comparison with an answer type the question cannot have only satisfies
- * `!=`, and an ordering operator needs an ordered answer type. The answers different
- * conditions need are not compared with each other.
- */
-const canHold = (
-  condition: QuestionnaireEnableWhen,
-  sources: readonly EditorItem[],
-  reachable: ReadonlySet<string>,
+/** A closed choice with inline options can rule out an equality independently of its answers. */
+const allowsEquality = (
+  source: EditorItem,
+  expected: NonNullable<ReturnType<typeof expectedAnswer>>,
 ): boolean => {
+  const { type, answerOption, answerValueSet } = source.data;
+  if (
+    type !== "choice" ||
+    answerValueSet ||
+    !Array.isArray(answerOption) ||
+    answerOption.length === 0
+  )
+    return true;
+  return answerOption.some((option) => {
+    const value = getChoice(option, "value");
+    return !value || compareAnswers("=", expected, [value]) !== false;
+  });
+};
+
+const flowRule = (
+  condition: unknown,
+  sourcesOf: (condition: QuestionnaireEnableWhen) => readonly EditorItem[],
+) => {
+  if (!isObject<QuestionnaireEnableWhen>(condition)) return undefined;
+  const sources = sourcesOf(condition);
+  const [source] = sources;
+  const expected = expectedAnswer(condition);
   const { operator } = condition;
-  if (operator === "exists" && condition.answerBoolean === false) return true;
-  // Answers are kept by linkId, so any enabled question with the linkId can answer.
-  const source = sources.find(
-    (item) =>
-      isItemType(item.data.type) &&
-      isQuestionType(item.data.type) &&
-      reachable.has(item.uid),
-  );
-  if (!source || !isItemType(source.data.type)) return false;
-  if (operator === "exists") {
-    // Imported JSON: any other value, such as the text "true", never matches.
-    const expected: unknown = condition.answerBoolean;
-    return expected === undefined || expected === true;
-  }
-  const answer = getChoice(condition, "answer");
-  if (!answer || !OPERATORS.includes(operator)) return false;
-  const type = answer.type as ValueType;
-  if (!allowedEnableWhenAnswerTypes(source.data.type).includes(type))
-    return operator === "!=";
-  return operatorsForAnswerType(type).includes(operator);
+  if (
+    sources.length !== 1 ||
+    !source ||
+    !expected ||
+    !matchesQuestion(operator, expected, source.data.type)
+  )
+    return undefined;
+  return {
+    source: source.uid,
+    withAnswers: operator !== "=" || allowsEquality(source, expected),
+    withoutAnswers: compareAnswers(operator, expected, []),
+  };
 };
 
 /** Assign lanes so that edges sharing rows do not overlap: shorter edges get the inner lanes. */
@@ -227,24 +244,86 @@ const assignLanes = (
   return out;
 };
 
+const classifyReachability = (
+  all: readonly EditorItem[],
+  parents: ReadonlyMap<string, EditorItem | null>,
+  sourcesOf: (condition: QuestionnaireEnableWhen) => readonly EditorItem[],
+  cyclic: ReadonlySet<string>,
+) => {
+  const rules = new Map(
+    all.map((item) => {
+      const { enableWhen, enableBehavior } = item.data;
+      const valid = enableWhen === undefined || Array.isArray(enableWhen);
+      const conditions: unknown[] = Array.isArray(enableWhen) ? enableWhen : [];
+      if (!valid || invalidBehavior(enableBehavior, conditions.length))
+        return [item.uid, undefined];
+      return [item.uid, conditions.map((c) => flowRule(c, sourcesOf))];
+    }),
+  );
+
+  const settled = new Map<string, boolean>();
+  const resolve = (rule: ReturnType<typeof flowRule>): boolean | undefined => {
+    if (!rule) return undefined;
+    const source = settled.get(rule.source);
+    if (source === false) return rule.withoutAnswers;
+    if (source === true) return rule.withAnswers;
+    return !rule.withAnswers && rule.withoutAnswers === false ?
+        false
+      : undefined;
+  };
+  const outcome = (item: EditorItem): boolean | undefined => {
+    const parent = parents.get(item.uid);
+    const parentOutcome = parent ? settled.get(parent.uid) : true;
+    if (parentOutcome === false) return false;
+    const conditions = rules.get(item.uid);
+    if (cyclic.has(item.uid) || enableExpression(item.data) || !conditions)
+      return undefined;
+    const own = combine(
+      conditions.map(resolve),
+      item.data.enableBehavior === "any" && conditions.length > 0,
+    );
+    return combine([parentOutcome, own], false);
+  };
+
+  // Flow evaluates possible paths. Settling only decisive outcomes lets unresolved sources
+  // propagate through any number of dependencies without treating their answers as absent.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const item of all) {
+      if (settled.has(item.uid)) continue;
+      const state = outcome(item);
+      if (state === undefined) continue;
+      settled.set(item.uid, state);
+      changed = true;
+    }
+  }
+  return settled;
+};
+
 /**
  * Lay out a questionnaire's flow: its items in document order with their enableWhen
  * conditions, and an edge from each item a condition refers to to that condition.
  * Also works out which items can never be enabled: items whose conditions refer to a
- * missing question, a group or display item, an item that can never be enabled, each
- * other in a cycle, or an item inside themselves, or compare in a way that never
- * matches. Conditions that each can hold but contradict each other, such as `q = 1`
- * and `q = 2` with `all`, are not detected.
+ * question that can never be enabled or depend on each other in a cycle.
+ * Unresolved references and unsupported expression gates have their own diagnostics.
+ * The analysis checks conditions individually, without solving whether their answers can coexist.
  */
 export const layoutFlow = (doc: EditorDocument): FlowLayout => {
   const order = new Map<string, number>();
   const byLinkId = new Map<string, EditorItem[]>();
   const parents = new Map<string, EditorItem | null>();
   const all: EditorItem[] = [];
+  const expressionGates = new Set<string>();
   walkItems(doc.items, (item, parent) => {
     order.set(item.uid, all.length);
     all.push(item);
     parents.set(item.uid, parent);
+    if (
+      enableExpression(item.data) ||
+      (parent && expressionGates.has(parent.uid))
+    )
+      expressionGates.add(item.uid);
     const { linkId } = item.data;
     if (typeof linkId === "string" && linkId)
       byLinkId.set(linkId, [...(byLinkId.get(linkId) ?? []), item]);
@@ -253,34 +332,8 @@ export const layoutFlow = (doc: EditorDocument): FlowLayout => {
     (typeof condition.question === "string" ?
       byLinkId.get(condition.question)
     : undefined) ?? [];
-  // Like validation, a condition refers to the first item with the linkId.
-  const sourceOf = (condition: QuestionnaireEnableWhen) =>
-    sourcesOf(condition)[0];
-
-  // The items that can be enabled: the least set that contains the items enabled with
-  // the initial answers and is closed under "the parent can be enabled and the
-  // conditions can hold". Cycles without initial answers stay out of it.
-  const reachable = computeEnabled(doc.items, initialAnswerMap(doc.items));
-  for (let changed = true; changed;) {
-    changed = false;
-    for (const item of all) {
-      if (reachable.has(item.uid)) continue;
-      const parent = parents.get(item.uid);
-      if (parent && !reachable.has(parent.uid)) continue;
-      const results = rawConditions(item).map(([, c]) =>
-        canHold(c, sourcesOf(c), reachable),
-      );
-      const enabled =
-        results.length === 0 ||
-        (item.data.enableBehavior === "any" ?
-          results.some(Boolean)
-        : results.every(Boolean));
-      if (enabled) {
-        reachable.add(item.uid);
-        changed = true;
-      }
-    }
-  }
+  const cyclic = cyclicEnablement(doc.items);
+  const reachability = classifyReachability(all, parents, sourcesOf, cyclic);
 
   const rows: FlowRow[] = [];
   const itemRows = new Map<string, FlowItemRow>();
@@ -294,14 +347,20 @@ export const layoutFlow = (doc: EditorDocument): FlowLayout => {
       depth,
       parentUid: parent?.uid ?? null,
       behavior: item.data.enableBehavior === "any" ? "any" : "all",
-      reachable: reachable.has(item.uid),
+      reachable: reachability.get(item.uid) === true,
+      cyclic: cyclic.has(item.uid),
+      expression: enableExpression(item.data) !== undefined,
+      unresolved: !reachability.has(item.uid) && !cyclic.has(item.uid),
+      ancestorExpression:
+        expressionGates.has(item.uid) && !enableExpression(item.data),
       dependents: [],
     };
     rowOf.set(item.uid, rows.length);
     itemRows.set(item.uid, row);
     rows.push(row);
     for (const [index, ew] of rawConditions(item)) {
-      const source = sourceOf(ew);
+      const sources = sourcesOf(ew);
+      const source = sources.length === 1 ? sources[0] : undefined;
       const condition: FlowCondition = {
         index,
         question: typeof ew.question === "string" ? ew.question : "",
@@ -310,7 +369,8 @@ export const layoutFlow = (doc: EditorDocument): FlowLayout => {
         answered:
           ew.operator === "exists" ? ew.answerBoolean !== false : undefined,
         sourceUid: source?.uid,
-        status: statusOf(item, source, order),
+        status:
+          sources.length > 1 ? "ambiguous" : statusOf(item, source, order),
       };
       if (source)
         pending.push({

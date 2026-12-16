@@ -51,6 +51,7 @@ import { Button, cx, IconButton } from "./controls";
 import { PaneBoundary } from "./ErrorBoundary";
 import { FlashContext, type Flash } from "./flash";
 import { Inspector } from "./Inspector";
+import { UiLocaleContext, uiText, useUi } from "./locale";
 import { Outline } from "./Outline";
 import { SidePanel } from "./SidePanel";
 
@@ -79,6 +80,8 @@ export interface AnvilEditorProps {
   sidePanels?: readonly SidePanelDefinition[];
   /** Content at the start and the end of the toolbar, such as a brand or host actions. */
   toolbar?: { start?: ReactNode; end?: ReactNode };
+  /** Interface language for Preview and Flow. Independent of the questionnaire language. */
+  uiLocale?: string;
   className?: string;
 }
 
@@ -121,6 +124,7 @@ export const AnvilEditor = ({
   showJsonPanel = true,
   sidePanels = NO_PANELS,
   toolbar,
+  uiLocale = "en",
   className,
 }: AnvilEditorProps) => {
   const registry = useMemo(() => createRegistry(plugins), [plugins]);
@@ -218,48 +222,51 @@ export const AnvilEditor = ({
     });
   }, [store]);
 
+  const ui = useMemo(() => uiText(uiLocale), [uiLocale]);
   return (
-    <EditorProvider value={context}>
-      <FlashContext value={flash}>
-        <EditorLayout
-          toolbar={toolbar}
-          showJsonPanel={showJsonPanel}
-          sidePanels={sidePanels}
-          className={className}
-        />
-      </FlashContext>
-      <div className="anvil-notices" role="status" aria-live="polite">
-        {notices.map((n) => {
-          const { action } = n;
-          const dismiss = () =>
-            setNotices((list) => list.filter((x) => x.id !== n.id));
-          return (
-            <div
-              key={n.id}
-              className={cx("anvil-notice", `anvil-notice-${n.kind}`)}
-            >
-              <span>{n.message}</span>
-              {action && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    action.run();
-                    dismiss();
-                  }}
-                >
-                  {action.label}
-                </Button>
-              )}
-              <IconButton icon={X} label="Dismiss" onClick={dismiss} />
-            </div>
-          );
-        })}
-      </div>
-      {confirmation && (
-        <ConfirmDialog options={confirmation} onSettle={settleConfirm} />
-      )}
-    </EditorProvider>
+    <UiLocaleContext value={ui}>
+      <EditorProvider value={context}>
+        <FlashContext value={flash}>
+          <EditorLayout
+            toolbar={toolbar}
+            showJsonPanel={showJsonPanel}
+            sidePanels={sidePanels}
+            className={className}
+          />
+        </FlashContext>
+        <div className="anvil-notices" role="status" aria-live="polite">
+          {notices.map((n) => {
+            const { action } = n;
+            const dismiss = () =>
+              setNotices((list) => list.filter((x) => x.id !== n.id));
+            return (
+              <div
+                key={n.id}
+                className={cx("anvil-notice", `anvil-notice-${n.kind}`)}
+              >
+                <span>{n.message}</span>
+                {action && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      action.run();
+                      dismiss();
+                    }}
+                  >
+                    {action.label}
+                  </Button>
+                )}
+                <IconButton icon={X} label="Dismiss" onClick={dismiss} />
+              </div>
+            );
+          })}
+        </div>
+        {confirmation && (
+          <ConfirmDialog options={confirmation} onSettle={settleConfirm} />
+        )}
+      </EditorProvider>
+    </UiLocaleContext>
   );
 };
 
@@ -366,6 +373,7 @@ const Toolbar = ({
   );
   const { counts } = useValidation();
 
+  const { t } = useUi();
   return (
     <header className="anvil-toolbar">
       <div className="anvil-toolbar-group anvil-toolbar-start">
@@ -383,7 +391,7 @@ const Toolbar = ({
         <PanelToggle
           tab="preview"
           icon={Play}
-          label="Preview"
+          label={t("preview")}
           hint="Try the questionnaire as a respondent would"
           side={side}
           onToggle={onToggleSide}
@@ -401,7 +409,7 @@ const Toolbar = ({
         <PanelToggle
           tab="flow"
           icon={Workflow}
-          label="Flow"
+          label={t("flow")}
           hint="Show which questions depend on which answers"
           side={side}
           onToggle={onToggleSide}

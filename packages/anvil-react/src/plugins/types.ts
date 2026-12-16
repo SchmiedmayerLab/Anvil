@@ -49,6 +49,8 @@ export interface QuestionnaireFieldProps {
 
 export interface PreviewItemProps {
   item: ItemData;
+  /** The questionnaire language selected for Preview. */
+  locale?: Intl.Locale;
   answers: PreviewAnswer[];
   setAnswers: (answers: PreviewAnswer[]) => void;
   /** DOM id to put on the main input so the label points at it. */

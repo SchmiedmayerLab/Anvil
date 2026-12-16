@@ -1,0 +1,284 @@
+//
+// This source file is part of the Anvil open-source project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
+//
+// SPDX-License-Identifier: MIT
+//
+
+import {
+  allowedEnableWhenAnswerTypes,
+  isItemType,
+  isQuestionType,
+  operatorsForAnswerType,
+} from "../fhir/constants";
+import type {
+  EnableWhenOperator,
+  QuestionnaireEnableWhen,
+  ValueType,
+} from "../fhir/types";
+import { valuesEqual } from "../fhir/values";
+import { isObject } from "../json";
+import type { PreviewAnswer } from "../plugins/types";
+
+type Truth = boolean | undefined;
+
+const temporalTypes = new Set(["Date", "DateTime", "Time"]);
+const numeric = (type: string) => type === "Integer" || type === "Decimal";
+const finite = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
+interface Clock {
+  seconds: number;
+  fraction: string;
+  leapSecond: boolean;
+}
+
+type Temporal = { date: string } | Clock;
+
+const order = <T extends number | string>(a: T, b: T): number => {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+};
+
+const datePart = (value: string): string | undefined => {
+  if (!/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(value) || value.startsWith("0000"))
+    return;
+  const full = value + "-01-01".slice(0, 10 - value.length);
+  const date = new Date(full + "T00:00:00Z");
+  if (
+    Number.isFinite(date.getTime()) &&
+    date.toISOString().slice(0, 10) === full
+  )
+    return value;
+  return undefined;
+};
+
+const clock = (value: string): Clock | undefined => {
+  const [clockPart, fraction = "", extra] = value.split(".");
+  if (
+    !clockPart ||
+    extra !== undefined ||
+    (value.includes(".") && !/^\d+$/.test(fraction))
+  )
+    return;
+  const match = /^([01]\d|2[0-3]):([0-5]\d):([0-5]\d|60)$/.exec(clockPart);
+  if (!match) return;
+  const leapSecond = match[3] === "60";
+  if (leapSecond && fraction) return;
+  return {
+    seconds: Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]),
+    fraction,
+    leapSecond,
+  };
+};
+
+const zoneOffset = (zone: string): number | undefined => {
+  if (zone === "Z") return 0;
+  const match = /^([+-])(0\d|1[0-4]):([0-5]\d)$/.exec(zone);
+  if (!match || (match[2] === "14" && match[3] !== "00")) return;
+  const minutes = Number(match[2]) * 60 + Number(match[3]);
+  return (match[1] === "-" ? -1 : 1) * minutes * 60;
+};
+
+const temporal = (type: string, value: unknown): Temporal | undefined => {
+  if (typeof value !== "string") return;
+  if (type === "Time") return clock(value);
+  const [rawDate = "", rawTime, extra] = value.split("T");
+  const date = datePart(rawDate);
+  if (!date || extra !== undefined) return;
+  if (rawTime === undefined) return { date };
+  if (type !== "DateTime" || date.length !== 10) return;
+  const zoneLength = rawTime.endsWith("Z") ? 1 : 6;
+  const time = clock(rawTime.slice(0, -zoneLength));
+  const zone = rawTime.slice(-zoneLength);
+  const offset = zoneOffset(zone);
+  if (!time || offset === undefined) return;
+  return {
+    ...time,
+    seconds: Date.parse(date + "T00:00:00Z") / 1000 + time.seconds - offset,
+  };
+};
+
+const temporalOrder = (a: Temporal, b: Temporal): number | undefined => {
+  if ("date" in a || "date" in b) {
+    if ("date" in a && "date" in b) return precisionOrder(a.date, b.date);
+    return undefined;
+  }
+  const seconds = order(a.seconds, b.seconds);
+  if (seconds !== 0) return seconds;
+  // A leap second is a zero-width boundary before the regular second.
+  if (a.leapSecond !== b.leapSecond) return a.leapSecond ? -1 : 1;
+  return precisionOrder(a.fraction, b.fraction);
+};
+
+const precisionOrder = (a: string, b: string): number | undefined => {
+  if (a === b) return 0;
+  // A prefix denotes a wider interval containing the more precise value.
+  if (a.startsWith(b) || b.startsWith(a)) return undefined;
+  return order(a, b);
+};
+
+const optionalStrings = (value: Record<string, unknown>, keys: string[]) =>
+  keys.every(
+    (key) => value[key] === undefined || typeof value[key] === "string",
+  );
+
+const validValue = ({ type, value }: PreviewAnswer): boolean => {
+  if (type === "Boolean") return typeof value === "boolean";
+  if (type === "String") return typeof value === "string";
+  if (type === "Integer")
+    return (
+      finite(value) &&
+      Number.isInteger(value) &&
+      value >= -2147483648 &&
+      value <= 2147483647
+    );
+  if (type === "Decimal") return finite(value);
+  if (temporalTypes.has(type)) return temporal(type, value) !== undefined;
+  if (!isObject(value)) return false;
+  if (type === "Coding") return optionalStrings(value, ["system", "code"]);
+  if (type === "Reference") return optionalStrings(value, ["reference"]);
+  return (
+    type === "Quantity" &&
+    optionalStrings(value, ["system", "code", "unit", "comparator"]) &&
+    (value.value === undefined || finite(value.value))
+  );
+};
+
+export const expectedAnswer = (
+  condition: QuestionnaireEnableWhen,
+): PreviewAnswer | undefined => {
+  const keys = Object.keys(condition).filter((key) => key.startsWith("answer"));
+  const key = keys[0];
+  if (keys.length !== 1 || !key) return;
+  const answer = { type: key.slice(6), value: condition[key] };
+  if (!validValue(answer)) return;
+  if (condition.operator === "exists")
+    return answer.type === "Boolean" ? answer : undefined;
+  if (
+    !operatorsForAnswerType(answer.type as ValueType).includes(
+      condition.operator,
+    )
+  )
+    return;
+  if (isObject(answer.value)) {
+    if (answer.type === "Coding" && answer.value.code === undefined) return;
+    if (answer.type === "Reference" && answer.value.reference === undefined)
+      return;
+    if (
+      answer.type === "Quantity" &&
+      (!finite(answer.value.value) || answer.value.comparator !== undefined)
+    )
+      return;
+  }
+  return answer;
+};
+
+export const matchesQuestion = (
+  operator: EnableWhenOperator,
+  expected: PreviewAnswer,
+  type: string,
+): boolean => {
+  if (!isItemType(type) || !isQuestionType(type)) return false;
+  if (operator === "exists") return true;
+  return allowedEnableWhenAnswerTypes(type).includes(
+    expected.type as ValueType,
+  );
+};
+
+const quantityOrder = (
+  a: Record<string, unknown>,
+  b: Record<string, unknown>,
+) => {
+  let sameUnit = a.code === undefined && a.unit === undefined;
+  if (b.code !== undefined)
+    sameUnit =
+      a.code === b.code && (b.system === undefined || a.system === b.system);
+  else if (b.unit !== undefined) sameUnit = a.unit === b.unit;
+  if (
+    !sameUnit ||
+    a.comparator !== undefined ||
+    !finite(a.value) ||
+    !finite(b.value)
+  )
+    return;
+  return order(a.value, b.value);
+};
+
+const satisfies = (
+  operator: EnableWhenOperator,
+  comparison: number,
+): boolean => {
+  switch (operator) {
+    case ">":
+      return comparison > 0;
+    case "<":
+      return comparison < 0;
+    case ">=":
+      return comparison >= 0;
+    case "<=":
+      return comparison <= 0;
+    default:
+      return comparison === 0;
+  }
+};
+
+const compareFields = (
+  operator: EnableWhenOperator,
+  type: string,
+  answer: Record<string, unknown>,
+  expected: Record<string, unknown>,
+): Truth => {
+  if (type === "Coding") return valuesEqual("Coding", answer, expected);
+  if (type === "Reference") return answer.reference === expected.reference;
+  const comparison = quantityOrder(answer, expected);
+  return comparison === undefined ? undefined : satisfies(operator, comparison);
+};
+
+const compareAnswer = (
+  operator: EnableWhenOperator,
+  answer: PreviewAnswer,
+  expected: PreviewAnswer,
+): Truth => {
+  if (!validValue(answer)) return undefined;
+  if (
+    numeric(answer.type) &&
+    numeric(expected.type) &&
+    finite(answer.value) &&
+    finite(expected.value)
+  )
+    return satisfies(operator, order(answer.value, expected.value));
+  const a =
+    temporalTypes.has(answer.type) && temporal(answer.type, answer.value);
+  const b =
+    temporalTypes.has(expected.type) && temporal(expected.type, expected.value);
+  if (a && b && answer.type === expected.type) {
+    const comparison = temporalOrder(a, b);
+    return comparison === undefined ? undefined : (
+        satisfies(operator, comparison)
+      );
+  }
+  if (answer.type !== expected.type) return false;
+  if (isObject(answer.value) && isObject(expected.value))
+    return compareFields(operator, expected.type, answer.value, expected.value);
+  return answer.value === expected.value;
+};
+
+export const combine = (values: readonly Truth[], any: boolean): Truth => {
+  if (values.includes(any)) return any;
+  return values.includes(undefined) ? undefined : !any;
+};
+
+export const compareAnswers = (
+  operator: EnableWhenOperator,
+  expected: PreviewAnswer,
+  answers: readonly PreviewAnswer[],
+): Truth => {
+  if (operator === "exists") return answers.length > 0 === expected.value;
+  const result = combine(
+    answers.map((answer) => compareAnswer(operator, answer, expected)),
+    true,
+  );
+  return operator === "!=" && result !== undefined ? !result : result;
+};
