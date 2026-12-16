@@ -48,6 +48,10 @@ export {
   ValueSetsField,
   type ValueSetPickerProps,
 } from "./plugins/core";
+export {
+  createGroveQuestionnairePlugin,
+  type GroveQuestionnaireAuthoringData,
+} from "./plugins/grove";
 export { standardExtensionsPlugin } from "./plugins/standard";
 
 // Controls for plugin fields
