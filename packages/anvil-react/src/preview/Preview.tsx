@@ -13,6 +13,7 @@ import {
   type EditorDocument,
   newUid,
   previewOccurrences,
+  previewResponseItems,
   type PreviewOccurrence,
   initialAnswerEntries,
   isObject,
@@ -30,6 +31,7 @@ import {
 } from "@schmiedmayerlab/anvil-core";
 import { Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
+import { type PreviewResultRenderer } from "../host";
 import { useDocument, useEditor, useEditorState } from "../store/context";
 import { Button, Checkbox, cx } from "../ui/controls";
 import { useUi } from "../ui/locale";
@@ -282,12 +284,17 @@ const PreviewItem = ({
 };
 
 /** A live, fillable rendering of the questionnaire, with enableWhen logic applied. */
-export const Preview = () => {
+export const Preview = ({
+  renderResult,
+}: {
+  renderResult?: PreviewResultRenderer;
+}) => {
   const { locale: uiLocale, t } = useUi();
   const { store } = useEditor();
   const {
     document: doc,
     session,
+    revision,
     language,
     addedLanguages,
   } = useEditorState((state) => state);
@@ -323,6 +330,7 @@ export const Preview = () => {
   }, [doc, addedLanguages]);
   const selected = previewLocale(language)?.baseName ?? "";
   const { owner, overrides, groups, defaults } = answerState;
+  const ownsAnswers = owner.store === store && owner.session === session;
   const [showDisabled, setShowDisabled] = useState(false);
 
   const resetAnswers = () =>
@@ -390,7 +398,7 @@ export const Preview = () => {
   const defaultsChanged =
     nextDefaults.size !== defaults.size ||
     [...nextDefaults].some(([uid, entries]) => defaults.get(uid) !== entries);
-  if (owner.store !== store || owner.session !== session) {
+  if (!ownsAnswers) {
     resetAnswers();
   } else if (
     overridesChanged ||
@@ -502,6 +510,13 @@ export const Preview = () => {
           />
         ))}
       </form>
+      {ownsAnswers &&
+        renderResult?.({
+          questionnaire: store.text(),
+          revision,
+          items: previewResponseItems(roots),
+          language: locale?.baseName,
+        })}
     </div>
   );
 };

@@ -34,6 +34,7 @@ import {
   DefaultControl,
   definePlugin,
   type Plugin,
+  type PreviewResultContext,
 } from "../src";
 import { defined } from "../src/assert";
 import { uiText } from "../src/ui/locale";
@@ -42,6 +43,58 @@ import { at, query } from "./helpers";
 afterEach(cleanup);
 
 const CORE_ONLY = [corePlugin];
+
+it("provides the host with exact draft text and current synthetic answers", () => {
+  const store = createEditorStore({
+    resourceType: "Questionnaire",
+    status: "draft",
+    language: "en-US",
+    item: [{ type: "string", linkId: "note", text: "Note" }],
+  });
+  const renderPreviewResult = vi.fn((_context: PreviewResultContext) => (
+    <p>Host preview result</p>
+  ));
+  const { getByRole, getByText, container } = render(
+    <AnvilEditor store={store} renderPreviewResult={renderPreviewResult} />,
+  );
+  expect(renderPreviewResult).not.toHaveBeenCalled();
+  fireEvent.click(getByRole("button", { name: "Preview" }));
+  expect(getByText("Host preview result")).toBeTruthy();
+  const panel = within(query(container, ".anvil-preview") as HTMLElement);
+  fireEvent.change(panel.getByRole("textbox", { name: "Note" }), {
+    target: { value: "Synthetic answer" },
+  });
+  expect(renderPreviewResult).toHaveBeenLastCalledWith({
+    questionnaire: store.text(),
+    revision: store.getState().revision,
+    language: "en-US",
+    items: [{ linkId: "note", answer: [{ valueString: "Synthetic answer" }] }],
+  });
+  fireEvent.click(panel.getByRole("button", { name: "Reset answers" }));
+  expect(renderPreviewResult).toHaveBeenLastCalledWith(
+    expect.objectContaining({ items: [] }),
+  );
+
+  fireEvent.change(panel.getByRole("textbox", { name: "Note" }), {
+    target: { value: "Previous session answer" },
+  });
+  const document = store.getState().document;
+  renderPreviewResult.mockClear();
+  act(() => {
+    store.load({
+      ...document,
+      root: { ...document.root, title: "Reloaded questionnaire" },
+    });
+  });
+  expect(renderPreviewResult).toHaveBeenCalled();
+  for (const [context] of renderPreviewResult.mock.calls)
+    expect(context).toEqual({
+      questionnaire: store.text(),
+      revision: store.getState().revision,
+      language: "en-US",
+      items: [],
+    });
+});
 
 /** Opens the preview of a questionnaire made of `items`, with `plugins` only unless `standard` is set. */
 const preview = (

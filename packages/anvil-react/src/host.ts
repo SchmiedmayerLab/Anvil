@@ -8,6 +8,7 @@
 
 import {
   type EditorStore,
+  type QuestionnaireResponseItem,
   type ValidationIssue,
 } from "@schmiedmayerlab/anvil-core";
 import { type ComponentType, type ReactNode } from "react";
@@ -29,3 +30,15 @@ export interface SidePanelDefinition {
   /** Renders the panel. It can read the document and select items through the store. */
   render: (context: { store: EditorStore }) => ReactNode;
 }
+
+/** Exact editor content and synthetic answer data for a host result below Preview. */
+export interface PreviewResultContext {
+  questionnaire: string;
+  revision: number;
+  items: readonly QuestionnaireResponseItem[];
+  language?: string;
+}
+
+export type PreviewResultRenderer = (
+  context: PreviewResultContext,
+) => ReactNode;

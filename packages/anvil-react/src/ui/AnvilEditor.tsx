@@ -34,7 +34,11 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
-import { type ExternalIssues, type SidePanelDefinition } from "../host";
+import {
+  type ExternalIssues,
+  type PreviewResultRenderer,
+  type SidePanelDefinition,
+} from "../host";
 import { corePlugin } from "../plugins/core";
 import { standardExtensionsPlugin } from "../plugins/standard";
 import { type Plugin, type Registry } from "../plugins/types";
@@ -78,6 +82,8 @@ export interface AnvilEditorProps {
   showJsonPanel?: boolean;
   /** Extra side panel tabs, after the built-in ones. */
   sidePanels?: readonly SidePanelDefinition[];
+  /** Renders an optional host result from the current synthetic Preview answers. */
+  renderPreviewResult?: PreviewResultRenderer;
   /** Content at the start and the end of the toolbar, such as a brand or host actions. */
   toolbar?: { start?: ReactNode; end?: ReactNode };
   /** Interface language for Preview and Flow. Independent of the questionnaire language. */
@@ -123,6 +129,7 @@ export const AnvilEditor = ({
   externalIssues,
   showJsonPanel = true,
   sidePanels = NO_PANELS,
+  renderPreviewResult,
   toolbar,
   uiLocale = "en",
   className,
@@ -231,6 +238,7 @@ export const AnvilEditor = ({
             toolbar={toolbar}
             showJsonPanel={showJsonPanel}
             sidePanels={sidePanels}
+            renderPreviewResult={renderPreviewResult}
             className={className}
           />
         </FlashContext>
@@ -279,8 +287,9 @@ const EditorLayout = ({
   toolbar,
   showJsonPanel,
   sidePanels,
+  renderPreviewResult,
   className,
-}: Pick<AnvilEditorProps, "toolbar" | "className"> & {
+}: Pick<AnvilEditorProps, "toolbar" | "className" | "renderPreviewResult"> & {
   showJsonPanel: boolean;
   sidePanels: readonly SidePanelDefinition[];
 }) => {
@@ -341,6 +350,7 @@ const EditorLayout = ({
               tab={side.tab}
               showJsonPanel={showJsonPanel}
               panels={sidePanels}
+              renderPreviewResult={renderPreviewResult}
               onTab={(tab) => setSide({ open: true, tab })}
               onClose={() => setSide((s) => ({ ...s, open: false }))}
             />
