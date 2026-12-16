@@ -319,11 +319,21 @@ describe("preview conditions", () => {
 
   it("evaluates comparisons and exists checks on answers", () => {
     const { shown, input, change } = preview([
-      { linkId: "w", type: "quantity", text: "Weight" },
+      {
+        linkId: "w",
+        type: "quantity",
+        text: "Weight",
+        extension: [
+          {
+            url: UNIT_OPTION_URL,
+            valueCoding: { system: UCUM_SYSTEM, code: "kg" },
+          },
+        ],
+      },
       shownWhen("heavy", {
         question: "w",
         operator: ">",
-        answerQuantity: { value: 80 },
+        answerQuantity: { value: 80, system: UCUM_SYSTEM, code: "kg" },
       }),
       { linkId: "s", type: "string", text: "Word" },
       shownWhen("early", { question: "s", operator: "<", answerString: "m" }),

@@ -655,6 +655,45 @@ it("propagates unresolved gates in either document direction and keeps decisive 
   });
 });
 
+it("leaves an ordered Quantity gate unresolved without a coded unit identity", () => {
+  const flow = layout([
+    { linkId: "weight", type: "quantity" },
+    {
+      linkId: "code-only",
+      type: "display",
+      enableWhen: [
+        {
+          question: "weight",
+          operator: ">",
+          answerQuantity: { value: 80, code: "kg" },
+        },
+      ],
+    },
+    {
+      linkId: "coded",
+      type: "display",
+      enableWhen: [
+        {
+          question: "weight",
+          operator: ">",
+          answerQuantity: {
+            value: 80,
+            system: "http://unitsofmeasure.org",
+            code: "kg",
+          },
+        },
+      ],
+    },
+  ]);
+  expect(
+    itemRows(flow).map(({ reachable, unresolved }) => [reachable, unresolved]),
+  ).toEqual([
+    [true, false],
+    [false, true],
+    [true, false],
+  ]);
+});
+
 it("looks up Coding displays by exact system and code", () => {
   const flow = layout([
     {
