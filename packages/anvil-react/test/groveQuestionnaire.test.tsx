@@ -146,6 +146,78 @@ const choose = (name: string, value: string) =>
     target: { value },
   });
 
+it("refuses guide data without a fixed version algorithm", () => {
+  const incomplete = {
+    ...data,
+    extensions: data.extensions.map(
+      ({ fixedValueCoding: _coding, ...extension }) => extension,
+    ),
+  };
+  expect(() => createGroveQuestionnairePlugin(incomplete)).toThrow(
+    /test-revision.*algorithm/i,
+  );
+});
+
+it("edits a panel component without rewriting the panel or unrelated child fields", () => {
+  const panel: QuestionnaireItem = {
+    linkId: "panel",
+    type: "group",
+    code: [loinc("85354-9")],
+    extension: [{ url: extract, valueBoolean: true }],
+    item: [
+      {
+        linkId: "systolic",
+        type: "quantity",
+        text: "Author's component",
+        extension: [unrelated, { url: extract, valueBoolean: false }],
+      },
+    ],
+  };
+  const { exported, select } = setup({ ...questionnaire, item: [panel] });
+  applyProfile();
+  select(0, 0);
+  const child = () => at(at(exported().item, 0).item, 0);
+  expect(child().extension).toContainEqual({
+    url: extract,
+    valueBoolean: false,
+  });
+  const role = screen.getByRole<HTMLSelectElement>("combobox", {
+    name: "Extraction role",
+  });
+  const component = within(role).getByRole<HTMLOptionElement>("option", {
+    name: "Panel component",
+  });
+  fireEvent.change(role, { target: { value: component.value } });
+  expect(child().extension).toContainEqual({
+    url: extract,
+    valueCode: "component",
+  });
+
+  const label = screen.getByText("Primary observation code");
+  const field = label.closest<HTMLElement>(".anvil-field");
+  if (!field) throw new Error("Missing observation coding field");
+  const code = within(field).getByRole("textbox", { name: "Code" });
+  fireEvent.change(code, { target: { value: "8480-6" } });
+  expect(child().code).toEqual([{ code: "8480-6" }]);
+  fireEvent.change(within(field).getByRole("textbox", { name: "System" }), {
+    target: { value: loinc("8480-6").system },
+  });
+  expect(child().code).toEqual([loinc("8480-6")]);
+  fireEvent.change(role, { target: { value: "" } });
+  expect(at(exported().item, 0)).toEqual({
+    ...panel,
+    item: [
+      {
+        linkId: "systolic",
+        type: "quantity",
+        text: "Author's component",
+        code: [loinc("8480-6")],
+        extension: [unrelated],
+      },
+    ],
+  });
+});
+
 it.each(["", undefined])(
   "refuses guide data with an absent fixed subject type (%s)",
   (questionnaireSubjectType) => {
