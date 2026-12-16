@@ -136,6 +136,122 @@ it("localizes core Flow notes and preserves current host text with the same rule
 });
 
 describe("flow panel", () => {
+  it("shows why a branch is unreachable and localizes an unsupported comparison", () => {
+    const store = createEditorStore({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        { linkId: "choice", type: "choice", answerOption: [yes] },
+        {
+          linkId: "blocked",
+          type: "group",
+          text: "Blocked group",
+          enableWhen: [
+            { question: "choice", operator: "=", answerCoding: { code: "n" } },
+          ],
+          item: [{ linkId: "child", type: "boolean", text: "Child question" }],
+        },
+        {
+          linkId: "unanswered",
+          type: "display",
+          text: "Unanswered message",
+          enableWhen: [
+            { question: "child", operator: "exists", answerBoolean: false },
+          ],
+        },
+        {
+          linkId: "ordered",
+          type: "display",
+          enableWhen: [
+            { question: "choice", operator: ">", answerCoding: { code: "y" } },
+          ],
+        },
+      ],
+    });
+    const { getByRole } = render(<AnvilEditor store={store} uiLocale="de" />);
+    fireEvent.click(getByRole("button", { name: "Ablauf" }));
+    const tree = within(getByRole("tree", { name: "Ablauf des Fragebogens" }));
+    expect(
+      tree.getByRole("treeitem", { name: /Blocked group.*wird nie angezeigt/ }),
+    ).toBeTruthy();
+    expect(
+      tree.getByRole("treeitem", {
+        name: /Child question.*wird nie angezeigt/,
+      }),
+    ).toBeTruthy();
+    const unanswered = tree.getByRole("treeitem", {
+      name: /Unanswered message/,
+    });
+    expect(unanswered.getAttribute("aria-label")).not.toMatch(
+      /wird nie angezeigt/,
+    );
+    expect(
+      tree.getByRole("treeitem", { name: /child ist unbeantwortet/ }),
+    ).toBeTruthy();
+    expect(
+      tree.getByRole("treeitem", {
+        name: /Der Operator kann diesen Antworttyp nicht vergleichen/,
+      }),
+    ).toBeTruthy();
+  });
+
+  it("distinguishes a dependency cycle from an incomplete condition", () => {
+    const store = createEditorStore({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        {
+          linkId: "self",
+          type: "boolean",
+          text: "Self-dependent item",
+          enableWhen: [
+            { question: "self", operator: "exists", answerBoolean: true },
+          ],
+        },
+        {
+          linkId: "imported",
+          type: "display",
+          text: "Imported item",
+          enableWhen: [{}],
+        },
+      ],
+    } as unknown as Questionnaire);
+    const { getByRole, getByText, queryByText } = render(
+      <AnvilEditor store={store} />,
+    );
+    fireEvent.click(getByRole("button", { name: "Flow" }));
+    const tree = within(getByRole("tree", { name: "Questionnaire flow" }));
+    const self = tree.getByRole("treeitem", {
+      name: /Self-dependent item.*dependency cycle/,
+    });
+    expect(within(self).getByText("Cycle")).toBeTruthy();
+    fireEvent.click(self);
+    expect(getByText("This item’s visibility depends on itself.")).toBeTruthy();
+    expect(
+      tree.getByRole("treeitem", { name: /Imported item.*Unevaluated/ }),
+    ).toBeTruthy();
+    expect(
+      tree.getByRole("treeitem", { name: /\(no question\).*\(no operator\)/ }),
+    ).toBeTruthy();
+
+    const item = store
+      .getState()
+      .document.items.find(({ data }) => data.linkId === "self");
+    expect(item).toBeDefined();
+    if (!item) throw new Error("Missing self-dependent fixture item");
+    act(() =>
+      store.updateItem(item.uid, (draft) => {
+        delete draft.enableWhen;
+      }),
+    );
+    expect(
+      tree.getByRole("treeitem", {
+        name: /^Boolean, Self-dependent item, linkId self$/,
+      }),
+    ).toBeTruthy();
+    expect(queryByText("This item’s visibility depends on itself.")).toBeNull();
+  });
+
   it("lists every item and condition as a tree with a summary", () => {
     const { tree, getByRole, errors } = setup();
     expect(getByRole("tab", { name: "Flow" })).toHaveProperty(
