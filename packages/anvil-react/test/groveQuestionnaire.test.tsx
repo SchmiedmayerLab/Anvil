@@ -146,6 +146,19 @@ const choose = (name: string, value: string) =>
     target: { value },
   });
 
+it.each(["", undefined])(
+  "refuses guide data with an absent fixed subject type (%s)",
+  (questionnaireSubjectType) => {
+    const malformed = {
+      ...data,
+      questionnaireSubjectType,
+    } as unknown as GroveQuestionnaireAuthoringData;
+    expect(() => createGroveQuestionnairePlugin(malformed)).toThrow(
+      "Grove guide test-revision is missing the fixed subject type",
+    );
+  },
+);
+
 it("keeps the editor generic without the optional plugin", () => {
   const { exported } = setup(questionnaire, false);
   expect(
