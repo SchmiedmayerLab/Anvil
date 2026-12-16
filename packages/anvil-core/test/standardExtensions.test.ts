@@ -16,6 +16,7 @@ import {
   sharedSystem,
   STANDARD_EXTENSIONS,
   UCUM_SYSTEM,
+  UNIT_URL,
   unitChoices,
   unitCoding,
   unitLabel,
@@ -458,6 +459,9 @@ describe("standard extension helpers", () => {
     expect(choices({ expansion })).toEqual([
       { system: UCUM_SYSTEM, code: "kg" },
     ]);
+    expect(choices({})).toEqual([]);
+    expect(choices({ compose: "invalid compose", expansion })).toEqual([]);
+    expect(choices({ compose: { include: [null] }, expansion })).toEqual([]);
     expect(
       choices({ expansion: { ...expansion, offset: 1, total: 2 } }),
     ).toEqual([]);
@@ -497,6 +501,18 @@ describe("standard extension helpers", () => {
         extension: [...(item.extension ?? []), unitOption({ code: "kg" })],
       }),
     ).toEqual([]);
+  });
+
+  it("leaves an omitted fixed-unit system absent and rejects an explicitly empty system", () => {
+    const fixed = { code: "kg", display: "kilograms" };
+    const choices = (valueCoding: typeof fixed & { system?: string }) =>
+      unitChoices({
+        linkId: "weight",
+        type: "quantity",
+        extension: [{ url: UNIT_URL, valueCoding }],
+      });
+    expect(choices(fixed)).toEqual([fixed]);
+    expect(choices({ ...fixed, system: "" })).toEqual([]);
   });
 
   it("names the system all units share", () => {
