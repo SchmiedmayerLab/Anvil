@@ -96,6 +96,41 @@ it("provides the host with exact draft text and current synthetic answers", () =
     });
 });
 
+it("reuses the host result context while the revision and answers stay unchanged", () => {
+  const store = createEditorStore({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [{ type: "string", linkId: "note", text: "Note" }],
+  });
+  const text = vi.spyOn(store, "text");
+  const renderPreviewResult = vi.fn((_context: PreviewResultContext) => null);
+  const { getByRole, container } = render(
+    <AnvilEditor store={store} renderPreviewResult={renderPreviewResult} />,
+  );
+  fireEvent.click(getByRole("button", { name: "Preview" }));
+  const panel = within(query(container, ".anvil-preview") as HTMLElement);
+  fireEvent.change(panel.getByRole("textbox", { name: "Note" }), {
+    target: { value: "Synthetic answer" },
+  });
+  const before = renderPreviewResult.mock.lastCall?.[0];
+  const reads = text.mock.calls.length;
+  fireEvent.click(
+    panel.getByRole("checkbox", { name: "Show hidden by conditions" }),
+  );
+  const after = renderPreviewResult.mock.lastCall?.[0];
+  expect(renderPreviewResult.mock.calls.length).toBeGreaterThan(1);
+  expect(after).not.toBe(undefined);
+  expect(after?.items).toBe(before?.items);
+  expect(after?.questionnaire).toBe(before?.questionnaire);
+  expect(text.mock.calls.length).toBe(reads);
+  act(() => {
+    store.updateRoot((draft) => {
+      draft.title = "Changed";
+    });
+  });
+  expect(text.mock.calls.length).toBeGreaterThan(reads);
+});
+
 /** Opens the preview of a questionnaire made of `items`, with `plugins` only unless `standard` is set. */
 const preview = (
   items: QuestionnaireItem[],
