@@ -111,6 +111,12 @@ It leaves malformed conditions, dependency cycles, SDC `enableWhenExpression` ga
 The flat helpers leave conditions that require instance-specific answers unevaluated.
 Use `previewOccurrences` to evaluate those conditions.
 
+A condition with `exists` compares whether the question has an answer.
+Every other operator, including `!=`, is false while the question has no answer or is disabled.
+`=` holds when at least one answer equals the condition's answer, and `!=` holds when the question has answers and none of them equals it.
+A `url` question supports only `exists`, because its answers are `valueUri` and no `enableWhen.answer[x]` type compares with them.
+Validation reports a comparison with a `url` question as `anvil.enableWhen.answer-type`.
+
 ## Validation
 
 `validateQuestionnaire(input, { validators })` checks structure (element names, cardinality, primitive formats), the Questionnaire invariants, contained resources and value sets, conditions and answer types, and common authoring mistakes.

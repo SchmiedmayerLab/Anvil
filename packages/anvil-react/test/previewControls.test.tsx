@@ -1010,6 +1010,10 @@ it("marks a preview in the selected questionnaire language and uses translated l
   );
   const source = store.text();
   const language = getByRole("combobox", { name: "Preview language" });
+  expect(
+    getByRole("option", { name: "Source language: English (en)" }),
+  ).toBeTruthy();
+  expect(getByRole("option", { name: "Arabic (ar)" })).toBeTruthy();
   fireEvent.change(language, { target: { value: "ar" } });
   expect(root().querySelector("form")?.dir).toBe("rtl");
   act(() => store.setLanguage("ar-SA"));

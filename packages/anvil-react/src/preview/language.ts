@@ -27,6 +27,17 @@ export const previewLocale = (language: unknown): Intl.Locale | undefined => {
   }
 };
 
+/** The name of a language tag in the UI language, followed by the tag, such as `Deutsch (de)`. */
+export const languageName = (tag: string, uiLocale: string): string => {
+  let name: string | undefined;
+  try {
+    name = new Intl.DisplayNames([uiLocale], { type: "language" }).of(tag);
+  } catch {
+    /* show the tag alone */
+  }
+  return name && name !== tag ? `${name} (${tag})` : tag;
+};
+
 export const previewDirection = (locale: Intl.Locale): "rtl" | "ltr" =>
   RTL_SCRIPTS.has(locale.maximize().script ?? "") ? "rtl" : "ltr";
 
