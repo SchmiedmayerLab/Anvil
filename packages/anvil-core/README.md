@@ -117,6 +117,11 @@ Every other operator, including `!=`, is false while the question has no answer 
 `=` holds when at least one answer equals the condition's answer, and `!=` holds when the question has answers and none of them equals it.
 A `url` question supports only `exists`, because its answers are `valueUri` and no `enableWhen.answer[x]` type compares with them.
 Validation reports a comparison with a `url` question as `anvil.enableWhen.answer-type`.
+Quantity values compare by system and code when both are coded, and by unit text when neither has a system or code.
+`valuesEqual` and `quantityUnitsMatch` apply this rule, and `hasCodedQuantityUnit` tells whether a Quantity has both a system and a code.
+An equality condition between a coded and an uncoded unit stays unevaluated, and a unit with only a system or only a code matches nothing.
+Ordered conditions require the same coded unit on both sides.
+With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit while its question declares coded units.
 
 `previewResponseItems(roots)` returns the FHIR R4 `QuestionnaireResponse.item` data for a partial preview using the Grove Questionnaire response nesting and answer types.
 It uses the active answer indexes recorded by `previewOccurrences`, and any answer that fails wire validation is omitted with its follow-ups.

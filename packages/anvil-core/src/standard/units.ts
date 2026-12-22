@@ -9,7 +9,7 @@
 import { type EditorDocument, type ItemData } from "../document/model";
 import { getExtension, getExtensions } from "../fhir/extensions";
 import { type Coding, type Extension, type Quantity } from "../fhir/types";
-import { valuesEqual } from "../fhir/values";
+import { hasCodedQuantityUnit, valuesEqual } from "../fhir/values";
 import {
   resolveValueSet,
   type ValueSet,
@@ -266,8 +266,43 @@ const initialUnitIssues = (
   return issues;
 };
 
+/** Conditions that compare a question with declared units against a Quantity without a coded unit. */
+const conditionUnitIssues = (ctx: ValidationContext): ValidationIssue[] => {
+  const declared = new Set(
+    ctx.items.flatMap(({ item }) =>
+      item.type === "quantity" && hasUnits(item) && item.linkId ?
+        [item.linkId]
+      : [],
+    ),
+  );
+  return ctx.items.flatMap((v) =>
+    (Array.isArray(v.item.enableWhen) ? v.item.enableWhen : []).flatMap(
+      (condition: unknown, i: number) => {
+        if (!isObject(condition)) return [];
+        const { question, answerQuantity: bound } = condition;
+        if (
+          !isObject(bound) ||
+          typeof question !== "string" ||
+          !declared.has(question) ||
+          hasCodedQuantityUnit(bound)
+        )
+          return [];
+        return [
+          itemIssue(
+            v,
+            "warning",
+            "std.unit.condition",
+            `The quantity has no unit system and code, but "${question}" offers coded units, so the condition cannot be evaluated`,
+            `enableWhen[${i}].answerQuantity`,
+          ),
+        ];
+      },
+    ),
+  );
+};
+
 export const validateUnits = (ctx: ValidationContext): ValidationIssue[] => {
-  const issues: ValidationIssue[] = [];
+  const issues: ValidationIssue[] = conditionUnitIssues(ctx);
   for (const v of ctx.items) {
     const item = v.item;
     const indices = unitOptionIndices(item);

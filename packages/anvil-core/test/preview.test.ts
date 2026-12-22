@@ -509,6 +509,20 @@ it.each([
     { value: 80, unit: "kg", system: "urn:units" },
     "disabled",
   ],
+  [
+    "leaves a coded answer against an uncoded bound unevaluated",
+    { value: 80, unit: "kg", system: "urn:units", code: "kg" },
+    "=",
+    { value: 80, unit: "kg" },
+    "notEvaluated",
+  ],
+  [
+    "leaves an uncoded answer against a coded bound unevaluated for inequality",
+    { value: 80, unit: "kg" },
+    "!=",
+    { value: 80, unit: "kg", system: "urn:units", code: "kg" },
+    "notEvaluated",
+  ],
 ] as const)("Quantity Preview %s", (_label, value, operator, bound, state) => {
   const items = fromQuestionnaire({
     resourceType: "Questionnaire",

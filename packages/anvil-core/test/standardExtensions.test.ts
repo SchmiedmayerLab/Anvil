@@ -315,6 +315,32 @@ describe("standard extension validation", () => {
   });
 });
 
+it("warns when a condition compares coded units with an uncoded quantity", () => {
+  const unit = { system: UCUM_SYSTEM, code: "kg" };
+  const condition = (answerQuantity: Record<string, unknown>) => ({
+    question: "weight",
+    operator: "=" as const,
+    answerQuantity,
+  });
+  const issues = validate(
+    { linkId: "weight", type: "quantity", extension: [unitOption(unit)] },
+    { linkId: "free", type: "quantity" },
+    {
+      linkId: "target",
+      type: "display",
+      enableBehavior: "any",
+      enableWhen: [
+        condition({ value: 80, unit: "kg" }),
+        condition({ value: 80, ...unit }),
+        { ...condition({ value: 80 }), question: "free" },
+      ],
+    },
+  );
+  expect(found(issues, "std.unit.condition")).toEqual([
+    "std.unit.condition Questionnaire.item[2].enableWhen[0].answerQuantity",
+  ]);
+});
+
 describe("standard extension helpers", () => {
   it("reads item controls from the FHIR or another code system", () => {
     const standard: QuestionnaireItem = {

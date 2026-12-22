@@ -175,6 +175,35 @@ const formatPlainValue = (value: unknown): string => {
   }
 };
 
+/** Whether a Quantity has both a unit system and code, only one of them, or neither. */
+const quantityUnitKind = (quantity: Record<string, unknown>) => {
+  const system = typeof quantity.system === "string" && quantity.system !== "";
+  const code = typeof quantity.code === "string" && quantity.code !== "";
+  if (system && code) return "coded";
+  return quantity.system === undefined && quantity.code === undefined ?
+      "uncoded"
+    : "partial";
+};
+
+export const hasCodedQuantityUnit = (quantity: Record<string, unknown>) =>
+  quantityUnitKind(quantity) === "coded";
+
+/**
+ * Whether two Quantities use the same unit: by system and code when both are coded, by
+ * unit text when neither has a system or code. Undefined when exactly one is coded.
+ */
+export const quantityUnitsMatch = (
+  a: Record<string, unknown>,
+  b: Record<string, unknown>,
+): boolean | undefined => {
+  const kinds = new Set([quantityUnitKind(a), quantityUnitKind(b)]);
+  if (kinds.has("partial")) return false;
+  if (kinds.size > 1) return undefined;
+  return kinds.has("coded") ?
+      a.system === b.system && a.code === b.code
+    : a.unit === b.unit;
+};
+
 /** Structural equality for FHIR values. Coding identity uses the exact system and code. */
 export const valuesEqual = (type: string, a: unknown, b: unknown): boolean => {
   if (type === "Coding") {
@@ -186,16 +215,13 @@ export const valuesEqual = (type: string, a: unknown, b: unknown): boolean => {
       a.system === b.system
     );
   }
-  if (type === "Quantity") {
-    const qa = a as
-      { value?: number; code?: string; unit?: string } | undefined;
-    const qb = b as
-      { value?: number; code?: string; unit?: string } | undefined;
-    if (!qa || !qb) return false;
+  if (type === "Quantity")
     return (
-      qa.value === qb.value && (qa.code ?? qa.unit) === (qb.code ?? qb.unit)
+      isObject(a) &&
+      isObject(b) &&
+      a.value === b.value &&
+      quantityUnitsMatch(a, b) === true
     );
-  }
   if (type === "Reference") {
     return (
       (a as { reference?: string } | undefined)?.reference ===

@@ -85,12 +85,41 @@ describe("formatValue", () => {
 });
 
 describe("valuesEqual", () => {
-  it("compares quantities by value and unit or code", () => {
+  it("compares quantities by value and by system and code, or else by unit", () => {
+    const ucum = "http://unitsofmeasure.org";
     expect(
       valuesEqual(
         "Quantity",
         { value: 1, unit: "kg" },
         { value: 1, code: "kg" },
+      ),
+    ).toBe(false);
+    expect(
+      valuesEqual(
+        "Quantity",
+        { value: 1, unit: "kilogram", system: ucum, code: "kg" },
+        { value: 1, unit: "kg", system: ucum, code: "kg" },
+      ),
+    ).toBe(true);
+    expect(
+      valuesEqual(
+        "Quantity",
+        { value: 1, system: ucum, code: "kg" },
+        { value: 1, system: "urn:local", code: "kg" },
+      ),
+    ).toBe(false);
+    expect(
+      valuesEqual(
+        "Quantity",
+        { value: 1, unit: "kg", system: ucum, code: "kg" },
+        { value: 1, unit: "kg" },
+      ),
+    ).toBe(false);
+    expect(
+      valuesEqual(
+        "Quantity",
+        { value: 1, unit: "kg" },
+        { value: 1, unit: "kg" },
       ),
     ).toBe(true);
     expect(

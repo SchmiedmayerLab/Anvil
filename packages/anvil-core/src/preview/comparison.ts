@@ -17,7 +17,12 @@ import type {
   QuestionnaireEnableWhen,
   ValueType,
 } from "../fhir/types";
-import { FHIR_PATTERNS, valuesEqual } from "../fhir/values";
+import {
+  FHIR_PATTERNS,
+  hasCodedQuantityUnit,
+  quantityUnitsMatch,
+  valuesEqual,
+} from "../fhir/values";
 import { isObject } from "../json";
 import type { PreviewAnswer } from "../plugins/types";
 
@@ -143,12 +148,6 @@ const optionalStrings = (value: Record<string, unknown>, keys: string[]) =>
     (key) => value[key] === undefined || typeof value[key] === "string",
   );
 
-const hasCodedQuantityUnit = (value: Record<string, unknown>): boolean =>
-  typeof value.system === "string" &&
-  value.system !== "" &&
-  typeof value.code === "string" &&
-  value.code !== "";
-
 const validValue = ({ type, value }: PreviewAnswer): boolean => {
   if (type === "Boolean") return typeof value === "boolean";
   if (type === "String") return typeof value === "string";
@@ -219,22 +218,13 @@ const compareQuantities = (
   const equality = operator === "=" || operator === "!=";
   if (!finite(answer.value) || !finite(expected.value))
     return equality ? false : undefined;
-  const sameCodedUnit =
-    hasCodedQuantityUnit(answer) &&
-    answer.system === expected.system &&
-    answer.code === expected.code;
-  if (equality) {
-    const sameUncodedUnit =
-      answer.system === undefined &&
-      answer.code === undefined &&
-      expected.system === undefined &&
-      expected.code === undefined &&
-      answer.unit === expected.unit;
-    return (
-      answer.value === expected.value && (sameCodedUnit || sameUncodedUnit)
-    );
-  }
-  if (!sameCodedUnit) return undefined;
+  const sameUnit = quantityUnitsMatch(answer, expected);
+  // A coded and an uncoded unit may name the same unit, so their comparison stays unevaluated.
+  if (equality)
+    return sameUnit === undefined ? undefined : (
+        sameUnit && answer.value === expected.value
+      );
+  if (!sameUnit || !hasCodedQuantityUnit(answer)) return undefined;
   return satisfies(operator, order(answer.value, expected.value));
 };
 
