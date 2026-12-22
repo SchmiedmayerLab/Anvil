@@ -89,6 +89,26 @@ const en = {
     "{count, plural, one {# condition refers to a later item.} other {# conditions refer to a later item.}}",
   dependents:
     "{count, plural, one {# condition depends on it} other {# conditions depend on it}}",
+  groveExtractionRole: "Extraction role",
+  groveNoRole: "None",
+  grovePanelObservation: "Panel observation",
+  groveStandaloneObservation: "Standalone observation",
+  grovePanelComponent: "Panel component",
+  groveUnrecognizedRole: "Unrecognized extraction role",
+  groveCatalogMeasurement: "Apply catalog measurement",
+  groveCatalogMeasurementHint:
+    "Sets the first code used for extraction. The previous code stays on the item as an additional code.",
+  groveChooseCatalogEntry: "Choose a catalog entry",
+  groveComponent: "{label} component",
+  groveUnitReplacement:
+    "Extraction requires {unit} ({system}). Applying this measurement replaces the existing unit declarations. Initial values stay as entered.",
+  groveReplaceUnits: "Replace units and apply measurement",
+  groveReplacePrimaryCode: "Replace primary code",
+  groveApplyMeasurement: "Apply measurement",
+  grovePrimaryCode: "Primary observation code",
+  grovePrimaryCodeHint: "Additional item codes are available in General.",
+  groveFirstUnit: "First coded unit",
+  groveFirstUnitHint: "Additional unit options are available in Answers.",
 };
 
 const de: typeof en = {
@@ -177,6 +197,28 @@ const de: typeof en = {
     "{count, plural, one {# Bedingung verweist auf ein späteres Element.} other {# Bedingungen verweisen auf ein späteres Element.}}",
   dependents:
     "{count, plural, one {# Bedingung hängt davon ab} other {# Bedingungen hängen davon ab}}",
+  groveExtractionRole: "Extraktionsrolle",
+  groveNoRole: "Keine",
+  grovePanelObservation: "Panel-Beobachtung",
+  groveStandaloneObservation: "Einzelne Beobachtung",
+  grovePanelComponent: "Panel-Komponente",
+  groveUnrecognizedRole: "Unbekannte Extraktionsrolle",
+  groveCatalogMeasurement: "Katalogmessung anwenden",
+  groveCatalogMeasurementHint:
+    "Legt den ersten Code für die Extraktion fest. Der bisherige Code bleibt als zusätzlicher Code am Element.",
+  groveChooseCatalogEntry: "Katalogeintrag auswählen",
+  groveComponent: "Komponente {label}",
+  groveUnitReplacement:
+    "Die Extraktion erfordert {unit} ({system}). Beim Anwenden dieser Messung werden die vorhandenen Einheitenangaben ersetzt. Anfangswerte bleiben unverändert.",
+  groveReplaceUnits: "Einheiten ersetzen und Messung anwenden",
+  groveReplacePrimaryCode: "Primärcode ersetzen",
+  groveApplyMeasurement: "Messung anwenden",
+  grovePrimaryCode: "Primärer Beobachtungscode",
+  grovePrimaryCodeHint:
+    "Weitere Elementcodes stehen unter General zur Verfügung.",
+  groveFirstUnit: "Erste codierte Einheit",
+  groveFirstUnitHint:
+    "Weitere Einheitenoptionen stehen unter Answers zur Verfügung.",
 };
 
 export const uiMessages = { en, de };
