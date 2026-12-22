@@ -170,7 +170,7 @@ test("capture the documentation screenshots", async ({
     .click();
   const minimum = inspector.getByRole("spinbutton", { name: "Minimum value" });
   await minimum.fill("30");
-  await page.getByRole("button", { name: "1 error · 1 warning" }).click();
+  await page.getByRole("button", { name: "1 error, 1 warning" }).click();
   await expect(sidePanel.getByText("Question has no text")).toBeVisible();
   await inspector
     .getByRole("button", { name: "Constraints", exact: true })
