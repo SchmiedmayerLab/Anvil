@@ -86,7 +86,7 @@ const setup = () => {
   return { ...utils, store, tree, uidOf, row, errors };
 };
 
-it("localizes core Flow notes and preserves current host text with the same rule code", () => {
+it("localizes Flow statuses and keeps core and current host findings in their supplied text", () => {
   const store = createEditorStore(q);
   const hostMessage = "Règle du serveur : vérifier le type de réponse.";
   const hostStatus = "Règle du serveur : vérifier la référence.";
@@ -116,13 +116,13 @@ it("localizes core Flow notes and preserves current host text with the same rule
   const tree = within(getByRole("tree", { name: "Ablauf des Fragebogens" }));
   const notes = (name: RegExp) =>
     tree.getByRole("treeitem", { name }).querySelector(".anvil-flow-note");
-  const localMessage =
-    "Der Antworttyp des Vergleichs passt nicht zu dieser Frage.";
+  const coreMessage =
+    '"later" is a string question; comparing it with a Integer never matches';
   expect(
     notes(/later = 3/)
       ?.getAttribute("title")
       ?.split("\n"),
-  ).toEqual(["Verweist auf ein späteres Element", localMessage, hostMessage]);
+  ).toEqual(["Verweist auf ein späteres Element", coreMessage, hostMessage]);
   expect(notes(/gone = /)?.getAttribute("title")).toContain(hostStatus);
 
   act(() => {
@@ -130,13 +130,13 @@ it("localizes core Flow notes and preserves current host text with the same rule
       draft.title = "Changed";
     });
   });
-  expect(notes(/later = 3/)?.getAttribute("title")).toContain(localMessage);
+  expect(notes(/later = 3/)?.getAttribute("title")).toContain(coreMessage);
   expect(notes(/later = 3/)?.getAttribute("title")).not.toContain(hostMessage);
   expect(notes(/gone = /)?.getAttribute("title")).not.toContain(hostStatus);
 });
 
 describe("flow panel", () => {
-  it("shows why a branch is unreachable and localizes an unsupported comparison", () => {
+  it("shows why a branch is unreachable and an unsupported comparison", () => {
     const store = createEditorStore({
       resourceType: "Questionnaire",
       status: "draft",
@@ -190,7 +190,7 @@ describe("flow panel", () => {
     ).toBeTruthy();
     expect(
       tree.getByRole("treeitem", {
-        name: /Der Operator kann diesen Antworttyp nicht vergleichen/,
+        name: /Operator ">" cannot compare Coding values/,
       }),
     ).toBeTruthy();
   });

@@ -104,7 +104,8 @@ Autocomplete distinguishes duplicate display labels by showing their answer deta
 The preview hides unevaluated branches by default.
 Pass `uiLocale` to `AnvilEditor` to choose the language of Preview controls and Flow diagnostics independently of the questionnaire.
 English and German are built in, with English as the fallback.
-Additional findings from host validators keep their supplied text.
+Validation findings keep their supplied text in every UI language, in Flow as in the validation panel.
+Core findings are in English.
 A host can render a side panel and select items through the store.
 
 ```tsx

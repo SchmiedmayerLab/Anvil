@@ -37,6 +37,7 @@ import {
 } from "./controls";
 import { type DefaultAnswer, identifyDefaults } from "./defaults";
 import {
+  languageName,
   previewDirection,
   previewLocale,
   previewText,
@@ -421,14 +422,18 @@ export const Preview = () => {
             >
               <option value="">
                 {t("source")}
-                {doc.root.language ? ` (${doc.root.language})` : ""}
+                {doc.root.language ?
+                  `: ${languageName(doc.root.language, uiLocale)}`
+                : ""}
               </option>
               {selected && !languages.includes(selected) && (
-                <option value={selected}>{selected}</option>
+                <option value={selected}>
+                  {languageName(selected, uiLocale)}
+                </option>
               )}
               {languages.map((tag) => (
                 <option key={tag} value={tag}>
-                  {tag}
+                  {languageName(tag, uiLocale)}
                 </option>
               ))}
             </select>
