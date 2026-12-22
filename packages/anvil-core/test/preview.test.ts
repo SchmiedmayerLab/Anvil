@@ -306,6 +306,7 @@ it("reports local findings on a cycle and an expression after validation", () =>
       expect.objectContaining({
         path: "Questionnaire.item[1]",
         code: "anvil.enableWhen.expression-unevaluated",
+        severity: "info",
       }),
     ]),
   );
