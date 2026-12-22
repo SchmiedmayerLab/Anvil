@@ -24,6 +24,13 @@ it("formats placeholders and plurals with the UI locale", () => {
   expect(en("emptySet", { reference: "#units" })).toBe(
     "The value set #units has no codes yet.",
   );
+  // Values are inserted as text, never read as message syntax.
+  expect(en("emptySet", { reference: "{count, plural, other {#}}" })).toBe(
+    "The value set {count, plural, other {#}} has no codes yet.",
+  );
+  expect(de("removeGroup", { number: "#{number}" })).toBe(
+    "Gruppe #{number} entfernen",
+  );
   expect(uiText("fr").locale).toBe("en");
 });
 
