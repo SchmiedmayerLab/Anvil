@@ -370,6 +370,16 @@ const checkConditionAnswer = (
   return issues;
 };
 
+/** Whether all of an item's conditions must hold, one of them requiring an answer to `question`. */
+const waitsForAnswer = (item: QuestionnaireItem, question: string): boolean =>
+  item.enableBehavior === "all" &&
+  objectsOf<QuestionnaireEnableWhen>(item.enableWhen).some(
+    (ew) =>
+      ew.question === question &&
+      ew.operator === "exists" &&
+      ew.answerBoolean === true,
+  );
+
 /** que-7 and the checks of what one enableWhen condition refers to and compares with. */
 const checkCondition = (
   ctx: ValidationContext,
@@ -457,6 +467,17 @@ const checkCondition = (
   issues.push(
     ...checkConditionAnswer(ctx, v, ew, sub, target, answerKey, answerType),
   );
+  if (ew.operator === "!=" && !waitsForAnswer(v.item, ew.question)) {
+    issues.push(
+      itemIssue(
+        v,
+        "info",
+        "anvil.enableWhen.not-equal-unanswered",
+        `"!=" also holds while "${ew.question}" is unanswered; to wait for an answer, also require that it exists and set enableBehavior to "all"`,
+        `${sub}.operator`,
+      ),
+    );
+  }
   return issues;
 };
 
