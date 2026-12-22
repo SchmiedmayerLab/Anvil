@@ -460,9 +460,11 @@ it("shows the expression gate in the Flow tree", () => {
   fireEvent.click(getByRole("button", { name: "Flow" }));
   const flow = within(getByRole("tree", { name: "Questionnaire flow" }));
   const item = flow.getByRole("treeitem", { name: /enableWhenExpression/i });
-  expect(within(item).getByText("Expression").getAttribute("data-slot")).toBe(
-    "badge",
-  );
+  expect(
+    within(item)
+      .getByText("Expression")
+      .classList.contains("anvil-flow-diagnostic"),
+  ).toBe(true);
   fireEvent.click(item);
   expect(getByText("false", { selector: "code" })).toBeTruthy();
 });
