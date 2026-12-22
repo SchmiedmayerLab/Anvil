@@ -450,6 +450,28 @@ describe("questionnaire rules", () => {
     expect(paths(issues, "anvil.enableWhen.unknown-question")).toEqual([]);
   });
 
+  it("allows only exists on a url question", () => {
+    const issues = validateQuestionnaire(
+      withItems(
+        question("link", "url"),
+        question("dependent", "string", {
+          enableBehavior: "any",
+          enableWhen: [
+            { question: "link", operator: "exists", answerBoolean: true },
+            {
+              question: "link",
+              operator: "=",
+              answerString: "http://example.org",
+            },
+          ],
+        }),
+      ),
+    );
+    expect(paths(issues, "anvil.enableWhen.answer-type")).toEqual([
+      "Questionnaire.item[1].enableWhen[1].answerString",
+    ]);
+  });
+
   it("accepts conditions that match each question type", () => {
     const targets: Array<[string, string, unknown]> = [
       ["decimal", "Integer", 1],

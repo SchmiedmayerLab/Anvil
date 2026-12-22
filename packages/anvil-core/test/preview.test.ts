@@ -72,6 +72,12 @@ describe("enableWhen evaluation", () => {
         { question: "x", operator: "!=", answerInteger: 1 },
         answers,
       ),
+    ).toBe(false);
+    expect(
+      evaluateCondition(
+        { question: "n", operator: "!=", answerInteger: 1 },
+        answers,
+      ),
     ).toBe(true);
   });
 
@@ -351,7 +357,7 @@ it("preserves uncertainty in broken conditions and resolves decisive all and any
     "notEvaluated",
     "notEvaluated",
     "disabled",
-    "enabled",
+    "disabled",
   ]);
   expect(
     states(new Map([["known", [{ type: "Boolean", value: true }]]])),
@@ -362,6 +368,16 @@ it("preserves uncertainty in broken conditions and resolves decisive all and any
     "enabled",
     "notEvaluated",
     "disabled",
+  ]);
+  expect(
+    states(new Map([["known", [{ type: "Boolean", value: false }]]])),
+  ).toEqual([
+    "enabled",
+    "notEvaluated",
+    "notEvaluated",
+    "notEvaluated",
+    "disabled",
+    "enabled",
   ]);
 });
 
