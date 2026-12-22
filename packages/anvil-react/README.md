@@ -247,7 +247,7 @@ When a catalog choice replaces the primary extraction code, the previous Coding 
 A catalog quantity requires its exact unit system and code.
 Its unit option shows the guide's authoring display, or the Observation unit when the guide has none.
 If an item has conflicting or unsupported unit declarations, the editor asks the author to replace them before applying the measurement.
-The extraction inspector follows `uiLocale`.
+The profile field and the extraction inspector follow `uiLocale`.
 The host supplies guide validation through the editor's external findings API.
 
 ## License
