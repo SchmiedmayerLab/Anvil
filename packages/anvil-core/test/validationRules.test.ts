@@ -505,6 +505,34 @@ describe("questionnaire rules", () => {
     expect(operatorsForAnswerType(undefined)).toEqual(["exists", "=", "!="]);
   });
 
+  it('notes that "!=" holds before its question is answered', () => {
+    const notA = { question: "q", operator: "!=", answerString: "a" };
+    const answered = { question: "q", operator: "exists", answerBoolean: true };
+    const issues = validateQuestionnaire(
+      withItems(
+        question("q", "string"),
+        question("alone", "string", { enableWhen: [notA] }),
+        question("any", "string", {
+          enableBehavior: "any",
+          enableWhen: [answered, notA],
+        }),
+        question("waits", "string", {
+          enableBehavior: "all",
+          enableWhen: [answered, notA],
+        }),
+      ),
+    );
+    expect(paths(issues, "anvil.enableWhen.not-equal-unanswered")).toEqual([
+      "Questionnaire.item[1].enableWhen[0].operator",
+      "Questionnaire.item[2].enableWhen[1].operator",
+    ]);
+    expect(
+      issuesWith(issues, "anvil.enableWhen.not-equal-unanswered").map(
+        (i) => i.severity,
+      ),
+    ).toEqual(["info", "info"]);
+  });
+
   it("compares conditions on value set questions only for equality", () => {
     const issues = validateQuestionnaire(
       questionnaire({
