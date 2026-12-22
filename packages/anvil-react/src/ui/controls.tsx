@@ -21,6 +21,12 @@ import {
   type Reference,
   type ValidationIssue,
 } from "@schmiedmayerlab/anvil-core";
+import { Button as GroveButton } from "@schmiedmayerlab/grove-design-system/components/Button";
+import { Checkbox as GroveCheckbox } from "@schmiedmayerlab/grove-design-system/components/Checkbox";
+import { Input } from "@schmiedmayerlab/grove-design-system/components/Input";
+import { Textarea } from "@schmiedmayerlab/grove-design-system/components/Textarea";
+import { Tooltip } from "@schmiedmayerlab/grove-design-system/components/Tooltip";
+import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import { CircleAlert, Info, TriangleAlert } from "lucide-react";
 import {
   useId,
@@ -31,9 +37,14 @@ import {
 } from "react";
 import { useSourceBacked } from "../store/context";
 
-export const cx = (
-  ...classes: Array<string | false | null | undefined>
-): string => classes.filter(Boolean).join(" ");
+/** Grove text fields at the editor's density. */
+const textFieldClassName =
+  "min-w-0 px-2.5 py-1 aria-invalid:border-destructive";
+const inputClassName = cn(textFieldClassName, "h-8");
+const textareaClassName = cn(textFieldClassName, "min-h-9 resize-y");
+/** The design system has no native select, so selects take the Grove input style. */
+const selectClassName =
+  "focus-ring border-input bg-surface-primary h-8 w-full min-w-0 rounded-md border px-2 text-sm disabled:cursor-not-allowed disabled:opacity-50";
 
 const SEVERITY_ICON = {
   error: CircleAlert,
@@ -86,7 +97,7 @@ export const Field = ({
   children,
   className,
 }: FieldProps) => (
-  <div className={cx("anvil-field", className)}>
+  <div className={cn("anvil-field", className)}>
     <label className="anvil-field-label" htmlFor={htmlFor}>
       {label}
     </label>
@@ -157,20 +168,25 @@ export const TextInput = ({
     onBlur,
     "aria-label": rest["aria-label"],
     "aria-invalid": invalid || undefined,
-    className: cx(
-      "anvil-input",
-      monospace && "anvil-mono",
-      invalid && "anvil-invalid",
-      className,
-    ),
+    className: cn(monospace && "anvil-mono", className),
     onChange: (event: { target: { value: string } }) =>
       onChange(event.target.value === "" ? undefined : event.target.value),
   };
   return (
     <>
       {multiline ?
-        <textarea rows={rows} {...common} />
-      : <input type="text" list={list} {...common} />}
+        <Textarea
+          rows={rows}
+          {...common}
+          className={cn(textareaClassName, common.className)}
+        />
+      : <Input
+          type="text"
+          list={list}
+          {...common}
+          className={cn(inputClassName, common.className)}
+        />
+      }
       {invalid && patternMessage && (
         <IssueMessages
           issues={[
@@ -240,11 +256,11 @@ const NumericInput = ({
     integer ? "Enter a whole number" : "Enter a finite number";
   return (
     <>
-      <input
+      <Input
         id={id}
         type={keepInvalidText ? "text" : "number"}
         inputMode={integer ? "numeric" : "decimal"}
-        className={cx("anvil-input", invalid && "anvil-invalid")}
+        className={inputClassName}
         value={draft}
         min={min}
         max={max}
@@ -330,7 +346,7 @@ export const Select = <T extends string>({
   return (
     <select
       id={id}
-      className={cx("anvil-input", "anvil-select", className)}
+      className={cn(selectClassName, className)}
       value={value ?? ""}
       disabled={disabled}
       aria-label={rest["aria-label"]}
@@ -373,15 +389,15 @@ export const Checkbox = ({
 }: CheckboxProps) => {
   const id = useId();
   return (
-    <div className="anvil-checkbox">
-      <input
+    <div className="flex items-start gap-2">
+      <GroveCheckbox
         id={id}
-        type="checkbox"
+        className="mt-0.5"
         checked={checked === true}
         disabled={disabled}
-        onChange={(event) => onChange(event.target.checked ? true : undefined)}
+        onCheckedChange={(value) => onChange(value === true ? true : undefined)}
       />
-      <label htmlFor={id}>
+      <label htmlFor={id} className="flex cursor-pointer flex-col">
         {label}
         {hint ?
           <span className="anvil-field-hint">{hint}</span>
@@ -422,21 +438,30 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: "sm" | "md";
 }
 
+const buttonVariants = {
+  default: "outlineBg",
+  primary: "default",
+  ghost: "ghost",
+  danger: "ghost",
+} as const;
+
+const dangerClassName = "hover:bg-destructive/10 hover:text-destructive";
+
 export const Button = ({
   icon: Icon,
   variant = "default",
   size = "md",
   className,
   children,
-  type = "button",
   ...rest
 }: ButtonProps) => (
-  <button
-    type={type}
-    className={cx(
-      "anvil-btn",
-      `anvil-btn-${variant}`,
-      `anvil-btn-${size}`,
+  <GroveButton
+    variant={buttonVariants[variant]}
+    size={size === "sm" ? "xs" : "sm"}
+    className={cn(
+      "font-medium",
+      size === "sm" && "h-7 px-2.5 text-[13px]",
+      variant === "danger" && dangerClassName,
       className,
     )}
     {...rest}
@@ -445,7 +470,7 @@ export const Button = ({
     {children ?
       <span>{children}</span>
     : null}
-  </button>
+  </GroveButton>
 );
 
 /** A square button with only an icon; `label` becomes its accessible name and tooltip. */
@@ -455,24 +480,25 @@ export const IconButton = ({
   className,
   variant = "ghost",
   ...rest
-}: Omit<ButtonProps, "icon" | "children"> & {
+}: Omit<ButtonProps, "icon" | "children" | "size"> & {
   icon: ComponentType<{ size?: number }>;
   label: string;
 }) => (
-  <button
-    type="button"
-    aria-label={label}
-    title={label}
-    className={cx(
-      "anvil-btn",
-      "anvil-icon-btn",
-      `anvil-btn-${variant}`,
-      className,
-    )}
-    {...rest}
-  >
-    <Icon size={15} />
-  </button>
+  <Tooltip tooltip={label} delayDuration={400}>
+    <GroveButton
+      aria-label={label}
+      variant={buttonVariants[variant]}
+      size="xs"
+      className={cn(
+        "size-7 flex-none px-0",
+        variant === "danger" && dangerClassName,
+        className,
+      )}
+      {...rest}
+    >
+      <Icon size={15} />
+    </GroveButton>
+  </Tooltip>
 );
 
 export const CodingInput = ({
@@ -491,7 +517,7 @@ export const CodingInput = ({
     onChange(Object.keys(next).length ? next : undefined, key);
   };
   return (
-    <div className={cx("anvil-coding", compact && "anvil-coding-compact")}>
+    <div className={cn("anvil-coding", compact && "anvil-coding-compact")}>
       <TextInput
         aria-label="Code"
         placeholder="code"
@@ -808,8 +834,9 @@ const ObjectJsonInput = ({
   }
   return (
     <>
-      <textarea
-        className={cx("anvil-input", "anvil-mono", error && "anvil-invalid")}
+      <Textarea
+        className={cn(textareaClassName, "anvil-mono")}
+        aria-invalid={error ? true : undefined}
         rows={rows}
         value={text}
         spellCheck={false}

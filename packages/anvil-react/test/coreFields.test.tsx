@@ -1543,7 +1543,7 @@ describe("extension fields from plugins", () => {
     const json = query(field("acme.expression"), "textarea");
     expect(json.getAttribute("rows")).toBe("4");
     change(json, "{ not json");
-    expect(json.classList.contains("anvil-invalid")).toBe(true);
+    expect(json.getAttribute("aria-invalid")).toBe("true");
     expect(
       field("acme.expression").querySelector(".anvil-sev-error"),
     ).not.toBeNull();
@@ -1552,7 +1552,7 @@ describe("extension fields from plugins", () => {
       language: "text/fhirpath",
       expression: "2",
     });
-    expect(json.classList.contains("anvil-invalid")).toBe(false);
+    expect(json.hasAttribute("aria-invalid")).toBe(false);
   });
 });
 

@@ -17,6 +17,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  screen,
   within,
 } from "@testing-library/react";
 import { AnvilEditor } from "../src";
@@ -155,8 +156,8 @@ describe("outline context menu", () => {
       return Promise.resolve();
     });
     expect(
-      document.querySelector('dialog[aria-label="Delete “Mood?”?"]'),
-    ).not.toBeNull();
+      screen.getByRole("dialog", { name: "Delete “Mood?”?" }),
+    ).toBeTruthy();
     expect(linkIds()).toEqual(["mood", "sleep"]);
   });
 

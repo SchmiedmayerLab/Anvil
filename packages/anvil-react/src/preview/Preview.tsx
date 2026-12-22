@@ -29,11 +29,12 @@ import {
   valuesEqual,
   walkItems,
 } from "@schmiedmayerlab/anvil-core";
+import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import { Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { type PreviewResultRenderer } from "../host";
 import { useDocument, useEditor, useEditorState } from "../store/context";
-import { Button, Checkbox, cx } from "../ui/controls";
+import { Button, Checkbox } from "../ui/controls";
 import { useUi } from "../ui/locale";
 import {
   type AnswerWithOrigin,
@@ -178,7 +179,7 @@ const PreviewItem = ({
       ))
     : renderChildren(occurrence.children);
 
-  const className = cx(
+  const className = cn(
     "anvil-pv-item",
     `anvil-pv-${data.type}`,
     !isEnabled && "anvil-pv-disabled",

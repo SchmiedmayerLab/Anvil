@@ -17,6 +17,7 @@ import {
   whyCannotIndent,
   whyCannotOutdent,
 } from "@schmiedmayerlab/anvil-core";
+import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import {
   ArrowDown,
   ArrowUp,
@@ -54,7 +55,7 @@ import {
 } from "../store/context";
 import * as actions from "./actions";
 import { ContextMenu, type MenuEntry } from "./ContextMenu";
-import { Button, cx, IconButton } from "./controls";
+import { Button, IconButton } from "./controls";
 import { useDeleteItem } from "./deleteItem";
 import { clearFlashes, flashElement, useFlash } from "./flash";
 import { copyText } from "./SidePanel";
@@ -636,7 +637,7 @@ export const Outline = () => {
           aria-selected={selection === null}
           tabIndex={selection === null ? 0 : -1}
           ref={rootRef}
-          className={cx(
+          className={cn(
             "anvil-row-item",
             "anvil-row-root",
             selection === null && "anvil-selected",
@@ -677,7 +678,7 @@ export const Outline = () => {
               aria-expanded={hasChildren ? !isCollapsed : undefined}
               tabIndex={selected ? 0 : -1}
               data-uid={item.uid}
-              className={cx(
+              className={cn(
                 "anvil-row-item",
                 selected && "anvil-selected",
                 dragging === item.uid && "anvil-dragging",
@@ -717,7 +718,7 @@ export const Outline = () => {
               <button
                 type="button"
                 tabIndex={-1}
-                className={cx(
+                className={cn(
                   "anvil-twisty",
                   !hasChildren && "anvil-invisible",
                 )}
@@ -820,7 +821,7 @@ const IssueDot = ({
   const Icon = error ? CircleAlert : TriangleAlert;
   return (
     <span
-      className={cx(
+      className={cn(
         "anvil-issue-dot",
         error ? "anvil-sev-error" : "anvil-sev-warning",
       )}

@@ -19,6 +19,7 @@
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "@schmiedmayerlab/grove-configurations": "^0.1.2",
+    "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^24.19.4",
@@ -29,6 +30,7 @@
     "eslint": "^10.15.0",
     "eslint-import-resolver-typescript": "^4.4.5",
     "jsdom": "^31.0.1",
+    "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "vite": "^8.3.8",
     "vitest": "^5.1.1"
@@ -36,6 +38,7 @@
   "dependencies": {
     "@schmiedmayerlab/anvil-core": "*",
     "@schmiedmayerlab/anvil-react": "*",
+    "@schmiedmayerlab/grove-design-system": "0.2.0-alpha.1",
     "lucide-react": "^1.82.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

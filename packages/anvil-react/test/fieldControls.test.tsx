@@ -28,9 +28,7 @@ describe("controls for plugin fields", () => {
     expect(iconOnly?.querySelector("svg")?.getAttribute("width")).toBe("14");
     expect(iconOnly?.querySelector("span")).toBeNull();
     expect(labelOnly?.querySelector("svg")).toBeNull();
-    expect(labelOnly?.className).toBe(
-      "anvil-btn anvil-btn-primary anvil-btn-md",
-    );
+    expect(labelOnly?.getAttribute("data-variant")).toBe("default");
     expect(both?.querySelector("svg")?.getAttribute("width")).toBe("16");
     expect(both?.textContent).toBe("Add item");
     fireEvent.click(query(document.body, '[aria-label="Add"]'));

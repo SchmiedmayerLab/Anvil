@@ -102,6 +102,9 @@
           "src/**/*.{ts,tsx}",
           "test/**/*.{ts,tsx}",
           "e2e/**/*.ts"
+        ],
+        "ignoreDependencies": [
+          "tailwindcss"
         ]
       }
     }

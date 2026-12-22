@@ -264,7 +264,7 @@ describe("toolbar", () => {
   it("switches the side panel tab from the panel's own tabs", () => {
     const { button, getByRole } = setup();
     fireEvent.click(button("Preview"));
-    fireEvent.click(getByRole("tab", { name: "JSON" }));
+    fireEvent.mouseDown(getByRole("tab", { name: "JSON" }));
     expect(button("JSON").getAttribute("aria-pressed")).toBe("true");
   });
 });
@@ -355,37 +355,21 @@ describe("confirmation dialog", () => {
   };
 
   it("uses plain wording by default and answers no when closed", async () => {
-    const showModal = vi.fn(function (this: HTMLDialogElement) {
-      this.setAttribute("open", "");
-    });
-    Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
-      value: showModal,
-      configurable: true,
-    });
-    try {
-      const { getByRole } = setup(q, { toolbar: { end: <Ask /> } });
-      fireEvent.click(getByRole("button", { name: /^Ask/ }));
-      let dialog = getByRole("dialog", { name: "Proceed?" });
-      expect(showModal).toHaveBeenCalled();
-      expect(dialog.querySelector(".anvil-confirm-message")).toBeNull();
-      const ok = buttonIn(dialog, "OK");
-      expect(ok.className).not.toContain("anvil-btn-destructive");
-      expect(document.activeElement).toBe(ok);
-      fireEvent.click(ok);
-      await settle();
-      expect(getByRole("button", { name: /^Ask/ }).textContent).toBe(
-        "Ask true",
-      );
+    const { getByRole } = setup(q, { toolbar: { end: <Ask /> } });
+    fireEvent.click(getByRole("button", { name: /^Ask/ }));
+    let dialog = getByRole("dialog", { name: "Proceed?" });
+    expect(dialog.querySelector("p")).toBeNull();
+    const ok = buttonIn(dialog, "OK");
+    expect(ok.getAttribute("data-variant")).toBe("default");
+    expect(document.activeElement).toBe(ok);
+    fireEvent.click(ok);
+    await settle();
+    expect(getByRole("button", { name: /^Ask/ }).textContent).toBe("Ask true");
 
-      fireEvent.click(getByRole("button", { name: /^Ask/ }));
-      dialog = getByRole("dialog", { name: "Proceed?" });
-      fireEvent.click(buttonIn(dialog, "Close"));
-      await settle();
-      expect(getByRole("button", { name: /^Ask/ }).textContent).toBe(
-        "Ask false",
-      );
-    } finally {
-      Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
-    }
+    fireEvent.click(getByRole("button", { name: /^Ask/ }));
+    dialog = getByRole("dialog", { name: "Proceed?" });
+    fireEvent.click(buttonIn(dialog, "Close"));
+    await settle();
+    expect(getByRole("button", { name: /^Ask/ }).textContent).toBe("Ask false");
   });
 });

@@ -16,6 +16,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  screen,
   within,
 } from "@testing-library/react";
 import { AnvilEditor } from "../src";
@@ -127,9 +128,7 @@ describe("deleting an item", () => {
   // jsdom cannot open a <dialog> (no showModal), so find it and its buttons directly.
   const dialogNamed = async (name: string) => {
     await act(() => Promise.resolve());
-    const dialog = document.querySelector<HTMLDialogElement>(
-      `dialog[aria-label="${name}"]`,
-    );
+    const dialog = screen.queryByRole("dialog", { name });
     expect(dialog).not.toBeNull();
     return defined(dialog, `the dialog ${name}`);
   };
@@ -164,7 +163,7 @@ describe("deleting an item", () => {
       "A condition on another item depends on it and will stop working.",
     );
     await press(dialog, "Cancel");
-    expect(document.querySelector("dialog")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(linkIds(store)).toEqual(["sleep", "no-text", "why"]);
 
     fireEvent.click(
@@ -183,9 +182,7 @@ describe("deleting an item", () => {
     const { getByRole } = render(<AnvilEditor store={store} />);
     fireEvent.keyDown(getByRole("tree"), { key: "Backspace" });
     const dialog = await dialogNamed("Delete “Why?”?");
-    expect(query(dialog, ".anvil-confirm-message").textContent).toBe(
-      "Undo (⌘Z) brings it back.",
-    );
+    expect(query(dialog, "p").textContent).toBe("Undo (⌘Z) brings it back.");
     expect(linkIds(store)).toEqual(["sleep", "no-text", "why"]);
     await press(dialog, "Delete");
     expect(linkIds(store)).toEqual(["sleep", "no-text"]);

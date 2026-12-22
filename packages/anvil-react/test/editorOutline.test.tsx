@@ -20,6 +20,7 @@ import {
   createEvent,
   fireEvent,
   render,
+  screen,
   within,
 } from "@testing-library/react";
 import {
@@ -123,10 +124,7 @@ const setup = (
 
 const dialogNamed = async (name: string) => {
   await act(() => Promise.resolve());
-  return defined(
-    document.querySelector<HTMLDialogElement>(`dialog[aria-label="${name}"]`),
-    `the dialog ${name}`,
-  );
+  return defined(screen.queryByRole("dialog", { name }), `the dialog ${name}`);
 };
 
 const press = (dialog: HTMLElement, label: string) =>
@@ -270,7 +268,7 @@ describe("outline keyboard", () => {
     key({ key: "d", ctrlKey: true });
     key({ key: "Delete" });
     expect(shape().split(" ")).toHaveLength(6);
-    expect(document.querySelector("dialog")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("opens the context menu for the selected row or the questionnaire", () => {

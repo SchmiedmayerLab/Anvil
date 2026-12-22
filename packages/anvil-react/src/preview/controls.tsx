@@ -22,10 +22,10 @@ import {
   valuesEqual,
   valueSetCodings,
 } from "@schmiedmayerlab/anvil-core";
+import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import { X } from "lucide-react";
 import { createContext, use } from "react";
 import { type PreviewItemProps } from "../plugins/types";
-import { cx } from "../ui/controls";
 import { uiText, useUi, type UiText } from "../ui/locale";
 import { Autocomplete, type OptionEntry } from "./Autocomplete";
 import { previewText } from "./language";
@@ -211,7 +211,7 @@ export const ChoiceControl = ({
     const kind = effective === "checkbox" || multiple ? "checkbox" : "radio";
     control = (
       <div
-        className={cx(
+        className={cn(
           "anvil-pv-options",
           orientation === "horizontal" && "anvil-pv-horizontal",
         )}

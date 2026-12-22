@@ -13,6 +13,7 @@ import {
   whyCannotIndent,
   whyCannotOutdent,
 } from "@schmiedmayerlab/anvil-core";
+import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import {
   ChevronDown,
   ChevronRight,
@@ -38,7 +39,7 @@ import {
 } from "../plugins/types";
 import { useDocument, useEditor, useSelection } from "../store/context";
 import * as actions from "./actions";
-import { cx, IconButton } from "./controls";
+import { IconButton } from "./controls";
 import { useDeleteItem } from "./deleteItem";
 import { ErrorBoundary } from "./ErrorBoundary";
 import {
@@ -134,7 +135,7 @@ const Section = ({
   children: ReactNode;
 }) => (
   <section
-    className={cx("anvil-section", !open && "anvil-section-closed")}
+    className={cn("anvil-section", !open && "anvil-section-closed")}
     data-section={section.id}
   >
     <button

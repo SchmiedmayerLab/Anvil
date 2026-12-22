@@ -21,11 +21,26 @@ npm install @schmiedmayerlab/anvil-core @schmiedmayerlab/anvil-react
 
 The host application needs React 19 and React DOM 19.
 For a TypeScript application, install the matching `@types/react` and `@types/react-dom` packages.
-Import the stylesheet once in the host application.
 
-```ts
-import "@schmiedmayerlab/anvil-react/styles.css";
+## Styles
+
+The editor uses the components and theme of the [Grove design system](https://github.com/SchmiedmayerLab/grove-ts/tree/main/packages/design-system), which are styled with Tailwind CSS utilities.
+The host application generates these utilities with Tailwind CSS 4, the same way as for its own Grove components, so the editor shares the application's theme and adds no second copy of Tailwind.
+Add the Grove styles, the editor's layout stylesheet, and both packages as sources to the application's main stylesheet.
+The `@source` paths are relative to that stylesheet.
+
+```css
+@import "@schmiedmayerlab/grove-design-system/tailwind.css";
+@import "@schmiedmayerlab/anvil-react/styles.css";
+
+@source "../node_modules/@schmiedmayerlab/grove-design-system/dist";
+@source "../node_modules/@schmiedmayerlab/anvil-react/dist";
 ```
+
+The editor follows the light and dark theme that `GroveProvider` applies.
+Wrap the application in `GroveProvider` with `colorScheme="system"` to follow the system appearance.
+Without `GroveProvider`, the editor uses the light theme.
+Dialogs render inside the editor's element tree, so they use the same theme.
 
 ## Usage
 

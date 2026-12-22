@@ -11,6 +11,7 @@
  * codes, units). Rows are dragged by a handle; the handle also moves its row
  * with ↑ ↓ (and Home / End) for keyboard users.
  */
+import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import { GripVertical } from "lucide-react";
 import {
   useRef,
@@ -19,7 +20,6 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { cx } from "./controls";
 
 const DRAG_TYPE = "application/x-anvil-reorder";
 
@@ -48,7 +48,7 @@ export const useReorder = <T extends HTMLElement = HTMLOListElement>(
   const [drag, setDrag] = useState<DragState | null>(null);
 
   const rowProps = (index: number, className?: string) => ({
-    className: cx(
+    className: cn(
       className,
       drag?.over === index &&
         drag.from !== index &&

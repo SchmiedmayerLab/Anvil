@@ -10,6 +10,7 @@
  * A context menu: opens at a point, stays on screen, has submenus, and works
  * with the keyboard (arrows, Enter, Escape) as well as the mouse.
  */
+import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import { ChevronRight } from "lucide-react";
 import {
   useEffect,
@@ -19,7 +20,6 @@ import {
   type ComponentType,
   type KeyboardEvent,
 } from "react";
-import { cx } from "./controls";
 
 export type MenuEntry =
   | {
@@ -174,7 +174,7 @@ const MenuList = ({ entries, at, label, onDone, onBack }: ListProps) => {
               disabled={entry.disabled}
               aria-haspopup={entry.submenu ? "menu" : undefined}
               aria-expanded={entry.submenu ? open?.id === entry.id : undefined}
-              className={cx(
+              className={cn(
                 "anvil-menu-item",
                 entry.danger && "anvil-menu-danger",
                 open?.id === entry.id && "anvil-menu-open",

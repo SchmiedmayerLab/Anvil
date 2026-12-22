@@ -15,6 +15,16 @@ import {
   type HistoryStep,
   type Questionnaire,
 } from "@schmiedmayerlab/anvil-core";
+import { Button as GroveButton } from "@schmiedmayerlab/grove-design-system/components/Button";
+import {
+  Dialog as GroveDialog,
+  DialogCloseX,
+  DialogContentElement,
+  DialogOverlay,
+  DialogPortal,
+  DialogTitle,
+} from "@schmiedmayerlab/grove-design-system/components/Dialog";
+import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import {
   Braces,
   PanelRight,
@@ -25,11 +35,14 @@ import {
   X,
 } from "lucide-react";
 import {
+  createContext,
+  use,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type ComponentType,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -51,7 +64,7 @@ import {
   type Notice,
   type NoticeOptions,
 } from "../store/context";
-import { Button, cx, IconButton } from "./controls";
+import { Button, IconButton } from "./controls";
 import { PaneBoundary } from "./ErrorBoundary";
 import { FlashContext, type Flash } from "./flash";
 import { Inspector } from "./Inspector";
@@ -230,50 +243,56 @@ export const AnvilEditor = ({
   }, [store]);
 
   const ui = useMemo(() => uiText(uiLocale), [uiLocale]);
+  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(
+    null,
+  );
   return (
     <UiLocaleContext value={ui}>
-      <EditorProvider value={context}>
-        <FlashContext value={flash}>
-          <EditorLayout
-            toolbar={toolbar}
-            showJsonPanel={showJsonPanel}
-            sidePanels={sidePanels}
-            renderPreviewResult={renderPreviewResult}
-            className={className}
-          />
-        </FlashContext>
-        <div className="anvil-notices" role="status" aria-live="polite">
-          {notices.map((n) => {
-            const { action } = n;
-            const dismiss = () =>
-              setNotices((list) => list.filter((x) => x.id !== n.id));
-            return (
-              <div
-                key={n.id}
-                className={cx("anvil-notice", `anvil-notice-${n.kind}`)}
-              >
-                <span>{n.message}</span>
-                {action && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      action.run();
-                      dismiss();
-                    }}
-                  >
-                    {action.label}
-                  </Button>
-                )}
-                <IconButton icon={X} label="Dismiss" onClick={dismiss} />
-              </div>
-            );
-          })}
-        </div>
-        {confirmation && (
-          <ConfirmDialog options={confirmation} onSettle={settleConfirm} />
-        )}
-      </EditorProvider>
+      <PortalContainerContext value={portalContainer}>
+        <EditorProvider value={context}>
+          <FlashContext value={flash}>
+            <EditorLayout
+              toolbar={toolbar}
+              showJsonPanel={showJsonPanel}
+              sidePanels={sidePanels}
+              renderPreviewResult={renderPreviewResult}
+              className={className}
+            />
+          </FlashContext>
+          <div className="anvil-notices" role="status" aria-live="polite">
+            {notices.map((n) => {
+              const { action } = n;
+              const dismiss = () =>
+                setNotices((list) => list.filter((x) => x.id !== n.id));
+              return (
+                <div
+                  key={n.id}
+                  className={cn("anvil-notice", `anvil-notice-${n.kind}`)}
+                >
+                  <span>{n.message}</span>
+                  {action && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        action.run();
+                        dismiss();
+                      }}
+                    >
+                      {action.label}
+                    </Button>
+                  )}
+                  <IconButton icon={X} label="Dismiss" onClick={dismiss} />
+                </div>
+              );
+            })}
+          </div>
+          {confirmation && (
+            <ConfirmDialog options={confirmation} onSettle={settleConfirm} />
+          )}
+          <div ref={setPortalContainer} />
+        </EditorProvider>
+      </PortalContainerContext>
     </UiLocaleContext>
   );
 };
@@ -328,7 +347,7 @@ const EditorLayout = ({
   }, [store]);
 
   return (
-    <div ref={rootRef} className={cx("anvil-editor", className)}>
+    <div ref={rootRef} className={cn("anvil-editor", className)}>
       <Toolbar
         start={toolbar?.start}
         end={toolbar?.end}
@@ -337,7 +356,7 @@ const EditorLayout = ({
         sidePanels={sidePanels}
         onToggleSide={toggleSide}
       />
-      <div className={cx("anvil-main", !side.open && "anvil-side-closed")}>
+      <div className={cn("anvil-main", !side.open && "anvil-side-closed")}>
         <PaneBoundary name="The outline">
           <Outline />
         </PaneBoundary>
@@ -437,7 +456,7 @@ const Toolbar = ({
         ))}
         <button
           type="button"
-          className={cx("anvil-status", statusClass(counts))}
+          className={cn("anvil-status", statusClass(counts))}
           aria-pressed={side.open && side.tab === "issues"}
           title={
             side.open && side.tab === "issues" ?
@@ -585,19 +604,20 @@ const HistoryButton = ({
       }}
       onKeyDown={onKeyDown}
     >
-      <button
-        type="button"
+      <GroveButton
         aria-label={`${undo ? "Undo" : "Redo"} (${shortcut})`}
         aria-haspopup="menu"
         aria-expanded={open && enabled}
-        className="anvil-btn anvil-icon-btn anvil-btn-ghost"
+        variant="ghost"
+        size="xs"
+        className="size-7 px-0"
         disabled={!enabled}
         onClick={() => (undo ? store.undo() : store.redo())}
       >
         {undo ?
           <Undo2 size={15} />
         : <Redo2 size={15} />}
-      </button>
+      </GroveButton>
       {steps.length > 0 && (
         <div className="anvil-history-menu">
           <div
@@ -644,39 +664,54 @@ const HistoryButton = ({
   );
 };
 
+/**
+ * Where editor dialogs render: inside the editor's tree, so they inherit the host's Grove theme.
+ */
+const PortalContainerContext = createContext<HTMLElement | null>(null);
+
+/** A modal dialog with a title and a close button, in the design system's style. */
 export const Dialog = ({
   title,
   onClose,
   children,
-  className,
+  size = "2xl",
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
-  className?: string;
+  /** Maximum width of the dialog. */
+  size?: ComponentProps<typeof DialogContentElement>["size"];
 }) => {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    // Some environments, such as jsdom, do not implement showModal.
-    if (dialog && !dialog.open && "showModal" in dialog) dialog.showModal();
-    // showModal focuses the first button (Close); prefer the one marked for it.
-    dialog?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
-  }, []);
+  const container = use(PortalContainerContext);
   return (
-    <dialog
-      ref={ref}
-      className={cx("anvil-dialog", className)}
-      onClose={onClose}
-      onCancel={onClose}
-      aria-label={title}
+    <GroveDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
     >
-      <div className="anvil-dialog-header">
-        <h2>{title}</h2>
-        <IconButton icon={X} label="Close" onClick={onClose} />
-      </div>
-      {children}
-    </dialog>
+      <DialogPortal container={container ?? undefined}>
+        <DialogOverlay />
+        <DialogContentElement
+          size={size}
+          className="grid-cols-[minmax(0,1fr)] gap-3 p-5"
+          aria-describedby={undefined}
+          onOpenAutoFocus={(event) => {
+            // Prefer the control marked for it over the first one.
+            const preferred = (
+              event.currentTarget as HTMLElement
+            ).querySelector<HTMLElement>("[data-autofocus]");
+            if (!preferred) return;
+            event.preventDefault();
+            preferred.focus();
+          }}
+        >
+          <DialogTitle className="pr-8 text-base">{title}</DialogTitle>
+          {children}
+          <DialogCloseX />
+        </DialogContentElement>
+      </DialogPortal>
+    </GroveDialog>
   );
 };
 
@@ -687,24 +722,21 @@ const ConfirmDialog = ({
   options: ConfirmOptions;
   onSettle: (ok: boolean) => void;
 }) => (
-  <Dialog
-    title={options.title}
-    onClose={() => onSettle(false)}
-    className="anvil-dialog-narrow"
-  >
+  <Dialog title={options.title} onClose={() => onSettle(false)} size="md">
     {options.message && (
-      <p className="anvil-confirm-message">{options.message}</p>
+      <p className="text-muted-foreground text-sm">{options.message}</p>
     )}
-    <div className="anvil-dialog-actions">
+    <div className="flex justify-end gap-2">
       <Button onClick={() => onSettle(false)}>Cancel</Button>
-      <Button
-        variant="primary"
-        className={options.danger ? "anvil-btn-destructive" : undefined}
+      <GroveButton
+        variant={options.danger ? "destructive" : "default"}
+        size="sm"
+        className="font-medium"
         data-autofocus
         onClick={() => onSettle(true)}
       >
         {options.confirmLabel ?? "OK"}
-      </Button>
+      </GroveButton>
     </div>
   </Dialog>
 );

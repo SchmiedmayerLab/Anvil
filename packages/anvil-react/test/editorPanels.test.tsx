@@ -427,7 +427,9 @@ describe("issues panel", () => {
     });
     fireEvent.click(getByRole("button", { name: /warning/ }));
     const tab = getByRole("tab", { name: /Issues/ });
-    expect(query(tab, ".anvil-badge").classList).toContain("anvil-sev-warning");
+    expect(query(tab, '[data-slot="badge"]').getAttribute("data-variant")).toBe(
+      "warningLight",
+    );
     const panel = within(getByRole("tabpanel"));
     fireEvent.click(panel.getByRole("button", { name: /Check Pick/ }));
     expect(store.getState().selection).toBe(uid(1));
@@ -449,7 +451,9 @@ describe("issues panel", () => {
         d.name = "broken";
       }),
     );
-    expect(query(tab, ".anvil-badge").classList).toContain("anvil-sev-error");
+    expect(query(tab, '[data-slot="badge"]').getAttribute("data-variant")).toBe(
+      "destructiveLight",
+    );
     const root = panel.getByRole("button", { name: /Root problem/ });
     expect(root.textContent).toContain("Questionnaire");
     fireEvent.click(root);

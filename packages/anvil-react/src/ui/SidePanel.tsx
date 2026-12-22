@@ -11,6 +11,14 @@ import {
   isObject,
   sortIssues,
 } from "@schmiedmayerlab/anvil-core";
+import { Badge } from "@schmiedmayerlab/grove-design-system/components/Badge";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@schmiedmayerlab/grove-design-system/components/Tabs";
+import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import {
   Check,
   CircleAlert,
@@ -24,7 +32,7 @@ import { useMemo, useState } from "react";
 import { type PreviewResultRenderer, type SidePanelDefinition } from "../host";
 import { Preview } from "../preview/Preview";
 import { useEditor, useEditorState, useValidation } from "../store/context";
-import { Button, cx, IconButton, IssueMessages } from "./controls";
+import { Button, IconButton, IssueMessages } from "./controls";
 import { FlowPanel } from "./FlowPanel";
 import { useUi } from "./locale";
 
@@ -354,7 +362,7 @@ const IssuesPanel = () => {
           <li key={i}>
             <button
               type="button"
-              className={cx("anvil-issue", `anvil-sev-${issue.severity}`)}
+              className={cn("anvil-issue", `anvil-sev-${issue.severity}`)}
               onClick={() => store.select(uid ?? null)}
             >
               <Icon size={14} />
@@ -401,45 +409,46 @@ export const SidePanel = ({
   const hostPanel = panels.find((panel) => panel.id === tab);
   return (
     <aside className="anvil-side" aria-label="Side panel">
-      <div className="anvil-tabs" role="tablist">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            className={cx("anvil-tab", tab === t.id && "anvil-tab-active")}
-            onClick={() => onTab(t.id)}
-          >
-            {t.label}
-            {t.badge ?
-              <span
-                className={cx(
-                  "anvil-badge",
-                  counts.error > 0 ? "anvil-sev-error" : "anvil-sev-warning",
-                )}
-              >
-                {t.badge}
-              </span>
-            : null}
-          </button>
-        ))}
-        {onClose && (
-          <IconButton
-            icon={PanelRightClose}
-            label="Close panel"
-            className="anvil-tabs-close"
-            onClick={onClose}
-          />
-        )}
-      </div>
-      <div className="anvil-tab-body" role="tabpanel">
-        {tab === "preview" && <Preview renderResult={renderPreviewResult} />}
-        {showJsonPanel && tab === "json" && <JsonPanel />}
-        {tab === "flow" && <FlowPanel />}
-        {tab === "issues" && <IssuesPanel />}
-        {hostPanel?.render({ store })}
-      </div>
+      <Tabs
+        value={tab}
+        onValueChange={onTab}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <div className="anvil-tabs">
+          <TabsList className="h-auto justify-start p-0">
+            {tabs.map((t) => (
+              <TabsTrigger key={t.id} value={t.id} className="gap-1.5">
+                {t.label}
+                {t.badge ?
+                  <Badge
+                    variant={
+                      counts.error > 0 ? "destructiveLight" : "warningLight"
+                    }
+                    className="px-1.5"
+                  >
+                    {t.badge}
+                  </Badge>
+                : null}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {onClose && (
+            <IconButton
+              icon={PanelRightClose}
+              label="Close panel"
+              className="ml-auto"
+              onClick={onClose}
+            />
+          )}
+        </div>
+        <TabsContent value={tab} className="anvil-tab-body mt-0">
+          {tab === "preview" && <Preview renderResult={renderPreviewResult} />}
+          {showJsonPanel && tab === "json" && <JsonPanel />}
+          {tab === "flow" && <FlowPanel />}
+          {tab === "issues" && <IssuesPanel />}
+          {hostPanel?.render({ store })}
+        </TabsContent>
+      </Tabs>
     </aside>
   );
 };

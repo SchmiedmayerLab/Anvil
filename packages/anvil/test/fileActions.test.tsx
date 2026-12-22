@@ -21,6 +21,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  screen,
   within,
 } from "@testing-library/react";
 import { FileActions } from "../src/FileActions";
@@ -78,12 +79,10 @@ const setup = (questionnaire: Questionnaire = q) => {
   return { ...utils, store, button, notices, doc };
 };
 
-/** The open dialog with this name. jsdom has no `showModal`, so dialogs are found directly. */
+/** The open dialog with this name. */
 const dialogNamed = async (name: string) => {
   await settle();
-  const dialog = document.querySelector<HTMLDialogElement>(
-    `dialog[aria-label="${name}"]`,
-  );
+  const dialog = screen.queryByRole("dialog", { name });
   if (!dialog) throw new Error(`Missing the dialog ${name}`);
   return dialog;
 };
@@ -244,7 +243,7 @@ describe("importing", () => {
   const paste = async (
     utils: ReturnType<typeof setup>,
     text: string,
-  ): Promise<HTMLDialogElement> => {
+  ): Promise<HTMLElement> => {
     fireEvent.click(utils.button("Paste"));
     const dialog = await dialogNamed("Paste Questionnaire JSON");
     fireEvent.change(within(dialog).getByLabelText("Questionnaire JSON"), {
@@ -257,21 +256,19 @@ describe("importing", () => {
   it("reports invalid pasted JSON in the dialog and imports a valid questionnaire", async () => {
     const utils = setup();
     const dialog = await paste(utils, "{ not json");
-    expect(dialog.querySelector(".anvil-dialog-error")?.textContent).toMatch(
-      /\S/,
-    );
+    expect(dialog.querySelector(".anvil-sev-error")?.textContent).toMatch(/\S/);
     expect(utils.notices()).toContain("Could not import pasted JSON");
     expect(utils.doc().title).toBe("Check-in");
     // Typing again clears the error; Cancel closes the dialog.
     fireEvent.change(within(dialog).getByLabelText("Questionnaire JSON"), {
       target: { value: "{}" },
     });
-    expect(dialog.querySelector(".anvil-dialog-error")).toBeNull();
+    expect(dialog.querySelector(".anvil-sev-error")).toBeNull();
     fireEvent.click(buttonIn(dialog, "Cancel"));
-    expect(document.querySelector("dialog")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
 
     await paste(utils, JSON.stringify({ ...q, title: "Pasted", item: [] }));
-    expect(document.querySelector("dialog")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(utils.doc().title).toBe("Pasted");
     expect(utils.notices()).toContain("Imported pasted JSON");
     expect(utils.store.getHistory().undo[0]?.label).toBe(
@@ -285,7 +282,7 @@ describe("importing", () => {
       throw new TypeError("Refused for the test");
     });
     const dialog = await paste(utils, JSON.stringify({ ...q, title: "Other" }));
-    expect(dialog.querySelector(".anvil-dialog-error")?.textContent).toBe(
+    expect(dialog.querySelector(".anvil-sev-error")?.textContent).toBe(
       "Refused for the test",
     );
     expect(utils.notices()).toContain(
@@ -351,7 +348,7 @@ describe("importing", () => {
       "Questionnaire 30 items",
       "Questionnaire 41 item",
     ]);
-    expect(document.querySelector("dialog")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
     // Closing the choice keeps the current questionnaire.
     expect(utils.doc().title).toBe("Check-in");
 
@@ -367,7 +364,7 @@ describe("importing", () => {
     expect(utils.store.getHistory().undo[0]?.label).toBe(
       "Imported a questionnaire from a Bundle",
     );
-    expect(document.querySelector("dialog")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("opens a chosen file, keeps the questionnaire when the file is not one, and accepts the same name again", async () => {

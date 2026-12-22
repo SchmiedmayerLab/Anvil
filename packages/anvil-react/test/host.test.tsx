@@ -740,11 +740,11 @@ describe("side panels", () => {
       screen.queryByRole("tab", { name: "JSON", hidden: true }),
     ).toBeNull();
     expect(screen.queryByLabelText("Questionnaire JSON")).toBeNull();
-    fireEvent.click(screen.getByRole("tab", { name: /Issues/ }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Issues/ }));
     expect(
       screen.getByRole("button", { name: /The server rejects this text/ }),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("tab", { name: "Graph" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Graph" }));
     expect(screen.getByText("Host graph")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Title"), {
       target: { value: "Edited visually" },

@@ -503,7 +503,7 @@ it("uses the independent UI locale for Preview controls and Flow diagnostics for
     getByText("الموافقة", { selector: "form label" }).closest("form")?.dir,
   ).toBe("rtl");
   expect(queryByText("فرع", { selector: "form label" })).toBeNull();
-  fireEvent.click(getByRole("tab", { name: "Ablauf" }));
+  fireEvent.mouseDown(getByRole("tab", { name: "Ablauf" }));
   const flow = within(getByRole("tree", { name: "Ablauf des Fragebogens" }));
   expect(
     flow.getByRole("treeitem", { name: /بوابة.*Unausgewertet/ }),

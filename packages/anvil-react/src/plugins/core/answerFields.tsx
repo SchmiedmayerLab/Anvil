@@ -32,6 +32,7 @@ import {
   type ValueSetMove,
   type ValueType,
 } from "@schmiedmayerlab/anvil-core";
+import { Checkbox } from "@schmiedmayerlab/grove-design-system/components/Checkbox";
 import { Library, Plus, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { useDocument, useEditor, useItemIssues } from "../../store/context";
@@ -319,12 +320,11 @@ export const AnswerOptionsField = ({ item, uid, update }: ItemFieldProps) => {
                     className="anvil-option-default"
                     title="Initially selected"
                   >
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={option.initialSelected === true}
-                      onChange={(event) =>
+                      onCheckedChange={(checked) =>
                         setOption(i, (o) => {
-                          if (event.target.checked) o.initialSelected = true;
+                          if (checked === true) o.initialSelected = true;
                           else delete o.initialSelected;
                         })
                       }

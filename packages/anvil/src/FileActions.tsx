@@ -18,6 +18,7 @@ import {
   useEditor,
   useValidation,
 } from "@schmiedmayerlab/anvil-react";
+import { Textarea } from "@schmiedmayerlab/grove-design-system/components/Textarea";
 import { ClipboardPaste, Copy, Download, FilePlus, FileUp } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -260,8 +261,8 @@ const PasteDialog = ({
       <p className="anvil-field-hint">
         Paste a FHIR R4 Questionnaire, or a Bundle that contains Questionnaires.
       </p>
-      <textarea
-        className="anvil-input anvil-mono anvil-paste"
+      <Textarea
+        className="anvil-mono min-h-64"
         autoFocus
         rows={16}
         value={text}
@@ -287,8 +288,8 @@ const PasteDialog = ({
           setError(undefined);
         }}
       />
-      {error && <p className="anvil-sev-error anvil-dialog-error">{error}</p>}
-      <div className="anvil-dialog-actions">
+      {error && <p className="anvil-sev-error text-sm">{error}</p>}
+      <div className="flex justify-end gap-2">
         <Button onClick={onClose}>Cancel</Button>
         <Button
           variant="primary"

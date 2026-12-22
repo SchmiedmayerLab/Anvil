@@ -57,11 +57,13 @@
     "lucide-react": "^1.82.0"
   },
   "peerDependencies": {
+    "@schmiedmayerlab/grove-design-system": "0.2.0-alpha.1",
     "react": "^19",
     "react-dom": "^19"
   },
   "devDependencies": {
     "@schmiedmayerlab/grove-configurations": "^0.1.2",
+    "@schmiedmayerlab/grove-design-system": "0.2.0-alpha.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.0",
