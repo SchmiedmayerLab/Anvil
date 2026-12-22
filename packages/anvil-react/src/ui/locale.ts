@@ -87,9 +87,6 @@ const en = {
     "{count, plural, one {# condition refers to a later item.} other {# conditions refer to a later item.}}",
   dependents:
     "{count, plural, one {# condition depends on it} other {# conditions depend on it}}",
-  conditionType:
-    "The comparison uses an answer type this question does not accept.",
-  conditionOperator: "The operator cannot compare this answer type.",
 };
 
 const de: typeof en = {
@@ -173,8 +170,6 @@ const de: typeof en = {
     "{count, plural, one {# Bedingung verweist auf ein späteres Element.} other {# Bedingungen verweisen auf ein späteres Element.}}",
   dependents:
     "{count, plural, one {# Bedingung hängt davon ab} other {# Bedingungen hängen davon ab}}",
-  conditionType: "Der Antworttyp des Vergleichs passt nicht zu dieser Frage.",
-  conditionOperator: "Der Operator kann diesen Antworttyp nicht vergleichen.",
 };
 
 export const uiText = (requested: string) => {

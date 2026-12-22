@@ -97,12 +97,11 @@ const comparisonText = (condition: FlowCondition, t: UiText): string => {
   return `${operator} ${condition.answer ?? t("noAnswer")}`;
 };
 
-/** The condition status, followed by findings it does not cover. */
+/** The condition status, followed by the findings it does not cover in their supplied text. */
 const notesOf = (
   status: FlowConditionStatus,
   issues: readonly ValidationIssue[],
   coreIssues: ReadonlySet<ValidationIssue>,
-  locale: string,
   t: UiText,
 ): string[] => {
   const text = status === "ok" ? undefined : t(STATUS_TEXT[status]);
@@ -113,15 +112,7 @@ const notesOf = (
         (issue) =>
           !(text && coreIssues.has(issue) && STATUS_CODES.has(issue.code)),
       )
-      .map((issue) => {
-        if (locale.startsWith("de") && coreIssues.has(issue)) {
-          if (issue.code === "anvil.enableWhen.answer-type")
-            return t("conditionType");
-          if (issue.code === "anvil.enableWhen.operator")
-            return t("conditionOperator");
-        }
-        return issue.message;
-      }),
+      .map((issue) => issue.message),
   ];
 };
 
@@ -438,13 +429,7 @@ export const FlowPanel = () => {
                 level={row.depth + 1}
                 joiner={t(joiner)}
                 issues={issues}
-                notes={notesOf(
-                  row.condition.status,
-                  issues,
-                  coreIssues,
-                  locale,
-                  t,
-                )}
+                notes={notesOf(row.condition.status, issues, coreIssues, t)}
                 onSource={() => goToSource(row)}
               />
             );
