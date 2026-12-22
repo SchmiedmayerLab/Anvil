@@ -104,7 +104,8 @@ Autocomplete distinguishes duplicate display labels by showing their answer deta
 The preview hides unevaluated branches by default.
 Pass `uiLocale` to `AnvilEditor` to choose the language of Preview controls and Flow diagnostics independently of the questionnaire.
 English and German are built in, with English as the fallback.
-Additional findings from host validators keep their supplied text.
+Validation findings keep their supplied text in every UI language, in Flow as in the validation panel.
+Core findings are in English.
 A host can render a side panel and select items through the store.
 
 ```tsx
@@ -240,11 +241,13 @@ const grove = createGroveQuestionnairePlugin(questionnaireAuthoringData);
 
 The questionnaire inspector shows the guide revision and offers an explicit action to apply the Grove profile, its required version algorithm, and the single subject type supplied by the SDK as `questionnaireSubjectType`.
 If `_subjectType` is malformed or misaligned, or if applying the profile would replace an annotated subject type, the action explains how to resolve the alignment in JSON and leaves the Questionnaire unchanged.
-The Add item menu includes body weight and blood pressure panel templates.
+The Add item menu offers a template for each catalog measurement with a quantity value or quantity components, labeled with the measurement's catalog title.
 The extraction inspector lets authors set the role, apply a catalog measurement, and edit its primary code and coded unit.
 When a catalog choice replaces the primary extraction code, the previous Coding stays on the item as an additional code.
 A catalog quantity requires its exact unit system and code.
+Its unit option shows the guide's authoring display, or the Observation unit when the guide has none.
 If an item has conflicting or unsupported unit declarations, the editor asks the author to replace them before applying the measurement.
+The extraction inspector follows `uiLocale`.
 The host supplies guide validation through the editor's external findings API.
 
 ## License

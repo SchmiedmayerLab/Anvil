@@ -34,6 +34,9 @@ import { QuantityInput } from "./QuantityInput";
 export type { OptionEntry } from "./Autocomplete";
 
 export const PreviewLabelContext = createContext<string | undefined>(undefined);
+/** Whether the control in context answers a required question; only the first row of a repeat is. */
+export const PreviewRequiredContext = createContext(false);
+const useRequired = () => use(PreviewRequiredContext) || undefined;
 
 /**
  * The answer options of an item as selectable entries. Without options, the codes of
@@ -119,6 +122,7 @@ export const ChoiceControl = ({
 }: ChoiceControlProps) => {
   const { locale: uiLocale, t } = useUi();
   const labelledBy = use(PreviewLabelContext);
+  const required = useRequired();
   const entries = optionEntries(item, document, locale, t);
   const multiple = item.repeats === true;
   const effective = mode ?? (multiple ? "checkbox" : "radio");
@@ -157,6 +161,7 @@ export const ChoiceControl = ({
       control = (
         <Autocomplete
           inputId={inputId}
+          required={required}
           disabled={disabled}
           selected={selected}
           entries={entries}
@@ -168,6 +173,7 @@ export const ChoiceControl = ({
         <select
           id={inputId}
           className="anvil-pv-input"
+          aria-required={required}
           disabled={disabled}
           multiple={multiple}
           value={
@@ -212,6 +218,7 @@ export const ChoiceControl = ({
         role={kind === "radio" ? "radiogroup" : "group"}
         id={inputId}
         aria-labelledby={labelledBy}
+        aria-required={kind === "radio" ? required : undefined}
       >
         {entries.map((entry) => (
           <label key={entry.key} className="anvil-pv-option">
@@ -233,8 +240,18 @@ export const ChoiceControl = ({
     <>
       {control}
       {openChoice && (
+        <span hidden id={`${inputId}-other-label`} lang={uiLocale}>
+          {t("otherAnswer")}
+        </span>
+      )}
+      {openChoice && (
         <input
           className="anvil-pv-input anvil-pv-other"
+          aria-labelledby={
+            labelledBy ?
+              `${labelledBy} ${inputId}-other-label`
+            : `${inputId}-other-label`
+          }
           placeholder={t("other")}
           lang={uiLocale}
           disabled={disabled}
@@ -269,6 +286,7 @@ const TemporalInput = ({
   disabled: boolean;
 }) => {
   const labelledBy = use(PreviewLabelContext);
+  const required = useRequired();
   const { locale, t } = useUi();
   const invalid = value !== "" && !isValidPreviewTemporalValue(type, value);
   const hintId = inputId + "-format";
@@ -277,6 +295,7 @@ const TemporalInput = ({
       <input
         id={inputId}
         aria-labelledby={labelledBy}
+        aria-required={required}
         disabled={disabled}
         className="anvil-pv-input"
         type="text"
@@ -315,7 +334,12 @@ const SingleInput = ({
   locale?: Intl.Locale;
 }) => {
   const labelledBy = use(PreviewLabelContext);
-  const field = { id: inputId, "aria-labelledby": labelledBy, disabled };
+  const field = {
+    id: inputId,
+    "aria-labelledby": labelledBy,
+    "aria-required": useRequired(),
+    disabled,
+  };
   const v = answer?.value;
   const text = (type: string) => (value: string) =>
     onChange(value === "" ? undefined : { type, value });
@@ -431,6 +455,7 @@ const SingleInput = ({
           onChange={onChange}
           inputId={inputId}
           labelledBy={labelledBy}
+          required={field["aria-required"]}
           disabled={disabled}
           document={document}
           locale={locale}
@@ -465,6 +490,7 @@ export const BooleanControl = ({
       role="radiogroup"
       id={inputId}
       aria-labelledby={labelledBy}
+      aria-required={useRequired()}
     >
       {[true, false].map((b) => (
         <label key={String(b)} className="anvil-pv-option">
@@ -548,23 +574,25 @@ export const DefaultControl = (props: PreviewItemProps) => {
               {t("answerInstance", { number: i + 1 })}
             </span>
             <PreviewLabelContext value={labelledBy}>
-              {item.type === "boolean" ?
-                <BooleanControl
-                  {...props}
-                  answers={answer ? [answer] : []}
-                  inputId={id}
-                  setAnswers={(values) => change(values[0])}
-                />
-              : <SingleInput
-                  item={item}
-                  document={props.document}
-                  locale={props.locale}
-                  answer={answer}
-                  inputId={id}
-                  disabled={disabled}
-                  onChange={change}
-                />
-              }
+              <PreviewRequiredContext value={i === 0 && item.required === true}>
+                {item.type === "boolean" ?
+                  <BooleanControl
+                    {...props}
+                    answers={answer ? [answer] : []}
+                    inputId={id}
+                    setAnswers={(values) => change(values[0])}
+                  />
+                : <SingleInput
+                    item={item}
+                    document={props.document}
+                    locale={props.locale}
+                    answer={answer}
+                    inputId={id}
+                    disabled={disabled}
+                    onChange={change}
+                  />
+                }
+              </PreviewRequiredContext>
             </PreviewLabelContext>
             {answer && (
               <button
