@@ -122,7 +122,9 @@ Validation reports a comparison with a `url` question as `anvil.enableWhen.answe
 It uses the active answer indexes recorded by `previewOccurrences`, and any answer that fails wire validation is omitted with its follow-ups.
 Enabled groups keep their positions, and each retained answer carries its own follow-ups.
 The result omits item text and keeps only supported fields of Coding, Quantity, and Attachment answers.
-Codings carry their system and code without display fields.
+Codings carry their code, and their system when present, without display fields.
+Reference answers are omitted.
+Attachments without `data` or `url` are omitted, which includes Preview file selections, because they record only the file's title, content type, and size.
 The host sets the response metadata.
 
 ## Validation

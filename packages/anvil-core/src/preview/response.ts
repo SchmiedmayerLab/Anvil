@@ -64,7 +64,8 @@ const parseProjected = <T extends object>(
 };
 
 const identityCodingSchema = codingSchema.refine(
-  ({ system, code }) => isWireUri(system) && isWireCode(code),
+  ({ system, code }) =>
+    isWireCode(code) && (system === undefined || isWireUri(system)),
 );
 const measuredQuantitySchema = quantitySchema.refine(
   ({ value, code, system }) =>
