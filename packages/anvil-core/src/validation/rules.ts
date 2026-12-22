@@ -513,7 +513,7 @@ const checkUndecidedBranches = (ctx: ValidationContext): ValidationIssue[] => {
       issues.push(
         itemIssue(
           visit,
-          "warning",
+          "info",
           "anvil.enableWhen.expression-unevaluated",
           "Preview cannot evaluate this enableWhenExpression.",
         ),

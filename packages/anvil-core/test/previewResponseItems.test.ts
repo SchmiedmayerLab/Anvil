@@ -226,6 +226,16 @@ describe("previewResponseItems", () => {
     ]);
   });
 
+  it("omits Reference answers", () => {
+    const roots = preview([{ linkId: "subject", type: "reference" }], {
+      answers: () => [
+        { type: "Reference", value: { reference: "Patient/example" } },
+      ],
+    });
+    expect(roots[0]?.activeAnswerIndexes).toEqual([0]);
+    expect(previewResponseItems(roots)).toEqual([]);
+  });
+
   it("projects Coding identity fields without changing the original answer", () => {
     const identity = {
       system: "https://example.test/drinks",
@@ -399,6 +409,7 @@ describe("previewResponseItems", () => {
       rejected: [
         {},
         { title: "Only a title" },
+        { title: "scan.pdf", contentType: "application/pdf", size: 10 },
         { contentType: "text/plain", data: "" },
         { data: "QQ==" },
         { data: "QQ==", contentType: "" },
@@ -412,12 +423,11 @@ describe("previewResponseItems", () => {
     {
       questionType: "choice",
       answerType: "Coding",
-      kept: [{ system: "urn:example:test", code: "valid" }],
+      kept: [{ system: "urn:example:test", code: "valid" }, { code: "local" }],
       rejected: [
         {},
         { system: "", code: "" },
         { system: "urn:example:test" },
-        { code: "code-only" },
         { system: " ", code: "valid" },
         { system: "urn:example:test", code: " " },
         { code: 123 },

@@ -1238,6 +1238,56 @@ describe("preview inputs", () => {
     ).toBeTruthy();
   });
 
+  it("names the open-choice Other input and marks required controls", () => {
+    const { root } = preview(
+      [
+        {
+          linkId: "c",
+          type: "open-choice",
+          text: "Color",
+          answerOption: [{ valueString: "Red" }],
+        },
+        { linkId: "b", type: "boolean", text: "Agree?", required: true },
+        { linkId: "n", type: "string", text: "Name", required: true },
+        { linkId: "q", type: "quantity", text: "Weight", required: true },
+        {
+          linkId: "r",
+          type: "string",
+          text: "Aliases",
+          required: true,
+          repeats: true,
+        },
+      ],
+      { uiLocale: "de" },
+    );
+    const view = within(root());
+    const other = view.getByRole("textbox", { name: "Color Andere" });
+    expect(other.getAttribute("aria-required")).toBe(null);
+    expect(
+      view
+        .getByRole("radiogroup", { name: /Color/ })
+        .getAttribute("aria-required"),
+    ).toBe(null);
+    expect(
+      view
+        .getByRole("radiogroup", { name: /Agree\?/ })
+        .getAttribute("aria-required"),
+    ).toBe("true");
+    expect(
+      view.getByRole("textbox", { name: /Name/ }).getAttribute("aria-required"),
+    ).toBe("true");
+    expect(
+      view
+        .getByRole("spinbutton", { name: /Weight/ })
+        .getAttribute("aria-required"),
+    ).toBe("true");
+    expect(
+      view
+        .getByRole("textbox", { name: /Aliases.*Antwort 1/ })
+        .getAttribute("aria-required"),
+    ).toBe("true");
+  });
+
   it("localizes repeat ordinals and keeps each Boolean answer in its own radio group", () => {
     const { root, change } = preview(
       [
@@ -1315,6 +1365,10 @@ it("marks a preview in the selected questionnaire language and uses translated l
   );
   const source = store.text();
   const language = getByRole("combobox", { name: "Preview language" });
+  expect(
+    getByRole("option", { name: "Source language: English (en)" }),
+  ).toBeTruthy();
+  expect(getByRole("option", { name: "Arabic (ar)" })).toBeTruthy();
   fireEvent.change(language, { target: { value: "ar" } });
   expect(root().querySelector("form")?.dir).toBe("rtl");
   act(() => store.setLanguage("ar-SA"));

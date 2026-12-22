@@ -32,6 +32,7 @@ export const QuantityInput = ({
   onChange,
   inputId,
   labelledBy,
+  required,
   disabled,
   locale,
 }: {
@@ -41,6 +42,7 @@ export const QuantityInput = ({
   onChange: (answer: PreviewAnswer | undefined) => void;
   inputId: string;
   labelledBy?: string;
+  required?: boolean;
   disabled: boolean;
   locale?: Intl.Locale;
 }) => {
@@ -97,6 +99,7 @@ export const QuantityInput = ({
         <input
           id={inputId}
           aria-labelledby={labelledBy}
+          aria-required={required}
           className="anvil-pv-input anvil-pv-narrow"
           type="number"
           step="any"

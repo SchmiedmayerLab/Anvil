@@ -428,11 +428,7 @@ it("keeps metadata aligned to an already-correct subject when applying the other
 
 it("instantiates standalone weight and a panel with coded components and unique linkIds", () => {
   const { store, exported } = setup();
-  for (const name of [
-    "Body weight",
-    "Blood pressure panel",
-    "Blood pressure panel",
-  ]) {
+  for (const name of ["Weight", "Blood pressure", "Blood pressure"]) {
     act(() => store.select(null));
     fireEvent.click(
       within(
@@ -495,6 +491,103 @@ it("instantiates standalone weight and a panel with coded components and unique 
   expect(all.every(Boolean)).toBe(true);
   expect(new Set(all).size).toBe(all.length);
   expect(exported().meta).toEqual(questionnaire.meta);
+});
+
+it("derives one template per authorable measurement from its title and value kind", () => {
+  const heartRate = {
+    id: "heart-rate",
+    title: "Heart rate",
+    valueKind: "quantity",
+    code: loinc("8867-4"),
+    quantity: {
+      system: weightUnit.system,
+      code: "/min",
+      unit: "beats/minute",
+    },
+    components: [],
+  } as const;
+  const flow = {
+    id: "menstruation-flow",
+    title: "Menstruation flow",
+    valueKind: "codeableConcept",
+    code: loinc("49033-4"),
+    components: [],
+  } as const;
+  const store = createEditorStore(questionnaire);
+  render(
+    <AnvilEditor
+      store={store}
+      plugins={[
+        ...defaultPlugins,
+        createGroveQuestionnairePlugin({
+          ...data,
+          measurements: [...data.measurements, heartRate, flow],
+        }),
+      ]}
+    />,
+  );
+  fireEvent.click(
+    within(
+      screen.getByRole("navigation", { name: "Questionnaire outline" }),
+    ).getByRole("button", { name: "Add item" }),
+  );
+  const menu = within(screen.getByRole("menu"));
+  for (const name of ["Weight", "Blood pressure", "Heart rate"])
+    expect(menu.getByRole("menuitem", { name })).toBeTruthy();
+  expect(menu.queryByRole("menuitem", { name: "Menstruation flow" })).toBe(
+    null,
+  );
+  fireEvent.click(menu.getByRole("menuitem", { name: "Heart rate" }));
+  expect(at(toQuestionnaire(store.getState().document).item, 0)).toMatchObject({
+    type: "quantity",
+    text: "Heart rate",
+    code: [loinc("8867-4")],
+    extension: [
+      { url: extract, valueBoolean: true },
+      {
+        url: UNIT_OPTION_URL,
+        valueCoding: {
+          system: weightUnit.system,
+          code: "/min",
+          display: "beats/minute",
+        },
+      },
+    ],
+  });
+});
+
+it("labels the extraction controls in the UI language", () => {
+  const store = createEditorStore({
+    ...questionnaire,
+    item: [
+      {
+        linkId: "weight",
+        type: "quantity",
+        extension: [{ url: extract, valueBoolean: true }],
+      },
+    ],
+  });
+  render(
+    <AnvilEditor
+      store={store}
+      uiLocale="de"
+      plugins={[...defaultPlugins, plugin]}
+    />,
+  );
+  act(() => store.select(at(store.getState().document.items, 0).uid));
+  const role = screen.getByRole("combobox", { name: "Extraktionsrolle" });
+  expect(
+    within(role).getByRole("option", { name: "Einzelne Beobachtung" }),
+  ).toBeTruthy();
+  const catalog = screen.getByRole("combobox", {
+    name: "Katalogmessung anwenden",
+  });
+  expect(
+    within(catalog).getByRole("option", { name: "Katalogeintrag auswählen" }),
+  ).toBeTruthy();
+  fireEvent.change(catalog, { target: { value: "observation:body-weight" } });
+  expect(screen.getByRole("button", { name: "Messung anwenden" })).toBeTruthy();
+  expect(screen.getByText("Primärer Beobachtungscode")).toBeTruthy();
 });
 
 it("scopes controls to compatible items and preserves authored content when applying catalog values", () => {

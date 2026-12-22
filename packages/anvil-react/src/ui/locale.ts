@@ -7,7 +7,6 @@
 //
 
 import { createContext, use } from "react";
-import { createTranslator } from "use-intl/core";
 
 const en = {
   groveQuestionnaireProfile: "Grove Questionnaire profile",
@@ -47,6 +46,7 @@ const en = {
   noCodingSystem: "no system",
   select: "Select…",
   other: "Other…",
+  otherAnswer: "Other",
   unit: "Unit",
   unitPlaceholder: "unit",
   selectUnit: "Select unit…",
@@ -103,9 +103,26 @@ const en = {
     "{count, plural, one {# condition refers to a later item.} other {# conditions refer to a later item.}}",
   dependents:
     "{count, plural, one {# condition depends on it} other {# conditions depend on it}}",
-  conditionType:
-    "The comparison uses an answer type this question does not accept.",
-  conditionOperator: "The operator cannot compare this answer type.",
+  groveExtractionRole: "Extraction role",
+  groveNoRole: "None",
+  grovePanelObservation: "Panel observation",
+  groveStandaloneObservation: "Standalone observation",
+  grovePanelComponent: "Panel component",
+  groveUnrecognizedRole: "Unrecognized extraction role",
+  groveCatalogMeasurement: "Apply catalog measurement",
+  groveCatalogMeasurementHint:
+    "Sets the first code used for extraction. The previous code stays on the item as an additional code.",
+  groveChooseCatalogEntry: "Choose a catalog entry",
+  groveComponent: "{label} component",
+  groveUnitReplacement:
+    "Extraction requires {unit} ({system}). Applying this measurement replaces the existing unit declarations. Initial values stay as entered.",
+  groveReplaceUnits: "Replace units and apply measurement",
+  groveReplacePrimaryCode: "Replace primary code",
+  groveApplyMeasurement: "Apply measurement",
+  grovePrimaryCode: "Primary observation code",
+  grovePrimaryCodeHint: "Additional item codes are available in General.",
+  groveFirstUnit: "First coded unit",
+  groveFirstUnitHint: "Additional unit options are available in Answers.",
 };
 
 const de: typeof en = {
@@ -148,6 +165,7 @@ const de: typeof en = {
   noCodingSystem: "ohne System",
   select: "Auswählen…",
   other: "Andere…",
+  otherAnswer: "Andere",
   unit: "Einheit",
   unitPlaceholder: "Einheit",
   selectUnit: "Einheit auswählen…",
@@ -208,8 +226,89 @@ const de: typeof en = {
     "{count, plural, one {# Bedingung verweist auf ein späteres Element.} other {# Bedingungen verweisen auf ein späteres Element.}}",
   dependents:
     "{count, plural, one {# Bedingung hängt davon ab} other {# Bedingungen hängen davon ab}}",
-  conditionType: "Der Antworttyp des Vergleichs passt nicht zu dieser Frage.",
-  conditionOperator: "Der Operator kann diesen Antworttyp nicht vergleichen.",
+  groveExtractionRole: "Extraktionsrolle",
+  groveNoRole: "Keine",
+  grovePanelObservation: "Panel-Beobachtung",
+  groveStandaloneObservation: "Einzelne Beobachtung",
+  grovePanelComponent: "Panel-Komponente",
+  groveUnrecognizedRole: "Unbekannte Extraktionsrolle",
+  groveCatalogMeasurement: "Katalogmessung anwenden",
+  groveCatalogMeasurementHint:
+    "Legt den ersten Code für die Extraktion fest. Der bisherige Code bleibt als zusätzlicher Code am Element.",
+  groveChooseCatalogEntry: "Katalogeintrag auswählen",
+  groveComponent: "Komponente {label}",
+  groveUnitReplacement:
+    "Die Extraktion erfordert {unit} ({system}). Beim Anwenden dieser Messung werden die vorhandenen Einheitenangaben ersetzt. Anfangswerte bleiben unverändert.",
+  groveReplaceUnits: "Einheiten ersetzen und Messung anwenden",
+  groveReplacePrimaryCode: "Primärcode ersetzen",
+  groveApplyMeasurement: "Messung anwenden",
+  grovePrimaryCode: "Primärer Beobachtungscode",
+  grovePrimaryCodeHint:
+    "Weitere Elementcodes stehen unter General zur Verfügung.",
+  groveFirstUnit: "Erste codierte Einheit",
+  groveFirstUnitHint:
+    "Weitere Einheitenoptionen stehen unter Answers zur Verfügung.",
+};
+
+export const uiMessages = { en, de };
+export type UiKey = keyof typeof en;
+type UiValues = Readonly<Record<string, string | number>>;
+
+/** The index of the brace that closes the one at `open`. */
+const closing = (message: string, open: number): number => {
+  let depth = 0;
+  for (let i = open; i < message.length; i++) {
+    if (message[i] === "{") depth++;
+    else if (message[i] === "}" && --depth === 0) return i;
+  }
+  return message.length;
+};
+
+/** The bodies of `one {…} other {…}` by selector. */
+const pluralForms = (branches: string): Map<string, string> => {
+  const forms = new Map<string, string>();
+  let from = 0;
+  for (let at = branches.indexOf("{"); at >= 0;) {
+    const end = closing(branches, at);
+    forms.set(branches.slice(from, at).trim(), branches.slice(at + 1, end));
+    from = end + 1;
+    at = branches.indexOf("{", from);
+  }
+  return forms;
+};
+
+// Messages use two ICU forms: `{name}` and `{name, plural, =0 {…} one {# …} other {# …}}`.
+const formatter = (locale: string, messages: typeof en) => {
+  const plural = new Intl.PluralRules(locale);
+  const number = new Intl.NumberFormat(locale);
+  const format = (message: string, values: UiValues): string => {
+    let text = "";
+    let start = 0;
+    for (let open = message.indexOf("{"); open >= 0;) {
+      const close = closing(message, open);
+      const [name = "", kind, ...rest] = message
+        .slice(open + 1, close)
+        .split(",");
+      const value = values[name.trim()];
+      text += message.slice(start, open);
+      if (kind?.trim() === "plural") {
+        const forms = pluralForms(rest.join(","));
+        const count = Number(value);
+        const body =
+          forms.get(`=${count}`) ??
+          forms.get(plural.select(count)) ??
+          forms.get("other") ??
+          "";
+        text += format(body.replaceAll("#", number.format(count)), values);
+      } else if (value === undefined) text += message.slice(open, close + 1);
+      else text += typeof value === "number" ? number.format(value) : value;
+      start = close + 1;
+      open = message.indexOf("{", start);
+    }
+    return text + message.slice(start);
+  };
+  return (key: UiKey, values: UiValues = {}): string =>
+    format(messages[key], values);
 };
 
 export const uiText = (requested: string) => {
@@ -225,7 +324,7 @@ export const uiText = (requested: string) => {
     : "en";
   return {
     locale,
-    t: createTranslator({ locale, messages: tag?.language === "de" ? de : en }),
+    t: formatter(locale, tag?.language === "de" ? de : en),
   };
 };
 
