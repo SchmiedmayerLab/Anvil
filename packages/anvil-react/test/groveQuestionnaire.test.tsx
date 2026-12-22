@@ -373,6 +373,7 @@ it("derives one template per authorable measurement from its title and value kin
     ).getByRole("button", { name: "Add item" }),
   );
   const menu = within(screen.getByRole("menu"));
+  expect(menu.getByText("Measurements")).toBeTruthy();
   for (const name of ["Weight", "Blood pressure", "Heart rate"])
     expect(menu.getByRole("menuitem", { name })).toBeTruthy();
   expect(menu.queryByRole("menuitem", { name: "Menstruation flow" })).toBe(

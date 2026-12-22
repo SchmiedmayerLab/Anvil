@@ -72,13 +72,65 @@ describe("enableWhen evaluation", () => {
         { question: "x", operator: "!=", answerInteger: 1 },
         answers,
       ),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       evaluateCondition(
         { question: "n", operator: "!=", answerInteger: 1 },
         answers,
       ),
     ).toBe(true);
+  });
+
+  it('treats "!=" as FHIR does: true unless an answer equals the value', () => {
+    const notA = {
+      question: "q",
+      operator: "!=",
+      answerString: "a",
+    } as const;
+    const holds = (...values: string[]) =>
+      evaluateCondition(
+        notA,
+        new Map([["q", values.map((value) => ({ type: "String", value }))]]),
+      );
+    expect(evaluateCondition(notA, new Map())).toBe(true);
+    expect(holds()).toBe(true);
+    expect(holds("a")).toBe(false);
+    expect(holds("b")).toBe(true);
+    expect(holds("b", "a")).toBe(false);
+    expect(holds("b", "c")).toBe(true);
+    // Every other operator stays false without an answer.
+    for (const operator of ["=", ">", "<", ">=", "<="] as const)
+      expect(evaluateCondition({ ...notA, operator }, new Map())).toBe(false);
+
+    const items = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        { linkId: "gate", type: "boolean" },
+        {
+          linkId: "q",
+          type: "string",
+          enableWhen: [
+            { question: "gate", operator: "=", answerBoolean: true },
+          ],
+        },
+        { linkId: "other", type: "display", enableWhen: [notA] },
+      ],
+    }).items;
+    const state = (answers: Map<string, PreviewAnswer[]>) =>
+      previewEnablement(items, answers).get(at(items, 2).uid);
+    // A disabled question contributes no answers.
+    const disabled = new Map([
+      ["gate", [{ type: "Boolean", value: false }]],
+      ["q", [{ type: "String", value: "a" }]],
+    ]);
+    expect(state(disabled)).toBe("enabled");
+    expect(
+      state(
+        new Map([...disabled, ["gate", [{ type: "Boolean", value: true }]]]),
+      ),
+    ).toBe("disabled");
+    expect(state(new Map())).toBe("enabled");
   });
 
   it("orders comparable numbers, quantities and dates", () => {
@@ -358,7 +410,7 @@ it("preserves uncertainty in broken conditions and resolves decisive all and any
     "notEvaluated",
     "notEvaluated",
     "disabled",
-    "disabled",
+    "enabled",
   ]);
   expect(
     states(new Map([["known", [{ type: "Boolean", value: true }]]])),
