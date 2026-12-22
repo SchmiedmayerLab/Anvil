@@ -96,6 +96,41 @@ it("provides the host with exact draft text and current synthetic answers", () =
     });
 });
 
+it("reuses the host result context while the revision and answers stay unchanged", () => {
+  const store = createEditorStore({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [{ type: "string", linkId: "note", text: "Note" }],
+  });
+  const text = vi.spyOn(store, "text");
+  const renderPreviewResult = vi.fn((_context: PreviewResultContext) => null);
+  const { getByRole, container } = render(
+    <AnvilEditor store={store} renderPreviewResult={renderPreviewResult} />,
+  );
+  fireEvent.click(getByRole("button", { name: "Preview" }));
+  const panel = within(query(container, ".anvil-preview") as HTMLElement);
+  fireEvent.change(panel.getByRole("textbox", { name: "Note" }), {
+    target: { value: "Synthetic answer" },
+  });
+  const before = renderPreviewResult.mock.lastCall?.[0];
+  const reads = text.mock.calls.length;
+  fireEvent.click(
+    panel.getByRole("checkbox", { name: "Show hidden by conditions" }),
+  );
+  const after = renderPreviewResult.mock.lastCall?.[0];
+  expect(renderPreviewResult.mock.calls.length).toBeGreaterThan(1);
+  expect(after).not.toBe(undefined);
+  expect(after?.items).toBe(before?.items);
+  expect(after?.questionnaire).toBe(before?.questionnaire);
+  expect(text.mock.calls.length).toBe(reads);
+  act(() => {
+    store.updateRoot((draft) => {
+      draft.title = "Changed";
+    });
+  });
+  expect(text.mock.calls.length).toBeGreaterThan(reads);
+});
+
 /** Opens the preview of a questionnaire made of `items`, with `plugins` only unless `standard` is set. */
 const preview = (
   items: QuestionnaireItem[],
@@ -1248,6 +1283,56 @@ describe("preview inputs", () => {
     ).toBeTruthy();
   });
 
+  it("names the open-choice Other input and marks required controls", () => {
+    const { root } = preview(
+      [
+        {
+          linkId: "c",
+          type: "open-choice",
+          text: "Color",
+          answerOption: [{ valueString: "Red" }],
+        },
+        { linkId: "b", type: "boolean", text: "Agree?", required: true },
+        { linkId: "n", type: "string", text: "Name", required: true },
+        { linkId: "q", type: "quantity", text: "Weight", required: true },
+        {
+          linkId: "r",
+          type: "string",
+          text: "Aliases",
+          required: true,
+          repeats: true,
+        },
+      ],
+      { uiLocale: "de" },
+    );
+    const view = within(root());
+    const other = view.getByRole("textbox", { name: "Color Andere" });
+    expect(other.getAttribute("aria-required")).toBe(null);
+    expect(
+      view
+        .getByRole("radiogroup", { name: /Color/ })
+        .getAttribute("aria-required"),
+    ).toBe(null);
+    expect(
+      view
+        .getByRole("radiogroup", { name: /Agree\?/ })
+        .getAttribute("aria-required"),
+    ).toBe("true");
+    expect(
+      view.getByRole("textbox", { name: /Name/ }).getAttribute("aria-required"),
+    ).toBe("true");
+    expect(
+      view
+        .getByRole("spinbutton", { name: /Weight/ })
+        .getAttribute("aria-required"),
+    ).toBe("true");
+    expect(
+      view
+        .getByRole("textbox", { name: /Aliases.*Antwort 1/ })
+        .getAttribute("aria-required"),
+    ).toBe("true");
+  });
+
   it("localizes repeat ordinals and keeps each Boolean answer in its own radio group", () => {
     const { root, change } = preview(
       [
@@ -1325,6 +1410,10 @@ it("marks a preview in the selected questionnaire language and uses translated l
   );
   const source = store.text();
   const language = getByRole("combobox", { name: "Preview language" });
+  expect(
+    getByRole("option", { name: "Source language: English (en)" }),
+  ).toBeTruthy();
+  expect(getByRole("option", { name: "Arabic (ar)" })).toBeTruthy();
   fireEvent.change(language, { target: { value: "ar" } });
   expect(root().querySelector("form")?.dir).toBe("rtl");
   act(() => store.setLanguage("ar-SA"));

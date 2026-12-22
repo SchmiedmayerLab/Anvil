@@ -112,11 +112,19 @@ Use `isValidPreviewTemporalValue` to check date, dateTime and time input against
 The flat helpers leave conditions that require instance-specific answers unevaluated.
 Use `previewOccurrences` to evaluate those conditions.
 
+A condition with `exists` compares whether the question has an answer.
+Every other operator, including `!=`, is false while the question has no answer or is disabled.
+`=` holds when at least one answer equals the condition's answer, and `!=` holds when the question has answers and none of them equals it.
+A `url` question supports only `exists`, because its answers are `valueUri` and no `enableWhen.answer[x]` type compares with them.
+Validation reports a comparison with a `url` question as `anvil.enableWhen.answer-type`.
+
 `previewResponseItems(roots)` returns the FHIR R4 `QuestionnaireResponse.item` data for a partial preview using the Grove Questionnaire response nesting and answer types.
 It uses the active answer indexes recorded by `previewOccurrences`, and any answer that fails wire validation is omitted with its follow-ups.
 Enabled groups keep their positions, and each retained answer carries its own follow-ups.
 The result omits item text and keeps only supported fields of Coding, Quantity, and Attachment answers.
-Codings carry their system and code without display fields.
+Codings carry their code, and their system when present, without display fields.
+Reference answers are omitted.
+Attachments without `data` or `url` are omitted, which includes Preview file selections, because they record only the file's title, content type, and size.
 The host sets the response metadata.
 
 ## Validation

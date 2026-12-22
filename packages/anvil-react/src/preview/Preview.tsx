@@ -42,9 +42,11 @@ import {
   optionEntries,
   type OptionEntry,
   PreviewLabelContext,
+  PreviewRequiredContext,
 } from "./controls";
 import { type DefaultAnswer, identifyDefaults } from "./defaults";
 import {
+  languageName,
   previewDirection,
   previewLocale,
   previewText,
@@ -274,7 +276,9 @@ const PreviewItem = ({
         {label}
       </label>
       <PreviewLabelContext value={labelId}>
-        <Control {...props} />
+        <PreviewRequiredContext value={data.required === true}>
+          <Control {...props} />
+        </PreviewRequiredContext>
       </PreviewLabelContext>
       {children.length > 0 && (
         <div className="anvil-pv-children">{children}</div>
@@ -391,6 +395,17 @@ export const Preview = ({
       return { roots, nextOverrides, nextGroups, nextDefaults, hasExpressions };
     }, [doc, overrides, groups, defaults]);
 
+  // The host result recomputes the draft text per revision and the response items per answer state.
+  const hasResult = renderResult !== undefined;
+  const draft = useMemo(
+    () => (hasResult ? { questionnaire: store.text(), revision } : undefined),
+    [hasResult, store, revision],
+  );
+  const responseItems = useMemo(
+    () => (hasResult ? previewResponseItems(roots) : []),
+    [hasResult, roots],
+  );
+
   // Closing a response container removes its answers. Reopening the same choice starts fresh.
   const overridesChanged =
     nextOverrides.size !== overrides.size ||
@@ -460,14 +475,18 @@ export const Preview = ({
             >
               <option value="">
                 {t("source")}
-                {doc.root.language ? ` (${doc.root.language})` : ""}
+                {doc.root.language ?
+                  `: ${languageName(doc.root.language, uiLocale)}`
+                : ""}
               </option>
               {selected && !languages.includes(selected) && (
-                <option value={selected}>{selected}</option>
+                <option value={selected}>
+                  {languageName(selected, uiLocale)}
+                </option>
               )}
               {languages.map((tag) => (
                 <option key={tag} value={tag}>
-                  {tag}
+                  {languageName(tag, uiLocale)}
                 </option>
               ))}
             </select>
@@ -511,10 +530,10 @@ export const Preview = ({
         ))}
       </form>
       {ownsAnswers &&
+        draft &&
         renderResult?.({
-          questionnaire: store.text(),
-          revision,
-          items: previewResponseItems(roots),
+          ...draft,
+          items: responseItems,
           language: locale?.baseName,
         })}
     </div>
