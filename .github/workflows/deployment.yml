@@ -11,21 +11,30 @@ name: Publish npm Packages
 on:
   release:
     types: [published]
+  # A manual run is a dry run: it plans, versions, builds, and verifies the packages without publishing.
+  workflow_dispatch:
+    inputs:
+      packageVersion:
+        description: Bare semantic version to verify, for example 0.1.0
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: npm-release-${{ github.event.release.tag_name }}
+  group: npm-release-${{ github.event.release.tag_name || inputs.packageVersion }}
   cancel-in-progress: false
 
 jobs:
   validate-tag:
+    if: github.event_name == 'release'
     uses: ./.github/workflows/validate-release-tag.yml
 
   build-and-test:
     name: Build and Test
     needs: validate-tag
+    if: ${{ !cancelled() && needs.validate-tag.result != 'failure' }}
     uses: ./.github/workflows/build-and-test.yml
     permissions:
       contents: read
@@ -38,9 +47,14 @@ jobs:
     needs:
       - validate-tag
       - build-and-test
+    if: >-
+      !cancelled() &&
+      needs.build-and-test.result == 'success' &&
+      (needs.validate-tag.result == 'success' || github.event_name == 'workflow_dispatch')
     uses: SchmiedmayerLab/.github/.github/workflows/npm-publish.yml@e3794bcec4db85775d97d16712391ce9e5f2da11 # v0.5.27
     permissions:
       contents: read
       id-token: write
     with:
-      packageVersion: ${{ github.event.release.tag_name }}
+      packageVersion: ${{ github.event.release.tag_name || inputs.packageVersion }}
+      dryRun: ${{ github.event_name == 'workflow_dispatch' }}

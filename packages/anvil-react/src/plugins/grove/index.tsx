@@ -32,6 +32,7 @@ import {
 } from "@schmiedmayerlab/anvil-core";
 import { useId, useState } from "react";
 import { Button, CodingInput, Field, Select } from "../../ui/controls";
+import { useUi } from "../../ui/locale";
 import { editCodingMember } from "../core/generalFields";
 import {
   definePlugin,
@@ -47,7 +48,8 @@ type CatalogCoding = Readonly<{
 type CatalogEntry = Readonly<{
   id: string;
   code: CatalogCoding;
-  quantity?: CatalogCoding & Readonly<{ authoringDisplay?: string }>;
+  quantity?: CatalogCoding &
+    Readonly<{ unit?: string; authoringDisplay?: string }>;
 }>;
 type Measurement = CatalogEntry &
   Readonly<{
@@ -76,13 +78,15 @@ export interface GroveQuestionnaireAuthoringData {
 const sameCoding = (a: unknown, b: unknown) => valuesEqual("Coding", a, b);
 const quantityCoding = (
   quantity: NonNullable<CatalogEntry["quantity"]>,
-): Coding => ({
-  system: quantity.system,
-  code: quantity.code,
-  ...(quantity.authoringDisplay === undefined ?
-    {}
-  : { display: quantity.authoringDisplay }),
-});
+): Coding => {
+  // The guide's authoring display wins; otherwise the Observation unit labels the Coding.
+  const display = quantity.authoringDisplay ?? quantity.unit;
+  return {
+    system: quantity.system,
+    code: quantity.code,
+    ...(display === undefined ? {} : { display }),
+  };
+};
 const labelFor = (entry: CatalogEntry) => {
   const words = entry.id.replaceAll("-", " ");
   return entry.code.display ?? words.charAt(0).toUpperCase() + words.slice(1);
@@ -90,13 +94,12 @@ const labelFor = (entry: CatalogEntry) => {
 
 const extractionRole = (
   extension: Extension | undefined,
+  unrecognized: string,
 ): string | undefined => {
   if (!extension) return undefined;
   if (extension.valueBoolean === true) return "observation";
   if (typeof extension.valueCode === "string") return extension.valueCode;
-  return extension.valueBoolean === false ?
-      "false"
-    : "Unrecognized extraction role";
+  return extension.valueBoolean === false ? "false" : unrecognized;
 };
 
 /** Add Grove FHIR authoring to an editor with the pinned data supplied by its host. */
@@ -268,13 +271,17 @@ export const createGroveQuestionnairePlugin = (
     document,
     update,
   }: ItemFieldProps) => {
+    const { t } = useUi();
     const roleId = useId();
     const catalogId = useId();
     const [selection, setSelection] = useState<{
       uid: string;
       value: string;
     }>();
-    const role = extractionRole(getExtension(item, extract));
+    const role = extractionRole(
+      getExtension(item, extract),
+      t("groveUnrecognizedRole"),
+    );
     const parent = findItem(document, uid)?.parent?.data;
     const panel =
       parent?.type === "group" ?
@@ -306,7 +313,7 @@ export const createGroveQuestionnairePlugin = (
       ...components.map((entry) => ({
         entry,
         value: `component:${entry.id}`,
-        label: `${labelFor(entry)} component`,
+        label: t("groveComponent", { label: labelFor(entry) }),
         role: "component" as const,
       })),
     ];
@@ -322,27 +329,29 @@ export const createGroveQuestionnairePlugin = (
     const replacesUnits =
       expectedUnit !== undefined &&
       needsUnitReplacement(item, document, expectedUnit);
-    const applyLabel =
-      replacesPrimary ? "Replace primary code" : "Apply measurement";
+    const applyLabel = t(
+      replacesPrimary ? "groveReplacePrimaryCode" : "groveApplyMeasurement",
+    );
     const unitExtension =
       item.type === "quantity" ? getExtension(item, unit) : undefined;
     return (
       <>
-        <Field label="Extraction role" htmlFor={roleId}>
+        <Field label={t("groveExtractionRole")} htmlFor={roleId}>
           <Select
             id={roleId}
             value={role}
-            emptyLabel="None"
+            emptyLabel={t("groveNoRole")}
             options={[
               {
                 value: "observation",
-                label:
+                label: t(
                   item.type === "group" ?
-                    "Panel observation"
-                  : "Standalone observation",
+                    "grovePanelObservation"
+                  : "groveStandaloneObservation",
+                ),
               },
               ...(canBeComponent ?
-                [{ value: "component", label: "Panel component" }]
+                [{ value: "component", label: t("grovePanelComponent") }]
               : []),
             ]}
             onChange={(value) =>
@@ -358,24 +367,25 @@ export const createGroveQuestionnairePlugin = (
         </Field>
         {candidates.length > 0 && (
           <Field
-            label="Apply catalog measurement"
+            label={t("groveCatalogMeasurement")}
             htmlFor={catalogId}
-            hint="Sets the first code used for extraction. The previous code stays on the item as an additional code."
+            hint={t("groveCatalogMeasurementHint")}
           >
             <Select
               id={catalogId}
               value={choice?.value}
               options={candidates}
-              emptyLabel="Choose a catalog entry"
+              emptyLabel={t("groveChooseCatalogEntry")}
               onChange={(value) =>
                 setSelection(value === undefined ? undefined : { uid, value })
               }
             />
             {replacesUnits && (
               <p className="anvil-field-hint">
-                Extraction requires {unitLabel(expectedUnit)} (
-                {expectedUnit.system}). Applying this measurement replaces the
-                existing unit declarations. Initial values stay as entered.
+                {t("groveUnitReplacement", {
+                  unit: unitLabel(expectedUnit),
+                  system: expectedUnit.system ?? "",
+                })}
               </p>
             )}
             {choice && (
@@ -393,17 +403,12 @@ export const createGroveQuestionnairePlugin = (
                   setSelection(undefined);
                 }}
               >
-                {replacesUnits ?
-                  "Replace units and apply measurement"
-                : applyLabel}
+                {replacesUnits ? t("groveReplaceUnits") : applyLabel}
               </Button>
             )}
           </Field>
         )}
-        <Field
-          label="Primary observation code"
-          hint="Additional item codes are available in General."
-        >
+        <Field label={t("grovePrimaryCode")} hint={t("grovePrimaryCodeHint")}>
           <CodingInput
             value={item.code?.[0]}
             onChange={(value, member) =>
@@ -422,10 +427,7 @@ export const createGroveQuestionnairePlugin = (
           />
         </Field>
         {unitExtension && (
-          <Field
-            label="First coded unit"
-            hint="Additional unit options are available in Answers."
-          >
+          <Field label={t("groveFirstUnit")} hint={t("groveFirstUnitHint")}>
             <CodingInput
               value={
                 isObject<Coding>(unitExtension.valueCoding) ?
@@ -480,31 +482,30 @@ export const createGroveQuestionnairePlugin = (
         component: ExtractionFields,
       },
     ],
+    // One template per measurement that the extraction inspector can author.
     itemTemplates: data.measurements.flatMap((entry) => {
-      const weight =
-        entry.id === "body-weight" &&
-        entry.valueKind === "quantity" &&
-        entry.quantity;
-      const pressure =
-        entry.id === "blood-pressure" && entry.valueKind === "components";
-      if (!weight && !pressure) return [];
-      const label = weight ? "Body weight" : "Blood pressure panel";
+      const components = entry.components.filter(
+        (component) => component.quantity,
+      );
+      if (
+        entry.valueKind === "codeableConcept" ||
+        (entry.valueKind === "components" && components.length === 0)
+      )
+        return [];
+      const panel = entry.valueKind === "components";
       return [
         {
           id: `grove.${entry.id}`,
-          label,
+          label: entry.title,
           category: "Grove measurements",
           create: ({ linkId }: { linkId: string }): QuestionnaireItem => {
             const item: QuestionnaireItem = {
               linkId,
-              type: weight ? "quantity" : "group",
-              text: label,
+              type: panel ? "group" : "quantity",
+              text: entry.title,
             };
             addCatalogValues(item, entry, "observation");
-            if (pressure)
-              item.item = entry.components
-                .filter((component) => component.quantity)
-                .map(createComponent);
+            if (panel) item.item = components.map(createComponent);
             return item;
           },
         },

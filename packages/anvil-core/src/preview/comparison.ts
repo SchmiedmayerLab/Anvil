@@ -287,6 +287,8 @@ export const compareAnswers = (
   answers: readonly PreviewAnswer[],
 ): Truth => {
   if (operator === "exists") return answers.length > 0 === expected.value;
+  // Every other operator, "!=" included, is false for an unanswered or disabled question.
+  if (answers.length === 0) return false;
   const result = combine(
     answers.map((answer) => compareAnswer(operator, answer, expected)),
     true,
