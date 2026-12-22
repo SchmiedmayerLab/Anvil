@@ -40,6 +40,7 @@ import {
   optionEntries,
   type OptionEntry,
   PreviewLabelContext,
+  PreviewRequiredContext,
 } from "./controls";
 import { type DefaultAnswer, identifyDefaults } from "./defaults";
 import {
@@ -273,7 +274,9 @@ const PreviewItem = ({
         {label}
       </label>
       <PreviewLabelContext value={labelId}>
-        <Control {...props} />
+        <PreviewRequiredContext value={data.required === true}>
+          <Control {...props} />
+        </PreviewRequiredContext>
       </PreviewLabelContext>
       {children.length > 0 && (
         <div className="anvil-pv-children">{children}</div>
