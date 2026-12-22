@@ -113,8 +113,10 @@ The flat helpers leave conditions that require instance-specific answers unevalu
 Use `previewOccurrences` to evaluate those conditions.
 
 A condition with `exists` compares whether the question has an answer.
-Every other operator, including `!=`, is false while the question has no answer or is disabled.
-`=` holds when at least one answer equals the condition's answer, and `!=` holds when the question has answers and none of them equals it.
+`=` holds when at least one answer equals the condition's answer.
+`!=` holds when no answer equals it, as FHIR defines, so it also holds while the question has no answer or is disabled.
+Every other operator is false while the question has no answer or is disabled.
+Validation reports a `!=` condition as `anvil.enableWhen.not-equal-unanswered` (information) unless the item also requires that the question exists and sets `enableBehavior` to `all`.
 A `url` question supports only `exists`, because its answers are `valueUri` and no `enableWhen.answer[x]` type compares with them.
 Validation reports a comparison with a `url` question as `anvil.enableWhen.answer-type`.
 Quantity values compare by system and code when both are coded, and by unit text when neither has a system or code.

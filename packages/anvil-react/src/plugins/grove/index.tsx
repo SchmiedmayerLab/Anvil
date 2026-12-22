@@ -539,7 +539,7 @@ export const createGroveQuestionnairePlugin = (
         {
           id: `grove.${entry.id}`,
           label: entry.title,
-          category: "Grove measurements",
+          category: "Measurements",
           create: ({ linkId }: { linkId: string }): QuestionnaireItem => {
             const item: QuestionnaireItem = {
               linkId,

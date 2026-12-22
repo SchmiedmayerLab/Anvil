@@ -295,8 +295,8 @@ export const compareAnswers = (
   answers: readonly PreviewAnswer[],
 ): Truth => {
   if (operator === "exists") return answers.length > 0 === expected.value;
-  // Every other operator, "!=" included, is false for an unanswered or disabled question.
-  if (answers.length === 0) return false;
+  // As in FHIR, "!=" holds for an unanswered or disabled question, and every other operator does not.
+  if (answers.length === 0) return operator === "!=";
   const result = combine(
     answers.map((answer) => compareAnswer(operator, answer, expected)),
     true,
