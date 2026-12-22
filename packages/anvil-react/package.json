@@ -53,7 +53,6 @@
   },
   "dependencies": {
     "@schmiedmayerlab/anvil-core": "0.0.0",
-    "@schmiedmayerlab/grove-design-system": "0.1.2",
     "immer": "^11.2.10",
     "lucide-react": "^1.82.0",
     "use-intl": "4.15.1"
