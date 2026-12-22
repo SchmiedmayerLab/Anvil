@@ -208,6 +208,33 @@ describe("flow layout", () => {
     expect(conditionRows(flow)[0]?.condition.sourceUid).toBeUndefined();
   });
 
+  it('counts "!=" on a question that is never shown as holding', () => {
+    const flow = layout([
+      { linkId: "pick", type: "choice", answerOption: [{ valueString: "a" }] },
+      {
+        linkId: "never",
+        type: "string",
+        enableWhen: [{ question: "pick", operator: "=", answerString: "z" }],
+      },
+      {
+        linkId: "equal",
+        type: "display",
+        enableWhen: [{ question: "never", operator: "=", answerString: "x" }],
+      },
+      {
+        linkId: "different",
+        type: "display",
+        enableWhen: [{ question: "never", operator: "!=", answerString: "x" }],
+      },
+    ]);
+    expect(reachable(flow)).toEqual({
+      pick: true,
+      never: false,
+      equal: false,
+      different: true,
+    });
+  });
+
   it("finds items that can never be enabled", () => {
     const flow = layout([
       { linkId: "q", type: "boolean" },
