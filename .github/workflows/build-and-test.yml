@@ -73,7 +73,6 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          # Node.js 26 releases before 26.15.1 are affected by CVE-2026-143945.
           node-version: "^26.15.1"
           cache: npm
       - name: Use the repository npm version
