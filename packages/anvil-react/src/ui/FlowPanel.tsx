@@ -20,7 +20,6 @@ import {
   type Severity,
   type ValidationIssue,
 } from "@schmiedmayerlab/anvil-core";
-import { Badge } from "@schmiedmayerlab/grove-design-system/components/Badge";
 import { CircleAlert, EyeOff, FileText, TriangleAlert } from "lucide-react";
 import {
   useEffect,
@@ -541,31 +540,29 @@ const ItemRow = ({
         {title ?? <span className="anvil-muted">{typeLabel}</span>}
       </span>
       {row.cyclic && (
-        <Badge
-          asChild
-          variant="destructiveLight"
+        <span
           className="anvil-flow-diagnostic anvil-sev-error"
+          title={t("cycleDetail")}
         >
-          <span title={t("cycleDetail")}>{t("cycle")}</span>
-        </Badge>
+          {t("cycle")}
+        </span>
       )}
       {row.expression && (
-        <Badge asChild variant="outline" className="anvil-flow-diagnostic">
-          <span title={t("expressionHelp")}>{t("expression")}</span>
-        </Badge>
+        <span className="anvil-flow-diagnostic" title={t("expressionHelp")}>
+          {t("expression")}
+        </span>
       )}
       {row.unresolved && !row.expression && (
-        <Badge asChild variant="outline" className="anvil-flow-diagnostic">
-          <span
-            title={t(
-              row.ancestorExpression ? "ancestorExpression" : (
-                "conditionUnresolved"
-              ),
-            )}
-          >
-            {t("unresolved")}
-          </span>
-        </Badge>
+        <span
+          className="anvil-flow-diagnostic"
+          title={t(
+            row.ancestorExpression ? "ancestorExpression" : (
+              "conditionUnresolved"
+            ),
+          )}
+        >
+          {t("unresolved")}
+        </span>
       )}
       {!row.reachable && !row.cyclic && !row.unresolved && (
         <span className="anvil-flow-note anvil-sev-warning">
