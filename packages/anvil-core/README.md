@@ -108,6 +108,7 @@ Preview reads the nearest ancestor, preceding occurrence, or following occurrenc
 The following axis excludes descendants.
 A disabled source contributes no answers.
 It leaves malformed conditions, dependency cycles, SDC `enableWhenExpression` gates and comparisons with unknown outcomes unevaluated.
+As in Grove, a condition reads a source whose enablement is unknown as absent, and a source behind an SDC `enableWhenExpression` gate leaves the condition unevaluated unless its outcome is the same with and without answers.
 Use `isValidPreviewTemporalValue` to check date, dateTime and time input against the same validation used by Preview comparisons.
 The flat helpers leave conditions that require instance-specific answers unevaluated.
 Use `previewOccurrences` to evaluate those conditions.
@@ -117,6 +118,7 @@ A condition with `exists` compares whether the question has an answer.
 `!=` holds when no answer equals it, as FHIR defines, so it also holds while the question has no answer or is disabled.
 Every other operator is false while the question has no answer or is disabled.
 Validation reports a `!=` condition as `anvil.enableWhen.not-equal-unanswered` (information) unless the item or an enclosing item requires that the question exists or has an `exists` false condition on it.
+It skips a condition that refers to the item itself, to a duplicate linkId, or to a question in a dependency cycle, because those have their own findings.
 An item requires an answer through a condition `exists` true when it is the item's only condition or `enableBehavior` is `all`.
 A `url` question supports only `exists`, because its answers are `valueUri` and no `enableWhen.answer[x]` type compares with them.
 Validation reports a comparison with a `url` question as `anvil.enableWhen.answer-type`.
