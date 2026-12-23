@@ -382,24 +382,28 @@ const existsOn = (
       ew.answerBoolean === answered,
   );
 
-/** Whether an item is shown only once `question` has an answer, through its own conditions or an enclosing item's. */
-const waitsForAnswer = (
+/**
+ * Whether the item or an enclosing item already decides what happens without an answer to
+ * `question`: it requires an answer, or it has an `exists` false condition on the question.
+ */
+const handlesNoAnswer = (
   ctx: ValidationContext,
   v: ItemVisit,
   question: string,
 ): boolean => {
-  const requires = (item: QuestionnaireItem) =>
-    existsOn(item, question, true) &&
-    (item.enableBehavior === "all" ||
-      (Array.isArray(item.enableWhen) && item.enableWhen.length === 1));
+  const handles = (item: QuestionnaireItem) =>
+    existsOn(item, question, false) ||
+    (existsOn(item, question, true) &&
+      (item.enableBehavior === "all" ||
+        (Array.isArray(item.enableWhen) && item.enableWhen.length === 1)));
   let level: unknown = ctx.questionnaire.item;
   for (const index of v.itemPath.slice(0, -1)) {
     const ancestor: unknown = Array.isArray(level) ? level[index] : undefined;
     if (!isObject<QuestionnaireItem>(ancestor)) break;
-    if (requires(ancestor)) return true;
+    if (handles(ancestor)) return true;
     level = ancestor.item;
   }
-  return requires(v.item);
+  return handles(v.item);
 };
 
 /** que-7 and the checks of what one enableWhen condition refers to and compares with. */
@@ -408,7 +412,6 @@ const checkCondition = (
   v: ItemVisit,
   ew: QuestionnaireEnableWhen,
   sub: string,
-  cyclic: boolean,
 ): ValidationIssue[] => {
   const issues: ValidationIssue[] = [];
   const answerKey = choiceKeys(ew, "answer")[0];
@@ -490,13 +493,13 @@ const checkCondition = (
   issues.push(
     ...checkConditionAnswer(ctx, v, ew, sub, target, answerKey, answerType),
   );
-  // A self-reference or cycle has its own finding, and "exists" false already handles no answer.
+  // A self-reference or a source in a dependency cycle has its own finding.
+  const source = ctx.itemsByLinkId.get(ew.question)?.[0];
   if (
     ew.operator === "!=" &&
     target !== v.item &&
-    !cyclic &&
-    !existsOn(v.item, ew.question, false) &&
-    !waitsForAnswer(ctx, v, ew.question)
+    !(source && enablementCycles(ctx).has(source.itemPath.join("."))) &&
+    !handlesNoAnswer(ctx, v, ew.question)
   ) {
     issues.push(
       itemIssue(
@@ -511,8 +514,12 @@ const checkCondition = (
   return issues;
 };
 
+const cyclesByContext = new WeakMap<ValidationContext, Set<string>>();
+
 /** The item paths, joined with ".", of the items whose enablement depends on itself. */
 const enablementCycles = (ctx: ValidationContext): Set<string> => {
+  const known = cyclesByContext.get(ctx);
+  if (known) return known;
   const roots: EditorItem[] = [];
   const byPath = new Map<string, EditorItem>();
   for (const visit of ctx.items) {
@@ -522,13 +529,14 @@ const enablementCycles = (ctx: ValidationContext): Set<string> => {
     const parent = byPath.get(visit.itemPath.slice(0, -1).join("."));
     (parent?.children ?? roots).push(item);
   }
-  return cyclicEnablement(roots);
+  const cycles = cyclicEnablement(roots);
+  cyclesByContext.set(ctx, cycles);
+  return cycles;
 };
 
 /** que-7, que-12, and enableWhen references. */
 const checkEnableWhen = (ctx: ValidationContext): ValidationIssue[] => {
   const issues: ValidationIssue[] = [];
-  const cycles = enablementCycles(ctx);
   for (const v of ctx.items) {
     // Imported JSON: the entries are not guaranteed to be objects.
     const conditions: unknown[] =
@@ -546,15 +554,7 @@ const checkEnableWhen = (ctx: ValidationContext): ValidationIssue[] => {
     }
     for (const [i, ew] of conditions.entries()) {
       if (!isObject<QuestionnaireEnableWhen>(ew)) continue;
-      issues.push(
-        ...checkCondition(
-          ctx,
-          v,
-          ew,
-          `enableWhen[${i}]`,
-          cycles.has(v.itemPath.join(".")),
-        ),
-      );
+      issues.push(...checkCondition(ctx, v, ew, `enableWhen[${i}]`));
     }
   }
   return issues;
