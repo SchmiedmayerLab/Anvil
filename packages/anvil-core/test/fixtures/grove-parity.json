@@ -489,7 +489,7 @@
       }
     },
     {
-      "name": "A second's fraction compares without trailing zeros",
+      "name": "A second's fraction keeps the precision it is written with",
       "questionnaire": {
         "resourceType": "Questionnaire",
         "status": "draft",
@@ -531,12 +531,12 @@
         ]
       },
       "expected": {
-        "same": "enabled",
+        "same": "notEvaluated",
         "later": "notEvaluated"
       }
     },
     {
-      "name": "A leap second stays unevaluated",
+      "name": "A leap second precedes the next second",
       "questionnaire": {
         "resourceType": "Questionnaire",
         "status": "draft",
@@ -567,7 +567,7 @@
         ]
       },
       "expected": {
-        "before": "notEvaluated"
+        "before": "enabled"
       }
     },
     {

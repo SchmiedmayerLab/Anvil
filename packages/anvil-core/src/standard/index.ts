@@ -25,7 +25,6 @@ export {
   UNIT_VALUE_SET_URL,
   answerQuantityUnit,
   answerUnitIndex,
-  questionUnitSystem,
   unitChoiceIndex,
   unitChoices,
   unitCoding,

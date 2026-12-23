@@ -282,7 +282,7 @@ describe("flow layout", () => {
     });
   });
 
-  it("gives an ordered condition's unit code the system its question declares", () => {
+  it("never reaches a condition whose Quantity has a unit code but no system", () => {
     const flow = layout([
       {
         linkId: "weight",
@@ -316,11 +316,23 @@ describe("flow layout", () => {
           },
         ],
       },
+      {
+        linkId: "exact",
+        type: "display",
+        enableWhen: [
+          {
+            question: "weight",
+            operator: "=",
+            answerQuantity: { value: 100, code: "kg" },
+          },
+        ],
+      },
     ]);
     expect(reachable(flow)).toEqual({
       weight: true,
-      heavy: true,
+      heavy: false,
       uncoded: false,
+      exact: false,
     });
   });
 

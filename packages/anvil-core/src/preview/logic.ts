@@ -127,13 +127,9 @@ type Container = { contained?: unknown } | undefined;
 const conditionSource = (
   condition: QuestionnaireEnableWhen,
   byLinkId: ReadonlyMap<string, EditorItem | null>,
-  root: Container,
 ) => {
   const source = byLinkId.get(condition.question);
-  const expected = expectedAnswer(
-    condition,
-    source ? { item: source.data, root } : undefined,
-  );
+  const expected = expectedAnswer(condition);
   return (
       source &&
         expected &&
@@ -232,10 +228,7 @@ const possibleCycles = (items: readonly EditorItem[]): Set<string> => {
 };
 
 /** Items whose enablement depends on itself through comparable conditions or enclosing items. */
-export const cyclicEnablement = (
-  items: readonly EditorItem[],
-  root?: Container,
-): Set<string> => {
+export const cyclicEnablement = (items: readonly EditorItem[]): Set<string> => {
   const byLinkId = new Map<string, EditorItem | null>();
   walkItems(items, (item) => {
     indexSource(byLinkId, item);
@@ -247,7 +240,7 @@ export const cyclicEnablement = (
       for (const condition of conditionsOf(item.data, parent?.data)) {
         const valid =
           isObject<QuestionnaireEnableWhen>(condition) &&
-          conditionSource(condition, byLinkId, root);
+          conditionSource(condition, byLinkId);
         if (valid) sources.push(valid.source.uid);
       }
     }
@@ -295,7 +288,7 @@ const evaluateOccurrences = (
       parent === undefined ? undefined : entries[parent]?.occurrence.item.data,
     ).map((condition) => {
       if (!isObject<QuestionnaireEnableWhen>(condition)) return undefined;
-      const rule = conditionSource(condition, byLinkId, input.root);
+      const rule = conditionSource(condition, byLinkId);
       if (!rule) return undefined;
       const uid = rule.source.uid;
       const sourceIndex = nearestOccurrence(
@@ -339,11 +332,10 @@ const evaluateOccurrences = (
   );
 
   /**
-   * The enablement of each occurrence, dependencies first, as Grove evaluates it. A condition
-   * reads a source that is not enabled as absent, also when Grove leaves its enablement
-   * unknown. Preview never decides where Grove might decide differently: an occurrence whose
-   * enablement Preview cannot tell, but which Grove might enable, is `open`, and a condition
-   * on an open source stays unevaluated unless its outcome is the same with and without answers.
+   * The enablement of each occurrence, dependencies first. A condition reads a disabled source
+   * as absent. A source whose enablement is unknown, or that Grove might enable where Preview
+   * cannot tell (`open`), decides a condition only where its outcome is the same with and
+   * without answers, as the guide's reference validator decides.
    */
   interface Resolved {
     state: PreviewEnablement;
@@ -360,13 +352,13 @@ const evaluateOccurrences = (
       const source = stateAt(rule.sourceIndex);
       if (source.state === "enabled")
         return { ...rule.withAnswer, answers: true };
-      if (!source.open)
+      if (source.state === "disabled")
         return { value: rule.withoutAnswer, open: false, answers: false };
       return (
           !rule.withAnswer.open && rule.withoutAnswer === rule.withAnswer.value
         ) ?
           { value: rule.withoutAnswer, open: false, answers: true }
-        : { value: undefined, open: true, answers: true };
+        : { value: undefined, open: source.open, answers: source.open };
     });
   const stateOf = (index: number): Resolved => {
     const entry = entries[index];

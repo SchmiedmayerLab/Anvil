@@ -6,7 +6,6 @@
 // SPDX-License-Identifier: MIT
 //
 
-import type { ItemData } from "../document/model";
 import {
   allowedEnableWhenAnswerTypes,
   isItemType,
@@ -25,7 +24,6 @@ import {
 } from "../fhir/values";
 import { isObject } from "../json";
 import type { PreviewAnswer } from "../plugins/types";
-import { conditionQuantity } from "../standard/units";
 
 type Truth = boolean | undefined;
 
@@ -81,12 +79,6 @@ const datePart = (value: string): string | undefined => {
   return undefined;
 };
 
-const withoutTrailingZeros = (digits: string): string => {
-  let end = digits.length;
-  while (end > 0 && digits[end - 1] === "0") end -= 1;
-  return digits.slice(0, end);
-};
-
 const clock = (value: string): Clock | undefined => {
   const [clockPart, fraction = "", extra] = value.split(".");
   if (
@@ -101,8 +93,8 @@ const clock = (value: string): Clock | undefined => {
   if (leapSecond && fraction) return;
   return {
     seconds: Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]),
-    // Grove keeps the digits of a second's fraction without trailing zeros.
-    fraction: withoutTrailingZeros(fraction),
+    // A fraction keeps the precision it is written with: `12:00:00` is the whole second.
+    fraction,
     leapSecond,
   };
 };
@@ -185,24 +177,15 @@ const validValue = ({ type, value }: PreviewAnswer): boolean => {
   );
 };
 
-/**
- * The answer a condition compares with. With the source question, a Quantity unit code without
- * a system takes the system that question gives it, as in Grove.
- */
+/** The answer a condition compares with. */
 export const expectedAnswer = (
   condition: QuestionnaireEnableWhen,
-  source?: { item: ItemData; root?: { contained?: unknown } },
 ): PreviewAnswer | undefined => {
   const keys = Object.keys(condition).filter((key) => key.startsWith("answer"));
   const key = keys[0];
   if (keys.length !== 1 || !key) return;
-  let answer = { type: key.slice(6), value: condition[key] };
+  const answer = { type: key.slice(6), value: condition[key] };
   if (!validValue(answer)) return;
-  if (answer.type === "Quantity" && source && isObject(answer.value))
-    answer = {
-      ...answer,
-      value: conditionQuantity(answer.value, source.item, source.root),
-    };
   if (condition.operator === "exists")
     return answer.type === "Boolean" ? answer : undefined;
   if (
@@ -239,6 +222,13 @@ export const matchesQuestion = (
   );
 };
 
+const hasSystem = (quantity: Record<string, unknown>) =>
+  typeof quantity.system === "string" && quantity.system !== "";
+const hasCode = (quantity: Record<string, unknown>) =>
+  typeof quantity.code === "string" && quantity.code !== "";
+const partiallyCoded = (quantity: Record<string, unknown>) =>
+  hasSystem(quantity) !== hasCode(quantity);
+
 const compareQuantities = (
   operator: EnableWhenOperator,
   answer: Record<string, unknown>,
@@ -246,6 +236,10 @@ const compareQuantities = (
 ): Outcome => {
   if (answer.comparator !== undefined) return OPEN;
   const equality = operator === "=" || operator === "!=";
+  // A unit with only one of system and code is neither coded nor uncoded, so the guide neither
+  // equals nor orders it. An answer's code without a system is exported as unit text.
+  if (partiallyCoded(expected) || (hasSystem(answer) && !hasCode(answer)))
+    return equality ? definite(false) : UNKNOWN;
   if (!finite(answer.value) || !finite(expected.value))
     return equality ? definite(false) : OPEN;
   const sameUnit = quantityUnitsMatch(answer, expected);
@@ -362,23 +356,16 @@ const compareAnswer = (
   const a = temporal(answer.type, answer.value);
   const b = temporal(expected.type, expected.value);
   if (a && b && answer.type === expected.type) {
-    // As in Grove, a dateTime condition without a time compares with the answer's date.
-    const left =
-      answer.type === "DateTime" && "date" in b && !("date" in a) ?
-        temporal("Date", String(answer.value).slice(0, 10))
-      : a;
-    // An answer without a time against a condition with one: Grove reads it as midnight
-    // in the participant's time zone, which Preview does not know.
-    if (!left || "date" in left !== "date" in b) return OPEN;
-    // Grove rolls a leap second over and keeps nanoseconds, which Preview does not model.
-    if (
-      [left, b].some(
-        (t) => "seconds" in t && (t.leapSecond || t.fraction.length > 9),
-      )
-    )
-      return OPEN;
-    // Precision that leaves the order open leaves Grove's outcome unknown too.
-    const comparison = temporalOrder(left, b);
+    // A dateTime without a time names no instant, so it compares with the calendar day the
+    // other value states in its own offset.
+    const day = (value: unknown, other: Temporal) =>
+      answer.type === "DateTime" && "date" in other ?
+        temporal("Date", String(value).slice(0, 10))
+      : undefined;
+    const left = ("date" in a ? undefined : day(answer.value, b)) ?? a;
+    const right = ("date" in b ? undefined : day(expected.value, a)) ?? b;
+    // Precision that leaves the order open leaves the outcome unknown.
+    const comparison = temporalOrder(left, right);
     return comparison === undefined ? UNKNOWN : (
         definite(satisfies(operator, comparison))
       );

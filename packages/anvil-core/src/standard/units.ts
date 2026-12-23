@@ -207,21 +207,6 @@ const questionUnits = (item: ItemData, root?: { contained?: unknown }) => {
 };
 
 /**
- * The unit system Grove gives a unit code of a question, for a condition's code without a
- * system: the system of the first unit option with that code, or else the question's own system.
- */
-export const questionUnitSystem = (
-  item: ItemData,
-  code: string,
-  root?: { contained?: unknown },
-): string | undefined => {
-  const units = questionUnits(item, root);
-  return (
-    units.options.find((option) => option.code === code)?.system ?? units.system
-  );
-};
-
-/**
  * The unit Grove records for an answer in the unit with `code`, or in the question's own unit
  * without one: the system of the first unit option with that code or else the question's own
  * system, and that option's display, the question's unit text, or the code as unit text. A code
@@ -286,18 +271,6 @@ const hasCodedUnits = (item: ItemData, root?: { contained?: unknown }) => {
     units.options.some(({ system }) => system !== undefined) ||
     (units.system !== undefined && units.code !== undefined)
   );
-};
-
-/** A condition's Quantity with the system Grove fills in for a unit code without one. */
-export const conditionQuantity = (
-  bound: Record<string, unknown>,
-  item: ItemData,
-  root?: { contained?: unknown },
-): Record<string, unknown> => {
-  if (unitSystemOf(bound.system) || typeof bound.code !== "string")
-    return bound;
-  const system = questionUnitSystem(item, bound.code, root);
-  return system === undefined ? bound : { ...bound, system };
 };
 
 /** Resolve a single unit declaration. Unsupported or conflicting declarations have no choices. */
@@ -449,20 +422,28 @@ const conditionUnitIssues = (ctx: ValidationContext): ValidationIssue[] => {
           typeof question === "string" && declared.has(question) ?
             ctx.itemsByLinkId.get(question)?.[0]?.item
           : undefined;
-        if (
-          !isObject(bound) ||
-          !source ||
-          hasCodedQuantityUnit(
-            conditionQuantity(bound, source, ctx.questionnaire),
-          )
-        )
-          return [];
+        if (!isObject(bound)) return [];
+        const parts = [bound.system, bound.code].filter(
+          (part) => typeof part === "string" && part !== "",
+        ).length;
+        // A Quantity with only one of system and code equals no answer, whatever the question.
+        if (parts === 1)
+          return [
+            itemIssue(
+              v,
+              "warning",
+              "std.unit.condition",
+              "The quantity has only one of a unit system and code, so it equals no answer",
+              `enableWhen[${i}].answerQuantity`,
+            ),
+          ];
+        if (!source || hasCodedQuantityUnit(bound)) return [];
         return [
           itemIssue(
             v,
             "warning",
             "std.unit.condition",
-            `"${String(question)}" offers coded units, so the quantity needs a unit system and code, or a code from its unit options, to match or order its answers`,
+            `"${String(question)}" offers coded units, so the quantity needs a unit system and code to match or order its answers`,
             `enableWhen[${i}].answerQuantity`,
           ),
         ];

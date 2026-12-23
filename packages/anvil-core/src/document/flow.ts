@@ -190,6 +190,16 @@ const uncodedOrder = (
   isObject(expected.value) &&
   !hasCodedQuantityUnit(expected.value);
 
+/** A Quantity condition with only one of a unit system and code, which equals no answer. */
+const partlyCoded = (
+  expected: NonNullable<ReturnType<typeof expectedAnswer>>,
+): boolean =>
+  expected.type === "Quantity" &&
+  isObject(expected.value) &&
+  [expected.value.system, expected.value.code].filter(
+    (part) => typeof part === "string" && part !== "",
+  ).length === 1;
+
 /** A closed choice with inline options can rule out an equality independently of its answers. */
 const allowsEquality = (
   source: EditorItem,
@@ -212,15 +222,11 @@ const allowsEquality = (
 const flowRule = (
   condition: unknown,
   sourcesOf: (condition: QuestionnaireEnableWhen) => readonly EditorItem[],
-  root: EditorDocument["root"],
 ) => {
   if (!isObject<QuestionnaireEnableWhen>(condition)) return undefined;
   const sources = sourcesOf(condition);
   const [source] = sources;
-  const expected = expectedAnswer(
-    condition,
-    source ? { item: source.data, root } : undefined,
-  );
+  const expected = expectedAnswer(condition);
   const { operator } = condition;
   if (
     sources.length !== 1 ||
@@ -233,7 +239,7 @@ const flowRule = (
     source: source.uid,
     withAnswers:
       operator === "=" ?
-        allowsEquality(source, expected)
+        allowsEquality(source, expected) && !partlyCoded(expected)
       : !uncodedOrder(operator, expected),
     withoutAnswers: compareAnswers(operator, expected, []),
   };
@@ -280,7 +286,6 @@ const classifyReachability = (
   parents: ReadonlyMap<string, EditorItem | null>,
   sourcesOf: (condition: QuestionnaireEnableWhen) => readonly EditorItem[],
   cyclic: ReadonlySet<string>,
-  root: EditorDocument["root"],
 ) => {
   const rules = new Map(
     all.map((item) => {
@@ -292,7 +297,7 @@ const classifyReachability = (
       const conditions: unknown[] = Array.isArray(enableWhen) ? enableWhen : [];
       if (!valid || invalidBehavior(enableBehavior))
         return [item.uid, undefined];
-      return [item.uid, conditions.map((c) => flowRule(c, sourcesOf, root))];
+      return [item.uid, conditions.map((c) => flowRule(c, sourcesOf))];
     }),
   );
 
@@ -376,14 +381,8 @@ export const layoutFlow = (doc: EditorDocument): FlowLayout => {
     (typeof condition.question === "string" ?
       byLinkId.get(condition.question)
     : undefined) ?? [];
-  const cyclic = cyclicEnablement(doc.items, doc.root);
-  const reachability = classifyReachability(
-    all,
-    parents,
-    sourcesOf,
-    cyclic,
-    doc.root,
-  );
+  const cyclic = cyclicEnablement(doc.items);
+  const reachability = classifyReachability(all, parents, sourcesOf, cyclic);
 
   const rows: FlowRow[] = [];
   const itemRows = new Map<string, FlowItemRow>();

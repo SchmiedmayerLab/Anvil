@@ -111,14 +111,17 @@ Use `previewOccurrences` to evaluate conditions that require instance-specific a
 
 ### Grove Enablement
 
-Preview follows these rules of Grove's evaluator, in dependency order.
+Preview follows the comparison semantics of the [Grove FHIR Questionnaire guide](https://github.com/SchmiedmayerLab/grove-fhir) and these rules of Grove's evaluator, in dependency order.
+The tests run the guide's `enableWhen` comparison cases from the release that `test/guide/grove-fhir.json` pins.
 A missing `enableBehavior` means `all`.
 An item beneath a question is shown only once that question has an answer.
 A `display` item whose first `itemControl` code is `help` or `help-button`, directly beneath a question, is that question's help text: it follows the question's state, and its own conditions are not evaluated.
 A condition reads a source that is not enabled as absent, so a disabled source contributes no answers.
-A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown, and a condition on an item that depends on it reads that item as absent.
-A fraction of a second compares without trailing zeros, so `12:00:00` equals `12:00:00.0`.
-A `dateTime` condition without a time compares with the date of the answer.
+A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown.
+A condition on a question whose enablement is unknown decides only where the question's answers make no difference to its outcome.
+A fraction of a second keeps the precision it is written with, so the order of `12:00:00` and `12:00:00.0` is unknown.
+A leap second follows the second before it and precedes the next one.
+A `dateTime` without a time compares with the calendar day the other value states in its own offset.
 A comparator on a condition's Quantity is ignored, and a Quantity answer without a value counts as no answer.
 A Coding matches an answer when their tokens are equal: `system|code`, or the code where the system is missing or empty.
 Canonically equivalent Unicode text in a token is equal.
@@ -132,8 +135,6 @@ Preview does not evaluate these, although Grove may decide them:
 - SDC `enableWhenExpression` gates, malformed conditions, conditions Preview cannot compare, and answers it cannot read;
 - an item that may be on a dependency cycle, counting every condition whose question names an item;
 - a Reference condition, which Grove does not convert;
-- a leap second, and a fraction of a second with more than nine digits;
-- a `dateTime` answer without a time against a condition with a time, which Grove reads in the participant's time zone;
 - a time option against a date condition;
 - a Coding with `|` in its system or code, a system with brackets, percent signs, or characters a URL does not allow, and a Coding whose token starts with an option kind such as `string|`, which Grove matches against option tokens such as `string|Yes`.
 
@@ -155,7 +156,7 @@ Validation reports a comparison with a `url` question as `anvil.enableWhen.answe
 
 Quantity units follow Grove.
 A Quantity unit is coded when it has both a system and a code.
-A code without a system counts as unit text, and the unit text defaults to the code.
+In an answer, a code without a system counts as unit text, and the unit text defaults to the code, as Grove exports it.
 Coded units match when their system and code are equal, and units without a system match when their text is equal character for character, also when neither has text.
 A coded unit never matches an uncoded one, and a unit with a system but no code matches nothing, so `=` is false and `!=` holds for such a pair.
 `valuesEqual` and `quantityUnitsMatch` apply these rules, and `hasCodedQuantityUnit` tells whether a Quantity has both a system and a code.
@@ -165,9 +166,9 @@ A unit with a system but no code, such as a `questionnaire-unit` coding without 
 A Preview answer keeps the chosen unit code also without a system, and its response exports only the unit text, or the code as unit text, as Grove records it.
 `answerQuantityUnit` returns that unit, and `answerUnitIndex` finds the unit choice an answer uses, so options with the same code under different systems record the first one.
 A question without units records an answer without a unit, so a unit typed in Preview does not count.
-A condition's unit code without a system takes the system of the first unit option with that code, or else the question's own system, and `questionUnitSystem` returns it.
+A condition's Quantity with only one of a system and a code is neither coded nor uncoded, as the guide compares them: it equals no answer and orders none.
 Ordered conditions match only answers in the same coded unit, and an ordered condition without a coded unit is false while the question has no answer and unevaluated otherwise.
-With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit, after its question supplies a system, while its question offers a unit with both a system and a code.
+With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit while its question offers a unit with both a system and a code.
 
 Preview reads a contained unit value set only when the caller passes the questionnaire root.
 It does not evaluate an answer with a comparator, which Grove does not record.
