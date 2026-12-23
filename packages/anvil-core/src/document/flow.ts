@@ -267,6 +267,8 @@ const classifyReachability = (
     const source = settled.get(rule.source);
     if (source === false) return rule.withoutAnswers;
     if (source === true) return rule.withAnswers;
+    // A condition that holds with and without answers holds whether or not the source is shown.
+    if (rule.withAnswers && rule.withoutAnswers === true) return true;
     return !rule.withAnswers && rule.withoutAnswers === false ?
         false
       : undefined;

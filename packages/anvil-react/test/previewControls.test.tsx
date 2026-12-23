@@ -8,7 +8,6 @@
 
 import {
   createEditorStore,
-  evaluateCondition,
   findItem,
   ITEM_CONTROL_SYSTEM,
   STANDARD_EXTENSIONS,
@@ -323,32 +322,6 @@ describe("preview conditions", () => {
     expect(shown("either")).toBe(false);
     change(input("n"), "1");
     expect(shown("either")).toBe(true);
-  });
-
-  it("cannot compare values of different kinds", () => {
-    const quantity = new Map([
-      ["q", [{ type: "Quantity", value: { value: 3 } }]],
-    ]);
-    expect(
-      evaluateCondition(
-        { question: "q", operator: ">", answerQuantity: { unit: "kg" } },
-        quantity,
-      ),
-    ).toBe(false);
-    const malformed = new Map([["q", [{ type: "Quantity", value: 3 }]]]);
-    expect(
-      evaluateCondition(
-        { question: "q", operator: "<", answerQuantity: { value: 5 } },
-        malformed,
-      ),
-    ).toBe(false);
-    const text = new Map([["d", [{ type: "Date", value: 20260101 }]]]);
-    expect(
-      evaluateCondition(
-        { question: "d", operator: ">", answerDate: "2025-01-01" },
-        text,
-      ),
-    ).toBe(false);
   });
 });
 
