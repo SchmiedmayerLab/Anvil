@@ -315,15 +315,22 @@ describe("standard extension validation", () => {
   });
 });
 
-it("warns when a condition compares coded units with an uncoded or partially coded quantity", () => {
+it("warns when a condition compares coded units with a quantity the question cannot code", () => {
   const unit = { system: UCUM_SYSTEM, code: "kg" };
-  const condition = (answerQuantity: Record<string, unknown>) => ({
-    question: "weight",
-    operator: "=" as const,
-    answerQuantity,
-  });
+  const condition = (
+    answerQuantity: Record<string, unknown>,
+    question = "weight",
+  ) => ({ question, operator: "=" as const, answerQuantity });
   const issues = validate(
     { linkId: "weight", type: "quantity", extension: [unitOption(unit)] },
+    {
+      linkId: "mass",
+      type: "quantity",
+      extension: [
+        unitOption(unit),
+        unitOption({ system: "urn:local", code: "stone" }),
+      ],
+    },
     { linkId: "free", type: "quantity" },
     {
       linkId: "target",
@@ -332,14 +339,20 @@ it("warns when a condition compares coded units with an uncoded or partially cod
       enableWhen: [
         condition({ value: 80, unit: "kg" }),
         condition({ value: 80, ...unit }),
-        { ...condition({ value: 80 }), question: "free" },
+        condition({ value: 80 }, "free"),
+        // The only unit option gives its system to any code.
         condition({ value: 80, code: "kg" }),
+        condition({ value: 80, system: UCUM_SYSTEM }),
+        // With several options, a code takes the system of the option with that code.
+        condition({ value: 12, code: "stone" }, "mass"),
+        condition({ value: 12, code: "lb" }, "mass"),
       ],
     },
   );
   expect(found(issues, "std.unit.condition")).toEqual([
-    "std.unit.condition Questionnaire.item[2].enableWhen[0].answerQuantity",
-    "std.unit.condition Questionnaire.item[2].enableWhen[3].answerQuantity",
+    "std.unit.condition Questionnaire.item[3].enableWhen[0].answerQuantity",
+    "std.unit.condition Questionnaire.item[3].enableWhen[4].answerQuantity",
+    "std.unit.condition Questionnaire.item[3].enableWhen[6].answerQuantity",
   ]);
 });
 

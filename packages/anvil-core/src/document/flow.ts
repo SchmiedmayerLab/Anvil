@@ -194,11 +194,15 @@ const allowsEquality = (
 const flowRule = (
   condition: unknown,
   sourcesOf: (condition: QuestionnaireEnableWhen) => readonly EditorItem[],
+  root: EditorDocument["root"],
 ) => {
   if (!isObject<QuestionnaireEnableWhen>(condition)) return undefined;
   const sources = sourcesOf(condition);
   const [source] = sources;
-  const expected = expectedAnswer(condition);
+  const expected = expectedAnswer(
+    condition,
+    source ? { item: source.data, root } : undefined,
+  );
   const { operator } = condition;
   if (
     sources.length !== 1 ||
@@ -249,6 +253,7 @@ const classifyReachability = (
   parents: ReadonlyMap<string, EditorItem | null>,
   sourcesOf: (condition: QuestionnaireEnableWhen) => readonly EditorItem[],
   cyclic: ReadonlySet<string>,
+  root: EditorDocument["root"],
 ) => {
   const rules = new Map(
     all.map((item) => {
@@ -257,7 +262,7 @@ const classifyReachability = (
       const conditions: unknown[] = Array.isArray(enableWhen) ? enableWhen : [];
       if (!valid || invalidBehavior(enableBehavior, conditions.length))
         return [item.uid, undefined];
-      return [item.uid, conditions.map((c) => flowRule(c, sourcesOf))];
+      return [item.uid, conditions.map((c) => flowRule(c, sourcesOf, root))];
     }),
   );
 
@@ -334,8 +339,14 @@ export const layoutFlow = (doc: EditorDocument): FlowLayout => {
     (typeof condition.question === "string" ?
       byLinkId.get(condition.question)
     : undefined) ?? [];
-  const cyclic = cyclicEnablement(doc.items);
-  const reachability = classifyReachability(all, parents, sourcesOf, cyclic);
+  const cyclic = cyclicEnablement(doc.items, doc.root);
+  const reachability = classifyReachability(
+    all,
+    parents,
+    sourcesOf,
+    cyclic,
+    doc.root,
+  );
 
   const rows: FlowRow[] = [];
   const itemRows = new Map<string, FlowItemRow>();

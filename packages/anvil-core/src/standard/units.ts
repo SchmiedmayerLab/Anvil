@@ -13,10 +13,11 @@ import { hasCodedQuantityUnit, valuesEqual } from "../fhir/values";
 import {
   resolveValueSet,
   type ValueSet,
+  type ValueSetConcept,
   type ValueSetInclude,
   valueSetCodings,
 } from "../fhir/valueSets";
-import { isObject } from "../json";
+import { isObject, objectsOf } from "../json";
 import {
   itemIssue,
   type ItemVisit,
@@ -160,6 +161,60 @@ const containedUnitChoices = (valueSet: ValueSet): Coding[] => {
   );
 };
 
+const unitSystemOf = (value: unknown): string | undefined =>
+  typeof value === "string" && value !== "" ? value : undefined;
+
+/**
+ * The unit system Grove gives a condition's unit code without a system: the system of the
+ * question's unitOption or contained unitValueSet concept with that code, or else the
+ * question's own system, from questionnaire-unit or from its only unit option.
+ */
+const conditionUnitSystem = (
+  item: ItemData,
+  code: string,
+  root?: { contained?: unknown },
+): string | undefined => {
+  const valueSet =
+    root &&
+    resolveValueSet(
+      root,
+      getExtension(item, UNIT_VALUE_SET_URL)?.valueCanonical,
+    );
+  const options = [
+    ...unitOptions(item).flatMap(({ ext }) => {
+      const coding = unitCoding(ext);
+      return typeof coding?.code === "string" ?
+          [{ code: coding.code, system: unitSystemOf(coding.system) }]
+        : [];
+    }),
+    ...objectsOf<ValueSetInclude>(valueSet?.compose?.include).flatMap(
+      (include) =>
+        objectsOf<ValueSetConcept>(include.concept).flatMap((concept) =>
+          typeof concept.code === "string" ?
+            [{ code: concept.code, system: unitSystemOf(include.system) }]
+          : [],
+        ),
+    ),
+  ];
+  const fixed = getExtension(item, UNIT_URL);
+  const only =
+    item.type === "quantity" && options.length === 1 ? options[0] : undefined;
+  const own = unitSystemOf(fixed && unitCoding(fixed)?.system) ?? only?.system;
+  return options.find((option) => option.code === code)?.system ?? own;
+};
+
+/** A condition's Quantity with the system Grove fills in for a unit code without one. */
+export const conditionQuantity = (
+  bound: Record<string, unknown>,
+  item: ItemData,
+  root?: { contained?: unknown },
+): Record<string, unknown> => {
+  if (unitSystemOf(bound.system) || typeof bound.code !== "string")
+    return bound;
+  const system = conditionUnitSystem(item, bound.code, root);
+  return system === undefined ? bound : { ...bound, system };
+};
+
 /** Resolve a single unit declaration. Unsupported or conflicting declarations have no choices. */
 export const unitChoices = (
   item: ItemData,
@@ -280,11 +335,16 @@ const conditionUnitIssues = (ctx: ValidationContext): ValidationIssue[] => {
       (condition: unknown, i: number) => {
         if (!isObject(condition)) return [];
         const { question, answerQuantity: bound } = condition;
+        const source =
+          typeof question === "string" && declared.has(question) ?
+            ctx.itemsByLinkId.get(question)?.[0]?.item
+          : undefined;
         if (
           !isObject(bound) ||
-          typeof question !== "string" ||
-          !declared.has(question) ||
-          hasCodedQuantityUnit(bound)
+          !source ||
+          hasCodedQuantityUnit(
+            conditionQuantity(bound, source, ctx.questionnaire),
+          )
         )
           return [];
         return [
@@ -292,7 +352,7 @@ const conditionUnitIssues = (ctx: ValidationContext): ValidationIssue[] => {
             v,
             "warning",
             "std.unit.condition",
-            `"${question}" offers coded units, so the quantity needs both a unit system and a code to match or order its answers`,
+            `"${String(question)}" offers coded units, so the quantity needs a unit system and code, or a code from its unit options, to match or order its answers`,
             `enableWhen[${i}].answerQuantity`,
           ),
         ];

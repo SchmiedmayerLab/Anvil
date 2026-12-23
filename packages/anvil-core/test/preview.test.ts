@@ -17,6 +17,10 @@ import {
   type Questionnaire,
   type QuestionnaireEnableWhen,
   type QuestionnaireItem,
+  UCUM_SYSTEM,
+  UNIT_OPTION_URL,
+  UNIT_URL,
+  UNIT_VALUE_SET_URL,
 } from "../src";
 import sample from "./fixtures/sample.json";
 import { at } from "./helpers";
@@ -629,6 +633,75 @@ it.each([
       new Map([["q", [{ type: "Quantity", value }]]]),
     ).get(at(items, 1).uid),
   ).toBe(state);
+});
+
+it("gives a condition's unit code without a system the system its question declares", () => {
+  const kg = { value: 80, system: UCUM_SYSTEM, code: "kg" };
+  const option = (system: string, code: string) => ({
+    url: UNIT_OPTION_URL,
+    valueCoding: { system, code },
+  });
+  const state = (
+    extension: unknown[],
+    bound: Record<string, unknown>,
+    operator: QuestionnaireEnableWhen["operator"] = "=",
+    contained?: unknown[],
+  ) => {
+    const items = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        { linkId: "q", type: "quantity", extension },
+        {
+          linkId: "target",
+          type: "display",
+          enableWhen: [{ question: "q", operator, answerQuantity: bound }],
+        },
+      ],
+    } as Questionnaire).items;
+    return previewEnablement(
+      items,
+      new Map([["q", [{ type: "Quantity", value: kg }]]]),
+      contained && { contained },
+    ).get(at(items, 1).uid);
+  };
+  const several = [option(UCUM_SYSTEM, "kg"), option("urn:local", "stone")];
+  // The unit option with the code gives its system.
+  expect(state(several, { value: 80, code: "kg" })).toBe("enabled");
+  // Without such an option or a system of its own, the code is unit text.
+  expect(state(several, { value: 80, code: "g" })).toBe("disabled");
+  expect(
+    state([option(UCUM_SYSTEM, "g"), option("urn:local", "stone")], {
+      value: 80,
+      code: "kg",
+    }),
+  ).toBe("disabled");
+  // questionnaire-unit and an only unit option give the question's own system.
+  const fixed = [
+    { url: UNIT_URL, valueCoding: { system: UCUM_SYSTEM, code: "kg" } },
+  ];
+  expect(state(fixed, { value: 60, code: "kg" }, ">")).toBe("enabled");
+  expect(
+    state([option(UCUM_SYSTEM, "g")], { value: 60, code: "kg" }, ">"),
+  ).toBe("enabled");
+  // A contained unit value set offers its concepts as unit options.
+  const valueSet = [{ url: UNIT_VALUE_SET_URL, valueCanonical: "#units" }];
+  const contained = [
+    {
+      resourceType: "ValueSet",
+      id: "units",
+      status: "active",
+      compose: {
+        include: [
+          { system: UCUM_SYSTEM, concept: [{ code: "kg" }, { code: "g" }] },
+        ],
+      },
+    },
+  ];
+  expect(state(valueSet, { value: 80, code: "kg" }, "=", contained)).toBe(
+    "enabled",
+  );
+  expect(state(valueSet, { value: 80, code: "kg" })).toBe("disabled");
 });
 
 it.each([

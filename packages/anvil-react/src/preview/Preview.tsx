@@ -363,6 +363,7 @@ export const Preview = ({
       const nextOverrides = new Map<string, AnswerWithOrigin[]>();
       const nextGroups = new Map<string, string[]>();
       const roots = previewOccurrences(doc.items, {
+        root: doc.root,
         groupInstances: ({ key }) => {
           const saved = groups.get(key);
           if (saved) nextGroups.set(key, saved);

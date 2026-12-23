@@ -25,6 +25,8 @@ export interface PreviewOccurrenceLocation {
 }
 
 export interface PreviewOccurrenceInput {
+  /** The questionnaire that holds the items, for the unit value sets it contains. */
+  root?: { contained?: unknown };
   /** Distinct, stable identifiers for the instances of a repeating group within its container. */
   groupInstances?: (
     group: PreviewOccurrenceLocation,

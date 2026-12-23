@@ -101,8 +101,8 @@ Hosts can subscribe to store changes to implement persistence.
 
 `previewEnablement(items, answers)` returns `enabled`, `disabled`, or `notEvaluated` for each item UID.
 `computeEnabled` returns the UIDs of the enabled items.
-Both functions accept a flat answer list per linkId for callers that do not model occurrences.
-`previewOccurrences(items, input)` uses answer lists and group instances supplied by the caller.
+Both functions accept a flat answer list per linkId for callers that do not model occurrences, and the questionnaire root as an optional third argument.
+`previewOccurrences(items, input)` uses answer lists and group instances supplied by the caller, and `input.root` for the questionnaire root.
 It returns the item tree in display order with questionnaire definition paths, instance indexes, and the source occurrence of each evaluated condition.
 Preview reads the nearest ancestor, preceding occurrence, or following occurrence, in that order.
 The following axis excludes descendants.
@@ -125,8 +125,10 @@ A code without a system counts as unit text, and the unit text defaults to the c
 Coded units match when their system and code are equal, and units without a system match when their text is equal character for character, also when neither has text.
 A coded unit never matches an uncoded one, and a unit with a system but no code matches nothing, so `=` is false and `!=` holds for such a pair.
 `valuesEqual` and `quantityUnitsMatch` apply these rules, and `hasCodedQuantityUnit` tells whether a Quantity has both a system and a code.
+A condition's unit code without a system takes a system from its question, as in Grove: the system of the unit option with that code, or else the question's own system from `questionnaire-unit` or from its only unit option.
+The concepts of a contained `questionnaire-unitValueSet` count as unit options when the caller passes the questionnaire root.
 Ordered conditions require the same coded unit on both sides.
-With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit while its question declares coded units.
+With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit, even after this rule, while its question declares coded units.
 
 `previewResponseItems(roots)` returns the FHIR R4 `QuestionnaireResponse.item` data for a partial preview using the Grove Questionnaire response nesting and answer types.
 It uses the active answer indexes recorded by `previewOccurrences`, and any answer that fails wire validation is omitted with its follow-ups.

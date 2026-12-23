@@ -529,7 +529,7 @@ const enablementCycles = (ctx: ValidationContext): Set<string> => {
     const parent = byPath.get(visit.itemPath.slice(0, -1).join("."));
     (parent?.children ?? roots).push(item);
   }
-  const cycles = cyclicEnablement(roots);
+  const cycles = cyclicEnablement(roots, ctx.questionnaire);
   cyclesByContext.set(ctx, cycles);
   return cycles;
 };

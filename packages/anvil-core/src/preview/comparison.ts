@@ -6,6 +6,7 @@
 // SPDX-License-Identifier: MIT
 //
 
+import type { ItemData } from "../document/model";
 import {
   allowedEnableWhenAnswerTypes,
   isItemType,
@@ -25,6 +26,7 @@ import {
 } from "../fhir/values";
 import { isObject } from "../json";
 import type { PreviewAnswer } from "../plugins/types";
+import { conditionQuantity } from "../standard/units";
 
 type Truth = boolean | undefined;
 
@@ -164,14 +166,24 @@ const validValue = ({ type, value }: PreviewAnswer): boolean => {
   );
 };
 
+/**
+ * The answer a condition compares with. With the source question, a Quantity unit code without
+ * a system takes the system that question gives it, as in Grove.
+ */
 export const expectedAnswer = (
   condition: QuestionnaireEnableWhen,
+  source?: { item: ItemData; root?: { contained?: unknown } },
 ): PreviewAnswer | undefined => {
   const keys = Object.keys(condition).filter((key) => key.startsWith("answer"));
   const key = keys[0];
   if (keys.length !== 1 || !key) return;
-  const answer = { type: key.slice(6), value: condition[key] };
+  let answer = { type: key.slice(6), value: condition[key] };
   if (!validValue(answer)) return;
+  if (answer.type === "Quantity" && source && isObject(answer.value))
+    answer = {
+      ...answer,
+      value: conditionQuantity(answer.value, source.item, source.root),
+    };
   if (condition.operator === "exists")
     return answer.type === "Boolean" ? answer : undefined;
   if (

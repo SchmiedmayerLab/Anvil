@@ -281,6 +281,48 @@ describe("flow layout", () => {
     });
   });
 
+  it("gives an ordered condition's unit code the system its question declares", () => {
+    const flow = layout([
+      {
+        linkId: "weight",
+        type: "quantity",
+        extension: [
+          {
+            url: "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+            valueCoding: { system: "http://unitsofmeasure.org", code: "kg" },
+          },
+        ],
+      },
+      {
+        linkId: "heavy",
+        type: "display",
+        enableWhen: [
+          {
+            question: "weight",
+            operator: ">",
+            answerQuantity: { value: 100, code: "kg" },
+          },
+        ],
+      },
+      {
+        linkId: "uncoded",
+        type: "display",
+        enableWhen: [
+          {
+            question: "weight",
+            operator: ">",
+            answerQuantity: { value: 100, unit: "kg" },
+          },
+        ],
+      },
+    ]);
+    expect(reachable(flow)).toEqual({
+      weight: true,
+      heavy: true,
+      uncoded: false,
+    });
+  });
+
   it("finds items that can never be enabled", () => {
     const flow = layout([
       { linkId: "q", type: "boolean" },

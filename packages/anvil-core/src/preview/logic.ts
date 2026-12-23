@@ -81,12 +81,19 @@ const conditionsOf = (item: ItemData): unknown[] =>
 export const invalidBehavior = (behavior: unknown, count: number): boolean =>
   behavior === undefined ? count > 1 : behavior !== "any" && behavior !== "all";
 
+/** The questionnaire that holds the items, for the unit value sets it contains. */
+type Container = { contained?: unknown } | undefined;
+
 const conditionSource = (
   condition: QuestionnaireEnableWhen,
   byLinkId: ReadonlyMap<string, EditorItem | null>,
+  root: Container,
 ) => {
   const source = byLinkId.get(condition.question);
-  const expected = expectedAnswer(condition);
+  const expected = expectedAnswer(
+    condition,
+    source ? { item: source.data, root } : undefined,
+  );
   return (
       source &&
         expected &&
@@ -106,7 +113,10 @@ const indexSource = (
 };
 
 /** Items whose enablement depends on itself through comparable conditions or enclosing items. */
-export const cyclicEnablement = (items: readonly EditorItem[]): Set<string> => {
+export const cyclicEnablement = (
+  items: readonly EditorItem[],
+  root?: Container,
+): Set<string> => {
   const byLinkId = new Map<string, EditorItem | null>();
   walkItems(items, (item) => {
     indexSource(byLinkId, item);
@@ -118,7 +128,7 @@ export const cyclicEnablement = (items: readonly EditorItem[]): Set<string> => {
       for (const condition of conditionsOf(item.data)) {
         const valid =
           isObject<QuestionnaireEnableWhen>(condition) &&
-          conditionSource(condition, byLinkId);
+          conditionSource(condition, byLinkId, root);
         if (valid) sources.push(valid.source.uid);
       }
     }
@@ -156,7 +166,7 @@ const evaluateOccurrences = (
   flatAnswers = false,
 ): PreviewOccurrence[] => {
   const { roots, entries } = expandOccurrences(items, input);
-  const cyclic = cyclicEnablement(items);
+  const cyclic = cyclicEnablement(items, input.root);
   const byLinkId = new Map<string, EditorItem | null>();
   walkItems(items, (item) => {
     indexSource(byLinkId, item);
@@ -177,7 +187,7 @@ const evaluateOccurrences = (
   const rules = entries.map(({ occurrence }, index) =>
     conditionsOf(occurrence.item.data).map((condition) => {
       if (!isObject<QuestionnaireEnableWhen>(condition)) return undefined;
-      const rule = conditionSource(condition, byLinkId);
+      const rule = conditionSource(condition, byLinkId, input.root);
       if (!rule) return undefined;
       const uid = rule.source.uid;
       const sourceIndex = nearestOccurrence(
@@ -292,10 +302,11 @@ const evaluateOccurrences = (
 export const previewEnablement = (
   items: readonly EditorItem[],
   answers: AnswerMap,
+  root?: Container,
 ): Map<string, PreviewEnablement> => {
   const roots = evaluateOccurrences(
     items,
-    { answers: ({ item }) => answers.get(item.data.linkId) },
+    { answers: ({ item }) => answers.get(item.data.linkId), root },
     true,
   );
   const states = new Map<string, PreviewEnablement>();
@@ -313,9 +324,10 @@ export const previewEnablement = (
 export const computeEnabled = (
   items: readonly EditorItem[],
   answers: AnswerMap,
+  root?: Container,
 ): Set<string> =>
   new Set(
-    [...previewEnablement(items, answers)]
+    [...previewEnablement(items, answers, root)]
       .filter(([, state]) => state === "enabled")
       .map(([uid]) => uid),
   );
