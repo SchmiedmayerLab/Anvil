@@ -121,6 +121,7 @@ A fraction of a second compares without trailing zeros, so `12:00:00` equals `12
 A `dateTime` condition without a time compares with the date of the answer.
 A comparator on a condition's Quantity is ignored, and a Quantity answer without a value counts as no answer.
 A Coding matches an answer when their tokens are equal: `system|code`, or the code where the system is missing or empty.
+Canonically equivalent Unicode text in a token is equal.
 
 ### Preview Limits
 
@@ -134,7 +135,9 @@ Preview does not evaluate these, although Grove may decide them:
 - a leap second, and a fraction of a second with more than nine digits;
 - a `dateTime` answer without a time against a condition with a time, which Grove reads in the participant's time zone;
 - a time option against a date condition;
-- a Coding with `|` in its system or code, a system with characters a URL does not allow, and a Coding whose token starts with an option kind such as `string|`, which Grove matches against option tokens such as `string|Yes`.
+- a Coding with `|` in its system or code, a system with brackets, percent signs, or characters a URL does not allow, and a Coding whose token starts with an option kind such as `string|`, which Grove matches against option tokens such as `string|Yes`.
+
+Preview compares numbers at JavaScript precision, so a decimal with more than 15 significant digits can compare differently than in Grove, which keeps every digit.
 
 ### Operators
 
