@@ -201,7 +201,7 @@ describe("nesting rules", () => {
     ],
   };
 
-  it("agree between the header, the menu and the keyboard when the item above is a display item", () => {
+  it("agree between the header, the menu and the keyboard when the item above is a display item", async () => {
     const store = createEditorStore(withDisplay);
     const uid = at(store.getState().document.items, 1).uid;
     act(() => store.select(uid));
@@ -216,7 +216,13 @@ describe("nesting rules", () => {
       { name: "Nest in item above (⌥→)" },
     );
     expect(header).toHaveProperty("disabled", true);
-    expect(header.getAttribute("title")).toBe(reason);
+    fireEvent.pointerMove(
+      defined(header.parentElement, "the tooltip wrapper"),
+      {
+        pointerType: "mouse",
+      },
+    );
+    expect((await screen.findByRole("tooltip")).textContent).toBe(reason);
 
     const row = defined(
       container.querySelector<HTMLElement>(

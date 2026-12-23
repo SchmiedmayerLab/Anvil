@@ -16,10 +16,12 @@ It is built on [`@schmiedmayerlab/anvil-core`](../anvil-core), which holds the d
 ## Installation
 
 ```bash
-npm install @schmiedmayerlab/anvil-core @schmiedmayerlab/anvil-react
+npm install @schmiedmayerlab/anvil-core @schmiedmayerlab/anvil-react @schmiedmayerlab/grove-design-system
+npm install --save-dev tailwindcss @tailwindcss/vite
 ```
 
-The host application needs React 19 and React DOM 19.
+The host application needs React 19, React DOM 19, the Grove design system, and Tailwind CSS 4.
+The design system is a peer dependency, so the editor and the host share one copy.
 For a TypeScript application, install the matching `@types/react` and `@types/react-dom` packages.
 
 ## Styles
@@ -31,16 +33,17 @@ The `@source` paths are relative to that stylesheet.
 
 ```css
 @import "@schmiedmayerlab/grove-design-system/tailwind.css";
+@import "@schmiedmayerlab/grove-design-system/base.css";
 @import "@schmiedmayerlab/anvil-react/styles.css";
 
 @source "../node_modules/@schmiedmayerlab/grove-design-system/dist";
 @source "../node_modules/@schmiedmayerlab/anvil-react/dist";
 ```
 
+Tailwind's base styles and Grove's `base.css` apply to the whole page, as in any Grove application.
 The editor follows the light and dark theme that `GroveProvider` applies.
 Wrap the application in `GroveProvider` with `colorScheme="system"` to follow the system appearance.
 Without `GroveProvider`, the editor uses the light theme.
-Dialogs render inside the editor's element tree, so they use the same theme.
 
 ## Usage
 

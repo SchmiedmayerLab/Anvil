@@ -132,13 +132,6 @@
   margin-left: auto;
 }
 
-.anvil-toolbar-sep {
-  width: 1px;
-  height: 20px;
-  margin: 0 6px;
-  background: var(--color-border);
-}
-
 .anvil-doc-title {
   max-width: 260px;
   overflow: hidden;
@@ -602,7 +595,6 @@
   flex: 1;
 }
 
-.anvil-row-actions-inline,
 .anvil-option .anvil-row-actions {
   display: inline-flex;
   flex: none;
@@ -1259,6 +1251,7 @@
 .anvil-pv-title {
   margin: 0;
   font-size: 18px;
+  font-weight: 650;
 }
 
 .anvil-pv-item {

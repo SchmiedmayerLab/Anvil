@@ -7,9 +7,10 @@
 //
 
 import { type Coding } from "@schmiedmayerlab/anvil-core";
-import { cleanup, fireEvent, render } from "@testing-library/react";
-import { Plus } from "lucide-react";
-import { Button, CodingInput, JsonValueInput } from "../src";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { Copy, Plus } from "lucide-react";
+import { Button, CodingInput, IconButton, JsonValueInput } from "../src";
+import { defined } from "../src/assert";
 import { query } from "./helpers";
 
 afterEach(cleanup);
@@ -33,6 +34,39 @@ describe("controls for plugin fields", () => {
     expect(both?.textContent).toBe("Add item");
     fireEvent.click(query(document.body, '[aria-label="Add"]'));
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("names icon buttons by their label and shows it as a tooltip", async () => {
+    const { getByRole, findByRole } = render(
+      <IconButton icon={Copy} label="Duplicate" />,
+    );
+    const button = getByRole("button", { name: "Duplicate" });
+    act(() => button.focus());
+
+    expect((await findByRole("tooltip")).textContent).toBe("Duplicate");
+  });
+
+  it("explains why an icon button is disabled in its tooltip", async () => {
+    const { getByRole, findByRole } = render(
+      <IconButton
+        icon={Copy}
+        label="Duplicate"
+        tooltip="The item cannot be copied"
+        disabled
+      />,
+    );
+    const button = getByRole("button", { name: "Duplicate" });
+    expect(button).toHaveProperty("disabled", true);
+    fireEvent.pointerMove(
+      defined(button.parentElement, "the tooltip wrapper"),
+      {
+        pointerType: "mouse",
+      },
+    );
+
+    expect((await findByRole("tooltip")).textContent).toBe(
+      "The item cannot be copied",
+    );
   });
 
   it("renders a compact coding input", () => {

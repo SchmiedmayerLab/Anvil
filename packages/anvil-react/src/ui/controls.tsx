@@ -397,7 +397,10 @@ export const Checkbox = ({
         disabled={disabled}
         onCheckedChange={(value) => onChange(value === true ? true : undefined)}
       />
-      <label htmlFor={id} className="flex cursor-pointer flex-col">
+      <label
+        htmlFor={id}
+        className="flex cursor-pointer flex-col peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+      >
         {label}
         {hint ?
           <span className="anvil-field-hint">{hint}</span>
@@ -473,18 +476,24 @@ export const Button = ({
   </GroveButton>
 );
 
-/** A square button with only an icon; `label` becomes its accessible name and tooltip. */
+/**
+ * A square button with only an icon; `label` becomes its accessible name and tooltip.
+ * `tooltip` replaces the tooltip text, for example to say why the button is disabled.
+ */
 export const IconButton = ({
   icon: Icon,
   label,
+  tooltip = label,
   className,
   variant = "ghost",
+  disabled,
   ...rest
 }: Omit<ButtonProps, "icon" | "children" | "size"> & {
   icon: ComponentType<{ size?: number }>;
   label: string;
-}) => (
-  <Tooltip tooltip={label} delayDuration={400}>
+  tooltip?: string;
+}) => {
+  const button = (
     <GroveButton
       aria-label={label}
       variant={buttonVariants[variant]}
@@ -494,12 +503,21 @@ export const IconButton = ({
         variant === "danger" && dangerClassName,
         className,
       )}
+      disabled={disabled}
       {...rest}
     >
       <Icon size={15} />
     </GroveButton>
-  </Tooltip>
-);
+  );
+  return (
+    <Tooltip tooltip={tooltip} delayDuration={400}>
+      {/* A disabled button receives no pointer events, so a wrapper shows its tooltip. */}
+      {disabled ?
+        <span className="inline-flex">{button}</span>
+      : button}
+    </Tooltip>
+  );
+};
 
 export const CodingInput = ({
   value,

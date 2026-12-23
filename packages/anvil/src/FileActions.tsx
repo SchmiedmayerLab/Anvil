@@ -257,7 +257,11 @@ const PasteDialog = ({
   const [crlf, setCrlf] = useState(false);
   const [error, setError] = useState<string>();
   return (
-    <Dialog title="Paste Questionnaire JSON" onClose={onClose}>
+    <Dialog
+      title="Paste Questionnaire JSON"
+      onClose={onClose}
+      closeOnOutsideClick={false}
+    >
       <p className="anvil-field-hint">
         Paste a FHIR R4 Questionnaire, or a Bundle that contains Questionnaires.
       </p>

@@ -215,14 +215,14 @@ const ItemInspector = ({
             icon={IndentIncrease}
             label="Nest in item above (⌥→)"
             disabled={!!cannotIndent}
-            title={cannotIndent ?? "Nest in item above (⌥→)"}
+            tooltip={cannotIndent ?? "Nest in item above (⌥→)"}
             onClick={() => actions.indent(store, uid)}
           />
           <IconButton
             icon={IndentDecrease}
             label="Move out of parent item (⌥←)"
             disabled={!!cannotOutdent}
-            title={cannotOutdent ?? "Move out of parent item (⌥←)"}
+            tooltip={cannotOutdent ?? "Move out of parent item (⌥←)"}
             onClick={() => actions.outdent(store, uid)}
           />
           <IconButton

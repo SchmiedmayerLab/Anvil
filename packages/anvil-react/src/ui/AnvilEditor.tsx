@@ -35,8 +35,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  createContext,
-  use,
   useCallback,
   useEffect,
   useMemo,
@@ -243,56 +241,50 @@ export const AnvilEditor = ({
   }, [store]);
 
   const ui = useMemo(() => uiText(uiLocale), [uiLocale]);
-  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(
-    null,
-  );
   return (
     <UiLocaleContext value={ui}>
-      <PortalContainerContext value={portalContainer}>
-        <EditorProvider value={context}>
-          <FlashContext value={flash}>
-            <EditorLayout
-              toolbar={toolbar}
-              showJsonPanel={showJsonPanel}
-              sidePanels={sidePanels}
-              renderPreviewResult={renderPreviewResult}
-              className={className}
-            />
-          </FlashContext>
-          <div className="anvil-notices" role="status" aria-live="polite">
-            {notices.map((n) => {
-              const { action } = n;
-              const dismiss = () =>
-                setNotices((list) => list.filter((x) => x.id !== n.id));
-              return (
-                <div
-                  key={n.id}
-                  className={cn("anvil-notice", `anvil-notice-${n.kind}`)}
-                >
-                  <span>{n.message}</span>
-                  {action && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        action.run();
-                        dismiss();
-                      }}
-                    >
-                      {action.label}
-                    </Button>
-                  )}
-                  <IconButton icon={X} label="Dismiss" onClick={dismiss} />
-                </div>
-              );
-            })}
-          </div>
-          {confirmation && (
-            <ConfirmDialog options={confirmation} onSettle={settleConfirm} />
-          )}
-          <div ref={setPortalContainer} />
-        </EditorProvider>
-      </PortalContainerContext>
+      <EditorProvider value={context}>
+        <FlashContext value={flash}>
+          <EditorLayout
+            toolbar={toolbar}
+            showJsonPanel={showJsonPanel}
+            sidePanels={sidePanels}
+            renderPreviewResult={renderPreviewResult}
+            className={className}
+          />
+        </FlashContext>
+        <div className="anvil-notices" role="status" aria-live="polite">
+          {notices.map((n) => {
+            const { action } = n;
+            const dismiss = () =>
+              setNotices((list) => list.filter((x) => x.id !== n.id));
+            return (
+              <div
+                key={n.id}
+                className={cn("anvil-notice", `anvil-notice-${n.kind}`)}
+              >
+                <span>{n.message}</span>
+                {action && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      action.run();
+                      dismiss();
+                    }}
+                  >
+                    {action.label}
+                  </Button>
+                )}
+                <IconButton icon={X} label="Dismiss" onClick={dismiss} />
+              </div>
+            );
+          })}
+        </div>
+        {confirmation && (
+          <ConfirmDialog options={confirmation} onSettle={settleConfirm} />
+        )}
+      </EditorProvider>
     </UiLocaleContext>
   );
 };
@@ -664,56 +656,54 @@ const HistoryButton = ({
   );
 };
 
-/**
- * Where editor dialogs render: inside the editor's tree, so they inherit the host's Grove theme.
- */
-const PortalContainerContext = createContext<HTMLElement | null>(null);
-
 /** A modal dialog with a title and a close button, in the design system's style. */
 export const Dialog = ({
   title,
   onClose,
   children,
   size = "2xl",
+  closeOnOutsideClick = true,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   /** Maximum width of the dialog. */
   size?: ComponentProps<typeof DialogContentElement>["size"];
-}) => {
-  const container = use(PortalContainerContext);
-  return (
-    <GroveDialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <DialogPortal container={container ?? undefined}>
-        <DialogOverlay />
-        <DialogContentElement
-          size={size}
-          className="grid-cols-[minmax(0,1fr)] gap-3 p-5"
-          aria-describedby={undefined}
-          onOpenAutoFocus={(event) => {
-            // Prefer the control marked for it over the first one.
-            const preferred = (
-              event.currentTarget as HTMLElement
-            ).querySelector<HTMLElement>("[data-autofocus]");
-            if (!preferred) return;
-            event.preventDefault();
-            preferred.focus();
-          }}
-        >
-          <DialogTitle className="pr-8 text-base">{title}</DialogTitle>
-          {children}
-          <DialogCloseX />
-        </DialogContentElement>
-      </DialogPortal>
-    </GroveDialog>
-  );
-};
+  /** Whether a click outside the dialog closes it. Escape and the close button always do. */
+  closeOnOutsideClick?: boolean;
+}) => (
+  <GroveDialog
+    open
+    onOpenChange={(open) => {
+      if (!open) onClose();
+    }}
+  >
+    <DialogPortal>
+      <DialogOverlay />
+      <DialogContentElement
+        size={size}
+        className="grid-cols-[minmax(0,1fr)] gap-3 p-5"
+        aria-describedby={undefined}
+        onInteractOutside={(event) => {
+          if (!closeOnOutsideClick) event.preventDefault();
+        }}
+        onOpenAutoFocus={(event) => {
+          // Prefer the control marked for it over the first one.
+          const preferred = (
+            event.currentTarget as HTMLElement
+          ).querySelector<HTMLElement>("[data-autofocus]");
+          if (!preferred) return;
+          event.preventDefault();
+          preferred.focus();
+        }}
+      >
+        <DialogTitle className="pr-8 text-base">{title}</DialogTitle>
+        {children}
+        <DialogCloseX />
+      </DialogContentElement>
+    </DialogPortal>
+  </GroveDialog>
+);
 
 const ConfirmDialog = ({
   options,

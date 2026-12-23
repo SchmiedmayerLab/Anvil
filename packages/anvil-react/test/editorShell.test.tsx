@@ -22,6 +22,7 @@ import { useState } from "react";
 import {
   AnvilEditor,
   defaultPlugins,
+  Dialog,
   definePlugin,
   useEditor,
   type AnvilEditorProps,
@@ -95,6 +96,16 @@ const buttonIn = (dialog: HTMLElement, label: string) =>
   );
 
 const settle = () => act(() => Promise.resolve());
+/** Dialogs start listening for outside clicks, and handle them, after timers. */
+const afterTimers = () =>
+  act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+/** Clicks the dialog overlay the way a pointer does: down, up, then click. */
+const clickOverlay = () => {
+  const overlay = query(document.body, '[data-slot="dialog-overlay"]');
+  fireEvent.pointerDown(overlay);
+  fireEvent.pointerUp(overlay);
+  fireEvent.click(overlay);
+};
 
 const rename = (store: ReturnType<typeof createEditorStore>, title: string) =>
   act(() =>
@@ -371,5 +382,40 @@ describe("confirmation dialog", () => {
     fireEvent.click(buttonIn(dialog, "Close"));
     await settle();
     expect(getByRole("button", { name: /^Ask/ }).textContent).toBe("Ask false");
+  });
+
+  it("answers no on Escape and on a click outside the dialog", async () => {
+    const { getByRole, queryByRole } = setup(q, {
+      toolbar: { end: <Ask /> },
+    });
+    fireEvent.click(getByRole("button", { name: /^Ask/ }));
+    await settle();
+    fireEvent.keyDown(getByRole("dialog", { name: "Proceed?" }), {
+      key: "Escape",
+    });
+    await settle();
+    expect(queryByRole("dialog")).toBeNull();
+    expect(getByRole("button", { name: /^Ask/ }).textContent).toBe("Ask false");
+
+    fireEvent.click(getByRole("button", { name: /^Ask/ }));
+    getByRole("dialog", { name: "Proceed?" });
+    await afterTimers();
+    clickOverlay();
+    await afterTimers();
+    expect(queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps a dialog open on a click outside when asked to", async () => {
+    const onClose = vi.fn();
+    const { getByRole } = render(
+      <Dialog title="Draft" onClose={onClose} closeOnOutsideClick={false}>
+        <p>Unsaved text</p>
+      </Dialog>,
+    );
+    await afterTimers();
+    clickOverlay();
+    await afterTimers();
+    expect(getByRole("dialog", { name: "Draft" })).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
