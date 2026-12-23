@@ -647,12 +647,17 @@ describe("preview inputs", () => {
     });
     change(field, "12:59:60");
     expect(field).toHaveProperty("value", "12:59:60");
+    // Grove rolls a leap second over, so Preview leaves the branch unevaluated.
+    expect(shown("before")).toBe(false);
+    expect(shown("answered")).toBe(true);
+    change(field, "12:59:59");
     expect(shown("before")).toBe(true);
     change(field, "13:00:00");
     expect(shown("before")).toBe(false);
     change(field, "11:30:00.0");
     expect(field).toHaveProperty("value", "11:30:00.0");
-    expect(shown("whole")).toBe(false);
+    // As in Grove, a fraction compares without trailing zeros.
+    expect(shown("whole")).toBe(true);
     expect(shown("fraction")).toBe(true);
     change(field, "12:59:60.0");
     expect(field).toHaveProperty("value", "12:59:60.0");
@@ -698,7 +703,9 @@ describe("preview inputs", () => {
     const input = () =>
       getByRole("textbox", { name: "Observed date and time" });
     expect(input()).toHaveProperty("value", initial);
-    expect(shown("before")).toBe(true);
+    // Grove rolls a leap second over, so Preview leaves the branch unevaluated.
+    expect(shown("before")).toBe(false);
+    expect(shown("answered")).toBe(true);
     change(input(), "2026-07-01T01:00");
     expect(input()).toHaveProperty("value", "2026-07-01T01:00");
     expect(input().getAttribute("aria-invalid")).toBe("true");
@@ -717,7 +724,9 @@ describe("preview inputs", () => {
     expect(shown("answered")).toBe(true);
     fireEvent.click(getByRole("button", { name: "Reset answers" }));
     expect(input()).toHaveProperty("value", initial);
-    expect(shown("before")).toBe(true);
+    // Grove rolls a leap second over, so Preview leaves the branch unevaluated.
+    expect(shown("before")).toBe(false);
+    expect(shown("answered")).toBe(true);
     expect(store.text()).toBe(source);
   });
 
