@@ -23,6 +23,19 @@ import type { PreviewAnswer } from "../plugins/types";
 
 type Truth = boolean | undefined;
 
+/**
+ * The outcome of a comparison: a definite `value`, or `undefined` where Grove's outcome is
+ * unknown too. `open` marks an unknown outcome that Grove may decide where Preview cannot.
+ */
+export interface Outcome {
+  value: Truth;
+  open: boolean;
+}
+
+const definite = (value: boolean): Outcome => ({ value, open: false });
+const UNKNOWN: Outcome = { value: undefined, open: false };
+const OPEN: Outcome = { value: undefined, open: true };
+
 const temporalPatterns: ReadonlyMap<string, RegExp> = new Map([
   ["Date", FHIR_PATTERNS.date],
   ["DateTime", FHIR_PATTERNS.dateTime],
@@ -179,11 +192,13 @@ export const expectedAnswer = (
     if (answer.type === "Coding" && answer.value.code === undefined) return;
     if (answer.type === "Reference" && answer.value.reference === undefined)
       return;
-    if (
-      answer.type === "Quantity" &&
-      (!finite(answer.value.value) || answer.value.comparator !== undefined)
-    )
-      return;
+    if (answer.type === "Quantity") {
+      if (!finite(answer.value.value)) return;
+      // Grove ignores a comparator on the condition's Quantity.
+      const value = { ...answer.value };
+      delete value.comparator;
+      return { type: answer.type, value };
+    }
   }
   return answer;
 };
@@ -242,38 +257,51 @@ const compareFields = (
   type: string,
   answer: Record<string, unknown>,
   expected: Record<string, unknown>,
-): Truth => {
-  if (type === "Coding") return valuesEqual("Coding", answer, expected);
-  if (type === "Reference") return answer.reference === expected.reference;
+): Outcome => {
+  if (type === "Coding")
+    return definite(valuesEqual("Coding", answer, expected));
+  if (type === "Reference")
+    return definite(answer.reference === expected.reference);
   const comparison = quantityOrder(answer, expected);
-  return comparison === undefined ? undefined : satisfies(operator, comparison);
+  return comparison === undefined ? OPEN : (
+      definite(satisfies(operator, comparison))
+    );
 };
 
 const compareAnswer = (
   operator: EnableWhenOperator,
   answer: PreviewAnswer,
   expected: PreviewAnswer,
-): Truth => {
-  if (!validValue(answer)) return undefined;
+): Outcome => {
+  if (!validValue(answer)) return OPEN;
   if (
     numeric(answer.type) &&
     numeric(expected.type) &&
     finite(answer.value) &&
     finite(expected.value)
   )
-    return satisfies(operator, order(answer.value, expected.value));
+    return definite(satisfies(operator, order(answer.value, expected.value)));
   const a = temporal(answer.type, answer.value);
   const b = temporal(expected.type, expected.value);
   if (a && b && answer.type === expected.type) {
-    const comparison = temporalOrder(a, b);
-    return comparison === undefined ? undefined : (
-        satisfies(operator, comparison)
+    // As in Grove, a dateTime condition without a time compares with the answer's date.
+    const left =
+      answer.type === "DateTime" && "date" in b && !("date" in a) ?
+        temporal("Date", String(answer.value).slice(0, 10))
+      : a;
+    // An answer without a time against a condition with one: Grove reads it as midnight
+    // in the participant's time zone, which Preview does not know.
+    if (!left || "date" in left !== "date" in b) return OPEN;
+    // Precision that leaves the order open leaves Grove's outcome unknown too.
+    const comparison = temporalOrder(left, b);
+    return comparison === undefined ? UNKNOWN : (
+        definite(satisfies(operator, comparison))
       );
   }
-  if (answer.type !== expected.type) return false;
+  if (answer.type !== expected.type) return definite(false);
   if (isObject(answer.value) && isObject(expected.value))
     return compareFields(operator, expected.type, answer.value, expected.value);
-  return answer.value === expected.value;
+  return definite(answer.value === expected.value);
 };
 
 export const combine = (values: readonly Truth[], any: boolean): Truth => {
@@ -281,17 +309,41 @@ export const combine = (values: readonly Truth[], any: boolean): Truth => {
   return values.includes(undefined) ? undefined : !any;
 };
 
+/**
+ * How a condition's operator holds for a question's answers, as Grove's `satisfy` decides:
+ * "!=" holds when no answer equals the value, so also without an answer, and every other
+ * operator holds when one answer satisfies it.
+ */
+export const answerOutcome = (
+  operator: EnableWhenOperator,
+  expected: PreviewAnswer,
+  answers: readonly PreviewAnswer[],
+): Outcome => {
+  if (operator === "exists")
+    return definite(answers.length > 0 === expected.value);
+  // A Quantity answer without a value is no answer, as in Grove.
+  const given = answers.filter(
+    (answer) =>
+      answer.type !== "Quantity" ||
+      !isObject(answer.value) ||
+      finite(answer.value.value),
+  );
+  if (given.length === 0) return definite(operator === "!=");
+  const outcomes = given.map((answer) =>
+    compareAnswer(operator, answer, expected),
+  );
+  let result = definite(false);
+  if (outcomes.some(({ value }) => value === true)) result = definite(true);
+  else if (outcomes.some(({ open }) => open)) result = OPEN;
+  else if (outcomes.some(({ value }) => value === undefined)) result = UNKNOWN;
+  return operator === "!=" && result.value !== undefined ?
+      definite(!result.value)
+    : result;
+};
+
+/** {@link answerOutcome}, with outcomes Preview cannot tell reported as unknown. */
 export const compareAnswers = (
   operator: EnableWhenOperator,
   expected: PreviewAnswer,
   answers: readonly PreviewAnswer[],
-): Truth => {
-  if (operator === "exists") return answers.length > 0 === expected.value;
-  // As in FHIR, "!=" holds for an unanswered or disabled question, and every other operator does not.
-  if (answers.length === 0) return operator === "!=";
-  const result = combine(
-    answers.map((answer) => compareAnswer(operator, answer, expected)),
-    true,
-  );
-  return operator === "!=" && result !== undefined ? !result : result;
-};
+): Truth => answerOutcome(operator, expected, answers).value;
