@@ -157,6 +157,8 @@ With the standard validators, `std.unit.condition` warns about a condition whose
 Preview reads a contained unit value set only when the caller passes the questionnaire root.
 It does not evaluate an answer with a comparator, which Grove does not record.
 
+### Response Items
+
 `previewResponseItems(roots)` returns the FHIR R4 `QuestionnaireResponse.item` data for a partial preview using the Grove Questionnaire response nesting and answer types.
 It uses the active answer indexes recorded by `previewOccurrences`, and any answer that fails wire validation is omitted with its follow-ups.
 Enabled groups keep their positions, and each retained answer carries its own follow-ups.
