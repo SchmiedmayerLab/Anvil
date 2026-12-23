@@ -26,3 +26,7 @@ export const noticeList = (): HTMLElement =>
 /** The text of the notices that show, or "" when none does. */
 export const noticeText = (): string =>
   document.body.querySelector("[data-sonner-toaster]")?.textContent ?? "";
+
+/** Whether a Grove radio button or checkbox is checked. */
+export const isChecked = (element: Element): boolean =>
+  element.getAttribute("aria-checked") === "true";

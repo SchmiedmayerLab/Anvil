@@ -29,7 +29,7 @@ import {
   type SidePanelDefinition,
   useValidation,
 } from "../src";
-import { at } from "./helpers";
+import { at, isChecked } from "./helpers";
 
 afterEach(cleanup);
 
@@ -595,17 +595,17 @@ describe("JSON and preview sessions", () => {
     const rested = screen.getByRole<HTMLInputElement>("checkbox", {
       name: "Rested",
     });
-    expect(calm.checked).toBe(false);
+    expect(isChecked(calm)).toBe(false);
     expect(other.value).toBe("Calm");
     fireEvent.click(rested);
-    expect(rested.checked).toBe(true);
-    expect(calm.checked).toBe(false);
+    expect(isChecked(rested)).toBe(true);
+    expect(isChecked(calm)).toBe(false);
     expect(other.value).toBe("Calm");
     fireEvent.click(calm);
-    expect(calm.checked).toBe(true);
+    expect(isChecked(calm)).toBe(true);
     expect(other.value).toBe("Calm");
     fireEvent.click(calm);
-    expect(calm.checked).toBe(false);
+    expect(isChecked(calm)).toBe(false);
     expect(other.value).toBe("Calm");
     fireEvent.click(calm);
     act(() =>
@@ -613,7 +613,7 @@ describe("JSON and preview sessions", () => {
         item.answerOption?.pop();
       }),
     );
-    expect(rested.checked).toBe(true);
+    expect(isChecked(rested)).toBe(true);
     expect(other.value).toBe("Calm");
     expect(screen.getByLabelText("Notes")).toBeTruthy();
     fireEvent.change(other, { target: { value: "" } });

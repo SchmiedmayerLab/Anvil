@@ -37,7 +37,7 @@ import {
 } from "../src";
 import { defined } from "../src/assert";
 import { uiText } from "../src/ui/locale";
-import { at, query } from "./helpers";
+import { at, isChecked, query } from "./helpers";
 
 afterEach(cleanup);
 
@@ -200,14 +200,14 @@ const itemControl = (code: string) => ({
 });
 
 const labels = (container: HTMLElement) =>
-  [...container.querySelectorAll(".anvil-pv-option span")].map(
+  [...container.querySelectorAll("[data-slot=side-label] > div")].map(
     (s) => s.textContent,
   );
 
 const checked = (container: HTMLElement) =>
-  [
-    ...container.querySelectorAll<HTMLInputElement>(".anvil-pv-option input"),
-  ].map((i) => i.checked);
+  [...container.querySelectorAll("[role=radio], [role=checkbox]")].map(
+    isChecked,
+  );
 
 describe("preview layout", () => {
   it("renders groups, display items, required markers and child questions", () => {
@@ -305,9 +305,7 @@ describe("preview layout", () => {
     fireEvent.click(
       within(root()).getByRole("button", { name: "Reset answers" }),
     );
-    expect(
-      within(item("a")).getByLabelText<HTMLInputElement>("No").checked,
-    ).toBe(true);
+    expect(isChecked(within(item("a")).getByLabelText("No"))).toBe(true);
     expect(item("b").className).toContain("anvil-pv-disabled");
 
     fireEvent.click(toggle);
@@ -453,9 +451,12 @@ describe("preview choice controls", () => {
       "5",
       "Option 5",
     ]);
-    expect(query(item("c"), ".anvil-pv-options").getAttribute("role")).toBe(
-      "radiogroup",
-    );
+    expect(
+      query(
+        item("c"),
+        "[data-slot=radio-group], [data-slot=checkbox-group]",
+      ).getAttribute("role"),
+    ).toBe("radiogroup");
     fireEvent.click(within(item("c")).getByLabelText("Red"));
     expect(shown("red")).toBe(true);
     fireEvent.click(within(item("c")).getByLabelText("5"));
@@ -472,9 +473,12 @@ describe("preview choice controls", () => {
         answerOption: [{ valueString: "x" }, { valueString: "y" }],
       },
     ]);
-    expect(query(item("c"), ".anvil-pv-options").getAttribute("role")).toBe(
-      "group",
-    );
+    expect(
+      query(
+        item("c"),
+        "[data-slot=radio-group], [data-slot=checkbox-group]",
+      ).getAttribute("role"),
+    ).toBe("group");
     fireEvent.click(within(item("c")).getByLabelText("x"));
     fireEvent.click(within(item("c")).getByLabelText("y"));
     expect(checked(item("c"))).toEqual([true, true]);
@@ -537,7 +541,8 @@ describe("preview choice controls", () => {
         answerOption: [{ valueString: "a" }, { valueString: "b" }],
       },
     ]);
-    const other = (linkId: string) => input(linkId, ".anvil-pv-other");
+    const other = (linkId: string) =>
+      input(linkId, '[aria-labelledby$="-other-label"]');
     expect(other("o").value).toBe("");
     fireEvent.click(within(item("o")).getByLabelText("a"));
     change(other("o"), "c");
@@ -573,8 +578,11 @@ describe("preview choice controls", () => {
       ],
       { standard: true },
     );
-    const options = query(item("c"), ".anvil-pv-options");
-    expect(options.className).toContain("anvil-pv-horizontal");
+    const options = query(
+      item("c"),
+      "[data-slot=radio-group], [data-slot=checkbox-group]",
+    );
+    expect(options.className).toContain("flex-wrap");
     expect(options.getAttribute("role")).toBe("group");
     fireEvent.click(within(item("c")).getByLabelText("x"));
     expect(checked(item("c"))).toEqual([true, false]);
@@ -600,16 +608,16 @@ describe("preview choice controls", () => {
       "x",
       "y",
     ]);
-    change(input("c", ".anvil-pv-other"), "z");
+    change(input("c", '[aria-labelledby$="-other-label"]'), "z");
     // A single-answer item keeps one answer, so the option replaces the free text.
     change(select, "1");
     expect(select.value).toBe("1");
-    expect(input("c", ".anvil-pv-other").value).toBe("");
-    change(input("c", ".anvil-pv-other"), "w");
+    expect(input("c", '[aria-labelledby$="-other-label"]').value).toBe("");
+    change(input("c", '[aria-labelledby$="-other-label"]'), "w");
     expect(select.value).toBe("");
     change(select, "");
     expect(select.value).toBe("");
-    expect(input("c", ".anvil-pv-other").value).toBe("w");
+    expect(input("c", '[aria-labelledby$="-other-label"]').value).toBe("w");
   });
 
   it("picks several answers from a multi-select drop-down", () => {
@@ -1233,11 +1241,20 @@ describe("preview inputs", () => {
       within(item("b")).queryByRole("button", { name: "Clear" }),
     ).toBeNull();
     fireEvent.click(radio("Yes"));
-    expect([radio("Yes").checked, radio("No").checked]).toEqual([true, false]);
+    expect([isChecked(radio("Yes")), isChecked(radio("No"))]).toEqual([
+      true,
+      false,
+    ]);
     fireEvent.click(radio("No"));
-    expect([radio("Yes").checked, radio("No").checked]).toEqual([false, true]);
+    expect([isChecked(radio("Yes")), isChecked(radio("No"))]).toEqual([
+      false,
+      true,
+    ]);
     fireEvent.click(within(item("b")).getByRole("button", { name: "Clear" }));
-    expect([radio("Yes").checked, radio("No").checked]).toEqual([false, false]);
+    expect([isChecked(radio("Yes")), isChecked(radio("No"))]).toEqual([
+      false,
+      false,
+    ]);
   });
 
   it("adds, edits and removes answers of a repeating question", () => {
@@ -1401,9 +1418,9 @@ describe("preview inputs", () => {
       name: "Nein",
     });
     fireEvent.click(no);
-    expect(yes.name).not.toBe(no.name);
-    expect(yes.checked).toBe(true);
-    expect(no.checked).toBe(true);
+    expect(first).not.toBe(second);
+    expect(isChecked(yes)).toBe(true);
+    expect(isChecked(no)).toBe(true);
     change(view.getByRole("spinbutton", { name: "Gewicht Antwort 1" }), "73");
     expect(
       view.getByRole("spinbutton", { name: "Gewicht Antwort 2" }),
@@ -1625,22 +1642,22 @@ it("selects and clears only the option with the same Coding system and code", ()
   const plain = getByLabelText("Red without system") as HTMLInputElement;
   fireEvent.click(plain);
   expect([
-    coded.checked,
-    plain.checked,
+    isChecked(coded),
+    isChecked(plain),
     shown("coded"),
     shown("plain"),
   ]).toEqual([false, true, false, true]);
   fireEvent.click(coded);
   expect([
-    coded.checked,
-    plain.checked,
+    isChecked(coded),
+    isChecked(plain),
     shown("coded"),
     shown("plain"),
   ]).toEqual([true, true, true, true]);
   fireEvent.click(plain);
   expect([
-    coded.checked,
-    plain.checked,
+    isChecked(coded),
+    isChecked(plain),
     shown("coded"),
     shown("plain"),
   ]).toEqual([true, false, true, false]);

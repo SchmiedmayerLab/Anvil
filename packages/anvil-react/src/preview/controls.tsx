@@ -22,7 +22,12 @@ import {
   valuesEqual,
   valueSetCodings,
 } from "@schmiedmayerlab/anvil-core";
-import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
+import { Button } from "@schmiedmayerlab/grove-design-system/components/Button";
+import { CheckboxGroup } from "@schmiedmayerlab/grove-design-system/components/CheckboxGroup";
+import { Input } from "@schmiedmayerlab/grove-design-system/components/Input";
+import { NativeSelect } from "@schmiedmayerlab/grove-design-system/components/NativeSelect";
+import { RadioGroup } from "@schmiedmayerlab/grove-design-system/components/RadioGroup";
+import { Textarea } from "@schmiedmayerlab/grove-design-system/components/Textarea";
 import { X } from "lucide-react";
 import { createContext, use } from "react";
 import { type PreviewItemProps } from "../plugins/types";
@@ -32,6 +37,9 @@ import { previewText } from "./language";
 import { QuantityInput } from "./QuantityInput";
 
 export type { OptionEntry } from "./Autocomplete";
+
+/** Inputs for numbers, dates and units, which need less than the full width. */
+const narrow = "max-w-55";
 
 export const PreviewLabelContext = createContext<string | undefined>(undefined);
 /** Whether the control in context answers a required question; only the first row of a repeat is. */
@@ -170,9 +178,8 @@ export const ChoiceControl = ({
       );
     } else {
       control = (
-        <select
+        <NativeSelect
           id={inputId}
-          className="anvil-pv-input"
           aria-required={required}
           disabled={disabled}
           multiple={multiple}
@@ -204,36 +211,47 @@ export const ChoiceControl = ({
               {entry.label}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       );
     }
   } else {
     const kind = effective === "checkbox" || multiple ? "checkbox" : "radio";
-    control = (
-      <div
-        className={cn(
-          "anvil-pv-options",
-          orientation === "horizontal" && "anvil-pv-horizontal",
-        )}
-        role={kind === "radio" ? "radiogroup" : "group"}
-        id={inputId}
-        aria-labelledby={labelledBy}
-        aria-required={kind === "radio" ? required : undefined}
-      >
-        {entries.map((entry) => (
-          <label key={entry.key} className="anvil-pv-option">
-            <input
-              type={kind}
-              name={inputId}
-              disabled={disabled}
-              checked={isSelected(entry)}
-              onChange={(event) => toggle(entry, event.target.checked)}
-            />
-            <span>{entry.label}</span>
-          </label>
-        ))}
-      </div>
-    );
+    const direction = orientation === "horizontal" ? "row" : "column";
+    const options = entries.map((entry) => ({
+      value: entry.key,
+      label: entry.label,
+      disabled,
+    }));
+    control =
+      kind === "radio" ?
+        <RadioGroup
+          id={inputId}
+          name={inputId}
+          direction={direction}
+          aria-labelledby={labelledBy}
+          aria-required={required}
+          disabled={disabled}
+          options={options}
+          value={entries.find(isSelected)?.key ?? ""}
+          onChange={(key) => {
+            const entry = entries.find((x) => x.key === key);
+            if (entry) toggle(entry, true);
+          }}
+        />
+      : <CheckboxGroup
+          id={inputId}
+          direction={direction}
+          aria-labelledby={labelledBy}
+          options={options}
+          value={entries.filter(isSelected).map((entry) => entry.key)}
+          onChange={(keys) => {
+            // One box changes at a time; toggling it keeps the order of the other answers.
+            const entry = entries.find(
+              (x) => keys.includes(x.key) !== isSelected(x),
+            );
+            if (entry) toggle(entry, keys.includes(entry.key));
+          }}
+        />;
   }
 
   return (
@@ -245,8 +263,8 @@ export const ChoiceControl = ({
         </span>
       )}
       {openChoice && (
-        <input
-          className="anvil-pv-input anvil-pv-other"
+        <Input
+          className="mt-1"
           aria-labelledby={
             labelledBy ?
               `${labelledBy} ${inputId}-other-label`
@@ -292,12 +310,11 @@ const TemporalInput = ({
   const hintId = inputId + "-format";
   return (
     <div>
-      <input
+      <Input
         id={inputId}
         aria-labelledby={labelledBy}
         aria-required={required}
         disabled={disabled}
-        className="anvil-pv-input"
         type="text"
         dir="ltr"
         spellCheck={false}
@@ -348,9 +365,9 @@ const SingleInput = ({
     case "decimal": {
       const type = item.type === "integer" ? "Integer" : "Decimal";
       return (
-        <input
+        <Input
           {...field}
-          className="anvil-pv-input anvil-pv-narrow"
+          className={narrow}
           type="number"
           step={item.type === "integer" ? 1 : "any"}
           value={typeof v === "number" ? v : ""}
@@ -366,9 +383,9 @@ const SingleInput = ({
     }
     case "date":
       return (
-        <input
+        <Input
           {...field}
-          className="anvil-pv-input anvil-pv-narrow"
+          className={narrow}
           type="date"
           value={typeof v === "string" ? v : ""}
           onChange={(event) => text("Date")(event.target.value)}
@@ -389,9 +406,8 @@ const SingleInput = ({
     }
     case "text":
       return (
-        <textarea
+        <Textarea
           {...field}
-          className="anvil-pv-input"
           rows={3}
           maxLength={item.maxLength}
           value={typeof v === "string" ? v : ""}
@@ -400,9 +416,8 @@ const SingleInput = ({
       );
     case "url":
       return (
-        <input
+        <Input
           {...field}
-          className="anvil-pv-input"
           type="url"
           value={typeof v === "string" ? v : ""}
           onChange={(event) => text("Uri")(event.target.value)}
@@ -410,9 +425,8 @@ const SingleInput = ({
       );
     case "reference":
       return (
-        <input
+        <Input
           {...field}
-          className="anvil-pv-input"
           placeholder="ResourceType/id"
           value={(v as { reference?: string } | undefined)?.reference ?? ""}
           onChange={(event) =>
@@ -426,9 +440,8 @@ const SingleInput = ({
       );
     case "attachment":
       return (
-        <input
+        <Input
           {...field}
-          className="anvil-pv-input"
           type="file"
           onChange={(event) => {
             const file = event.target.files?.[0];
@@ -463,9 +476,8 @@ const SingleInput = ({
       );
     default:
       return (
-        <input
+        <Input
           {...field}
-          className="anvil-pv-input"
           maxLength={item.maxLength}
           value={typeof v === "string" ? v : ""}
           onChange={(event) => text("String")(event.target.value)}
@@ -485,35 +497,32 @@ export const BooleanControl = ({
   const labelledBy = use(PreviewLabelContext);
   const value = answers[0]?.value;
   return (
-    <div
-      className="anvil-pv-options anvil-pv-horizontal"
-      role="radiogroup"
-      id={inputId}
-      aria-labelledby={labelledBy}
-      aria-required={useRequired()}
-    >
-      {[true, false].map((b) => (
-        <label key={String(b)} className="anvil-pv-option">
-          <input
-            type="radio"
-            name={inputId}
-            disabled={disabled}
-            checked={value === b}
-            onChange={() => setAnswers([{ type: "Boolean", value: b }])}
-          />
-          <span lang={uiLocale}>{t(b ? "yes" : "no")}</span>
-        </label>
-      ))}
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <RadioGroup
+        id={inputId}
+        name={inputId}
+        direction="row"
+        aria-labelledby={labelledBy}
+        aria-required={useRequired()}
+        disabled={disabled}
+        options={[true, false].map((b) => ({
+          value: String(b),
+          label: <span lang={uiLocale}>{t(b ? "yes" : "no")}</span>,
+        }))}
+        value={typeof value === "boolean" ? String(value) : ""}
+        onChange={(v) => setAnswers([{ type: "Boolean", value: v === "true" }])}
+      />
       {value !== undefined && (
-        <button
-          type="button"
-          className="anvil-pv-clear"
+        <Button
+          variant="ghost"
+          size="xs"
+          className="text-muted-foreground"
           lang={uiLocale}
           onClick={() => setAnswers([])}
           disabled={disabled}
         >
           {t("clear")}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -595,9 +604,10 @@ export const DefaultControl = (props: PreviewItemProps) => {
               </PreviewRequiredContext>
             </PreviewLabelContext>
             {answer && (
-              <button
-                type="button"
-                className="anvil-pv-clear"
+              <Button
+                variant="ghost"
+                size="xs"
+                className="text-muted-foreground"
                 lang={uiLocale}
                 aria-labelledby={`${removeLabelId} ${labelledBy}`}
                 disabled={disabled}
@@ -607,7 +617,7 @@ export const DefaultControl = (props: PreviewItemProps) => {
                   {t("removeAnswer")}
                 </span>
                 <X size={14} aria-hidden="true" />
-              </button>
+              </Button>
             )}
           </div>
         );

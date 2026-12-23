@@ -685,9 +685,7 @@ describe("standard previews", () => {
       ),
     ).toEqual(["Help text", "Fly-over text", "Legal text"]);
     expect(within(item("plain")).getByText("Plain text")).toBeTruthy();
-    expect(item("boxes").querySelectorAll("input[type=checkbox]")).toHaveLength(
-      2,
-    );
-    expect(item("odd").querySelectorAll("input[type=radio]")).toHaveLength(1);
+    expect(item("boxes").querySelectorAll("[role=checkbox]")).toHaveLength(2);
+    expect(item("odd").querySelectorAll("[role=radio]")).toHaveLength(1);
   });
 });

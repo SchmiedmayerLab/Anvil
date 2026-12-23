@@ -29,6 +29,7 @@ import {
   valuesEqual,
   walkItems,
 } from "@schmiedmayerlab/anvil-core";
+import { NativeSelect } from "@schmiedmayerlab/grove-design-system/components/NativeSelect";
 import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import { Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
@@ -471,7 +472,8 @@ export const Preview = ({
         {(languages.length > 0 || selected) && (
           <label className="anvil-pv-language">
             {t("language")}
-            <select
+            <NativeSelect
+              className="h-8 w-auto max-w-full px-2"
               value={selected}
               onChange={(event) =>
                 store.setLanguage(event.target.value || null)
@@ -493,7 +495,7 @@ export const Preview = ({
                   {languageName(tag, uiLocale)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
         )}
         <Checkbox
