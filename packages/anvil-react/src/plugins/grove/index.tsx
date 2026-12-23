@@ -14,6 +14,7 @@ import {
   type ItemData,
   type QuestionnaireItem,
   type RootData,
+  UCUM_SYSTEM,
   UNIT_URL,
   UNIT_VALUE_SET_URL,
   unitChoiceIndex,
@@ -28,6 +29,7 @@ import {
   isObject,
   removeExtension,
   setExtensionValue,
+  validateGroveQuestionnaire,
   valuesEqual,
 } from "@schmiedmayerlab/anvil-core";
 import { useId, useState } from "react";
@@ -80,8 +82,11 @@ const sameCoding = (a: unknown, b: unknown) => valuesEqual("Coding", a, b);
 const quantityCoding = (
   quantity: NonNullable<CatalogEntry["quantity"]>,
 ): Coding => {
-  // The guide's authoring display wins; otherwise the Observation unit labels the Coding.
-  const display = quantity.authoringDisplay ?? quantity.unit;
+  // The guide's authoring display wins. A UCUM Coding otherwise displays its code, the one
+  // display UCUM publishes; another system's Coding takes the Observation unit.
+  const display =
+    quantity.authoringDisplay ??
+    (quantity.system === UCUM_SYSTEM ? quantity.code : quantity.unit);
   return {
     system: quantity.system,
     code: quantity.code,
@@ -524,6 +529,16 @@ export const createGroveQuestionnairePlugin = (
         component: ExtractionFields,
       },
     ],
+    validators: [
+      (context) =>
+        hasProfile(context.questionnaire) ?
+          validateGroveQuestionnaire(context)
+        : [],
+    ],
+    // qg-reference-1: Grove does not accept Reference questions.
+    refusesItemType: (type, document) =>
+      type === "reference" && hasProfile(document.root),
+
     // One template per measurement that the extraction inspector can author.
     itemTemplates: data.measurements.flatMap((entry) => {
       const components = entry.components.filter(

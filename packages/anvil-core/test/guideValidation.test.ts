@@ -1,0 +1,179 @@
+//
+// This source file is part of the Anvil open-source project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
+//
+// SPDX-License-Identifier: MIT
+//
+
+import {
+  buildValidationContext,
+  type Questionnaire,
+  validateGroveQuestionnaire,
+} from "../src";
+import { guideJSON } from "./guide/files";
+
+interface Mutation {
+  op: "add" | "copy" | "remove" | "replace";
+  path: string;
+  from?: string;
+  value?: unknown;
+}
+
+interface InvalidCase {
+  id: string;
+  base: string;
+  expectedRule: string;
+  mutation: Mutation | Mutation[];
+}
+
+const VALIDATOR = "questionnaire/fixtures/validator";
+const { valid, invalid } = guideJSON(`${VALIDATOR}/cases.json`) as {
+  valid: string[];
+  invalid: InvalidCase[];
+};
+const { temporalBoundCases } = guideJSON(
+  "questionnaire/fixtures/pairs/cases.json",
+) as {
+  temporalBoundCases: Array<{
+    id: string;
+    itemType: string;
+    minimum: Record<string, unknown>;
+    maximum: Record<string, unknown>;
+    expectedValid: boolean;
+  }>;
+};
+
+const isQuestionnaire = (path: string) =>
+  (guideJSON(`${VALIDATOR}/${path}`) as { resourceType?: string })
+    .resourceType === "Questionnaire";
+
+const rules = (questionnaire: unknown) =>
+  validateGroveQuestionnaire(
+    buildValidationContext(questionnaire as Questionnaire),
+  ).map(({ code }) => code);
+
+/** Applies an RFC 6902 operation, as the guide's cases use them. */
+const apply = (document: unknown, { op, path, from, value }: Mutation) => {
+  const steps = (pointer: string) =>
+    pointer
+      .split("/")
+      .slice(1)
+      .map((step) => step.replaceAll("~1", "/").replaceAll("~0", "~"));
+  const resolve = (pointer: string) => {
+    const keys = steps(pointer);
+    const last = keys.pop() ?? "";
+    const parent = keys.reduce<unknown>(
+      (node, key) => (node as Record<string, unknown>)[key],
+      document,
+    ) as Record<string, unknown> | unknown[];
+    return { parent, last };
+  };
+  const read = (pointer: string) => {
+    const { parent, last } = resolve(pointer);
+    return structuredClone((parent as Record<string, unknown>)[last]);
+  };
+  const { parent, last } = resolve(path);
+  const inserted = op === "copy" ? read(from ?? "") : value;
+  if (Array.isArray(parent)) {
+    const index = last === "-" ? parent.length : Number(last);
+    if (op === "remove") parent.splice(index, 1);
+    else if (op === "replace") parent[index] = inserted;
+    else parent.splice(index, 0, inserted);
+  } else if (op === "remove") Reflect.deleteProperty(parent, last);
+  else parent[last] = inserted;
+};
+
+describe("grove-fhir validator cases", () => {
+  const questionnaires = valid.filter(isQuestionnaire);
+
+  it("reads the cases from the pinned release", () => {
+    expect(questionnaires.length).toBeGreaterThan(0);
+  });
+
+  it.each(questionnaires)("accepts %s", (path) => {
+    expect(rules(guideJSON(`${VALIDATOR}/${path}`))).toEqual([]);
+  });
+
+  it.each(invalid.filter(({ base }) => isQuestionnaire(base)))(
+    "reports $expectedRule for $id",
+    ({ base, mutation, expectedRule }) => {
+      const document = guideJSON(`${VALIDATOR}/${base}`);
+      for (const step of Array.isArray(mutation) ? mutation : [mutation])
+        apply(document, step);
+      expect(rules(document)).toContain(expectedRule);
+    },
+  );
+});
+
+// Rules the guide's validator checks but no case of the release exercises.
+const localCases: InvalidCase[] = [
+  {
+    id: "questionnaire-subject-type",
+    base: "valid/questionnaire.json",
+    expectedRule: "qg-subject-type",
+    mutation: { op: "replace", path: "/subjectType", value: ["Group"] },
+  },
+  {
+    id: "questionnaire-target-constraint-key-duplicate",
+    base: "valid/questionnaire-expressions.json",
+    expectedRule: "qg-target-constraint-key",
+    mutation: { op: "copy", from: "/extension/2", path: "/extension/-" },
+  },
+  {
+    id: "questionnaire-quantity-bound-unit",
+    base: "valid/questionnaire-typed-constraints.json",
+    expectedRule: "qg-quantity-bound-unit",
+    mutation: {
+      op: "replace",
+      path: "/item/1/extension/1/valueQuantity/system",
+      value: "urn:example:units",
+    },
+  },
+];
+
+describe("local validator cases", () => {
+  it.each(localCases)(
+    "reports $expectedRule for $id",
+    ({ base, mutation, expectedRule }) => {
+      const document = guideJSON(`${VALIDATOR}/${base}`);
+      for (const step of Array.isArray(mutation) ? mutation : [mutation])
+        apply(document, step);
+      expect(rules(document)).toContain(expectedRule);
+    },
+  );
+});
+
+describe("grove-fhir temporal bound cases", () => {
+  const [base] = valid.filter(isQuestionnaire);
+
+  it.each(temporalBoundCases)(
+    "$id",
+    ({ itemType, minimum, maximum, expectedValid }) => {
+      const document = guideJSON(
+        `${VALIDATOR}/${String(base)}`,
+      ) as Questionnaire;
+      const value = (bound: Record<string, unknown>) => Object.entries(bound);
+      document.item = [
+        {
+          linkId: "bounded",
+          type: itemType as "date",
+          text: "Bounded",
+          extension: [
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/minValue",
+              ...Object.fromEntries(value(minimum)),
+            },
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/maxValue",
+              ...Object.fromEntries(value(maximum)),
+            },
+          ],
+        },
+      ];
+      expect(rules(document).includes("qg-value-bounds-order")).toBe(
+        !expectedValid,
+      );
+    },
+  );
+});

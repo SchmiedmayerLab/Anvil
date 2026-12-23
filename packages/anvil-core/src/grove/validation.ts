@@ -1,0 +1,592 @@
+//
+// This source file is part of the Anvil open-source project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
+//
+// SPDX-License-Identifier: MIT
+//
+
+import type { EnableWhenOperator } from "../fhir/types";
+import { isObject } from "../json";
+import { answerOutcome } from "../preview/comparison";
+import type {
+  ValidationContext,
+  ValidationIssue,
+  Validator,
+} from "../validation/types";
+
+/**
+ * The static rules of the Grove Questionnaire profile, with the keys of its invariants
+ * (`qg-*`), as the guide's reference validator `Scripts/validate-questionnaire.py` checks them.
+ * Item linkIds and enableWhen questions are left to the core rules, which check them for every
+ * Questionnaire. Numbers are read from JSON numbers only; a numeric string is not valid FHIR, and
+ * the core structure rules report it.
+ */
+
+const SD = "http://hl7.org/fhir/StructureDefinition";
+const SDC = "http://hl7.org/fhir/uv/sdc/StructureDefinition";
+const URLS = {
+  versionAlgorithm: `${SD}/artifact-versionAlgorithm`,
+  variable: `${SD}/variable`,
+  targetConstraint: `${SD}/targetConstraint`,
+  enableExpression: `${SDC}/sdc-questionnaire-enableWhenExpression`,
+  initialExpression: `${SDC}/sdc-questionnaire-initialExpression`,
+  calculatedExpression: `${SDC}/sdc-questionnaire-calculatedExpression`,
+  minLength: `${SD}/minLength`,
+  minValue: `${SD}/minValue`,
+  maxValue: `${SD}/maxValue`,
+  minQuantity: `${SDC}/sdc-questionnaire-minQuantity`,
+  maxQuantity: `${SDC}/sdc-questionnaire-maxQuantity`,
+  maxDecimalPlaces: `${SD}/maxDecimalPlaces`,
+  unit: `${SD}/questionnaire-unit`,
+  unitOption: `${SD}/questionnaire-unitOption`,
+  unitValueSet: `${SD}/questionnaire-unitValueSet`,
+  minOccurs: `${SD}/questionnaire-minOccurs`,
+  maxOccurs: `${SD}/questionnaire-maxOccurs`,
+  mimeType: `${SD}/mimeType`,
+  maxSize: `${SD}/maxSize`,
+  styleSensitive: `${SD}/rendering-styleSensitive`,
+  translation: `${SD}/translation`,
+};
+const UCUM = "http://unitsofmeasure.org";
+const EXPRESSION_URLS = new Set([
+  URLS.variable,
+  URLS.enableExpression,
+  URLS.initialExpression,
+  URLS.calculatedExpression,
+]);
+const RESERVED_VARIABLES = new Set([
+  "context",
+  "definition",
+  "loinc",
+  "qitem",
+  "questionnaire",
+  "resource",
+  "rootResource",
+  "sct",
+  "target",
+  "ucum",
+]);
+const NUMBER = /^(?:0|[1-9]\d*)$/;
+const IDENTIFIER = /^[\dA-Za-z-]+$/;
+
+/** Whether a version is a Semantic Versioning 2.0.0 version. */
+const isSemanticVersion = (version: string): boolean => {
+  const [release = "", build, ...rest] = version.split("+");
+  const dash = release.indexOf("-");
+  const core = (dash < 0 ? release : release.slice(0, dash)).split(".");
+  const prerelease = dash < 0 ? [] : release.slice(dash + 1).split(".");
+  return (
+    rest.length === 0 &&
+    core.length === 3 &&
+    core.every((part) => NUMBER.test(part)) &&
+    prerelease.every(
+      (part) =>
+        IDENTIFIER.test(part) && (!/^\d+$/.test(part) || NUMBER.test(part)),
+    ) &&
+    (build === undefined ||
+      build.split(".").every((part) => IDENTIFIER.test(part)))
+  );
+};
+
+/** One absolute HTTP(S) URL with an authority and without a version separator or fragment. */
+const isCanonical = (url: string): boolean => {
+  const scheme = /^https?:\/\//.exec(url)?.[0];
+  if (!scheme) return false;
+  const rest = url.slice(scheme.length);
+  // Python's whitespace class, which the guide's validator uses, also covers U+001C to U+001F.
+  const forbidden = (code: number) => code >= 0x1c && code <= 0x1f;
+  return (
+    /^[^/?]/.test(rest) &&
+    !/[\s#|]/.test(rest) &&
+    !Array.from({ length: rest.length }, (_, index) =>
+      rest.charCodeAt(index),
+    ).some(forbidden)
+  );
+};
+
+const BOUND_TYPES: Record<string, string> = {
+  integer: "Integer",
+  decimal: "Decimal",
+  date: "Date",
+  dateTime: "DateTime",
+  time: "Time",
+};
+
+type Element = Record<string, unknown>;
+
+const extensionsOf = (element: Element, url: string): Element[] =>
+  (Array.isArray(element.extension) ? element.extension : []).filter(
+    (extension): extension is Element =>
+      isObject(extension) && extension.url === url,
+  );
+
+/** The one `value[x]` of an extension, as its type suffix and value. */
+const valueOf = (
+  extension: Element | undefined,
+): [type: string, value: unknown] | undefined => {
+  if (!extension) return undefined;
+  const values = Object.entries(extension).filter(
+    ([key]) => key.startsWith("value") && key !== "valueSet",
+  );
+  const [entry] = values;
+  return values.length === 1 && entry ?
+      [entry[0].slice("value".length), entry[1]]
+    : undefined;
+};
+
+const firstValue = (element: Element, url: string) =>
+  valueOf(extensionsOf(element, url)[0]);
+
+const nonBlank = (value: unknown): value is string =>
+  typeof value === "string" && value.trim() !== "";
+
+const nonEmpty = (value: unknown): value is string =>
+  typeof value === "string" && value !== "";
+
+const isFHIRPath = (value: unknown, requireName = false): boolean =>
+  isObject(value) &&
+  value.language === "text/fhirpath" &&
+  nonBlank(value.expression) &&
+  (!requireName || nonBlank(value.name));
+
+const isInteger = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value);
+
+/** A Quantity with a finite value and a non-empty system and code. */
+const codedQuantity = (value: unknown) =>
+  (
+    isObject(value) &&
+    typeof value.value === "number" &&
+    Number.isFinite(value.value) &&
+    nonEmpty(value.system) &&
+    nonEmpty(value.code)
+  ) ?
+    { value: value.value, system: value.system, code: value.code }
+  : undefined;
+
+/** Whether `minimum` is at most `maximum` as the guide compares values of type `type`. */
+const ordered = (type: string, minimum: unknown, maximum: unknown): boolean => {
+  if (type === "Date" || type === "DateTime" || type === "Time") {
+    const operator: EnableWhenOperator = "<=";
+    return (
+      answerOutcome(operator, { type, value: maximum }, [
+        { type, value: minimum },
+      ]).value === true
+    );
+  }
+  if (
+    typeof minimum === "number" &&
+    typeof maximum === "number" &&
+    Number.isFinite(minimum) &&
+    Number.isFinite(maximum)
+  )
+    return minimum <= maximum;
+  const low = codedQuantity(minimum);
+  const high = codedQuantity(maximum);
+  return (
+    !!low &&
+    !!high &&
+    (type !== "Quantity" || low.system === UCUM) &&
+    low.system === high.system &&
+    low.code === high.code &&
+    low.value <= high.value
+  );
+};
+
+/** Every element of a resource that carries a translation, depth first. */
+const translatedElements = (node: unknown): Element[] => {
+  if (Array.isArray(node)) return node.flatMap(translatedElements);
+  if (!isObject(node)) return [];
+  return [
+    ...(extensionsOf(node, URLS.translation).length > 0 ? [node] : []),
+    ...Object.values(node).flatMap(translatedElements),
+  ];
+};
+
+const translationLanguages = (element: Element): string[] =>
+  extensionsOf(element, URLS.translation).flatMap((translation) =>
+    (Array.isArray(translation.extension) ? translation.extension : [])
+      .filter((part): part is Element => isObject(part) && part.url === "lang")
+      .flatMap((part) =>
+        typeof part.valueCode === "string" ? [part.valueCode] : [],
+      ),
+  );
+
+/** Records an issue with `code` at `path`, or at the element being checked. */
+type Report = (code: string, message: string, path?: string) => void;
+
+const checkRoot = (root: Element, report: Report) => {
+  if (typeof root.url !== "string" || !isCanonical(root.url))
+    report(
+      "qg-canonical-1",
+      "Use one absolute HTTP(S) canonical URL without a version separator or fragment.",
+      "Questionnaire.url",
+    );
+  if (typeof root.version !== "string" || !isSemanticVersion(root.version))
+    report(
+      "qg-version-1",
+      "The version must be a Semantic Versioning 2.0.0 version.",
+      "Questionnaire.version",
+    );
+  const language = root.language;
+  if (!nonEmpty(language))
+    report(
+      "qg-language-required",
+      "The questionnaire must state the base language of its texts.",
+      "Questionnaire.language",
+    );
+  for (const element of translatedElements(root)) {
+    const languages = translationLanguages(element).map((tag) =>
+      tag.toLowerCase(),
+    );
+    if (
+      new Set(languages).size !== languages.length ||
+      (typeof language === "string" &&
+        languages.includes(language.toLowerCase()))
+    )
+      report(
+        "qg-translation-1",
+        "A translation repeats the base language or another translation of the same text.",
+      );
+  }
+  if (
+    !Array.isArray(root.subjectType) ||
+    root.subjectType.length !== 1 ||
+    root.subjectType[0] !== "Patient"
+  )
+    report(
+      "qg-subject-type",
+      "The subject type must be exactly Patient.",
+      "Questionnaire.subjectType",
+    );
+  const algorithms = extensionsOf(root, URLS.versionAlgorithm);
+  const [type, coding] =
+    (algorithms.length === 1 ? valueOf(algorithms[0]) : undefined) ?? [];
+  if (
+    type !== "Coding" ||
+    !isObject(coding) ||
+    coding.system !== "http://hl7.org/fhir/version-algorithm" ||
+    coding.code !== "semver"
+  )
+    report(
+      "qg-version-algorithm-1",
+      "Declare Semantic Versioning as the one version algorithm.",
+      "Questionnaire.extension",
+    );
+  if (extensionsOf(root, URLS.styleSensitive).length > 0)
+    report(
+      "qg-style-sensitive-1",
+      "Grove does not accept presentation-sensitive questionnaires.",
+      "Questionnaire.extension",
+    );
+};
+
+const checkVariable = (
+  value: unknown,
+  at: string,
+  names: Set<string>,
+  report: Report,
+) => {
+  if (!isObject(value) || !nonEmpty(value.name)) return;
+  const name = value.name;
+  if (!/^[A-Za-z]\w*$/.test(name) || RESERVED_VARIABLES.has(name))
+    report(
+      "qg-variable-name-reserved",
+      `The variable name ${name} is invalid or reserved.`,
+      `${at}.valueExpression.name`,
+    );
+  if (names.has(name))
+    report(
+      "qg-variable-name-duplicate",
+      `The variable name ${name} is used twice in this scope.`,
+      `${at}.valueExpression.name`,
+    );
+  names.add(name);
+};
+
+const checkTargetConstraint = (
+  extension: Element,
+  at: string,
+  keys: Set<string>,
+  report: Report,
+) => {
+  const parts = new Map(
+    (Array.isArray(extension.extension) ? extension.extension : [])
+      .filter(
+        (part): part is Element =>
+          isObject(part) && typeof part.url === "string",
+      )
+      .map((part) => [part.url, part]),
+  );
+  const shape = (message: string) =>
+    report("qg-target-constraint-shape", message, at);
+  const key = parts.get("key")?.valueId;
+  if (!nonEmpty(key)) shape("A target constraint needs a key.");
+  else if (keys.has(key))
+    report(
+      "qg-target-constraint-key",
+      `The target constraint key ${key} is used twice.`,
+      at,
+    );
+  else keys.add(key);
+  const severity = parts.get("severity")?.valueCode;
+  if (severity !== "error" && severity !== "warning")
+    shape("A target constraint's severity must be error or warning.");
+  if (!nonBlank(parts.get("human")?.valueString))
+    shape("A target constraint needs guidance for people.");
+  if (!isFHIRPath(parts.get("expression")?.valueExpression))
+    report(
+      "qg-expression-1",
+      "A target constraint needs a non-empty FHIRPath expression.",
+      at,
+    );
+};
+
+/** The expressions of one scope: the questionnaire or an item. Constraint keys are unique across scopes. */
+const checkExpressions = (
+  element: Element,
+  path: string,
+  keys: Set<string>,
+  report: Report,
+) => {
+  const names = new Set<string>();
+  (Array.isArray(element.extension) ? element.extension : []).forEach(
+    (extension: unknown, index) => {
+      if (!isObject(extension) || typeof extension.url !== "string") return;
+      const at = `${path}.extension[${String(index)}]`;
+      if (extension.url === URLS.targetConstraint)
+        checkTargetConstraint(extension, at, keys, report);
+      if (!EXPRESSION_URLS.has(extension.url)) return;
+      const value = valueOf(extension)?.[1];
+      const variable = extension.url === URLS.variable;
+      if (!isFHIRPath(value, variable))
+        report(
+          variable && isObject(value) && !value.name ?
+            "qg-variable-name-1"
+          : "qg-expression-1",
+          "An expression needs a FHIRPath language and a non-empty expression.",
+          at,
+        );
+      if (variable) checkVariable(value, at, names, report);
+    },
+  );
+};
+
+const has = (item: Element, url: string) => extensionsOf(item, url).length > 0;
+
+const checkForms = (item: Element, path: string, report: Report) => {
+  if (item.type !== "group" && !nonBlank(item.text))
+    report(
+      "qg-item-text-1",
+      "Questions and display items need text.",
+      `${path}.text`,
+    );
+  const options = Array.isArray(item.answerOption) ? item.answerOption : [];
+  if (
+    item.type === "reference" ||
+    options.some((option) => isObject(option) && "valueReference" in option)
+  )
+    report(
+      "qg-reference-1",
+      "Grove does not accept Reference questions or answer options.",
+    );
+  const present = (value: unknown) => Array.isArray(value) && value.length > 0;
+  if (present(item.enableWhen) && has(item, URLS.enableExpression))
+    report(
+      "qg-enable-1",
+      "Use either enableWhen or an enableWhenExpression, not both.",
+    );
+  if (present(item.initial) && has(item, URLS.initialExpression))
+    report(
+      "qg-initial-1",
+      "Use either an initial value or an initialExpression, not both.",
+    );
+  if (has(item, URLS.styleSensitive))
+    report(
+      "qg-style-sensitive-1",
+      "Grove does not accept presentation-sensitive items.",
+      `${path}.extension`,
+    );
+};
+
+const checkText = (item: Element, report: Report) => {
+  if (
+    (item.maxLength !== undefined || has(item, URLS.minLength)) &&
+    !["string", "text", "url", "open-choice"].includes(String(item.type))
+  )
+    report(
+      "qg-length-1",
+      "Length limits apply only to string, text, url and open-choice items.",
+    );
+  const minLength = firstValue(item, URLS.minLength)?.[1];
+  if (
+    minLength !== undefined &&
+    (!isInteger(minLength) ||
+      minLength < 0 ||
+      (isInteger(item.maxLength) && minLength > item.maxLength))
+  )
+    report(
+      "qg-min-max-1",
+      "The minimum length must not be negative or exceed the maximum length.",
+    );
+  const decimalPlaces = firstValue(item, URLS.maxDecimalPlaces)?.[1];
+  if (decimalPlaces === undefined) return;
+  if (item.type !== "decimal")
+    report("qg-decimal-1", "maxDecimalPlaces applies only to decimal items.");
+  if (!isInteger(decimalPlaces) || decimalPlaces < 0)
+    report("qg-decimal-precision", "maxDecimalPlaces must not be negative.");
+};
+
+const checkValueBounds = (item: Element, report: Report) => {
+  const lower = firstValue(item, URLS.minValue);
+  const upper = firstValue(item, URLS.maxValue);
+  const boundType = BOUND_TYPES[String(item.type)];
+  if ((lower || upper) && !boundType)
+    report(
+      "qg-value-bounds-1",
+      "minValue and maxValue apply only to integer, decimal, date, dateTime and time items.",
+    );
+  if (
+    boundType &&
+    [lower, upper].some((bound) => bound && bound[0] !== boundType)
+  )
+    report(
+      "qg-value-bound-type",
+      "minValue and maxValue must have the item's own type.",
+    );
+  else if (
+    lower &&
+    upper &&
+    (lower[0] !== upper[0] || !ordered(lower[0], lower[1], upper[1]))
+  )
+    report(
+      "qg-value-bounds-order",
+      "The minimum must be comparable with the maximum and must not exceed it.",
+    );
+};
+
+const checkQuantityBounds = (item: Element, report: Report) => {
+  const bounds = [
+    ...extensionsOf(item, URLS.minQuantity),
+    ...extensionsOf(item, URLS.maxQuantity),
+  ];
+  if (bounds.length === 0) return;
+  if (item.type !== "quantity")
+    report(
+      "qg-quantity-1",
+      "minQuantity and maxQuantity apply only to quantity items.",
+    );
+  const ucum = bounds.every((bound) => {
+    const value = valueOf(bound);
+    return (
+      value?.[0] === "Quantity" && codedQuantity(value[1])?.system === UCUM
+    );
+  });
+  const low = firstValue(item, URLS.minQuantity);
+  const high = firstValue(item, URLS.maxQuantity);
+  if (!ucum)
+    report(
+      "qg-quantity-bound-unit",
+      "Quantity bounds need a finite value and a UCUM system and code.",
+    );
+  else if (low && high && !ordered("Quantity", low[1], high[1]))
+    report(
+      "qg-quantity-bounds-order",
+      "The minimum quantity must use the maximum's unit and must not exceed it.",
+    );
+};
+
+const checkUnits = (item: Element, report: Report) => {
+  const unitOptions = has(item, URLS.unitOption);
+  const unitValueSets = has(item, URLS.unitValueSet);
+  if (
+    has(item, URLS.unit) &&
+    item.type !== "integer" &&
+    item.type !== "decimal"
+  )
+    report(
+      "qg-unit-1",
+      "A fixed unit applies only to integer and decimal items.",
+    );
+  if ((unitOptions || unitValueSets) && item.type !== "quantity")
+    report("qg-unit-1", "Selectable units apply only to quantity items.");
+  if (unitOptions && unitValueSets)
+    report(
+      "qg-unit-1",
+      "Offer units through unitOption or one unitValueSet, not both.",
+    );
+};
+
+const checkAttachment = (item: Element, report: Report) => {
+  if (
+    (has(item, URLS.mimeType) || has(item, URLS.maxSize)) &&
+    item.type !== "attachment"
+  )
+    report(
+      "qg-attachment-1",
+      "MIME types and maxSize apply only to attachment items.",
+    );
+  const maxSize = firstValue(item, URLS.maxSize)?.[1];
+  if (
+    maxSize !== undefined &&
+    !(typeof maxSize === "number" && Number.isFinite(maxSize) && maxSize > 0)
+  )
+    report("qg-attachment-size", "maxSize must be positive.");
+};
+
+const checkOccurrences = (item: Element, report: Report) => {
+  const minimum = firstValue(item, URLS.minOccurs)?.[1];
+  const maximum = firstValue(item, URLS.maxOccurs)?.[1];
+  if ((minimum !== undefined || maximum !== undefined) && item.repeats !== true)
+    report(
+      "qg-occurrence-1",
+      "minOccurs and maxOccurs apply only to repeating items.",
+    );
+  if (minimum !== undefined && item.required !== true)
+    report("qg-occurrence-1", "minOccurs needs required set to true.");
+  if (
+    (minimum !== undefined && (!isInteger(minimum) || minimum < 0)) ||
+    (maximum !== undefined && (!isInteger(maximum) || maximum < 1)) ||
+    (isInteger(minimum) && isInteger(maximum) && minimum > maximum)
+  )
+    report(
+      "qg-min-max-1",
+      "minOccurs must not be negative or exceed maxOccurs, and maxOccurs must be at least 1.",
+    );
+};
+
+/** Validates the Grove Questionnaire profile's static rules. */
+export const validateGroveQuestionnaire: Validator = ({
+  questionnaire,
+  items,
+}: ValidationContext): ValidationIssue[] => {
+  const issues: ValidationIssue[] = [];
+  const root = questionnaire as unknown as Element;
+  const keys = new Set<string>();
+  const rootReport: Report = (code, message, path = "Questionnaire") =>
+    issues.push({ severity: "error", code, message, path });
+  checkRoot(root, rootReport);
+  checkExpressions(root, "Questionnaire", keys, rootReport);
+  for (const visit of items) {
+    const item = visit.item as unknown as Element;
+    const report: Report = (code, message, path = visit.path) =>
+      issues.push({
+        severity: "error",
+        code,
+        message,
+        path,
+        itemPath: visit.itemPath,
+        ...(nonBlank(visit.item.linkId) && { linkId: visit.item.linkId }),
+      });
+    checkForms(item, visit.path, report);
+    checkExpressions(item, visit.path, keys, report);
+    checkText(item, report);
+    checkValueBounds(item, report);
+    checkQuantityBounds(item, report);
+    checkUnits(item, report);
+    checkAttachment(item, report);
+    checkOccurrences(item, report);
+  }
+  return issues;
+};

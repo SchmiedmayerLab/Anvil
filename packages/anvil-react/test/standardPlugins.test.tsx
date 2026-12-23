@@ -144,6 +144,13 @@ const change = (element: Element, value: string) =>
   fireEvent.change(element, { target: { value } });
 
 describe("plugin registry lookups", () => {
+  it("labels itemWeight, not the retired ordinalValue", () => {
+    const { extensions } = createRegistry(defaultPlugins);
+    const SD = "http://hl7.org/fhir/StructureDefinition";
+    expect(extensions.get(`${SD}/itemWeight`)?.label).toBe("Item weight");
+    expect(extensions.has(`${SD}/ordinalValue`)).toBe(false);
+  });
+
   it("filters questionnaire fields, item controls and item fields", () => {
     const doc = createEditorStore(questionnaire([])).getState().document;
     expect(

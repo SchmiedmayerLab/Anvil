@@ -188,6 +188,9 @@ The host sets the response metadata.
 
 `validateQuestionnaire(input, { validators })` checks structure (element names, cardinality, primitive formats), the Questionnaire invariants, contained resources and value sets, conditions and answer types, and common authoring mistakes.
 Each `ValidationIssue` has a `severity`, a stable `code`, a `message`, a FHIRPath-style `path` and, for item issues, the item's `itemPath` and `linkId`.
+`validateGroveQuestionnaire` is a validator for the static rules of the Grove Questionnaire profile, reported as errors with the keys of the profile's invariants, such as `qg-reference-1`.
+It leaves linkIds and `enableWhen` questions to the core rules.
+The tests run it on the validator cases of the pinned guide release.
 
 ## Flow
 
@@ -210,6 +213,8 @@ const { rows, edges, lanes } = layoutFlow(store.getState().document);
 `V` sets the component types of a UI layer.
 `@schmiedmayerlab/anvil-react` supplies React component types.
 `createRegistry(plugins)` merges plugins in order, and a later entry with the same id replaces an earlier one.
+A plugin's `refusesItemType(type, document)` keeps the editor from offering an item type for a document; `registry.offersItemType` and `registry.itemTemplatesFor` apply it.
+`COMMON_UCUM_UNITS` lists unit suggestions with a `label` for the suggestion list; a unit Coding made from a suggestion displays its UCUM code.
 The data and validators of the common FHIR and SDC extensions (`STANDARD_EXTENSIONS`, `STANDARD_ITEM_CONTROLS`, `validateStandardExtensions`, the unit helpers and `validateUnits`) are part of this package.
 
 ## License

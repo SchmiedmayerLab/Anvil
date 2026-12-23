@@ -7,6 +7,7 @@
 //
 
 import type { EditorDocument, ItemData, RootData } from "../document/model";
+import type { QuestionnaireItemType } from "../fhir/types";
 import type { Validator } from "../validation/types";
 import type {
   Plugin,
@@ -134,6 +135,21 @@ export class PluginRegistry<V extends Views = Views> {
     const fields =
       target === "item" ? this.itemFields : this.questionnaireFields;
     return new Set(fields.flatMap((f) => f.extensionUrls ?? []));
+  }
+
+  /** Whether every plugin lets `document` use items of `type`. */
+  offersItemType(
+    type: QuestionnaireItemType,
+    document: EditorDocument,
+  ): boolean {
+    return !this.plugins.some((p) => p.refusesItemType?.(type, document));
+  }
+
+  /** The item templates whose items `document` may use. */
+  itemTemplatesFor(document: EditorDocument): Array<ItemTemplate<V>> {
+    return this.itemTemplates.filter((t) =>
+      this.offersItemType(t.create({ linkId: "" }).type, document),
+    );
   }
 
   /** The most specific template that recognises an item, if any. Later plugins win. */

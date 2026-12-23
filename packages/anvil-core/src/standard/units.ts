@@ -32,33 +32,37 @@ export const UNIT_OPTION_URL = `${SD}/questionnaire-unitOption`;
 export const UNIT_VALUE_SET_URL = `${SD}/questionnaire-unitValueSet`;
 export const UCUM_SYSTEM = "http://unitsofmeasure.org";
 
-/** Common UCUM units, suggested while typing a unit code. */
+/**
+ * Common UCUM units, suggested while typing a unit code. `label` describes a unit in the
+ * suggestion list; a unit Coding displays its code, the one display UCUM publishes, so
+ * `mm[Hg]` displays as `mm[Hg]`, not `mmHg`.
+ */
 export const COMMON_UCUM_UNITS: ReadonlyArray<{
   code: string;
-  display: string;
+  label: string;
 }> = [
-  { code: "kg", display: "kg" },
-  { code: "g", display: "g" },
-  { code: "[lb_av]", display: "lb" },
-  { code: "cm", display: "cm" },
-  { code: "m", display: "m" },
-  { code: "[in_i]", display: "in" },
-  { code: "[ft_i]", display: "ft" },
-  { code: "Cel", display: "°C" },
-  { code: "[degF]", display: "°F" },
-  { code: "mm[Hg]", display: "mmHg" },
-  { code: "/min", display: "per minute" },
-  { code: "%", display: "%" },
-  { code: "L", display: "L" },
-  { code: "mL", display: "mL" },
-  { code: "mg", display: "mg" },
-  { code: "mg/dL", display: "mg/dL" },
-  { code: "mmol/L", display: "mmol/L" },
-  { code: "kcal", display: "kcal" },
-  { code: "min", display: "minutes" },
-  { code: "h", display: "hours" },
-  { code: "d", display: "days" },
-  { code: "wk", display: "weeks" },
+  { code: "kg", label: "kilogram" },
+  { code: "g", label: "gram" },
+  { code: "[lb_av]", label: "pound" },
+  { code: "cm", label: "centimeter" },
+  { code: "m", label: "meter" },
+  { code: "[in_i]", label: "inch" },
+  { code: "[ft_i]", label: "foot" },
+  { code: "Cel", label: "degree Celsius" },
+  { code: "[degF]", label: "degree Fahrenheit" },
+  { code: "mm[Hg]", label: "millimeter of mercury" },
+  { code: "/min", label: "per minute" },
+  { code: "%", label: "percent" },
+  { code: "L", label: "liter" },
+  { code: "mL", label: "milliliter" },
+  { code: "mg", label: "milligram" },
+  { code: "mg/dL", label: "milligram per deciliter" },
+  { code: "mmol/L", label: "millimole per liter" },
+  { code: "kcal", label: "kilocalorie" },
+  { code: "min", label: "minute" },
+  { code: "h", label: "hour" },
+  { code: "d", label: "day" },
+  { code: "wk", label: "week" },
 ];
 
 /** The entries of an item's extension list; an imported list may hold anything. */

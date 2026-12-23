@@ -20,7 +20,7 @@ import {
 } from "@schmiedmayerlab/anvil-core";
 import { Eraser, Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { useEditor, useItemIssues } from "../../store/context";
+import { useDocument, useEditor, useItemIssues } from "../../store/context";
 import {
   Button,
   Checkbox,
@@ -145,13 +145,18 @@ const inapplicableElements = (
 export const TypeField = ({ item, uid, update }: ItemFieldProps) => {
   const id = useId();
   const issues = useItemIssues(uid, "type");
+  const { registry } = useEditor();
+  const doc = useDocument();
   const stale = inapplicableElements(item);
   return (
     <Field label="Type" htmlFor={id} issues={issues}>
       <Select
         id={id}
         value={item.type}
-        options={ITEM_TYPE_ORDER.map((t) => ({
+        options={ITEM_TYPE_ORDER.filter(
+          // An item keeps its own type in the list, also where a plugin refuses it.
+          (t) => t === item.type || registry.offersItemType(t, doc),
+        ).map((t) => ({
           value: t,
           label: ITEM_TYPE_LABELS[t],
           group: ITEM_TYPE_CATEGORIES[t],

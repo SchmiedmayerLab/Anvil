@@ -152,5 +152,10 @@ export interface Plugin<V extends Views = Views> {
   itemControls?: ItemControlDefinition[];
   extensions?: ExtensionDefinition[];
   validators?: Validator[];
+  /** Item types the plugin does not let a document use; the editor stops offering them. */
+  refusesItemType?: (
+    type: QuestionnaireItemType,
+    document: EditorDocument,
+  ) => boolean;
   previewRenderers?: Array<PreviewRenderer<V>>;
 }
