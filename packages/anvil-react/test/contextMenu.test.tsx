@@ -162,6 +162,17 @@ describe("outline context menu", () => {
     expect(linkIds()).toEqual(["mood", "sleep"]);
   });
 
+  it("keeps its target when the open menu itself is right-clicked", () => {
+    const { getByRole, store, uids, row } = setup();
+    fireEvent.contextMenu(row("mood"));
+    const menu = getByRole("menu", { name: "Actions for “Mood?”" });
+    fireEvent.contextMenu(
+      within(menu).getByRole("menuitem", { name: /Duplicate/ }),
+    );
+    expect(store.getState().selection).toBe(uids.get("mood"));
+    expect(getByRole("menu", { name: "Actions for “Mood?”" })).toBeTruthy();
+  });
+
   it("closes on a click outside", async () => {
     const { getByRole, queryByRole, row } = setup();
     fireEvent.contextMenu(row("mood"));

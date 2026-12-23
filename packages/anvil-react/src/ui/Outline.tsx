@@ -154,9 +154,16 @@ type MenuEntry =
   | { kind: "separator"; id: string }
   | { kind: "heading"; id: string; label: string };
 
-/** Renders menu entries with the Grove context menu components. */
-const MenuEntries = ({ entries }: { entries: MenuEntry[] }) =>
-  entries.map((entry) => {
+/**
+ * Renders menu entries with the Grove context menu components. `entries` may be a function,
+ * so the entries are built only while the menu shows.
+ */
+const MenuEntries = ({
+  entries,
+}: {
+  entries: MenuEntry[] | (() => MenuEntry[]);
+}) =>
+  (typeof entries === "function" ? entries() : entries).map((entry) => {
     if (entry.kind === "separator")
       return <ContextMenuSeparator key={entry.id} />;
     if (entry.kind === "heading")
@@ -189,6 +196,8 @@ const MenuEntries = ({ entries }: { entries: MenuEntry[] }) =>
         key={entry.id}
         title={entry.title}
         disabled={entry.disabled}
+        // A disabled entry still takes the pointer, so its title can say why it is disabled.
+        className={cn(entry.title && "data-disabled:pointer-events-auto")}
         variant={entry.danger ? "destructive" : "default"}
         onSelect={entry.onSelect}
       >
@@ -665,6 +674,8 @@ export const Outline = () => {
             ref={treeRef}
             onKeyDown={onKeyDown}
             onContextMenu={(event) => {
+              // A right-click inside the portaled menu is not one on the tree.
+              if (!event.currentTarget.contains(event.target as Node)) return;
               // The menu is for the row under the pointer; elsewhere in the tree, for the questionnaire.
               const row = (event.target as HTMLElement).closest<HTMLElement>(
                 '[role="treeitem"]',
@@ -845,7 +856,7 @@ export const Outline = () => {
           }}
         >
           <MenuEntries
-            entries={menuFor ? itemEntries(menuFor) : rootEntries()}
+            entries={() => (menuFor ? itemEntries(menuFor) : rootEntries())}
           />
         </ContextMenuContent>
       </ContextMenu>

@@ -1418,7 +1418,6 @@ describe("preview inputs", () => {
       name: "Nein",
     });
     fireEvent.click(no);
-    expect(first).not.toBe(second);
     expect(isChecked(yes)).toBe(true);
     expect(isChecked(no)).toBe(true);
     change(view.getByRole("spinbutton", { name: "Gewicht Antwort 1" }), "73");

@@ -23,9 +23,15 @@ export const doNothing = (): undefined => undefined;
 export const noticeList = (): HTMLElement =>
   query(document.body, "[data-sonner-toaster]") as HTMLElement;
 
-/** The text of the notices that show, or "" when none does. */
+/** The text of the notices that show, without those leaving, or "" when none does. */
 export const noticeText = (): string =>
-  document.body.querySelector("[data-sonner-toaster]")?.textContent ?? "";
+  [
+    ...document.body.querySelectorAll(
+      '[data-sonner-toaster] [data-sonner-toast][data-removed="false"]',
+    ),
+  ]
+    .map((toast) => toast.textContent)
+    .join("");
 
 /** Whether a Grove radio button or checkbox is checked. */
 export const isChecked = (element: Element): boolean =>

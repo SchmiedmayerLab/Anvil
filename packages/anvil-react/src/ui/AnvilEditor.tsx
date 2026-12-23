@@ -34,7 +34,6 @@ import { Braces, PanelRight, Play, Redo2, Undo2, Workflow } from "lucide-react";
 import {
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -145,7 +144,8 @@ export const AnvilEditor = ({
 }: AnvilEditorProps) => {
   const registry = useMemo(() => createRegistry(plugins), [plugins]);
   // The editor's own toaster, so a host's Grove toaster neither repeats nor swallows its notices.
-  const toasterId = useId();
+  // Unique across React roots, unlike useId, so two editors on one page keep their notices apart.
+  const [toasterId] = useState(() => crypto.randomUUID());
   // The notice shown for each key; a new notice with that key replaces it.
   const keyedRef = useRef(new Map<string, string | number>());
   const notify = useCallback(

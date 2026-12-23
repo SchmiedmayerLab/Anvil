@@ -12,6 +12,10 @@ import {
   type Questionnaire,
 } from "@schmiedmayerlab/anvil-core";
 import {
+  Toaster,
+  toast,
+} from "@schmiedmayerlab/grove-design-system/components/Toaster";
+import {
   act,
   cleanup,
   fireEvent,
@@ -181,6 +185,38 @@ describe("notices", () => {
       ).getByRole("button", { name: "Undo" }),
     );
     expect(doc().title).toBe("Check-in");
+  });
+
+  it("stay apart from the notices of a host's own toaster", async () => {
+    const store = createEditorStore(q);
+    render(
+      <>
+        <Toaster />
+        <AnvilEditor store={store} />
+      </>,
+    );
+    rename(store, "Changed");
+    act(() => store.undo());
+    act(() => {
+      toast("Saved by the host");
+    });
+    const count = (text: string) =>
+      document.body.textContent.split(text).length - 1;
+    await expect.poll(() => count("Undid: Renamed to Changed")).toBe(1);
+    await expect.poll(() => count("Saved by the host")).toBe(1);
+    const lists = [...document.querySelectorAll("[data-sonner-toaster]")];
+    expect(lists).toHaveLength(2);
+    expect(
+      lists.map((list) => [
+        list.textContent.includes("Undid"),
+        list.textContent.includes("Saved by the host"),
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        [true, false],
+        [false, true],
+      ]),
+    );
   });
 
   it("describe an unlabelled change by the extension it touched", async () => {
