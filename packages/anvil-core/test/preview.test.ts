@@ -151,6 +151,52 @@ describe("enableWhen evaluation", () => {
     expect(gated(new Map())).toBe("enabled");
   });
 
+  it("compares choice answers as Grove's option tokens do", () => {
+    const coding = (value: Record<string, unknown>) => ({
+      type: "Coding",
+      value,
+    });
+    // An empty system is no system.
+    expect(
+      conditionState(
+        "choice",
+        { operator: "=", answerCoding: { code: "a" } },
+        coding({ system: "", code: "a" }),
+      ),
+    ).toBe("enabled");
+    expect(
+      conditionState(
+        "choice",
+        { operator: "=", answerCoding: { system: "urn:a", code: "a" } },
+        coding({ code: "a" }),
+      ),
+    ).toBe("disabled");
+    // A string option's token is `string|Yes`, which a Coding with that system matches.
+    const yes = { type: "String", value: "Yes" };
+    expect(
+      conditionState(
+        "choice",
+        { operator: "=", answerCoding: { system: "string", code: "Yes" } },
+        yes,
+      ),
+    ).toBe("notEvaluated");
+    expect(
+      conditionState(
+        "choice",
+        { operator: "=", answerCoding: { system: "urn:a", code: "Yes" } },
+        yes,
+      ),
+    ).toBe("disabled");
+    // Grove orders a time option against a date condition.
+    expect(
+      conditionState(
+        "choice",
+        { operator: ">", answerDate: "2024-01-01" },
+        { type: "Time", value: "10:00:00" },
+      ),
+    ).toBe("notEvaluated");
+  });
+
   it("orders comparable numbers, quantities and dates", () => {
     const types: Record<string, QuestionnaireItem["type"]> = {
       Decimal: "decimal",
@@ -847,38 +893,39 @@ it.each([
   ).toBe(state);
 });
 
+// Grove does not convert a Reference condition, so Preview leaves each one unevaluated.
 it.each([
-  [{ reference: "Patient/example", display: "Different label" }, "enabled"],
-  [{ reference: "Patient/other" }, "disabled"],
+  [
+    { reference: "Patient/example", display: "Different label" },
+    "notEvaluated",
+  ],
+  [{ reference: "Patient/other" }, "notEvaluated"],
   [
     { identifier: { system: "urn:subjects", value: "example" } },
     "notEvaluated",
   ],
-] as const)(
-  "matches a Reference only against a concrete bound %j",
-  (bound, state) => {
-    const items = fromQuestionnaire({
-      resourceType: "Questionnaire",
-      status: "draft",
-      item: [
-        { linkId: "subject", type: "reference" },
-        {
-          linkId: "target",
-          type: "display",
-          enableWhen: [
-            { question: "subject", operator: "=", answerReference: bound },
-          ],
-        },
-      ],
-    }).items;
-    const answer = {
-      type: "Reference",
-      value: { reference: "Patient/example" },
-    };
-    expect(
-      previewEnablement(items, new Map([["subject", [answer]]])).get(
-        at(items, 1).uid,
-      ),
-    ).toBe(state);
-  },
-);
+] as const)("leaves a Reference condition unevaluated %j", (bound, state) => {
+  const items = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      { linkId: "subject", type: "reference" },
+      {
+        linkId: "target",
+        type: "display",
+        enableWhen: [
+          { question: "subject", operator: "=", answerReference: bound },
+        ],
+      },
+    ],
+  }).items;
+  const answer = {
+    type: "Reference",
+    value: { reference: "Patient/example" },
+  };
+  expect(
+    previewEnablement(items, new Map([["subject", [answer]]])).get(
+      at(items, 1).uid,
+    ),
+  ).toBe(state);
+});
