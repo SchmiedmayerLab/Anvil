@@ -532,9 +532,8 @@ describe("standard extension helpers", () => {
       total: 1,
       contains: [{ system: UCUM_SYSTEM, code: "kg" }],
     };
-    expect(choices({ expansion })).toEqual([
-      { system: UCUM_SYSTEM, code: "kg" },
-    ]);
+    // As in Grove, an expansion offers no units.
+    expect(choices({ expansion })).toEqual([]);
     expect(choices({})).toEqual([]);
     expect(choices({ compose: "invalid compose", expansion })).toEqual([]);
     expect(choices({ compose: { include: [null] }, expansion })).toEqual([]);

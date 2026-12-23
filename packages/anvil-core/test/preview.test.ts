@@ -37,7 +37,10 @@ const uids = (linkIds: string[]) => {
   return out;
 };
 
-/** The Preview state of an item whose one condition refers to the repeating question `q`. */
+/**
+ * The Preview state of an item whose one condition refers to the repeating question `q`. A
+ * quantity question offers kilograms in UCUM.
+ */
 const conditionState = (
   type: QuestionnaireItem["type"],
   condition: Partial<QuestionnaireEnableWhen>,
@@ -47,7 +50,19 @@ const conditionState = (
     resourceType: "Questionnaire",
     status: "draft",
     item: [
-      { linkId: "q", type, repeats: true },
+      {
+        linkId: "q",
+        type,
+        repeats: true,
+        ...(type === "quantity" && {
+          extension: [
+            {
+              url: UNIT_OPTION_URL,
+              valueCoding: { system: UCUM_SYSTEM, code: "kg" },
+            },
+          ],
+        }),
+      },
       {
         linkId: "dependent",
         type: "display",
@@ -504,9 +519,9 @@ it("ignores a comparator on a condition's Quantity, as Grove does", () => {
       "quantity",
       {
         operator: "=",
-        answerQuantity: { value: 60, comparator: ">", unit: "kg" },
+        answerQuantity: { value: 60, comparator: ">", code: "kg" },
       },
-      { type: "Quantity", value: { value: 60, unit: "kg" } },
+      { type: "Quantity", value: { value: 60, code: "kg" } },
     ),
   ).toBe("enabled");
 });
@@ -749,90 +764,120 @@ it("compares temporal precision and quantity units without guessing", () => {
   }
 });
 
+const coded = [
+  {
+    url: UNIT_OPTION_URL,
+    valueCoding: { system: "urn:units", code: "kg", display: "kg" },
+  },
+];
+const uncoded = [{ url: UNIT_OPTION_URL, valueCoding: { code: "kg" } }];
+
+// Grove records an answer in the unit of the option with its code, so the question's units
+// decide whether the answer is coded.
 it.each([
   [
     "rejects an ordered observation with a comparator",
-    { value: 80, comparator: ">", system: "urn:units", code: "kg" },
+    coded,
+    { value: 80, comparator: ">", code: "kg" },
     ">",
     { value: 60, system: "urn:units", code: "kg" },
     "notEvaluated",
   ],
   [
     "ignores a comparator on the bound, as Grove does",
-    { value: 80, system: "urn:units", code: "kg" },
+    coded,
+    { value: 80, code: "kg" },
     "=",
     { value: 80, comparator: ">", system: "urn:units", code: "kg" },
     "enabled",
   ],
   [
     "counts an observation without a magnitude as no answer",
-    { system: "urn:units", code: "kg" },
+    coded,
+    { code: "kg" },
     ">",
     { value: 60, system: "urn:units", code: "kg" },
     "disabled",
   ],
   [
     "matches equal uncoded quantities with the same unit",
-    { value: 80, unit: "kg" },
+    uncoded,
+    { value: 80, code: "kg" },
     "=",
     { value: 80, unit: "kg" },
     "enabled",
   ],
   [
     "keeps uncoded units distinct for inequality",
-    { value: 80, unit: "kg" },
+    uncoded,
+    { value: 80, code: "kg" },
     "!=",
     { value: 80, unit: "lb" },
     "enabled",
   ],
   [
     "reads a code without a system as unit text",
-    { value: 80, unit: "kg" },
+    uncoded,
+    { value: 80, code: "kg" },
     "=",
     { value: 80, code: "kg" },
     "enabled",
   ],
   [
     "does not treat a system without a code as an uncoded match",
-    { value: 80, unit: "kg" },
+    uncoded,
+    { value: 80, code: "kg" },
     "=",
     { value: 80, unit: "kg", system: "urn:units" },
     "disabled",
   ],
   [
     "does not match a coded answer with an uncoded bound",
-    { value: 80, unit: "kg", system: "urn:units", code: "kg" },
+    coded,
+    { value: 80, code: "kg" },
     "=",
     { value: 80, unit: "kg" },
     "disabled",
   ],
   [
     "counts an uncoded answer as different from a coded bound",
-    { value: 80, unit: "kg" },
+    uncoded,
+    { value: 80, code: "kg" },
     "!=",
     { value: 80, unit: "kg", system: "urn:units", code: "kg" },
     "enabled",
   ],
-] as const)("Quantity Preview %s", (_label, value, operator, bound, state) => {
-  const items = fromQuestionnaire({
-    resourceType: "Questionnaire",
-    status: "draft",
-    item: [
-      { linkId: "q", type: "quantity" },
-      {
-        linkId: "target",
-        type: "display",
-        enableWhen: [{ question: "q", operator, answerQuantity: bound }],
-      },
-    ],
-  }).items;
-  expect(
-    previewEnablement(
-      items,
-      new Map([["q", [{ type: "Quantity", value }]]]),
-    ).get(at(items, 1).uid),
-  ).toBe(state);
-});
+  [
+    "records an answer without a unit code in the question's only unit",
+    coded,
+    { value: 80, unit: "pounds" },
+    "=",
+    { value: 80, system: "urn:units", code: "kg" },
+    "enabled",
+  ],
+] as const)(
+  "Quantity Preview %s",
+  (_label, extension, value, operator, bound, state) => {
+    const items = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        { linkId: "q", type: "quantity", extension: [...extension] },
+        {
+          linkId: "target",
+          type: "display",
+          enableWhen: [{ question: "q", operator, answerQuantity: bound }],
+        },
+      ],
+    }).items;
+    expect(
+      previewEnablement(
+        items,
+        new Map([["q", [{ type: "Quantity", value }]]]),
+      ).get(at(items, 1).uid),
+    ).toBe(state);
+  },
+);
 
 it("gives a condition's unit code without a system the system its question declares", () => {
   const kg = { value: 80, system: UCUM_SYSTEM, code: "kg" };
@@ -900,7 +945,8 @@ it("gives a condition's unit code without a system the system its question decla
   expect(state(valueSet, { value: 80, code: "kg" }, "=", contained)).toBe(
     "enabled",
   );
-  expect(state(valueSet, { value: 80, code: "kg" })).toBe("disabled");
+  // Without the root, the answer and the bound both record the code as unit text.
+  expect(state(valueSet, { value: 80, code: "kg" })).toBe("enabled");
   // As in Grove, excludes do not count, and an empty system is no system.
   const excluded = [
     {

@@ -13,6 +13,7 @@ import type { QuestionnaireEnableWhen } from "../fhir/types";
 import { getChoice } from "../fhir/values";
 import { isObject } from "../json";
 import type { PreviewAnswer } from "../plugins/types";
+import { recordedQuantityAnswer } from "../standard/units";
 import {
   answerOutcome,
   combine,
@@ -257,10 +258,13 @@ const evaluateOccurrences = (
         sourceIndex,
         activeAnswers,
         withoutAnswer: compareAnswers(condition.operator, rule.expected, []),
+        // Grove compares an answer in the unit it records for it.
         withAnswer: answerOutcome(
           condition.operator,
           rule.expected,
-          activeAnswers,
+          activeAnswers.map((answer) =>
+            recordedQuantityAnswer(source.item.data, answer, input.root),
+          ),
         ),
       };
     }),

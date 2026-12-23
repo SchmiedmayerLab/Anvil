@@ -886,7 +886,8 @@ describe("preview inputs", () => {
     change(unit(), "kg");
     change(value(), "3");
     expect([value().value, unit().value]).toEqual(["3", "kg"]);
-    expect(shown("kg")).toBe(true);
+    // Grove records no unit for a question without units, so a typed unit does not count.
+    expect(shown("kg")).toBe(false);
     change(unit(), "");
     expect(unit().value).toBe("");
     expect(shown("kg")).toBe(false);
@@ -952,6 +953,33 @@ describe("preview inputs", () => {
       ).toBeNull();
     }
     expect(store.text()).toBe(before);
+  });
+
+  it("records a chosen unit without a system as unit text, as Grove does", () => {
+    const { change, input, shown } = preview([
+      {
+        linkId: "q",
+        type: "quantity",
+        extension: [
+          {
+            url: UNIT_OPTION_URL,
+            valueCoding: { code: "kg", display: "Kilogram" },
+          },
+        ],
+      },
+      shownWhen("text", {
+        question: "q",
+        operator: "=",
+        answerQuantity: { value: 80, unit: "Kilogram" },
+      }),
+      shownWhen("coded", {
+        question: "q",
+        operator: "=",
+        answerQuantity: { value: 80, system: UCUM_SYSTEM, code: "kg" },
+      }),
+    ]);
+    change(input("q"), "80");
+    expect([shown("text"), shown("coded")]).toEqual([true, false]);
   });
 
   it("records a chosen unit with the system of the first option with its code, as Grove does", () => {

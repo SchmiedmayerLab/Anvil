@@ -135,17 +135,25 @@ It skips a condition that refers to the item itself, to a duplicate linkId, or t
 An item requires an answer through a condition `exists` true when it is the item's only condition or `enableBehavior` is `all`.
 A `url` question supports only `exists`, because its answers are `valueUri` and no `enableWhen.answer[x]` type compares with them.
 Validation reports a comparison with a `url` question as `anvil.enableWhen.answer-type`.
+
+### Quantity Units
+
+Quantity units follow Grove.
 A Quantity unit is coded when it has both a system and a code.
 A code without a system counts as unit text, and the unit text defaults to the code.
 Coded units match when their system and code are equal, and units without a system match when their text is equal character for character, also when neither has text.
 A coded unit never matches an uncoded one, and a unit with a system but no code matches nothing, so `=` is false and `!=` holds for such a pair.
 `valuesEqual` and `quantityUnitsMatch` apply these rules, and `hasCodedQuantityUnit` tells whether a Quantity has both a system and a code.
-A condition's unit code without a system takes a system from its question, as in Grove: the system of the first unit option with that code, or else the question's own system from `questionnaire-unit` or from its only unit option.
-`questionUnitSystem` returns that system.
-The `compose.include` concepts of a contained `questionnaire-unitValueSet` count as unit options when the caller passes the questionnaire root, and its excludes do not count.
-A unit chosen in Preview is recorded with that system for its code, so options with the same code under different systems record the first one, and `answerUnitIndex` finds the choice an answer uses.
+A question's unit options are its `questionnaire-unitOption` codings and the `compose.include` concepts of its contained `questionnaire-unitValueSet`, whose excludes and expansion do not count.
+An answer is compared in the unit Grove records for it: the system of the first unit option with its unit code, or else the question's own unit from `questionnaire-unit` or from its only unit option, with that option's display as unit text.
+`answerQuantityUnit` returns that unit, and `answerUnitIndex` finds the unit choice an answer uses, so options with the same code under different systems record the first one.
+A question without units records an answer without a unit, so a unit typed in Preview does not count.
+A condition's unit code without a system takes the system of the first unit option with that code, or else the question's own system, and `questionUnitSystem` returns it.
 Ordered conditions match only answers in the same coded unit, and an ordered condition without a coded unit is false while the question has no answer and unevaluated otherwise.
-With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit, even after this rule, while its question declares coded units.
+With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit, after its question supplies a system, while its question declares coded units.
+
+Preview reads a contained unit value set only when the caller passes the questionnaire root.
+It does not evaluate an answer with a comparator, which Grove does not record.
 
 `previewResponseItems(roots)` returns the FHIR R4 `QuestionnaireResponse.item` data for a partial preview using the Grove Questionnaire response nesting and answer types.
 It uses the active answer indexes recorded by `previewOccurrences`, and any answer that fails wire validation is omitted with its follow-ups.
