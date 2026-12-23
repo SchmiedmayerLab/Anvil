@@ -370,15 +370,37 @@ const checkConditionAnswer = (
   return issues;
 };
 
-/** Whether all of an item's conditions must hold, one of them requiring an answer to `question`. */
-const waitsForAnswer = (item: QuestionnaireItem, question: string): boolean =>
-  item.enableBehavior === "all" &&
+const existsOn = (
+  item: QuestionnaireItem,
+  question: string,
+  answered: boolean,
+): boolean =>
   objectsOf<QuestionnaireEnableWhen>(item.enableWhen).some(
     (ew) =>
       ew.question === question &&
       ew.operator === "exists" &&
-      ew.answerBoolean === true,
+      ew.answerBoolean === answered,
   );
+
+/** Whether an item is shown only once `question` has an answer, through its own conditions or an enclosing item's. */
+const waitsForAnswer = (
+  ctx: ValidationContext,
+  v: ItemVisit,
+  question: string,
+): boolean => {
+  const requires = (item: QuestionnaireItem) =>
+    existsOn(item, question, true) &&
+    (item.enableBehavior === "all" ||
+      (Array.isArray(item.enableWhen) && item.enableWhen.length === 1));
+  let level: unknown = ctx.questionnaire.item;
+  for (const index of v.itemPath.slice(0, -1)) {
+    const ancestor: unknown = Array.isArray(level) ? level[index] : undefined;
+    if (!isObject<QuestionnaireItem>(ancestor)) break;
+    if (requires(ancestor)) return true;
+    level = ancestor.item;
+  }
+  return requires(v.item);
+};
 
 /** que-7 and the checks of what one enableWhen condition refers to and compares with. */
 const checkCondition = (
@@ -386,6 +408,7 @@ const checkCondition = (
   v: ItemVisit,
   ew: QuestionnaireEnableWhen,
   sub: string,
+  cyclic: boolean,
 ): ValidationIssue[] => {
   const issues: ValidationIssue[] = [];
   const answerKey = choiceKeys(ew, "answer")[0];
@@ -467,7 +490,14 @@ const checkCondition = (
   issues.push(
     ...checkConditionAnswer(ctx, v, ew, sub, target, answerKey, answerType),
   );
-  if (ew.operator === "!=" && !waitsForAnswer(v.item, ew.question)) {
+  // A self-reference or cycle has its own finding, and "exists" false already handles no answer.
+  if (
+    ew.operator === "!=" &&
+    target !== v.item &&
+    !cyclic &&
+    !existsOn(v.item, ew.question, false) &&
+    !waitsForAnswer(ctx, v, ew.question)
+  ) {
     issues.push(
       itemIssue(
         v,
@@ -481,9 +511,24 @@ const checkCondition = (
   return issues;
 };
 
+/** The item paths, joined with ".", of the items whose enablement depends on itself. */
+const enablementCycles = (ctx: ValidationContext): Set<string> => {
+  const roots: EditorItem[] = [];
+  const byPath = new Map<string, EditorItem>();
+  for (const visit of ctx.items) {
+    const uid = visit.itemPath.join(".");
+    const item = { uid, data: visit.item, children: [] };
+    byPath.set(uid, item);
+    const parent = byPath.get(visit.itemPath.slice(0, -1).join("."));
+    (parent?.children ?? roots).push(item);
+  }
+  return cyclicEnablement(roots);
+};
+
 /** que-7, que-12, and enableWhen references. */
 const checkEnableWhen = (ctx: ValidationContext): ValidationIssue[] => {
   const issues: ValidationIssue[] = [];
+  const cycles = enablementCycles(ctx);
   for (const v of ctx.items) {
     // Imported JSON: the entries are not guaranteed to be objects.
     const conditions: unknown[] =
@@ -501,7 +546,15 @@ const checkEnableWhen = (ctx: ValidationContext): ValidationIssue[] => {
     }
     for (const [i, ew] of conditions.entries()) {
       if (!isObject<QuestionnaireEnableWhen>(ew)) continue;
-      issues.push(...checkCondition(ctx, v, ew, `enableWhen[${i}]`));
+      issues.push(
+        ...checkCondition(
+          ctx,
+          v,
+          ew,
+          `enableWhen[${i}]`,
+          cycles.has(v.itemPath.join(".")),
+        ),
+      );
     }
   }
   return issues;
@@ -509,16 +562,7 @@ const checkEnableWhen = (ctx: ValidationContext): ValidationIssue[] => {
 
 /** Branches the preview cannot evaluate, also available after an edit invalidates host findings. */
 const checkUndecidedBranches = (ctx: ValidationContext): ValidationIssue[] => {
-  const roots: EditorItem[] = [];
-  const byPath = new Map<string, EditorItem>();
-  for (const visit of ctx.items) {
-    const uid = visit.itemPath.join(".");
-    const item = { uid, data: visit.item, children: [] };
-    byPath.set(uid, item);
-    const parent = byPath.get(visit.itemPath.slice(0, -1).join("."));
-    (parent?.children ?? roots).push(item);
-  }
-  const cycles = cyclicEnablement(roots);
+  const cycles = enablementCycles(ctx);
   return ctx.items.flatMap((visit) => {
     const issues: ValidationIssue[] = [];
     if (cycles.has(visit.itemPath.join(".")))

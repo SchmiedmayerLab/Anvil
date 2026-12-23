@@ -43,12 +43,10 @@ export * from "./store/store";
 export {
   computeEnabled,
   enableExpression,
-  evaluateCondition,
   initialAnswerEntries,
   initialAnswers,
   type InitialAnswerEntry,
   initialAnswerMap,
-  isItemEnabled,
   type AnswerMap,
   previewEnablement,
   previewOccurrences,

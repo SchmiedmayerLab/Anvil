@@ -235,6 +235,52 @@ describe("flow layout", () => {
     });
   });
 
+  it("counts conditions that hold without answers on a source behind an expression", () => {
+    const flow = layout([
+      {
+        linkId: "gated",
+        type: "string",
+        extension: [
+          {
+            url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+            valueExpression: { language: "text/fhirpath", expression: "true" },
+          },
+        ],
+      },
+      {
+        linkId: "different",
+        type: "display",
+        enableWhen: [{ question: "gated", operator: "!=", answerString: "x" }],
+      },
+      {
+        linkId: "unanswered",
+        type: "display",
+        enableWhen: [
+          { question: "gated", operator: "exists", answerBoolean: false },
+        ],
+      },
+      {
+        linkId: "equal",
+        type: "display",
+        enableWhen: [{ question: "gated", operator: "=", answerString: "x" }],
+      },
+      {
+        linkId: "answered",
+        type: "display",
+        enableWhen: [
+          { question: "gated", operator: "exists", answerBoolean: true },
+        ],
+      },
+    ]);
+    expect(reachable(flow)).toEqual({
+      gated: false,
+      different: true,
+      unanswered: true,
+      equal: false,
+      answered: false,
+    });
+  });
+
   it("finds items that can never be enabled", () => {
     const flow = layout([
       { linkId: "q", type: "boolean" },
@@ -673,7 +719,8 @@ it("propagates unresolved gates in either document direction and keeps decisive 
     transitive: [false, true],
     direct: [false, true],
     brokenDependent: [false, true],
-    unansweredUnresolved: [false, true],
+    // "exists" false holds while the unresolved source is unanswered.
+    unansweredUnresolved: [true, false],
     broken: [false, true],
     decisiveAny: [true, false],
     decisiveAll: [false, false],

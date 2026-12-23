@@ -8,7 +8,6 @@
 
 import {
   computeEnabled,
-  evaluateCondition,
   fromQuestionnaire,
   initialAnswerMap,
   initialAnswers,
@@ -34,51 +33,45 @@ const uids = (linkIds: string[]) => {
   return out;
 };
 
+/** The Preview state of an item whose one condition refers to the repeating question `q`. */
+const conditionState = (
+  type: QuestionnaireItem["type"],
+  condition: Partial<QuestionnaireEnableWhen>,
+  ...answers: PreviewAnswer[]
+) => {
+  const items = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      { linkId: "q", type, repeats: true },
+      {
+        linkId: "dependent",
+        type: "display",
+        enableWhen: [{ question: "q", operator: "=", ...condition }],
+      },
+    ],
+  }).items;
+  return previewEnablement(items, new Map([["q", answers]])).get(
+    at(items, 1).uid,
+  );
+};
+
 describe("enableWhen evaluation", () => {
   it("compares answers by type", () => {
-    const answers = new Map([["n", [{ type: "Integer", value: 5 }]]]);
-    expect(
-      evaluateCondition(
-        { question: "n", operator: ">", answerInteger: 3 },
-        answers,
-      ),
-    ).toBe(true);
-    expect(
-      evaluateCondition(
-        { question: "n", operator: "<=", answerInteger: 4 },
-        answers,
-      ),
-    ).toBe(false);
-    expect(
-      evaluateCondition(
-        { question: "n", operator: "=", answerDecimal: 5 },
-        answers,
-      ),
-    ).toBe(true);
-    expect(
-      evaluateCondition(
-        { question: "n", operator: "exists", answerBoolean: true },
-        answers,
-      ),
-    ).toBe(true);
-    expect(
-      evaluateCondition(
-        { question: "x", operator: "exists", answerBoolean: false },
-        answers,
-      ),
-    ).toBe(true);
-    expect(
-      evaluateCondition(
-        { question: "x", operator: "!=", answerInteger: 1 },
-        answers,
-      ),
-    ).toBe(true);
-    expect(
-      evaluateCondition(
-        { question: "n", operator: "!=", answerInteger: 1 },
-        answers,
-      ),
-    ).toBe(true);
+    const five = { type: "Integer", value: 5 };
+    const state = (
+      condition: Partial<QuestionnaireEnableWhen>,
+      answers = [five],
+    ) => conditionState("integer", condition, ...answers);
+    expect(state({ operator: ">", answerInteger: 3 })).toBe("enabled");
+    expect(state({ operator: "<=", answerInteger: 4 })).toBe("disabled");
+    expect(state({ operator: "=", answerDecimal: 5 })).toBe("enabled");
+    expect(state({ operator: "exists", answerBoolean: true })).toBe("enabled");
+    expect(state({ operator: "exists", answerBoolean: false }, [])).toBe(
+      "enabled",
+    );
+    expect(state({ operator: "!=", answerInteger: 1 }, [])).toBe("enabled");
+    expect(state({ operator: "!=", answerInteger: 1 })).toBe("enabled");
   });
 
   it('treats "!=" as FHIR does: true unless an answer equals the value', () => {
@@ -87,20 +80,45 @@ describe("enableWhen evaluation", () => {
       operator: "!=",
       answerString: "a",
     } as const;
-    const holds = (...values: string[]) =>
-      evaluateCondition(
+    const state = (...values: string[]) =>
+      conditionState(
+        "string",
         notA,
-        new Map([["q", values.map((value) => ({ type: "String", value }))]]),
+        ...values.map((value) => ({ type: "String", value })),
       );
-    expect(evaluateCondition(notA, new Map())).toBe(true);
-    expect(holds()).toBe(true);
-    expect(holds("a")).toBe(false);
-    expect(holds("b")).toBe(true);
-    expect(holds("b", "a")).toBe(false);
-    expect(holds("b", "c")).toBe(true);
+    expect(state()).toBe("enabled");
+    expect(state("a")).toBe("disabled");
+    expect(state("b")).toBe("enabled");
+    expect(state("b", "a")).toBe("disabled");
+    expect(state("b", "c")).toBe("enabled");
     // Every other operator stays false without an answer.
     for (const operator of ["=", ">", "<", ">=", "<="] as const)
-      expect(evaluateCondition({ ...notA, operator }, new Map())).toBe(false);
+      expect(conditionState("integer", { operator, answerInteger: 1 })).toBe(
+        "disabled",
+      );
+    // An answer whose comparison is open decides nothing.
+    expect(
+      conditionState(
+        "date",
+        { operator: "!=", answerDate: "2026-03" },
+        { type: "Date", value: "2026" },
+      ),
+    ).toBe("notEvaluated");
+    // A condition that cannot refer to answers stays unevaluated.
+    expect(conditionState("display", notA)).toBe("notEvaluated");
+    expect(conditionState("integer", notA)).toBe("notEvaluated");
+    expect(
+      previewEnablement(
+        fromQuestionnaire({
+          resourceType: "Questionnaire",
+          status: "draft",
+          item: [{ linkId: "other", type: "display", enableWhen: [notA] }],
+        }).items,
+        new Map(),
+      )
+        .values()
+        .next().value,
+    ).toBe("notEvaluated");
 
     const items = fromQuestionnaire({
       resourceType: "Questionnaire",
@@ -117,100 +135,109 @@ describe("enableWhen evaluation", () => {
         { linkId: "other", type: "display", enableWhen: [notA] },
       ],
     }).items;
-    const state = (answers: Map<string, PreviewAnswer[]>) =>
+    const gated = (answers: Map<string, PreviewAnswer[]>) =>
       previewEnablement(items, answers).get(at(items, 2).uid);
     // A disabled question contributes no answers.
     const disabled = new Map([
       ["gate", [{ type: "Boolean", value: false }]],
       ["q", [{ type: "String", value: "a" }]],
     ]);
-    expect(state(disabled)).toBe("enabled");
+    expect(gated(disabled)).toBe("enabled");
     expect(
-      state(
+      gated(
         new Map([...disabled, ["gate", [{ type: "Boolean", value: true }]]]),
       ),
     ).toBe("disabled");
-    expect(state(new Map())).toBe("enabled");
+    expect(gated(new Map())).toBe("enabled");
   });
 
   it("orders comparable numbers, quantities and dates", () => {
+    const types: Record<string, QuestionnaireItem["type"]> = {
+      Decimal: "decimal",
+      Integer: "integer",
+      Quantity: "quantity",
+      Date: "date",
+    };
     const holds = (
       answer: PreviewAnswer,
       operator: QuestionnaireEnableWhen["operator"],
       expected: Partial<QuestionnaireEnableWhen>,
     ) =>
-      evaluateCondition(
-        { question: "q", operator, ...expected },
-        new Map([["q", [answer]]]),
+      conditionState(
+        types[answer.type] ?? "string",
+        { operator, ...expected },
+        answer,
       );
     const decimal = { type: "Decimal", value: 2.5 };
-    expect(holds(decimal, ">=", { answerDecimal: 2.5 })).toBe(true);
-    expect(holds(decimal, "<", { answerDecimal: 3 })).toBe(true);
-    expect(holds(decimal, "<", { answerDecimal: 2 })).toBe(false);
-    expect(holds(decimal, ">=", { answerDecimal: 3 })).toBe(false);
+    expect(holds(decimal, ">=", { answerDecimal: 2.5 })).toBe("enabled");
+    expect(holds(decimal, "<", { answerDecimal: 3 })).toBe("enabled");
+    expect(holds(decimal, "<", { answerDecimal: 2 })).toBe("disabled");
+    expect(holds(decimal, ">=", { answerDecimal: 3 })).toBe("disabled");
 
     const quantity = { type: "Quantity", value: { value: 70, code: "kg" } };
     expect(
       holds(quantity, ">", { answerQuantity: { value: 60, code: "kg" } }),
-    ).toBe(true);
+    ).toBe("enabled");
     expect(holds(quantity, "<=", { answerQuantity: { value: 60 } })).toBe(
-      false,
+      "notEvaluated",
     );
-    expect(holds(quantity, ">", { answerQuantity: {} })).toBe(false);
+    expect(holds(quantity, ">", { answerQuantity: {} })).toBe("notEvaluated");
     expect(
       holds({ type: "Quantity", value: "70 kg" }, ">", {
         answerQuantity: { value: 60 },
       }),
-    ).toBe(false);
+    ).toBe("notEvaluated");
+    expect(
+      holds({ type: "Quantity", value: { value: 3 } }, ">", {
+        answerQuantity: { unit: "kg" },
+      }),
+    ).toBe("notEvaluated");
 
     const date = { type: "Date", value: "2024-05-01" };
-    expect(holds(date, ">", { answerDate: "2024-01-01" })).toBe(true);
-    expect(holds(date, "<", { answerDate: "2024-01-01" })).toBe(false);
-    expect(holds(date, "<=", { answerDate: "2024-05-01" })).toBe(true);
-    expect(holds(date, ">=", { answerDate: "2025-01-01" })).toBe(false);
+    expect(holds(date, ">", { answerDate: "2024-01-01" })).toBe("enabled");
+    expect(holds(date, "<", { answerDate: "2024-01-01" })).toBe("disabled");
+    expect(holds(date, "<=", { answerDate: "2024-05-01" })).toBe("enabled");
+    expect(holds(date, ">=", { answerDate: "2025-01-01" })).toBe("disabled");
 
-    // Different value types and kinds of values are never ordered.
-    expect(holds(date, ">", { answerInteger: 1 })).toBe(false);
+    // Different value types and malformed answers are never ordered.
+    expect(holds(date, ">", { answerInteger: 1 })).toBe("notEvaluated");
+    expect(
+      holds({ type: "Date", value: 20260101 }, ">", {
+        answerDate: "2025-01-01",
+      }),
+    ).toBe("notEvaluated");
     expect(
       holds({ type: "Integer", value: "5" }, ">", { answerInteger: 1 }),
-    ).toBe(false);
-    // An unknown operator never holds.
+    ).toBe("notEvaluated");
+    // An unknown operator is not evaluated.
     expect(
       holds(decimal, "~" as QuestionnaireEnableWhen["operator"], {
         answerDecimal: 1,
       }),
-    ).toBe(false);
+    ).toBe("notEvaluated");
     // A condition must supply an answer value.
-    expect(holds(decimal, "=", {})).toBe(false);
+    expect(holds(decimal, "=", {})).toBe("notEvaluated");
   });
 
   it("matches codings by system and code", () => {
-    const answers = new Map([
-      [
-        "c",
-        [{ type: "Coding", value: { system: "s", code: "a", display: "A" } }],
-      ],
-    ]);
+    const answer = {
+      type: "Coding",
+      value: { system: "s", code: "a", display: "A" },
+    };
     expect(
-      evaluateCondition(
-        {
-          question: "c",
-          operator: "=",
-          answerCoding: { system: "s", code: "a" },
-        },
-        answers,
+      conditionState(
+        "choice",
+        { operator: "=", answerCoding: { system: "s", code: "a" } },
+        answer,
       ),
-    ).toBe(true);
+    ).toBe("enabled");
     expect(
-      evaluateCondition(
-        {
-          question: "c",
-          operator: "=",
-          answerCoding: { system: "t", code: "a" },
-        },
-        answers,
+      conditionState(
+        "choice",
+        { operator: "=", answerCoding: { system: "t", code: "a" } },
+        answer,
       ),
-    ).toBe(false);
+    ).toBe("disabled");
   });
 
   it("enables items from answers, ignoring answers of disabled items", () => {
