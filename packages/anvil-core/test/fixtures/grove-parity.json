@@ -1,0 +1,254 @@
+{
+  "description": "Inputs where Preview must not decide differently from Grove. Each case lists the answers per linkId and the expected Preview state per linkId.",
+  "cases": [
+    {
+      "name": "An item beneath an unanswered question is hidden",
+      "questionnaire": {
+        "resourceType": "Questionnaire",
+        "status": "draft",
+        "item": [
+          {
+            "linkId": "pain",
+            "type": "boolean",
+            "item": [
+              {
+                "linkId": "site",
+                "type": "string"
+              }
+            ]
+          },
+          {
+            "linkId": "note",
+            "type": "boolean",
+            "item": [
+              {
+                "linkId": "detail",
+                "type": "string"
+              }
+            ]
+          }
+        ]
+      },
+      "answers": {
+        "note": [
+          {
+            "type": "Boolean",
+            "value": false
+          }
+        ]
+      },
+      "expected": {
+        "pain": "enabled",
+        "site": "disabled",
+        "note": "enabled",
+        "detail": "enabled"
+      }
+    },
+    {
+      "name": "A second's fraction compares without trailing zeros",
+      "questionnaire": {
+        "resourceType": "Questionnaire",
+        "status": "draft",
+        "item": [
+          {
+            "linkId": "t",
+            "type": "time"
+          },
+          {
+            "linkId": "same",
+            "type": "display",
+            "enableWhen": [
+              {
+                "question": "t",
+                "operator": "=",
+                "answerTime": "11:30:00.0"
+              }
+            ]
+          },
+          {
+            "linkId": "later",
+            "type": "display",
+            "enableWhen": [
+              {
+                "question": "t",
+                "operator": ">",
+                "answerTime": "11:30:00.10"
+              }
+            ]
+          }
+        ]
+      },
+      "answers": {
+        "t": [
+          {
+            "type": "Time",
+            "value": "11:30:00"
+          }
+        ]
+      },
+      "expected": {
+        "same": "enabled",
+        "later": "notEvaluated"
+      }
+    },
+    {
+      "name": "A leap second stays unevaluated",
+      "questionnaire": {
+        "resourceType": "Questionnaire",
+        "status": "draft",
+        "item": [
+          {
+            "linkId": "t",
+            "type": "time"
+          },
+          {
+            "linkId": "before",
+            "type": "display",
+            "enableWhen": [
+              {
+                "question": "t",
+                "operator": "<",
+                "answerTime": "13:00:00"
+              }
+            ]
+          }
+        ]
+      },
+      "answers": {
+        "t": [
+          {
+            "type": "Time",
+            "value": "12:59:60"
+          }
+        ]
+      },
+      "expected": {
+        "before": "notEvaluated"
+      }
+    },
+    {
+      "name": "A cycle through a condition Preview cannot compare stays unevaluated",
+      "questionnaire": {
+        "resourceType": "Questionnaire",
+        "status": "draft",
+        "item": [
+          {
+            "linkId": "d",
+            "type": "boolean"
+          },
+          {
+            "linkId": "a",
+            "type": "string",
+            "enableBehavior": "all",
+            "enableWhen": [
+              {
+                "question": "b",
+                "operator": "=",
+                "answerString": "x"
+              },
+              {
+                "question": "d",
+                "operator": "=",
+                "answerBoolean": true
+              }
+            ]
+          },
+          {
+            "linkId": "b",
+            "type": "url",
+            "enableWhen": [
+              {
+                "question": "a",
+                "operator": "exists",
+                "answerBoolean": false
+              }
+            ]
+          }
+        ]
+      },
+      "answers": {},
+      "expected": {
+        "a": "notEvaluated",
+        "b": "notEvaluated"
+      }
+    },
+    {
+      "name": "A Coding with a bar in its code or system stays unevaluated",
+      "questionnaire": {
+        "resourceType": "Questionnaire",
+        "status": "draft",
+        "item": [
+          {
+            "linkId": "c",
+            "type": "choice"
+          },
+          {
+            "linkId": "same",
+            "type": "display",
+            "enableWhen": [
+              {
+                "question": "c",
+                "operator": "=",
+                "answerCoding": {
+                  "system": "urn:a|b",
+                  "code": "c"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "answers": {
+        "c": [
+          {
+            "type": "Coding",
+            "value": {
+              "system": "urn:a",
+              "code": "b|c"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "same": "notEvaluated"
+      }
+    },
+    {
+      "name": "A Quantity answer without a value is no answer for exists",
+      "questionnaire": {
+        "resourceType": "Questionnaire",
+        "status": "draft",
+        "item": [
+          {
+            "linkId": "w",
+            "type": "quantity"
+          },
+          {
+            "linkId": "answered",
+            "type": "display",
+            "enableWhen": [
+              {
+                "question": "w",
+                "operator": "exists",
+                "answerBoolean": true
+              }
+            ]
+          }
+        ]
+      },
+      "answers": {
+        "w": [
+          {
+            "type": "Quantity",
+            "value": {
+              "unit": "kg"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "answered": "disabled"
+      }
+    }
+  ]
+}
