@@ -665,7 +665,11 @@ export const Dialog = ({
   closeOnOutsideClick?: boolean;
 }) => {
   // The control that had the focus when the dialog opened, such as the button that opened it.
-  const [opener] = useState(() => globalThis.document.activeElement);
+  const [opener] = useState(() =>
+    typeof globalThis.document === "undefined" ?
+      null
+    : globalThis.document.activeElement,
+  );
   const portal = usePortal();
   return (
     <GroveDialog
@@ -684,10 +688,17 @@ export const Dialog = ({
             if (!closeOnOutsideClick) event.preventDefault();
           }}
           onCloseAutoFocus={(event) => {
-            // Back to the control that opened the dialog, also when the dialog unmounts.
-            if (!(opener instanceof HTMLElement && opener.isConnected)) return;
+            // Back to the control that opened the dialog, also when the dialog unmounts. When that
+            // control is gone, such as an entry of a closed menu, to the selected outline row.
+            const target =
+              opener instanceof HTMLElement && opener.isConnected ?
+                opener
+              : portal?.parentElement?.querySelector<HTMLElement>(
+                  '.anvil-outline [role="treeitem"][aria-selected="true"]',
+                );
+            if (!target) return;
             event.preventDefault();
-            opener.focus();
+            target.focus();
           }}
           onOpenAutoFocus={(event) => {
             // Prefer the control marked for it over the first one.

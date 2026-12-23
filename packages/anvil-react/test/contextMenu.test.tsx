@@ -218,6 +218,22 @@ describe("outline context menu", () => {
     ).toBe(true);
   });
 
+  it("returns the focus to the row after the delete confirmation is dismissed", async () => {
+    const { getByRole, row, linkIds } = setup();
+    fireEvent.contextMenu(row("mood"));
+    fireEvent.click(
+      within(getByRole("menu")).getByRole("menuitem", { name: /Delete/ }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Delete “Mood?”?",
+    });
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(linkIds()).toEqual(["mood", "sleep"]);
+    expect(document.activeElement).toBe(row("mood"));
+  });
+
   it("closes on a click outside", async () => {
     const { getByRole, queryByRole, row } = setup();
     fireEvent.contextMenu(row("mood"));
