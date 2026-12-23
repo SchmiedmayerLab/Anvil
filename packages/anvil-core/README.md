@@ -120,9 +120,11 @@ Validation reports a `!=` condition as `anvil.enableWhen.not-equal-unanswered` (
 An item requires an answer through a condition `exists` true when it is the item's only condition or `enableBehavior` is `all`.
 A `url` question supports only `exists`, because its answers are `valueUri` and no `enableWhen.answer[x]` type compares with them.
 Validation reports a comparison with a `url` question as `anvil.enableWhen.answer-type`.
-Quantity values compare by system and code when both are coded, and by unit text when neither has a system or code.
-`valuesEqual` and `quantityUnitsMatch` apply this rule, and `hasCodedQuantityUnit` tells whether a Quantity has both a system and a code.
-A coded unit never matches an uncoded one, and a unit with only a system or only a code matches nothing, so `=` is false and `!=` holds for such a pair.
+A Quantity unit is coded when it has both a system and a code.
+A code without a system counts as unit text, and the unit text defaults to the code.
+Coded units match when their system and code are equal, and units without a system match when their text is equal character for character, also when neither has text.
+A coded unit never matches an uncoded one, and a unit with a system but no code matches nothing, so `=` is false and `!=` holds for such a pair.
+`valuesEqual` and `quantityUnitsMatch` apply these rules, and `hasCodedQuantityUnit` tells whether a Quantity has both a system and a code.
 Ordered conditions require the same coded unit on both sides.
 With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit while its question declares coded units.
 

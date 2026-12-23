@@ -85,15 +85,18 @@ describe("formatValue", () => {
 });
 
 describe("valuesEqual", () => {
-  it("compares quantities by value and by system and code, or else by unit", () => {
+  it("compares quantities by value and by system and code, or else by unit text", () => {
     const ucum = "http://unitsofmeasure.org";
-    expect(
-      valuesEqual(
-        "Quantity",
-        { value: 1, unit: "kg" },
-        { value: 1, code: "kg" },
-      ),
-    ).toBe(false);
+    const same = (a: object, b: object) =>
+      valuesEqual("Quantity", { value: 1, ...a }, { value: 1, ...b });
+    // A code without a system is unit text, compared as written.
+    expect(same({ unit: "kg" }, { code: "kg" })).toBe(true);
+    expect(same({ unit: "kg" }, { unit: "Kg" })).toBe(false);
+    expect(same({ unit: "kg" }, { unit: "kg " })).toBe(false);
+    expect(same({}, {})).toBe(true);
+    // A system without a code matches nothing, not even itself.
+    expect(same({ system: ucum }, { system: ucum })).toBe(false);
+    expect(same({ system: ucum, unit: "kg" }, { unit: "kg" })).toBe(false);
     expect(
       valuesEqual(
         "Quantity",

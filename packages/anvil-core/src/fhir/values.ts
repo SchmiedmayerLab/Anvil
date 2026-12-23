@@ -175,32 +175,49 @@ const formatPlainValue = (value: unknown): string => {
   }
 };
 
-/** Whether a Quantity has both a unit system and code, only one of them, or neither. */
-const quantityUnitKind = (quantity: Record<string, unknown>) => {
-  const system = typeof quantity.system === "string" && quantity.system !== "";
-  const code = typeof quantity.code === "string" && quantity.code !== "";
-  if (system && code) return "coded";
-  return quantity.system === undefined && quantity.code === undefined ?
-      "uncoded"
-    : "partial";
+/**
+ * A Quantity's unit as Grove records it: a code counts only together with a system,
+ * and the unit text defaults to the code.
+ */
+const recordedUnit = (quantity: Record<string, unknown>) => {
+  const system =
+    typeof quantity.system === "string" && quantity.system !== "" ?
+      quantity.system
+    : undefined;
+  const code = typeof quantity.code === "string" ? quantity.code : undefined;
+  const unit = typeof quantity.unit === "string" ? quantity.unit : undefined;
+  return {
+    system,
+    code: system === undefined ? undefined : code,
+    text: unit ?? code,
+  };
 };
 
+const isCoded = (unit: ReturnType<typeof recordedUnit>) =>
+  unit.system !== undefined && unit.code !== undefined;
+
+/** Whether a Quantity has both a unit system and a code. */
 export const hasCodedQuantityUnit = (quantity: Record<string, unknown>) =>
-  quantityUnitKind(quantity) === "coded";
+  isCoded(recordedUnit(quantity));
 
 /**
- * Whether two Quantities use the same unit: by system and code when both are coded, by
- * unit text when neither has a system or code. A coded unit never matches an uncoded one.
+ * Whether two Quantities use the same unit, as Grove decides: coded units by system and
+ * code, units without a system by their exact text, also when both have none. A coded
+ * unit never matches an uncoded one, and a unit with a system but no code matches nothing.
  */
 export const quantityUnitsMatch = (
   a: Record<string, unknown>,
   b: Record<string, unknown>,
 ): boolean => {
-  const kinds = new Set([quantityUnitKind(a), quantityUnitKind(b)]);
-  if (kinds.has("partial") || kinds.size > 1) return false;
-  return kinds.has("coded") ?
-      a.system === b.system && a.code === b.code
-    : a.unit === b.unit;
+  const left = recordedUnit(a);
+  const right = recordedUnit(b);
+  if (isCoded(left) && isCoded(right))
+    return left.system === right.system && left.code === right.code;
+  return (
+    left.system === undefined &&
+    right.system === undefined &&
+    left.text === right.text
+  );
 };
 
 /** Structural equality for FHIR values. Coding identity uses the exact system and code. */

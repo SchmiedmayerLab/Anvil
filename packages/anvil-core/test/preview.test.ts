@@ -583,7 +583,14 @@ it.each([
     "enabled",
   ],
   [
-    "does not treat a partially coded bound as an uncoded match",
+    "reads a code without a system as unit text",
+    { value: 80, unit: "kg" },
+    "=",
+    { value: 80, code: "kg" },
+    "enabled",
+  ],
+  [
+    "does not treat a system without a code as an uncoded match",
     { value: 80, unit: "kg" },
     "=",
     { value: 80, unit: "kg", system: "urn:units" },
