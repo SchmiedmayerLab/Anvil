@@ -77,8 +77,44 @@ const ENABLE_EXPRESSION =
 export const enableExpression = (item: ItemData) =>
   getExtension(item, ENABLE_EXPRESSION);
 
-const conditionsOf = (item: ItemData): unknown[] =>
-  Array.isArray(item.enableWhen) ? item.enableWhen : [];
+const ITEM_CONTROL =
+  "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl";
+
+/**
+ * Whether an item is the help text of the question directly above it. Grove shows a display item
+ * whose first itemControl code is `help` or `help-button`, in any code system, as the footer of
+ * that question: it follows the question's state, and its own conditions are never evaluated.
+ */
+export const isQuestionHelp = (
+  item: ItemData,
+  parent: ItemData | undefined,
+): boolean => {
+  if (
+    item.type !== "display" ||
+    !parent ||
+    parent.type === "group" ||
+    parent.type === "display"
+  )
+    return false;
+  const control = getExtension(item, ITEM_CONTROL)?.valueCodeableConcept;
+  const codings =
+    isObject(control) && Array.isArray(control.coding) ?
+      (control.coding as unknown[])
+    : [];
+  const [coding] = codings;
+  return (
+    isObject(coding) &&
+    (coding.code === "help" || coding.code === "help-button")
+  );
+};
+
+const conditionsOf = (
+  item: ItemData,
+  parent: ItemData | undefined,
+): unknown[] =>
+  Array.isArray(item.enableWhen) && !isQuestionHelp(item, parent) ?
+    item.enableWhen
+  : [];
 
 /** An enableBehavior other than `all` or `any`. A missing one means `all`, as in Grove. */
 export const invalidBehavior = (behavior: unknown): boolean =>
@@ -174,7 +210,7 @@ const possibleCycles = (items: readonly EditorItem[]): Set<string> => {
   walkItems(items, (item, parent) => {
     dependencies.set(item.uid, [
       ...(parent ? [parent.uid] : []),
-      ...conditionsOf(item.data).flatMap((condition) =>
+      ...conditionsOf(item.data, parent?.data).flatMap((condition) =>
         (
           isObject<QuestionnaireEnableWhen>(condition) &&
           typeof condition.question === "string"
@@ -197,7 +233,7 @@ export const cyclicEnablement = (items: readonly EditorItem[]): Set<string> => {
   walkItems(items, (item, parent) => {
     const sources = parent ? [parent.uid] : [];
     if (!enableExpression(item.data)) {
-      for (const condition of conditionsOf(item.data)) {
+      for (const condition of conditionsOf(item.data, parent?.data)) {
         const valid =
           isObject<QuestionnaireEnableWhen>(condition) &&
           conditionSource(condition, byLinkId);
@@ -242,8 +278,11 @@ const evaluateOccurrences = (
   );
   // `undefined` marks a condition that cannot be evaluated, as in Grove; `{ open: true }` marks
   // one that Grove can evaluate but the flat answer map cannot.
-  const rules = entries.map(({ occurrence }, index) =>
-    conditionsOf(occurrence.item.data).map((condition) => {
+  const rules = entries.map(({ occurrence, parent }, index) =>
+    conditionsOf(
+      occurrence.item.data,
+      parent === undefined ? undefined : entries[parent]?.occurrence.item.data,
+    ).map((condition) => {
       if (!isObject<QuestionnaireEnableWhen>(condition)) return undefined;
       const rule = conditionSource(condition, byLinkId);
       if (!rule) return undefined;
@@ -325,8 +364,10 @@ const evaluateOccurrences = (
       : stateAt(parent);
     if (parentState.state === "disabled")
       return { state: "disabled", open: false };
-    // As in Grove, an item beneath a question is shown only once that question has an answer.
     const container = parent === undefined ? undefined : entries[parent];
+    if (isQuestionHelp(occurrence.item.data, container?.occurrence.item.data))
+      return parentState;
+    // As in Grove, an item beneath a question is shown only once that question has an answer.
     if (
       container &&
       container.occurrence.item.data.type !== "group" &&
