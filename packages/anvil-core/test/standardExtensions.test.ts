@@ -317,6 +317,28 @@ describe("standard extension validation", () => {
   });
 });
 
+it("does not warn about a condition on a question without coded units", () => {
+  const issues = validate(
+    {
+      linkId: "weight",
+      type: "quantity",
+      extension: [unitOption({ code: "kg", display: "Kilogram" })],
+    },
+    {
+      linkId: "target",
+      type: "display",
+      enableWhen: [
+        {
+          question: "weight",
+          operator: "=",
+          answerQuantity: { value: 80, unit: "Kilogram" },
+        },
+      ],
+    },
+  );
+  expect(found(issues, "std.unit.condition")).toEqual([]);
+});
+
 it("warns when a condition compares coded units with a quantity the question cannot code", () => {
   const unit = { system: UCUM_SYSTEM, code: "kg" };
   const condition = (

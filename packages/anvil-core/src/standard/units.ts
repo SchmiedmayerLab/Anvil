@@ -225,7 +225,7 @@ export const questionUnitSystem = (
  * The unit Grove records for an answer in the unit with `code`, or in the question's own unit
  * without one: the system of the first unit option with that code or else the question's own
  * system, and that option's display, the question's unit text, or the code as unit text. A code
- * counts only together with a system.
+ * counts only together with a system, and a system without a code matches no unit.
  */
 export const answerQuantityUnit = (
   item: ItemData,
@@ -240,10 +240,12 @@ export const answerQuantityUnit = (
   const system = option ? (option.system ?? units.system) : units.system;
   const recorded = code ?? units.code;
   const unit = option?.display ?? units.text ?? recorded;
+  // The code stays with the answer to identify the chosen option; without a system it does
+  // not count as a coded unit, as in Grove.
   return {
     ...(unit !== undefined && { unit }),
-    ...(system !== undefined &&
-      recorded !== undefined && { system, code: recorded }),
+    ...(system !== undefined && { system }),
+    ...(recorded !== undefined && { code: recorded }),
   };
 };
 
@@ -275,6 +277,15 @@ export const recordedQuantityAnswer = (
       ),
     },
   };
+};
+
+/** Whether a quantity question offers a unit with both a system and a code. */
+const hasCodedUnits = (item: ItemData, root?: { contained?: unknown }) => {
+  const units = questionUnits(item, root);
+  return (
+    units.options.some(({ system }) => system !== undefined) ||
+    (units.system !== undefined && units.code !== undefined)
+  );
 };
 
 /** A condition's Quantity with the system Grove fills in for a unit code without one. */
@@ -420,7 +431,11 @@ const initialUnitIssues = (
 const conditionUnitIssues = (ctx: ValidationContext): ValidationIssue[] => {
   const declared = new Set(
     ctx.items.flatMap(({ item }) =>
-      item.type === "quantity" && hasUnits(item) && item.linkId ?
+      (
+        item.type === "quantity" &&
+        item.linkId &&
+        hasCodedUnits(item, ctx.questionnaire)
+      ) ?
         [item.linkId]
       : [],
     ),

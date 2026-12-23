@@ -745,12 +745,17 @@ describe("preview inputs", () => {
     });
     change(field, "12:59:60");
     expect(field).toHaveProperty("value", "12:59:60");
+    // Grove rolls a leap second over, so Preview leaves the branch unevaluated.
+    expect(shown("before")).toBe(false);
+    expect(shown("answered")).toBe(true);
+    change(field, "12:59:59");
     expect(shown("before")).toBe(true);
     change(field, "13:00:00");
     expect(shown("before")).toBe(false);
     change(field, "11:30:00.0");
     expect(field).toHaveProperty("value", "11:30:00.0");
-    expect(shown("whole")).toBe(false);
+    // As in Grove, a fraction compares without trailing zeros.
+    expect(shown("whole")).toBe(true);
     expect(shown("fraction")).toBe(true);
     change(field, "12:59:60.0");
     expect(field).toHaveProperty("value", "12:59:60.0");
@@ -796,7 +801,9 @@ describe("preview inputs", () => {
     const input = () =>
       getByRole("textbox", { name: "Observed date and time" });
     expect(input()).toHaveProperty("value", initial);
-    expect(shown("before")).toBe(true);
+    // Grove rolls a leap second over, so Preview leaves the branch unevaluated.
+    expect(shown("before")).toBe(false);
+    expect(shown("answered")).toBe(true);
     change(input(), "2026-07-01T01:00");
     expect(input()).toHaveProperty("value", "2026-07-01T01:00");
     expect(input().getAttribute("aria-invalid")).toBe("true");
@@ -815,7 +822,9 @@ describe("preview inputs", () => {
     expect(shown("answered")).toBe(true);
     fireEvent.click(getByRole("button", { name: "Reset answers" }));
     expect(input()).toHaveProperty("value", initial);
-    expect(shown("before")).toBe(true);
+    // Grove rolls a leap second over, so Preview leaves the branch unevaluated.
+    expect(shown("before")).toBe(false);
+    expect(shown("answered")).toBe(true);
     expect(store.text()).toBe(source);
   });
 
@@ -983,6 +992,33 @@ describe("preview inputs", () => {
     ]);
     change(input("q"), "80");
     expect([shown("text"), shown("coded")]).toEqual([true, false]);
+  });
+
+  it("records the chosen one of several unit options without a system", () => {
+    const option = (code: string, display: string) => ({
+      url: UNIT_OPTION_URL,
+      valueCoding: { code, display },
+    });
+    const { change, input, item, shown } = preview([
+      {
+        linkId: "q",
+        type: "quantity",
+        extension: [option("kg", "Kilogram"), option("lb", "Pound")],
+      },
+      shownWhen("pounds", {
+        question: "q",
+        operator: "=",
+        answerQuantity: { value: 80, unit: "Pound" },
+      }),
+      shownWhen("kilograms", {
+        question: "q",
+        operator: "=",
+        answerQuantity: { value: 80, unit: "Kilogram" },
+      }),
+    ]);
+    change(within(item("q")).getByRole("combobox", { name: "Unit" }), "1");
+    change(input("q"), "80");
+    expect([shown("pounds"), shown("kilograms")]).toEqual([true, false]);
   });
 
   it("records a chosen unit with the system of the first option with its code, as Grove does", () => {

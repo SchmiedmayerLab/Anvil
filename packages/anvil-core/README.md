@@ -157,11 +157,13 @@ A coded unit never matches an uncoded one, and a unit with a system but no code 
 `valuesEqual` and `quantityUnitsMatch` apply these rules, and `hasCodedQuantityUnit` tells whether a Quantity has both a system and a code.
 A question's unit options are its `questionnaire-unitOption` codings and the `compose.include` concepts of its contained `questionnaire-unitValueSet`, whose excludes and expansion do not count.
 An answer is compared in the unit Grove records for it: the system of the first unit option with its unit code, or else the question's own unit from `questionnaire-unit` or from its only unit option, with that option's display as unit text.
+A unit with a system but no code, such as a `questionnaire-unit` coding without a code, matches no unit.
+A Preview answer keeps the chosen unit code also without a system, and its response exports only the unit text, or the code as unit text, as Grove records it.
 `answerQuantityUnit` returns that unit, and `answerUnitIndex` finds the unit choice an answer uses, so options with the same code under different systems record the first one.
 A question without units records an answer without a unit, so a unit typed in Preview does not count.
 A condition's unit code without a system takes the system of the first unit option with that code, or else the question's own system, and `questionUnitSystem` returns it.
 Ordered conditions match only answers in the same coded unit, and an ordered condition without a coded unit is false while the question has no answer and unevaluated otherwise.
-With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit, after its question supplies a system, while its question declares coded units.
+With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit, after its question supplies a system, while its question offers a unit with both a system and a code.
 
 Preview reads a contained unit value set only when the caller passes the questionnaire root.
 It does not evaluate an answer with a comparator, which Grove does not record.

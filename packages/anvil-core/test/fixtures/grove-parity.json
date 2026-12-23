@@ -249,6 +249,125 @@
       "expected": {
         "answered": "disabled"
       }
+    },
+    {
+      "name": "A chosen unit option without a system records its own display",
+      "questionnaire": {
+        "resourceType": "Questionnaire",
+        "status": "draft",
+        "item": [
+          {
+            "linkId": "w",
+            "type": "quantity",
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+                "valueCoding": {
+                  "code": "kg",
+                  "display": "Kilogram"
+                }
+              },
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+                "valueCoding": {
+                  "code": "lb",
+                  "display": "Pound"
+                }
+              }
+            ]
+          },
+          {
+            "linkId": "pounds",
+            "type": "display",
+            "enableWhen": [
+              {
+                "question": "w",
+                "operator": "=",
+                "answerQuantity": {
+                  "value": 80,
+                  "unit": "Pound"
+                }
+              }
+            ]
+          },
+          {
+            "linkId": "kilograms",
+            "type": "display",
+            "enableWhen": [
+              {
+                "question": "w",
+                "operator": "=",
+                "answerQuantity": {
+                  "value": 80,
+                  "unit": "Kilogram"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "answers": {
+        "w": [
+          {
+            "type": "Quantity",
+            "value": {
+              "value": 80,
+              "code": "lb"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "pounds": "enabled",
+        "kilograms": "disabled"
+      }
+    },
+    {
+      "name": "A questionnaire-unit with a system and no code matches no unit",
+      "questionnaire": {
+        "resourceType": "Questionnaire",
+        "status": "draft",
+        "item": [
+          {
+            "linkId": "w",
+            "type": "quantity",
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+                "valueCoding": {
+                  "system": "http://unitsofmeasure.org"
+                }
+              }
+            ]
+          },
+          {
+            "linkId": "same",
+            "type": "display",
+            "enableWhen": [
+              {
+                "question": "w",
+                "operator": "=",
+                "answerQuantity": {
+                  "value": 80
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "answers": {
+        "w": [
+          {
+            "type": "Quantity",
+            "value": {
+              "value": 80
+            }
+          }
+        ]
+      },
+      "expected": {
+        "same": "disabled"
+      }
     }
   ]
 }

@@ -1244,6 +1244,7 @@ describe("Grove parity", () => {
     const states = previewEnablement(
       items,
       new Map(Object.entries(answers as Record<string, PreviewAnswer[]>)),
+      questionnaire as Questionnaire,
     );
     const byLinkId: Record<string, string | undefined> = {};
     walkItems(items, (item) => {
