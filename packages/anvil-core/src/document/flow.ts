@@ -255,7 +255,7 @@ const classifyReachability = (
       const { enableWhen, enableBehavior } = item.data;
       const valid = enableWhen === undefined || Array.isArray(enableWhen);
       const conditions: unknown[] = Array.isArray(enableWhen) ? enableWhen : [];
-      if (!valid || invalidBehavior(enableBehavior, conditions.length))
+      if (!valid || invalidBehavior(enableBehavior))
         return [item.uid, undefined];
       return [item.uid, conditions.map((c) => flowRule(c, sourcesOf))];
     }),
