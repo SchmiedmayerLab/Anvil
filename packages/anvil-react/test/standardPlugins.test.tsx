@@ -623,6 +623,9 @@ describe("standard previews", () => {
     expect(query(item("dec"), "output").textContent).toBe("0.1");
     fireEvent.keyDown(slider("whole"), { key: "ArrowRight" });
     expect(query(item("whole"), "output").textContent).toBe("1");
+    // The question's label moves the focus to the thumb, as it would to an input.
+    fireEvent.click(query(item("whole"), "label"));
+    expect(document.activeElement).toBe(slider("whole"));
   });
 
   it("renders help display items and check boxes", () => {

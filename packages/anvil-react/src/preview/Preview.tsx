@@ -273,7 +273,17 @@ const PreviewItemView = ({
         className="anvil-pv-label"
         id={labelId}
         htmlFor={inputId}
-        onClick={select}
+        onClick={(event) => {
+          select();
+          // A label only focuses form elements; a radio group or a slider takes the focus on its tab stop.
+          const control =
+            event.currentTarget.ownerDocument.getElementById(inputId);
+          if (control && !("labels" in control))
+            (control.matches('[tabindex="0"]') ? control : (
+              control.querySelector<HTMLElement>('[tabindex="0"]')
+            )
+            )?.focus();
+        }}
       >
         {label}
       </label>
@@ -289,14 +299,27 @@ const PreviewItemView = ({
   );
 };
 
+/** Answers are rebuilt for every occurrence; their key, type, value and origin say whether one changed. */
+const sameAnswer = (a: AnswerWithOrigin, b: AnswerWithOrigin): boolean =>
+  a.key === b.key &&
+  a.type === b.type &&
+  a.value === b.value &&
+  a[fromOption] === b[fromOption];
+
 const sameAnswers = (
-  a: readonly PreviewAnswer[],
-  b: readonly PreviewAnswer[],
-): boolean => a.length === b.length && a.every((answer, i) => answer === b[i]);
+  a: readonly AnswerWithOrigin[],
+  b: readonly AnswerWithOrigin[],
+): boolean =>
+  a.length === b.length &&
+  a.every((answer, i) => {
+    const other = b[i];
+    return other !== undefined && sameAnswer(answer, other);
+  });
 
 /**
- * Whether an occurrence and its subtree show the same as before. The occurrences are
- * recomputed on every answer, but the answers and items of the unchanged ones keep their identity.
+ * Whether an occurrence and its subtree show the same as before. The occurrences and their
+ * answers are rebuilt on every answer; items keep their identity, and answer values keep theirs
+ * unless the answer changed.
  */
 const sameOccurrence = (a: PreviewOccurrence, b: PreviewOccurrence): boolean =>
   a === b ||

@@ -22,9 +22,16 @@ afterEach(cleanup);
 
 /** Counts how often each counted item renders its preview control. */
 const renders = new Map<string, number>();
-const CountedControl = ({ item }: PreviewItemProps) => {
+const CountedControl = ({ item, setAnswers }: PreviewItemProps) => {
   renders.set(item.linkId, (renders.get(item.linkId) ?? 0) + 1);
-  return <span>{item.linkId}</span>;
+  return (
+    <button
+      type="button"
+      onClick={() => setAnswers([{ type: "String", value: "answered" }])}
+    >
+      Answer {item.linkId}
+    </button>
+  );
 };
 const counting = definePlugin({
   id: "counting",
@@ -77,5 +84,44 @@ describe("preview rendering", () => {
     fireEvent.click(screen.getByRole("radio", { name: "No" }));
 
     expect([...renders]).toEqual([]);
+  });
+
+  it("keeps answered items from rendering again for other answers", () => {
+    render(
+      <AnvilEditor
+        store={createEditorStore(questionnaire)}
+        plugins={[...defaultPlugins, counting]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByRole("button", { name: "Answer count-1" }));
+    renders.clear();
+
+    fireEvent.click(screen.getByRole("button", { name: "Answer count-2" }));
+
+    expect([...renders]).toEqual([["count-2", 1]]);
+  });
+
+  it("moves the focus to a radio group from its question's label", () => {
+    render(<AnvilEditor store={createEditorStore(questionnaire)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByText("Consent?", { selector: "label" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("radio", { name: "Yes" }),
+    );
+  });
+
+  it("lays out radio groups right to left for a right-to-left questionnaire", () => {
+    render(
+      <AnvilEditor
+        store={createEditorStore({
+          ...questionnaire,
+          language: "ar",
+          item: [{ linkId: "consent", type: "boolean", text: "الموافقة" }],
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect(screen.getByRole("radiogroup").getAttribute("dir")).toBe("rtl");
   });
 });

@@ -34,7 +34,7 @@ import { Slider } from "@schmiedmayerlab/grove-design-system/components/Slider";
 import { Info, SlidersHorizontal, SquareChevronDown } from "lucide-react";
 import { use, useId } from "react";
 import { ChoiceControl, PreviewLabelContext } from "../../preview/controls";
-import { previewText } from "../../preview/language";
+import { previewDirection, previewText } from "../../preview/language";
 import { useItemIssues } from "../../store/context";
 import { Field, Select } from "../../ui/controls";
 import { extensionField } from "../fields";
@@ -155,6 +155,7 @@ const SliderControl = ({
   setAnswers,
   inputId,
   disabled,
+  locale,
 }: PreviewItemProps) => {
   const min =
     getExtensionValue<number>(item, STANDARD_EXTENSIONS.minValue) ?? 0;
@@ -172,6 +173,7 @@ const SliderControl = ({
       <span className="anvil-muted">{min}</span>
       <Slider
         id={inputId}
+        dir={locale && previewDirection(locale)}
         className="flex-1"
         aria-labelledby={labelledBy}
         min={min}

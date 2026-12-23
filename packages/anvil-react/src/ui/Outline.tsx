@@ -286,6 +286,8 @@ export const Outline = () => {
   const groups = useTemplateGroups();
   // The item the context menu is for: a uid, or null for the questionnaire.
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  // Whether the open context menu closed because of a press or focus outside it.
+  const closedOutsideRef = useRef(false);
   const treeRef = useRef<HTMLDivElement>(null);
   const rows = useMemo(
     () => visibleRows(doc.items, collapsed),
@@ -846,13 +848,19 @@ export const Outline = () => {
               `Actions for ${itemName(findItem(doc, menuFor)?.item)}`
             : "Questionnaire actions"
           }
+          onInteractOutside={() => {
+            closedOutsideRef.current = true;
+          }}
           onCloseAutoFocus={(event) => {
-            // Keyboard focus goes back to the row the menu was for.
             event.preventDefault();
-            (menuFor ?
-              rowElementsRef.current.get(menuFor)
-            : rootRef.current
-            )?.focus();
+            // After Escape or a chosen entry, keyboard focus goes back to the row the menu was for;
+            // after a click elsewhere, such as into a field, the focus stays there.
+            if (!closedOutsideRef.current)
+              (menuFor ?
+                rowElementsRef.current.get(menuFor)
+              : rootRef.current
+              )?.focus();
+            closedOutsideRef.current = false;
           }}
         >
           <MenuEntries

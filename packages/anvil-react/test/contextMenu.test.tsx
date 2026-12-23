@@ -183,6 +183,23 @@ describe("outline context menu", () => {
     expect(queryByRole("menu", { name: "Actions for “Mood?”" })).toBeNull();
   });
 
+  it("leaves the focus in a field that a click outside moved it to", async () => {
+    const { getByRole, queryByRole, row } = setup();
+    fireEvent.contextMenu(row("mood"));
+    expect(getByRole("menu")).toBeTruthy();
+    // Radix starts listening for outside presses after the menu opened.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    const field = within(getByRole("main", { name: "Properties" })).getByRole(
+      "textbox",
+      { name: "Question" },
+    );
+    fireEvent.pointerDown(field);
+    act(() => field.focus());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(field);
+  });
+
   it("closes on a click outside", async () => {
     const { getByRole, queryByRole, row } = setup();
     fireEvent.contextMenu(row("mood"));
