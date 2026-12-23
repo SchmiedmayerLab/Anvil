@@ -260,25 +260,30 @@ const codingToken = (coding: Record<string, unknown>) => {
 };
 
 /**
- * Whether Preview can tell the token Grove reads for a Coding: a system with characters a URL
- * does not allow may be rewritten by Grove, and a `|` in a system or code can make tokens collide.
+ * Whether Preview can tell the token Grove reads for a Coding: Grove may rewrite a system with
+ * brackets, percent signs, or characters a URL does not allow, and a `|` in a system or code can make tokens collide.
  */
 const plainCoding = (coding: Record<string, unknown>) => {
   const system = codingSystem(coding);
   return (
     typeof coding.code === "string" &&
     !coding.code.includes("|") &&
-    (system === undefined || /^[\w\-.~:/?#[\]@!$&'()*+,;=%]+$/.test(system))
+    (system === undefined || /^[\w\-.~:/?#@!$&'()*+,;=]+$/.test(system))
   );
 };
 
-/** Grove matches a Coding by its option token. */
+/**
+ * Grove matches a Coding by its option token, as Swift compares strings: canonically equivalent
+ * Unicode text is equal.
+ */
 const compareCodings = (
   a: Record<string, unknown>,
   b: Record<string, unknown>,
 ): Outcome =>
   plainCoding(a) && plainCoding(b) ?
-    definite(codingToken(a) === codingToken(b))
+    definite(
+      String(codingToken(a)).normalize() === String(codingToken(b)).normalize(),
+    )
   : OPEN;
 
 /** Grove's option token prefixes for string, integer, date, and time options. */
