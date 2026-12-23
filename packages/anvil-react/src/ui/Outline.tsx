@@ -244,15 +244,10 @@ export const AddItemMenu = ({
           {label}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        className="max-h-(--radix-dropdown-menu-content-available-height) w-62 overflow-y-auto"
-      >
+      <DropdownMenuContent align="start" className="w-62">
         {groups.map(([category, templates]) => (
           <DropdownMenuGroup key={category}>
-            <DropdownMenuLabel className="text-muted-foreground text-xs">
-              {category}
-            </DropdownMenuLabel>
+            <DropdownMenuLabel>{category}</DropdownMenuLabel>
             {templates.map((t) => {
               const Icon = t.icon ?? FileText;
               return (

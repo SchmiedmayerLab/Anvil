@@ -1058,11 +1058,6 @@ fieldset.anvil-pv-item {
   gap: 10px;
 }
 
-.anvil-pv-slider input {
-  flex: 1;
-  accent-color: var(--color-primary);
-}
-
 .anvil-pv-slider-value {
   min-width: 32px;
   font-weight: 650;
