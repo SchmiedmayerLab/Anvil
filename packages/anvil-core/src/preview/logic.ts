@@ -201,34 +201,6 @@ const cyclicNodes = (
   return cyclic;
 };
 
-/**
- * Items that may be on a dependency cycle in Grove: every condition whose question names an
- * item adds an edge, whether or not Preview can compare it, as do enclosing items.
- */
-const possibleCycles = (items: readonly EditorItem[]): Set<string> => {
-  const byLinkId = new Map<string, string[]>();
-  walkItems(items, (item) => {
-    const { linkId } = item.data;
-    if (typeof linkId === "string" && linkId)
-      byLinkId.set(linkId, [...(byLinkId.get(linkId) ?? []), item.uid]);
-  });
-  const dependencies = new Map<string, string[]>();
-  walkItems(items, (item, parent) => {
-    dependencies.set(item.uid, [
-      ...(parent ? [parent.uid] : []),
-      ...conditionsOf(item.data, parent?.data).flatMap((condition) =>
-        (
-          isObject<QuestionnaireEnableWhen>(condition) &&
-          typeof condition.question === "string"
-        ) ?
-          (byLinkId.get(condition.question) ?? [])
-        : [],
-      ),
-    ]);
-  });
-  return cyclicNodes(dependencies);
-};
-
 /** Items whose enablement depends on itself through comparable conditions or enclosing items. */
 export const cyclicEnablement = (items: readonly EditorItem[]): Set<string> => {
   const byLinkId = new Map<string, EditorItem | null>();
@@ -256,14 +228,20 @@ const decimalSpelling = (
   source: string | undefined,
 ): ((path: string) => string | undefined) => {
   if (source === undefined) return () => undefined;
-  let root: SourceNode | undefined;
-  try {
-    root = readDocument(source);
-  } catch {
-    return () => undefined;
-  }
+  // Read only once a condition compares with a decimal.
+  let root: SourceNode | null | undefined;
+  const document = () => {
+    if (root === undefined) {
+      try {
+        root = readDocument(source);
+      } catch {
+        root = null;
+      }
+    }
+    return root ?? undefined;
+  };
   return (path) => {
-    let node: SourceNode | undefined = root;
+    let node: SourceNode | undefined = document();
     for (const [, key, index] of path.matchAll(/\.(\w+)(?:\[(\d+)\])?/g)) {
       if (node?.kind !== "object" || key === undefined) return undefined;
       node = node.members.get(key)?.node;
@@ -311,7 +289,7 @@ const evaluateOccurrences = (
   flatAnswers = false,
 ): PreviewOccurrence[] => {
   const { roots, entries } = expandOccurrences(items, input);
-  const cyclic = possibleCycles(items);
+  const cyclic = cyclicEnablement(items);
   const byLinkId = new Map<string, EditorItem | null>();
   walkItems(items, (item) => {
     indexSource(byLinkId, item);

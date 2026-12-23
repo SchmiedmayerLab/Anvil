@@ -571,7 +571,7 @@
       }
     },
     {
-      "name": "A cycle through a condition Preview cannot compare stays unevaluated",
+      "name": "A condition without an outcome closes no cycle",
       "questionnaire": {
         "resourceType": "Questionnaire",
         "status": "draft",
@@ -612,8 +612,8 @@
       },
       "answers": {},
       "expected": {
-        "a": "notEvaluated",
-        "b": "notEvaluated"
+        "a": "disabled",
+        "b": "enabled"
       }
     },
     {

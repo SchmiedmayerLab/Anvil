@@ -1292,3 +1292,32 @@ it("compares decimals exactly with the digits of the questionnaire's JSON", () =
     ),
   ).toEqual(states());
 });
+
+it("finds cycles only through conditions with an outcome, as the guide does", () => {
+  const { items } = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      {
+        linkId: "a",
+        type: "string",
+        // A date condition on a boolean question has no outcome, so it closes no cycle.
+        enableWhen: [
+          { question: "b", operator: "=", answerDate: "2026-01-01" },
+        ],
+      },
+      {
+        linkId: "b",
+        type: "boolean",
+        enableWhen: [{ question: "a", operator: "!=", answerString: "x" }],
+      },
+    ],
+  });
+  const states = previewEnablement(
+    items,
+    new Map([["a", [{ type: "String", value: "y" }]]]),
+  );
+  expect(states.get(at(items, 0).uid)).toBe("notEvaluated");
+  // `a != x` holds with the answer `y` and without any answer, so b is enabled.
+  expect(states.get(at(items, 1).uid)).toBe("enabled");
+});
