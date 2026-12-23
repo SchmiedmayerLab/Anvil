@@ -312,7 +312,9 @@ const classifyReachability = (
   const outcome = (item: EditorItem): boolean | undefined => {
     const parent = parents.get(item.uid);
     const parentOutcome = parent ? settled.get(parent.uid) : true;
-    if (parentOutcome === false) return false;
+    // Neither Preview nor Grove shows an item beneath a display item.
+    if (parentOutcome === false || parent?.data.type === "display")
+      return false;
     const conditions = rules.get(item.uid);
     if (
       cyclic.has(item.uid) ||

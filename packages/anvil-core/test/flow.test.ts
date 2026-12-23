@@ -706,6 +706,17 @@ it("marks both an expression gate and its descendants unresolved in Flow", () =>
   ]);
 });
 
+it("never reaches an item beneath a display item", () => {
+  const flow = layout([
+    {
+      linkId: "note",
+      type: "display",
+      item: [{ linkId: "child", type: "string" }],
+    },
+  ]);
+  expect(reachable(flow)).toEqual({ note: true, child: false });
+});
+
 it("gives help text beneath a question the question's state", () => {
   const expression = {
     url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
