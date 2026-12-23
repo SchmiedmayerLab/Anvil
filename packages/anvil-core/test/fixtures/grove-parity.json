@@ -45,6 +45,348 @@
       }
     },
     {
+      "name": "Help text beneath a question follows the question, whatever its own conditions",
+      "questionnaire": {
+        "resourceType": "Questionnaire",
+        "status": "draft",
+        "item": [
+          {
+            "linkId": "other",
+            "type": "boolean",
+            "text": "other"
+          },
+          {
+            "linkId": "q",
+            "type": "string",
+            "text": "q",
+            "item": [
+              {
+                "linkId": "help",
+                "type": "display",
+                "text": "help",
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "http://hl7.org/fhir/questionnaire-item-control",
+                          "code": "help"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "linkId": "helpButton",
+                "type": "display",
+                "text": "helpButton",
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "http://hl7.org/fhir/questionnaire-item-control",
+                          "code": "help-button"
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "enableWhen": [
+                  {
+                    "question": "other",
+                    "operator": "=",
+                    "answerBoolean": true
+                  }
+                ]
+              },
+              {
+                "linkId": "otherSystem",
+                "type": "display",
+                "text": "otherSystem",
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "http://example.org/controls",
+                          "code": "help"
+                        },
+                        {
+                          "system": "http://hl7.org/fhir/questionnaire-item-control",
+                          "code": "flyover"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "linkId": "expression",
+                "type": "display",
+                "text": "expression",
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "code": "help"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+                    "valueExpression": {
+                      "language": "text/fhirpath",
+                      "expression": "false"
+                    }
+                  }
+                ]
+              },
+              {
+                "linkId": "flyover",
+                "type": "display",
+                "text": "flyover",
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "http://hl7.org/fhir/questionnaire-item-control",
+                          "code": "flyover"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "linkId": "secondCoding",
+                "type": "display",
+                "text": "secondCoding",
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "http://hl7.org/fhir/questionnaire-item-control",
+                          "code": "flyover"
+                        },
+                        {
+                          "system": "http://hl7.org/fhir/questionnaire-item-control",
+                          "code": "help"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "linkId": "secondControl",
+                "type": "display",
+                "text": "secondControl",
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "http://hl7.org/fhir/questionnaire-item-control",
+                          "code": "flyover"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "http://hl7.org/fhir/questionnaire-item-control",
+                          "code": "help"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "linkId": "plain",
+                "type": "display",
+                "text": "plain"
+              },
+              {
+                "linkId": "group",
+                "type": "group",
+                "text": "group",
+                "item": [
+                  {
+                    "linkId": "inGroup",
+                    "type": "display",
+                    "text": "inGroup",
+                    "extension": [
+                      {
+                        "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                        "valueCodeableConcept": {
+                          "coding": [
+                            {
+                              "system": "http://hl7.org/fhir/questionnaire-item-control",
+                              "code": "help"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "answers": {},
+      "expected": {
+        "q": "enabled",
+        "help": "enabled",
+        "helpButton": "enabled",
+        "otherSystem": "enabled",
+        "expression": "enabled",
+        "flyover": "disabled",
+        "secondCoding": "disabled",
+        "secondControl": "disabled",
+        "plain": "disabled",
+        "inGroup": "disabled"
+      }
+    },
+    {
+      "name": "Help text beneath a disabled or unevaluated question follows that state",
+      "questionnaire": {
+        "resourceType": "Questionnaire",
+        "status": "draft",
+        "item": [
+          {
+            "linkId": "other",
+            "type": "boolean",
+            "text": "other"
+          },
+          {
+            "linkId": "off",
+            "type": "string",
+            "text": "off",
+            "enableWhen": [
+              {
+                "question": "other",
+                "operator": "=",
+                "answerBoolean": true
+              }
+            ],
+            "item": [
+              {
+                "linkId": "offHelp",
+                "type": "display",
+                "text": "offHelp",
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "http://hl7.org/fhir/questionnaire-item-control",
+                          "code": "help"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "linkId": "gated",
+            "type": "string",
+            "text": "gated",
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+                "valueExpression": {
+                  "language": "text/fhirpath",
+                  "expression": "true"
+                }
+              }
+            ],
+            "item": [
+              {
+                "linkId": "gatedHelp",
+                "type": "display",
+                "text": "gatedHelp",
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "http://hl7.org/fhir/questionnaire-item-control",
+                          "code": "help"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "linkId": "section",
+            "type": "group",
+            "text": "section",
+            "item": [
+              {
+                "linkId": "sectionHelp",
+                "type": "display",
+                "text": "sectionHelp",
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                    "valueCodeableConcept": {
+                      "coding": [
+                        {
+                          "system": "http://hl7.org/fhir/questionnaire-item-control",
+                          "code": "help"
+                        }
+                      ]
+                    }
+                  }
+                ],
+                "enableWhen": [
+                  {
+                    "question": "other",
+                    "operator": "=",
+                    "answerBoolean": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "answers": {},
+      "expected": {
+        "off": "disabled",
+        "offHelp": "disabled",
+        "gated": "notEvaluated",
+        "gatedHelp": "notEvaluated",
+        "sectionHelp": "disabled"
+      }
+    },
+    {
       "name": "A second's fraction compares without trailing zeros",
       "questionnaire": {
         "resourceType": "Questionnaire",
