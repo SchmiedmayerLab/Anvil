@@ -14,6 +14,7 @@ import { getChoice } from "../fhir/values";
 import { isObject } from "../json";
 import type { PreviewAnswer } from "../plugins/types";
 import {
+  answerOutcome,
   combine,
   compareAnswers,
   expectedAnswer,
@@ -78,8 +79,9 @@ export const enableExpression = (item: ItemData) =>
 const conditionsOf = (item: ItemData): unknown[] =>
   Array.isArray(item.enableWhen) ? item.enableWhen : [];
 
-export const invalidBehavior = (behavior: unknown, count: number): boolean =>
-  behavior === undefined ? count > 1 : behavior !== "any" && behavior !== "all";
+/** An enableBehavior other than `all` or `any`. A missing one means `all`, as in Grove. */
+export const invalidBehavior = (behavior: unknown): boolean =>
+  behavior !== undefined && behavior !== "any" && behavior !== "all";
 
 const conditionSource = (
   condition: QuestionnaireEnableWhen,
@@ -105,6 +107,57 @@ const indexSource = (
     byLinkId.set(linkId, byLinkId.has(linkId) ? null : item);
 };
 
+/**
+ * The nodes on a dependency cycle: Tarjan's strongly connected components with an explicit
+ * stack, where a node is cyclic when its component has more than one node or it depends on itself.
+ */
+const cyclicNodes = (
+  dependencies: ReadonlyMap<string, string[]>,
+): Set<string> => {
+  const cyclic = new Set<string>();
+  const order = new Map<string, number>();
+  const low = new Map<string, number>();
+  const stack: string[] = [];
+  const onStack = new Set<string>();
+  const lower = (uid: string, value: number | undefined) =>
+    low.set(uid, Math.min(low.get(uid) ?? 0, value ?? 0));
+  const visit = (uid: string) => {
+    order.set(uid, order.size);
+    low.set(uid, order.size - 1);
+    stack.push(uid);
+    onStack.add(uid);
+    return { uid, next: 0 };
+  };
+  const close = (uid: string) => {
+    const component: string[] = [];
+    let member = stack.pop();
+    while (member !== undefined) {
+      onStack.delete(member);
+      component.push(member);
+      if (member === uid) break;
+      member = stack.pop();
+    }
+    if (component.length > 1 || dependencies.get(uid)?.includes(uid))
+      for (const node of component) cyclic.add(node);
+  };
+  for (const root of dependencies.keys()) {
+    if (order.has(root)) continue;
+    const work = [visit(root)];
+    for (let frame = work.at(-1); frame; frame = work.at(-1)) {
+      const source = dependencies.get(frame.uid)?.[frame.next];
+      frame.next += 1;
+      if (source === undefined) {
+        work.pop();
+        const caller = work.at(-1);
+        if (caller) lower(caller.uid, low.get(frame.uid));
+        if (low.get(frame.uid) === order.get(frame.uid)) close(frame.uid);
+      } else if (!order.has(source)) work.push(visit(source));
+      else if (onStack.has(source)) lower(frame.uid, order.get(source));
+    }
+  }
+  return cyclic;
+};
+
 /** Items whose enablement depends on itself through comparable conditions or enclosing items. */
 export const cyclicEnablement = (items: readonly EditorItem[]): Set<string> => {
   const byLinkId = new Map<string, EditorItem | null>();
@@ -125,23 +178,7 @@ export const cyclicEnablement = (items: readonly EditorItem[]): Set<string> => {
     dependencies.set(item.uid, sources);
   });
 
-  const cyclic = new Set<string>();
-  for (const [uid, sources] of dependencies) {
-    const pending = [...sources];
-    const visited = new Set<string>();
-    while (pending.length > 0) {
-      const next = pending.pop();
-      if (next === undefined || visited.has(next)) continue;
-      if (next === uid) {
-        cyclic.add(uid);
-        break;
-      }
-      visited.add(next);
-      for (const dependency of dependencies.get(next) ?? [])
-        pending.push(dependency);
-    }
-  }
-  return cyclic;
+  return cyclicNodes(dependencies);
 };
 
 /** Evaluate each item occurrence with answers in questionnaire document order. */
@@ -210,7 +247,7 @@ const evaluateOccurrences = (
         sourceIndex,
         activeAnswers,
         withoutAnswer: compareAnswers(condition.operator, rule.expected, []),
-        withAnswer: compareAnswers(
+        withAnswer: answerOutcome(
           condition.operator,
           rule.expected,
           activeAnswers,
@@ -220,76 +257,121 @@ const evaluateOccurrences = (
   );
 
   /**
-   * The enablement of each occurrence, dependencies first. As in Grove, a condition reads a
-   * source that is not enabled as absent, also when its enablement is unknown. A source whose
-   * enablement depends on an enableWhenExpression is `open`: Grove evaluates it, Preview cannot.
+   * The enablement of each occurrence, dependencies first, as Grove evaluates it. A condition
+   * reads a source that is not enabled as absent, also when Grove leaves its enablement
+   * unknown. Preview never decides where Grove might decide differently: an occurrence whose
+   * enablement Preview cannot tell, but which Grove might enable, is `open`, and a condition
+   * on an open source stays unevaluated unless its outcome is the same with and without answers.
    */
   interface Resolved {
     state: PreviewEnablement;
     open: boolean;
   }
   const resolved = new Map<number, Resolved>();
+  const pendingState: Resolved = { state: "notEvaluated", open: true };
+  const stateAt = (index: number) => resolved.get(index) ?? pendingState;
   const outcomesOf = (index: number) =>
     (rules[index] ?? []).map((rule) => {
-      if (rule === undefined) return { value: undefined, open: false };
-      if ("open" in rule) return { value: undefined, open: true };
-      const source = resolve(rule.sourceIndex);
+      // A condition Preview cannot evaluate may still decide in Grove.
+      if (rule === undefined || "open" in rule)
+        return { value: undefined, open: true, answers: false };
+      const source = stateAt(rule.sourceIndex);
       if (source.state === "enabled")
-        return { value: rule.withAnswer, open: false, answers: true };
-      if (!source.open) return { value: rule.withoutAnswer, open: false };
-      return rule.withoutAnswer === rule.withAnswer ?
-          { value: rule.withAnswer, open: false, answers: true }
+        return { ...rule.withAnswer, answers: true };
+      if (!source.open)
+        return { value: rule.withoutAnswer, open: false, answers: false };
+      return (
+          !rule.withAnswer.open && rule.withoutAnswer === rule.withAnswer.value
+        ) ?
+          { value: rule.withoutAnswer, open: false, answers: true }
         : { value: undefined, open: true, answers: true };
     });
   const stateOf = (index: number): Resolved => {
     const entry = entries[index];
-    if (!entry) return { state: "notEvaluated", open: false };
+    if (!entry) return pendingState;
     const { occurrence, parent } = entry;
     const parentState =
       parent === undefined ?
         { state: "enabled" as const, open: false }
-      : resolve(parent);
+      : stateAt(parent);
     if (parentState.state === "disabled")
       return { state: "disabled", open: false };
+    // Only an occurrence that could still be enabled is open.
+    const possible = parentState.state === "enabled" || parentState.open;
     const { item } = occurrence;
-    if (enableExpression(item.data))
-      return { state: "notEvaluated", open: true };
+    // Grove leaves the conditions of an item in a dependency cycle unknown.
+    if (cyclic.has(item.uid)) return { state: "notEvaluated", open: false };
     const { enableWhen, enableBehavior } = item.data;
-    const count = conditionsOf(item.data).length;
     if (
-      cyclic.has(item.uid) ||
-      invalidBehavior(enableBehavior, count) ||
+      enableExpression(item.data) ||
+      invalidBehavior(enableBehavior) ||
       (enableWhen !== undefined && !Array.isArray(enableWhen))
     )
-      return { state: "notEvaluated", open: parentState.open };
+      return { state: "notEvaluated", open: possible };
     const outcomes = outcomesOf(index);
+    const any = enableBehavior === "any" && outcomes.length > 0;
     const result = combine(
       outcomes.map(({ value }) => value),
-      enableBehavior === "any" && outcomes.length > 0,
+      any,
     );
     if (result === false) return { state: "disabled", open: false };
     if (parentState.state === "enabled" && result === true)
       return { state: "enabled", open: false };
+    const mayHold = ({
+      value,
+      open,
+    }: {
+      value: boolean | undefined;
+      open: boolean;
+    }) => value === true || open;
     return {
       state: "notEvaluated",
-      open: parentState.open || outcomes.some(({ open }) => open),
+      open:
+        possible && (any ? outcomes.some(mayHold) : outcomes.every(mayHold)),
     };
   };
-  const evaluating = new Set<number>();
-  const resolve = (index: number): Resolved => {
-    const known = resolved.get(index);
-    if (known) return known;
-    // Item-level cycles are excluded above, so this guards only against malformed input.
-    if (evaluating.has(index)) return { state: "notEvaluated", open: false };
-    evaluating.add(index);
-    const result = stateOf(index);
-    evaluating.delete(index);
-    resolved.set(index, result);
-    const occurrence = entries[index]?.occurrence;
-    if (occurrence) occurrence.state = result.state;
-    return result;
+  const dependenciesOf = (index: number): number[] => {
+    const parent = entries[index]?.parent;
+    return [
+      ...(parent === undefined ? [] : [parent]),
+      ...(rules[index] ?? []).flatMap((rule) =>
+        typeof rule?.sourceIndex === "number" ? [rule.sourceIndex] : [],
+      ),
+    ];
   };
-  entries.forEach((_, index) => resolve(index));
+  // A post-order walk with an explicit stack, as Grove's `evaluate`, so long chains do not
+  // exhaust the call stack. An occurrence that is still being expanded reads as open.
+  const expanded = new Set<number>();
+  entries.forEach((_, start) => {
+    const stack = [start];
+    for (
+      let current = stack.at(-1);
+      current !== undefined;
+      current = stack.at(-1)
+    ) {
+      if (resolved.has(current)) {
+        stack.pop();
+        continue;
+      }
+      const pending =
+        expanded.has(current) ?
+          []
+        : dependenciesOf(current).filter(
+            (dependency) =>
+              !resolved.has(dependency) && !expanded.has(dependency),
+          );
+      if (pending.length > 0) {
+        expanded.add(current);
+        stack.push(...pending);
+        continue;
+      }
+      stack.pop();
+      const result = stateOf(current);
+      resolved.set(current, result);
+      const occurrence = entries[current]?.occurrence;
+      if (occurrence) occurrence.state = result.state;
+    }
+  });
   entries.forEach(({ occurrence }, index) => {
     const outcomes = outcomesOf(index);
     occurrence.conditions = outcomes.map(
