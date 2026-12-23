@@ -123,7 +123,7 @@ const checked = (container: HTMLElement) =>
 
 describe("preview layout", () => {
   it("renders groups, display items, required markers and child questions", () => {
-    const { root, item, store, uid } = preview(
+    const { root, item, store, uid, change, input, shown } = preview(
       [
         {
           linkId: "g",
@@ -160,6 +160,9 @@ describe("preview layout", () => {
     expect(name.textContent).toBe("name *");
     expect(within(item("name")).getByLabelText("required")).toBeTruthy();
     expect(query(item("parent"), "label").textContent).toBe("Parent");
+    // As in Grove, a child question appears once its parent question has an answer.
+    expect(shown("child")).toBe(false);
+    change(input("parent"), "Answer");
     expect(
       query(item("parent"), ".anvil-pv-children").contains(item("child")),
     ).toBe(true);
