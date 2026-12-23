@@ -364,6 +364,8 @@ export const Preview = ({
       const nextGroups = new Map<string, string[]>();
       const roots = previewOccurrences(doc.items, {
         root: doc.root,
+        // The text holds the exact digits of the decimals that conditions compare with.
+        source: store.text(),
         groupInstances: ({ key }) => {
           const saved = groups.get(key);
           if (saved) nextGroups.set(key, saved);
@@ -394,7 +396,7 @@ export const Preview = ({
         },
       });
       return { roots, nextOverrides, nextGroups, nextDefaults, hasExpressions };
-    }, [doc, overrides, groups, defaults]);
+    }, [doc, overrides, groups, defaults, store]);
 
   // The host result recomputes the draft text per revision and the response items per answer state.
   const hasResult = renderResult !== undefined;

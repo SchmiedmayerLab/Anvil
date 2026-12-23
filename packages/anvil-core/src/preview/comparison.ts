@@ -7,7 +7,6 @@
 //
 
 import {
-  allowedEnableWhenAnswerTypes,
   isItemType,
   isQuestionType,
   operatorsForAnswerType,
@@ -20,25 +19,15 @@ import type {
 import {
   FHIR_PATTERNS,
   hasCodedQuantityUnit,
+  hasPartialQuantityUnit,
   quantityUnitsMatch,
 } from "../fhir/values";
-import { isObject } from "../json";
+import { compareDecimalText, isObject } from "../json";
 import type { PreviewAnswer } from "../plugins/types";
 
 type Truth = boolean | undefined;
 
-/**
- * The outcome of a comparison: a definite `value`, or `undefined` where Grove's outcome is
- * unknown too. `open` marks an unknown outcome that Grove may decide where Preview cannot.
- */
-export interface Outcome {
-  value: Truth;
-  open: boolean;
-}
-
-const definite = (value: boolean): Outcome => ({ value, open: false });
-const UNKNOWN: Outcome = { value: undefined, open: false };
-const OPEN: Outcome = { value: undefined, open: true };
+/** The outcome of a comparison: true, false, or `undefined` where it is unknown. */
 
 const temporalPatterns: ReadonlyMap<string, RegExp> = new Map([
   ["Date", FHIR_PATTERNS.date],
@@ -62,6 +51,14 @@ interface Clock {
 }
 
 type Temporal = { date: string } | Clock;
+
+/**
+ * The exact order of an answer and a condition value: an answer at its shortest JavaScript
+ * spelling, and the condition as its source spells it, where that is known.
+ */
+const exactOrder = (answer: number, expected: number, text?: string): number =>
+  compareDecimalText(String(answer), text ?? String(expected)) ??
+  order(answer, expected);
 
 const order = <T extends number | string>(a: T, b: T): number => {
   if (a === b) return 0;
@@ -210,6 +207,28 @@ export const expectedAnswer = (
   return answer;
 };
 
+/**
+ * The `answer[x]` types the guide compares with the answers of each item type: those of its
+ * answers, with integers and decimals together. Other conditions have no outcome.
+ */
+const CONDITION_TYPES: Readonly<Record<string, readonly string[]>> = {
+  boolean: ["Boolean"],
+  decimal: ["Decimal", "Integer"],
+  integer: ["Integer", "Decimal"],
+  date: ["Date"],
+  dateTime: ["DateTime"],
+  time: ["Time"],
+  string: ["String"],
+  text: ["String"],
+  choice: ["Coding"],
+  "open-choice": ["Coding", "String"],
+  quantity: ["Quantity"],
+};
+
+/** The answer types a condition compares with for a question of `type`. */
+export const conditionTypes = (type: string): readonly string[] =>
+  CONDITION_TYPES[type] ?? [];
+
 export const matchesQuestion = (
   operator: EnableWhenOperator,
   expected: PreviewAnswer,
@@ -217,36 +236,32 @@ export const matchesQuestion = (
 ): boolean => {
   if (!isItemType(type) || !isQuestionType(type)) return false;
   if (operator === "exists") return true;
-  return allowedEnableWhenAnswerTypes(type).includes(
-    expected.type as ValueType,
-  );
+  return conditionTypes(type).includes(expected.type);
 };
-
-const hasSystem = (quantity: Record<string, unknown>) =>
-  typeof quantity.system === "string" && quantity.system !== "";
-const hasCode = (quantity: Record<string, unknown>) =>
-  typeof quantity.code === "string" && quantity.code !== "";
-const partiallyCoded = (quantity: Record<string, unknown>) =>
-  hasSystem(quantity) !== hasCode(quantity);
 
 const compareQuantities = (
   operator: EnableWhenOperator,
   answer: Record<string, unknown>,
   expected: Record<string, unknown>,
-): Outcome => {
-  if (answer.comparator !== undefined) return OPEN;
+  text?: string,
+): Truth => {
   const equality = operator === "=" || operator === "!=";
-  // A unit with only one of system and code is neither coded nor uncoded, so the guide neither
-  // equals nor orders it. An answer's code without a system is exported as unit text.
-  if (partiallyCoded(expected) || (hasSystem(answer) && !hasCode(answer)))
-    return equality ? definite(false) : UNKNOWN;
+  // An answer's code without a system is exported as unit text, so only a system without a
+  // code leaves an answer partly coded.
+  const answerSystemOnly =
+    hasPartialQuantityUnit(answer) &&
+    typeof answer.system === "string" &&
+    answer.system !== "";
+  if (hasPartialQuantityUnit(expected) || answerSystemOnly)
+    return equality ? false : undefined;
   if (!finite(answer.value) || !finite(expected.value))
-    return equality ? definite(false) : OPEN;
+    return equality ? false : undefined;
   const sameUnit = quantityUnitsMatch(answer, expected);
-  if (equality) return definite(sameUnit && answer.value === expected.value);
-  // Grove leaves the order of quantities in different or uncoded units unknown.
-  if (!sameUnit || !hasCodedQuantityUnit(answer)) return UNKNOWN;
-  return definite(satisfies(operator, order(answer.value, expected.value)));
+  const comparison = exactOrder(answer.value, expected.value, text);
+  if (equality) return sameUnit && comparison === 0;
+  // Quantities in different or uncoded units have no order.
+  if (!sameUnit || !hasCodedQuantityUnit(answer)) return undefined;
+  return satisfies(operator, comparison);
 };
 
 const satisfies = (
@@ -267,92 +282,62 @@ const satisfies = (
   }
 };
 
-/** A Coding's system, where an empty one counts as none, as Grove reads it. */
-const codingSystem = (coding: Record<string, unknown>) =>
-  typeof coding.system === "string" && coding.system !== "" ?
-    coding.system
-  : undefined;
-
-/** Grove's option token of a Coding: `system|code`, or the code without a system. */
-const codingToken = (coding: Record<string, unknown>) => {
-  const system = codingSystem(coding);
-  return system === undefined ?
-      coding.code
-    : `${system}|${String(coding.code)}`;
-};
-
 /**
- * Whether Preview can tell the token Grove reads for a Coding: Grove may rewrite a system with
- * brackets, percent signs, or characters a URL does not allow, and a `|` in a system or code can make tokens collide.
- */
-const plainCoding = (coding: Record<string, unknown>) => {
-  const system = codingSystem(coding);
-  return (
-    typeof coding.code === "string" &&
-    !coding.code.includes("|") &&
-    (system === undefined || /^[\w\-.~:/?#@!$&'()*+,;=]+$/.test(system))
-  );
-};
-
-/**
- * Grove matches a Coding by its option token, as Swift compares strings: canonically equivalent
- * Unicode text is equal.
+ * Codings are equal when both have a code and their systems and codes are the same, character for
+ * character, as the guide compares them.
  */
 const compareCodings = (
   a: Record<string, unknown>,
   b: Record<string, unknown>,
-): Outcome =>
-  plainCoding(a) && plainCoding(b) ?
-    definite(
-      String(codingToken(a)).normalize() === String(codingToken(b)).normalize(),
-    )
-  : OPEN;
+): Truth =>
+  typeof a.code === "string" &&
+  a.code !== "" &&
+  a.code === b.code &&
+  a.system === b.system;
 
-/** Grove's option token prefixes for string, integer, date, and time options. */
-const OPTION_KINDS = ["string|", "integer|", "date|", "time|"];
-
-/** An answer and a condition value of different types, which Grove does not equal or order. */
+/**
+ * An answer and a condition value of different types. In an open-choice question, free text is not
+ * equal to a code, and a code is not equal to free text; other pairs have no outcome.
+ */
 const compareKinds = (
   answer: PreviewAnswer,
   expected: PreviewAnswer,
-): Outcome => {
-  // Grove orders a time option against a date condition, which Preview does not.
-  if (temporalPatterns.has(answer.type) && temporalPatterns.has(expected.type))
-    return OPEN;
-  // Grove matches the token of a string, integer, date, or time option, such as
-  // `string|Yes`, against a Coding with that token.
-  if (expected.type === "Coding" && isObject(expected.value)) {
-    const token = String(codingToken(expected.value));
-    if (OPTION_KINDS.some((kind) => token.startsWith(kind))) return OPEN;
-  }
-  return definite(false);
-};
+  answerTypes: readonly string[],
+): Truth =>
+  answerTypes.includes(answer.type) && answerTypes.includes(expected.type) ?
+    false
+  : undefined;
 
 const compareFields = (
   operator: EnableWhenOperator,
   type: string,
   answer: Record<string, unknown>,
   expected: Record<string, unknown>,
-): Outcome => {
+  text?: string,
+): Truth => {
   if (type === "Coding") return compareCodings(answer, expected);
-  // Grove does not convert a Reference condition, so Preview cannot tell its outcome.
-  if (type === "Reference") return OPEN;
-  return compareQuantities(operator, answer, expected);
+  // No question takes Reference answers, so a Reference condition has no outcome.
+  if (type === "Reference") return undefined;
+  return compareQuantities(operator, answer, expected, text);
 };
 
 const compareAnswer = (
   operator: EnableWhenOperator,
   answer: PreviewAnswer,
   expected: PreviewAnswer,
-): Outcome => {
-  if (!validValue(answer)) return OPEN;
+  answerTypes: readonly string[],
+): Truth => {
+  if (!validValue(answer)) return undefined;
   if (
     numeric(answer.type) &&
     numeric(expected.type) &&
     finite(answer.value) &&
     finite(expected.value)
   )
-    return definite(satisfies(operator, order(answer.value, expected.value)));
+    return satisfies(
+      operator,
+      exactOrder(answer.value, expected.value, expected.text),
+    );
   const a = temporal(answer.type, answer.value);
   const b = temporal(expected.type, expected.value);
   if (a && b && answer.type === expected.type) {
@@ -366,14 +351,21 @@ const compareAnswer = (
     const right = ("date" in b ? undefined : day(expected.value, a)) ?? b;
     // Precision that leaves the order open leaves the outcome unknown.
     const comparison = temporalOrder(left, right);
-    return comparison === undefined ? UNKNOWN : (
-        definite(satisfies(operator, comparison))
+    return comparison === undefined ? undefined : (
+        satisfies(operator, comparison)
       );
   }
-  if (answer.type !== expected.type) return compareKinds(answer, expected);
+  if (answer.type !== expected.type)
+    return compareKinds(answer, expected, answerTypes);
   if (isObject(answer.value) && isObject(expected.value))
-    return compareFields(operator, expected.type, answer.value, expected.value);
-  return definite(answer.value === expected.value);
+    return compareFields(
+      operator,
+      expected.type,
+      answer.value,
+      expected.value,
+      expected.text,
+    );
+  return answer.value === expected.value;
 };
 
 export const combine = (values: readonly Truth[], any: boolean): Truth => {
@@ -396,27 +388,26 @@ export const answerOutcome = (
   operator: EnableWhenOperator,
   expected: PreviewAnswer,
   answers: readonly PreviewAnswer[],
-): Outcome => {
+  /** The answer types of the question, from {@link conditionTypes}. */
+  answerTypes: readonly string[] = [],
+): Truth => {
   // A Quantity answer without a value is no answer, as in Grove.
   const given = answers.filter(hasValue);
-  if (operator === "exists")
-    return definite(given.length > 0 === expected.value);
-  if (given.length === 0) return definite(operator === "!=");
+  if (operator === "exists") return given.length > 0 === expected.value;
+  if (given.length === 0) return operator === "!=";
   const outcomes = given.map((answer) =>
-    compareAnswer(operator, answer, expected),
+    compareAnswer(operator, answer, expected, answerTypes),
   );
-  let result = definite(false);
-  if (outcomes.some(({ value }) => value === true)) result = definite(true);
-  else if (outcomes.some(({ open }) => open)) result = OPEN;
-  else if (outcomes.some(({ value }) => value === undefined)) result = UNKNOWN;
-  return operator === "!=" && result.value !== undefined ?
-      definite(!result.value)
-    : result;
+  let result: Truth = false;
+  if (outcomes.includes(true)) result = true;
+  else if (outcomes.includes(undefined)) result = undefined;
+  return operator === "!=" && result !== undefined ? !result : result;
 };
 
-/** {@link answerOutcome}, with outcomes Preview cannot tell reported as unknown. */
+/** {@link answerOutcome}. */
 export const compareAnswers = (
   operator: EnableWhenOperator,
   expected: PreviewAnswer,
   answers: readonly PreviewAnswer[],
-): Truth => answerOutcome(operator, expected, answers).value;
+  answerTypes: readonly string[] = [],
+): Truth => answerOutcome(operator, expected, answers, answerTypes);

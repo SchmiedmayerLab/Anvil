@@ -387,7 +387,7 @@
       }
     },
     {
-      "name": "Codes that are canonically equivalent Unicode text match",
+      "name": "Codes compare character for character, without Unicode normalization",
       "questionnaire": {
         "resourceType": "Questionnaire",
         "status": "draft",
@@ -434,11 +434,11 @@
         ]
       },
       "expected": {
-        "same": "enabled"
+        "same": "disabled"
       }
     },
     {
-      "name": "A Coding system that Grove may rewrite stays unevaluated",
+      "name": "A percent-encoded Coding system differs from the system it encodes",
       "questionnaire": {
         "resourceType": "Questionnaire",
         "status": "draft",
@@ -485,7 +485,7 @@
         ]
       },
       "expected": {
-        "same": "notEvaluated"
+        "same": "disabled"
       }
     },
     {
@@ -617,7 +617,7 @@
       }
     },
     {
-      "name": "A Coding with a bar in its code or system stays unevaluated",
+      "name": "A bar in a Coding's system or code is an ordinary character",
       "questionnaire": {
         "resourceType": "Questionnaire",
         "status": "draft",
@@ -654,7 +654,7 @@
         ]
       },
       "expected": {
-        "same": "notEvaluated"
+        "same": "disabled"
       }
     },
     {

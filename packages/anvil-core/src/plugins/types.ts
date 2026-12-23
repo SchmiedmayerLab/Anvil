@@ -121,6 +121,11 @@ export interface PreviewAnswer {
   /** The `value[x]` suffix, e.g. "Coding" or "Integer". */
   type: string;
   value: unknown;
+  /**
+   * The JSON spelling of a decimal, or of a Quantity's value, where the source holds digits a
+   * JavaScript number cannot, such as `80.00000000000000001`.
+   */
+  text?: string;
 }
 
 /**

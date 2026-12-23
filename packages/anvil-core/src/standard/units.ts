@@ -9,7 +9,11 @@
 import { type EditorDocument, type ItemData } from "../document/model";
 import { getExtension, getExtensions } from "../fhir/extensions";
 import { type Coding, type Extension, type Quantity } from "../fhir/types";
-import { hasCodedQuantityUnit, valuesEqual } from "../fhir/values";
+import {
+  hasCodedQuantityUnit,
+  hasPartialQuantityUnit,
+  valuesEqual,
+} from "../fhir/values";
 import {
   resolveValueSet,
   type ValueSet,
@@ -427,11 +431,8 @@ const conditionUnitIssues = (ctx: ValidationContext): ValidationIssue[] => {
             ctx.itemsByLinkId.get(question)?.[0]?.item
           : undefined;
         if (!isObject(bound)) return [];
-        const parts = [bound.system, bound.code].filter(
-          (part) => typeof part === "string" && part !== "",
-        ).length;
         // A Quantity with only one of system and code equals no answer, whatever the question.
-        if (parts === 1)
+        if (hasPartialQuantityUnit(bound))
           return [
             itemIssue(
               v,

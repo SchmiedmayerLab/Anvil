@@ -99,46 +99,41 @@ Hosts can subscribe to store changes to implement persistence.
 
 ## Preview Enablement
 
-`previewEnablement(items, answers)` returns `enabled`, `disabled`, or `notEvaluated` for each item UID.
+`previewEnablement(items, answers, root, source)` returns `enabled`, `disabled`, or `notEvaluated` for each item UID.
 `computeEnabled` returns the UIDs of the enabled items.
 Both functions accept a flat answer list per linkId for callers that do not model occurrences, and the questionnaire root as an optional third argument.
-`previewOccurrences(items, input)` uses answer lists and group instances supplied by the caller, and `input.root` for the questionnaire root.
+`previewOccurrences(items, input)` uses answer lists and group instances supplied by the caller, `input.root` for the questionnaire root, and `input.source` for its JSON text.
+With the text, conditions compare with the exact digits of their decimals, such as `80.00000000000000001`; without it, at JavaScript precision.
 It returns the item tree in display order with questionnaire definition paths, instance indexes, and the source occurrence of each evaluated condition.
 Preview reads the nearest ancestor, preceding occurrence, or following occurrence, in that order.
 The following axis excludes descendants.
 Use `isValidPreviewTemporalValue` to check date, dateTime and time input against the same validation used by Preview comparisons.
 Use `previewOccurrences` to evaluate conditions that require instance-specific answers, which the flat helpers leave unevaluated.
 
-### Grove Enablement
+### Enablement Rules
 
-Preview follows the comparison semantics of the [Grove FHIR Questionnaire guide](https://github.com/SchmiedmayerLab/grove-fhir) and these rules of Grove's evaluator, in dependency order.
-The tests run the guide's `enableWhen` comparison cases from the release that `test/guide/grove-fhir.json` pins.
+Preview follows the comparison semantics of the [Grove FHIR Questionnaire guide](https://github.com/SchmiedmayerLab/grove-fhir) and Grove's rules for nested items, in dependency order.
 A missing `enableBehavior` means `all`.
 An item beneath a question is shown only once that question has an answer.
 A `display` item whose first `itemControl` code is `help` or `help-button`, directly beneath a question, is that question's help text: it follows the question's state, and its own conditions are not evaluated.
-A condition reads a source that is not enabled as absent, so a disabled source contributes no answers.
-A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown.
+A disabled question contributes no answers to a condition.
 A condition on a question whose enablement is unknown decides only where the question's answers make no difference to its outcome.
+A condition compares with the answer types of its question: Coding for `choice`, Coding and string for `open-choice`, integer and decimal together for numbers, and the question's own type otherwise.
+Any other condition, such as a string condition on a `choice` question, has no outcome.
+In an `open-choice` question, free text is not equal to a code, and a code is not equal to free text.
+Integers and decimals compare by their exact values.
+A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown.
 A fraction of a second keeps the precision it is written with, so the order of `12:00:00` and `12:00:00.0` is unknown.
 A leap second follows the second before it and precedes the next one.
 A `dateTime` without a time compares with the calendar day the other value states in its own offset.
-A comparator on a condition's Quantity is ignored, and a Quantity answer without a value counts as no answer.
-A Coding matches an answer when their tokens are equal: `system|code`, or the code where the system is missing or empty.
-Canonically equivalent Unicode text in a token is equal.
+A Coding equals another when both have a code and their systems and codes are the same, character for character.
+A comparator on a Quantity is ignored, and a Quantity answer without a value counts as no answer.
+An item whose enablement depends on itself, through conditions with an outcome or through its enclosing items, cannot be evaluated.
 
 ### Preview Limits
 
-Where Preview cannot tell the state Grove reaches, it reports `notEvaluated`.
-A condition on such an item stays unevaluated unless its outcome is the same with and without answers.
-Preview does not evaluate these, although Grove may decide them:
-
-- SDC `enableWhenExpression` gates, malformed conditions, conditions Preview cannot compare, and answers it cannot read;
-- an item that may be on a dependency cycle, counting every condition whose question names an item;
-- a Reference condition, which Grove does not convert;
-- a time option against a date condition;
-- a Coding with `|` in its system or code, a system with brackets, percent signs, or characters a URL does not allow, and a Coding whose token starts with an option kind such as `string|`, which Grove matches against option tokens such as `string|Yes`.
-
-One comparison can be decided differently than in Grove: Preview reads numbers at JavaScript precision, so a condition's decimal with more than 15 significant digits is rounded before it is compared, while Grove keeps every digit.
+Preview reports `notEvaluated` where the outcome is unknown.
+It does not evaluate SDC `enableWhenExpression` gates, malformed conditions, and answers it cannot read.
 
 ### Operators
 
@@ -154,7 +149,7 @@ Validation reports a comparison with a `url` question as `anvil.enableWhen.answe
 
 ### Quantity Units
 
-Quantity units follow Grove.
+Quantity units follow the guide, and answers record their unit as Grove records it.
 A Quantity unit is coded when it has both a system and a code.
 In an answer, a code without a system counts as unit text, and the unit text defaults to the code, as Grove exports it.
 Coded units match when their system and code are equal, and units without a system match when their text is equal character for character, also when neither has text.
@@ -171,7 +166,6 @@ Ordered conditions match only answers in the same coded unit, and an ordered con
 With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit while its question offers a unit with both a system and a code.
 
 Preview reads a contained unit value set only when the caller passes the questionnaire root.
-It does not evaluate an answer with a comparator, which Grove does not record.
 
 ### Response Items
 
@@ -190,7 +184,6 @@ The host sets the response metadata.
 Each `ValidationIssue` has a `severity`, a stable `code`, a `message`, a FHIRPath-style `path` and, for item issues, the item's `itemPath` and `linkId`.
 `validateGroveQuestionnaire` is a validator for the static rules of the Grove Questionnaire profile, reported as errors with the keys of the profile's invariants, such as `qg-reference-1`.
 It leaves linkIds and `enableWhen` questions to the core rules.
-The tests run it on the validator cases of the pinned guide release.
 
 ## Flow
 

@@ -648,14 +648,17 @@ describe("preview choice controls", () => {
           type: "choice",
           extension: [itemControl("autocomplete")],
           answerOption: [
-            { valueString: "apple", initialSelected: true },
-            { valueString: "pear" },
+            {
+              valueCoding: { code: "apple", display: "apple" },
+              initialSelected: true,
+            },
+            { valueCoding: { code: "pear", display: "pear" } },
           ],
         },
         shownWhen("pear", {
           question: "c",
           operator: "=",
-          answerString: "pear",
+          answerCoding: { code: "pear" },
         }),
       ],
       { standard: true },

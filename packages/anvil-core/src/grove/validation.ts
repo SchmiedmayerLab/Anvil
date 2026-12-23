@@ -172,7 +172,7 @@ const ordered = (type: string, minimum: unknown, maximum: unknown): boolean => {
     return (
       answerOutcome(operator, { type, value: maximum }, [
         { type, value: minimum },
-      ]).value === true
+      ]) === true
     );
   }
   if (

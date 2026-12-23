@@ -16,6 +16,7 @@ import {
   formatValue,
   getChoice,
   hasCodedQuantityUnit,
+  hasPartialQuantityUnit,
   valuesEqual,
 } from "../fhir/values";
 import { isObject } from "../json";
@@ -23,6 +24,7 @@ import {
   combine,
   compareAnswers,
   expectedAnswer,
+  conditionTypes,
   matchesQuestion,
 } from "../preview/comparison";
 import {
@@ -190,16 +192,6 @@ const uncodedOrder = (
   isObject(expected.value) &&
   !hasCodedQuantityUnit(expected.value);
 
-/** A Quantity condition with only one of a unit system and code, which equals no answer. */
-const partlyCoded = (
-  expected: NonNullable<ReturnType<typeof expectedAnswer>>,
-): boolean =>
-  expected.type === "Quantity" &&
-  isObject(expected.value) &&
-  [expected.value.system, expected.value.code].filter(
-    (part) => typeof part === "string" && part !== "",
-  ).length === 1;
-
 /** A closed choice with inline options can rule out an equality independently of its answers. */
 const allowsEquality = (
   source: EditorItem,
@@ -215,7 +207,10 @@ const allowsEquality = (
     return true;
   return answerOption.some((option) => {
     const value = getChoice(option, "value");
-    return !value || compareAnswers("=", expected, [value]) !== false;
+    return (
+      !value ||
+      compareAnswers("=", expected, [value], conditionTypes(type)) !== false
+    );
   });
 };
 
@@ -239,7 +234,12 @@ const flowRule = (
     source: source.uid,
     withAnswers:
       operator === "=" ?
-        allowsEquality(source, expected) && !partlyCoded(expected)
+        allowsEquality(source, expected) &&
+        !(
+          expected.type === "Quantity" &&
+          isObject(expected.value) &&
+          hasPartialQuantityUnit(expected.value)
+        )
       : !uncodedOrder(operator, expected),
     withoutAnswers: compareAnswers(operator, expected, []),
   };

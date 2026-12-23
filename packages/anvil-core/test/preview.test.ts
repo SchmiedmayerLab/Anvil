@@ -171,43 +171,45 @@ describe("enableWhen evaluation", () => {
     expect(gated(new Map())).toBe("enabled");
   });
 
-  it("compares choice answers as Grove's option tokens do", () => {
+  it("compares choice answers by Coding system and code", () => {
     const coding = (value: Record<string, unknown>) => ({
       type: "Coding",
       value,
     });
-    // An empty system is no system.
+    const choice = (
+      condition: Partial<QuestionnaireEnableWhen>,
+      answer: PreviewAnswer,
+    ) => conditionState("choice", { operator: "=", ...condition }, answer);
+    // Systems compare character for character, so an empty system is not a missing one.
     expect(
-      conditionState(
-        "choice",
-        { operator: "=", answerCoding: { code: "a" } },
+      choice(
+        { answerCoding: { code: "a" } },
         coding({ system: "", code: "a" }),
       ),
-    ).toBe("enabled");
+    ).toBe("disabled");
     expect(
-      conditionState(
-        "choice",
-        { operator: "=", answerCoding: { system: "urn:a", code: "a" } },
+      choice(
+        { answerCoding: { system: "urn:a", code: "a" } },
         coding({ code: "a" }),
       ),
     ).toBe("disabled");
-    // A string option's token is `string|Yes`, which a Coding with that system matches.
-    const yes = { type: "String", value: "Yes" };
+    // A bar or brackets are ordinary characters of a system or code.
     expect(
-      conditionState(
-        "choice",
-        { operator: "=", answerCoding: { system: "string", code: "Yes" } },
-        yes,
-      ),
-    ).toBe("notEvaluated");
-    expect(
-      conditionState(
-        "choice",
-        { operator: "=", answerCoding: { system: "urn:a", code: "Yes" } },
-        yes,
+      choice(
+        { answerCoding: { system: "urn:a|b", code: "c" } },
+        coding({ system: "urn:a", code: "b|c" }),
       ),
     ).toBe("disabled");
-    // Grove orders a time option against a date condition.
+    expect(
+      choice(
+        { answerCoding: { system: "urn:[a]", code: "b|c" } },
+        coding({ system: "urn:[a]", code: "b|c" }),
+      ),
+    ).toBe("enabled");
+    // A choice question takes Codings only, so other conditions have no outcome.
+    expect(
+      choice({ answerString: "Yes" }, { type: "String", value: "Yes" }),
+    ).toBe("notEvaluated");
     expect(
       conditionState(
         "choice",
@@ -215,6 +217,24 @@ describe("enableWhen evaluation", () => {
         { type: "Time", value: "10:00:00" },
       ),
     ).toBe("notEvaluated");
+  });
+
+  it("compares an open-choice's free text and codes as different", () => {
+    const state = (
+      condition: Partial<QuestionnaireEnableWhen>,
+      answer: PreviewAnswer,
+    ) => conditionState("open-choice", { operator: "=", ...condition }, answer);
+    const code = { type: "Coding", value: { system: "urn:a", code: "a" } };
+    expect(state({ answerString: "a" }, code)).toBe("disabled");
+    expect(
+      state(
+        { answerCoding: { system: "urn:a", code: "a" } },
+        { type: "String", value: "a" },
+      ),
+    ).toBe("disabled");
+    expect(state({ answerString: "a" }, { type: "String", value: "a" })).toBe(
+      "enabled",
+    );
   });
 
   it("orders comparable numbers, quantities and dates", () => {
@@ -852,15 +872,15 @@ const uncoded = [{ url: UNIT_OPTION_URL, valueCoding: { code: "kg" } }];
 // decide whether the answer is coded.
 it.each([
   [
-    "rejects an ordered observation with a comparator",
+    "ignores a comparator on an answer, as the guide does",
     coded,
     { value: 80, comparator: ">", code: "kg" },
     ">",
     { value: 60, system: "urn:units", code: "kg" },
-    "notEvaluated",
+    "enabled",
   ],
   [
-    "ignores a comparator on the bound, as Grove does",
+    "ignores a comparator on the bound",
     coded,
     { value: 80, code: "kg" },
     "=",
@@ -1239,4 +1259,36 @@ describe("Grove parity", () => {
     for (const [linkId, state] of Object.entries(expected))
       expect(byLinkId[linkId], linkId).toBe(state);
   });
+});
+
+it("compares decimals exactly with the digits of the questionnaire's JSON", () => {
+  const source = `{"resourceType":"Questionnaire","status":"draft","item":[{"linkId":"w","type":"decimal"},{"linkId":"less","type":"display","enableWhen":[{"question":"w","operator":"<","answerDecimal":80.00000000000000001}]},{"linkId":"same","type":"display","enableWhen":[{"question":"w","operator":"=","answerDecimal":80.00000000000000001}]},{"linkId":"mass","type":"quantity","extension":[{"url":"${UNIT_OPTION_URL}","valueCoding":{"system":"${UCUM_SYSTEM}","code":"kg"}}]},{"linkId":"heavier","type":"display","enableWhen":[{"question":"mass","operator":">","answerQuantity":{"value":79.99999999999999999,"system":"${UCUM_SYSTEM}","code":"kg"}}]}]}`;
+  const { items } = fromQuestionnaire(JSON.parse(source) as Questionnaire);
+  const answers = new Map([
+    ["w", [{ type: "Decimal", value: 80 }]],
+    [
+      "mass",
+      [
+        {
+          type: "Quantity",
+          value: { value: 80, system: UCUM_SYSTEM, code: "kg" },
+        },
+      ],
+    ],
+  ]);
+  const states = (text?: string) => {
+    const result = previewEnablement(items, answers, undefined, text);
+    return items.slice(1).map((item) => result.get(item.uid));
+  };
+  expect(states(source)).toEqual(["enabled", "disabled", "enabled", "enabled"]);
+  // Without the text, the conditions hold the nearest JavaScript numbers.
+  expect(states()).toEqual(["disabled", "enabled", "enabled", "disabled"]);
+  // Spellings of other numbers belong to another document, so they are ignored.
+  expect(
+    states(
+      source
+        .replaceAll("80.00000000000000001", "81")
+        .replace("79.99999999999999999", "79"),
+    ),
+  ).toEqual(states());
 });

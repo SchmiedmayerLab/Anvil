@@ -184,7 +184,10 @@ const recordedUnit = (quantity: Record<string, unknown>) => {
     typeof quantity.system === "string" && quantity.system !== "" ?
       quantity.system
     : undefined;
-  const code = typeof quantity.code === "string" ? quantity.code : undefined;
+  const code =
+    typeof quantity.code === "string" && quantity.code !== "" ?
+      quantity.code
+    : undefined;
   const unit = typeof quantity.unit === "string" ? quantity.unit : undefined;
   return {
     system,
@@ -195,6 +198,15 @@ const recordedUnit = (quantity: Record<string, unknown>) => {
 
 const isCoded = (unit: ReturnType<typeof recordedUnit>) =>
   unit.system !== undefined && unit.code !== undefined;
+
+/**
+ * Whether a Quantity has only one of a unit system and a code: neither coded nor uncoded, so the
+ * guide equals and orders it with no other Quantity.
+ */
+export const hasPartialQuantityUnit = (quantity: Record<string, unknown>) =>
+  [quantity.system, quantity.code].filter(
+    (part) => typeof part === "string" && part !== "",
+  ).length === 1;
 
 /** Whether a Quantity has both a unit system and a code. */
 export const hasCodedQuantityUnit = (quantity: Record<string, unknown>) =>
