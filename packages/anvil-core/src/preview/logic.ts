@@ -330,7 +330,7 @@ const evaluateOccurrences = (
     if (
       container &&
       container.occurrence.item.data.type !== "group" &&
-      !container.occurrence.answers.some(hasValue)
+      !container.activeAnswers.some(hasValue)
     )
       return { state: "disabled", open: false };
     // Only an occurrence that could still be enabled is open.
