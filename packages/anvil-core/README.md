@@ -125,6 +125,8 @@ It does not evaluate SDC `enableWhenExpression` gates, malformed conditions, con
 A condition on such an item stays unevaluated unless its outcome is the same with and without answers.
 A `dateTime` answer without a time against a condition with a time stays unevaluated, because Grove reads it in the participant's time zone.
 
+### Operators
+
 A condition with `exists` compares whether the question has an answer.
 `=` holds when at least one answer equals the condition's answer.
 `!=` holds when no answer equals it, as FHIR defines, so it also holds while the question has no answer or is disabled.
