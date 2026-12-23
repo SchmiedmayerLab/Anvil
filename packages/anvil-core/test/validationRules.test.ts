@@ -546,6 +546,11 @@ describe("questionnaire rules", () => {
           enableWhen: [{ ...answered, answerBoolean: false }],
           item: [question("inside", "string", { enableWhen: [notA] })],
         },
+        question("dup", "string"),
+        question("dup", "string"),
+        question("onDuplicate", "string", {
+          enableWhen: [{ ...notA, question: "dup" }],
+        }),
       ),
     );
     expect(paths(issues, "anvil.enableWhen.not-equal-unanswered")).toEqual([
