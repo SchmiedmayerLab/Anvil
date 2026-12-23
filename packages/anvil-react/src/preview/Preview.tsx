@@ -32,7 +32,7 @@ import {
 import { NativeSelect } from "@schmiedmayerlab/grove-design-system/components/NativeSelect";
 import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import { Plus, RotateCcw, Trash2 } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { memo, useCallback, useId, useMemo, useState } from "react";
 import { type PreviewResultRenderer } from "../host";
 import { useDocument, useEditor, useEditorState } from "../store/context";
 import { Button, Checkbox } from "../ui/controls";
@@ -124,7 +124,7 @@ interface ItemProps {
   locale?: Intl.Locale;
 }
 
-const PreviewItem = ({
+const PreviewItemView = ({
   occurrence,
   setAnswers,
   changeGroup,
@@ -289,6 +289,44 @@ const PreviewItem = ({
   );
 };
 
+const sameAnswers = (
+  a: readonly PreviewAnswer[],
+  b: readonly PreviewAnswer[],
+): boolean => a.length === b.length && a.every((answer, i) => answer === b[i]);
+
+/**
+ * Whether an occurrence and its subtree show the same as before. The occurrences are
+ * recomputed on every answer, but the answers and items of the unchanged ones keep their identity.
+ */
+const sameOccurrence = (a: PreviewOccurrence, b: PreviewOccurrence): boolean =>
+  a === b ||
+  (a.key === b.key &&
+    a.item === b.item &&
+    a.state === b.state &&
+    a.answerIndex === b.answerIndex &&
+    a.group?.key === b.group?.key &&
+    a.group?.id === b.group?.id &&
+    a.group?.index === b.group?.index &&
+    a.group?.count === b.group?.count &&
+    sameAnswers(a.answers, b.answers) &&
+    a.children.length === b.children.length &&
+    a.children.every((child, i) => {
+      const other = b.children[i];
+      return other !== undefined && sameOccurrence(child, other);
+    }));
+
+/** An item renders again only when its own occurrence, or one below it, changed. */
+const PreviewItem = memo(
+  PreviewItemView,
+  (previous, next) =>
+    previous.setAnswers === next.setAnswers &&
+    previous.changeGroup === next.changeGroup &&
+    previous.showDisabled === next.showDisabled &&
+    previous.depth === next.depth &&
+    previous.locale?.baseName === next.locale?.baseName &&
+    sameOccurrence(previous.occurrence, next.occurrence),
+);
+
 /** A live, fillable rendering of the questionnaire, with enableWhen logic applied. */
 export const Preview = ({
   renderResult,
@@ -437,38 +475,42 @@ export const Preview = ({
     });
   }
 
-  const setAnswers = (
-    occurrence: PreviewOccurrence,
-    next: AnswerWithOrigin[],
-  ) => {
-    if (store.getState().session !== session) return;
-    setAnswerState((prev) => {
-      if (prev.owner !== owner) return prev;
-      const nextOverrides = new Map(prev.overrides);
-      nextOverrides.set(occurrence.key, identifyAnswers(occurrence, doc, next));
-      return { ...prev, overrides: nextOverrides };
-    });
-  };
+  // Stable between answers, so items that an answer does not affect skip rendering.
+  const setAnswers = useCallback(
+    (occurrence: PreviewOccurrence, next: AnswerWithOrigin[]) => {
+      if (store.getState().session !== session) return;
+      setAnswerState((prev) => {
+        if (prev.owner !== owner) return prev;
+        const nextOverrides = new Map(prev.overrides);
+        nextOverrides.set(
+          occurrence.key,
+          identifyAnswers(occurrence, doc, next),
+        );
+        return { ...prev, overrides: nextOverrides };
+      });
+    },
+    [store, session, owner, doc],
+  );
 
-  const changeGroup = (
-    group: NonNullable<PreviewOccurrence["group"]>,
-    remove: boolean,
-  ) => {
-    if (store.getState().session !== session) return;
-    setAnswerState((prev) => {
-      if (prev.owner !== owner) return prev;
-      const updated = new Map(prev.groups);
-      const current = updated.get(group.key) ?? [group.id];
-      if (remove && current.length < 2) return prev;
-      updated.set(
-        group.key,
-        remove ?
-          current.filter((id) => id !== group.id)
-        : [...current, newUid()],
-      );
-      return { ...prev, groups: updated };
-    });
-  };
+  const changeGroup = useCallback(
+    (group: NonNullable<PreviewOccurrence["group"]>, remove: boolean) => {
+      if (store.getState().session !== session) return;
+      setAnswerState((prev) => {
+        if (prev.owner !== owner) return prev;
+        const updated = new Map(prev.groups);
+        const current = updated.get(group.key) ?? [group.id];
+        if (remove && current.length < 2) return prev;
+        updated.set(
+          group.key,
+          remove ?
+            current.filter((id) => id !== group.id)
+          : [...current, newUid()],
+        );
+        return { ...prev, groups: updated };
+      });
+    },
+    [store, session, owner],
+  );
 
   return (
     <div className="anvil-preview" lang={uiLocale}>
