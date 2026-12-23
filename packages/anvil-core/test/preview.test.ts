@@ -462,8 +462,9 @@ it("reads a source whose enablement is unknown as absent, as Grove does", () => 
     expression: "notEvaluated",
     "open-equal": "disabled",
     "open-different": "enabled",
-    "a-equal": "disabled",
-    "a-different": "enabled",
+    // Grove's cycles may differ from Preview's, so a cyclic source stays open.
+    "a-equal": "notEvaluated",
+    "a-different": "notEvaluated",
     // Grove evaluates the expression, so its answers may count.
     "expression-equal": "notEvaluated",
     "expression-different": "notEvaluated",
