@@ -114,7 +114,7 @@ Use `previewOccurrences` to evaluate conditions that require instance-specific a
 Preview follows these rules of Grove's evaluator, in dependency order.
 A missing `enableBehavior` means `all`.
 An item beneath a question is shown only once that question has an answer.
-A `display` item directly beneath a question whose first `itemControl` code is `help` or `help-button` is the question's help text: it follows the question's state, and its own conditions are not evaluated.
+A `display` item whose first `itemControl` code is `help` or `help-button`, directly beneath a question, is that question's help text: it follows the question's state, and its own conditions are not evaluated.
 A condition reads a source that is not enabled as absent, so a disabled source contributes no answers.
 A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown, and a condition on an item that depends on it reads that item as absent.
 A fraction of a second compares without trailing zeros, so `12:00:00` equals `12:00:00.0`.
@@ -137,7 +137,7 @@ Preview does not evaluate these, although Grove may decide them:
 - a time option against a date condition;
 - a Coding with `|` in its system or code, a system with brackets, percent signs, or characters a URL does not allow, and a Coding whose token starts with an option kind such as `string|`, which Grove matches against option tokens such as `string|Yes`.
 
-Preview compares numbers at JavaScript precision, so a decimal with more than 15 significant digits can compare differently than in Grove, which keeps every digit.
+One comparison can be decided differently than in Grove: Preview reads numbers at JavaScript precision, so a condition's decimal with more than 15 significant digits is rounded before it is compared, while Grove keeps every digit.
 
 ### Operators
 
