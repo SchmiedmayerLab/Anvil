@@ -905,3 +905,28 @@ it("checks the guide's rules and stops offering Reference items once the profile
   ).not.toContain("Reference");
   expect(rules().map(({ code }) => code)).not.toContain("qg-reference-1");
 });
+
+it("stops offering Reference answer options once the profile applies", () => {
+  const { select, store } = setup({
+    ...questionnaire,
+    item: [
+      {
+        linkId: "c",
+        type: "choice",
+        text: "Choice",
+        answerOption: [{ valueCoding: { code: "a" } }],
+      },
+    ],
+  });
+  select(0);
+  const optionTypes = () =>
+    within(screen.getByRole("combobox", { name: "Type of new options" }))
+      .getAllByRole("option")
+      .map(({ textContent }) => textContent);
+  expect(optionTypes()).toContain("Reference");
+  act(() => store.select(null));
+  applyProfile();
+  select(0);
+  expect(optionTypes()).not.toContain("Reference");
+  expect(optionTypes()).toContain("Coding");
+});

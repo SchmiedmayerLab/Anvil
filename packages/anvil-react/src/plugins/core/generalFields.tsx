@@ -155,7 +155,7 @@ export const TypeField = ({ item, uid, update }: ItemFieldProps) => {
         value={item.type}
         options={ITEM_TYPE_ORDER.filter(
           // An item keeps its own type in the list, also where a plugin refuses it.
-          (t) => t === item.type || registry.offersItemType(t, doc),
+          (t) => t === item.type || registry.offersItemType(t, doc.root),
         ).map((t) => ({
           value: t,
           label: ITEM_TYPE_LABELS[t],

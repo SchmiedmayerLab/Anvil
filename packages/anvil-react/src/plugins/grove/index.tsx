@@ -535,9 +535,9 @@ export const createGroveQuestionnairePlugin = (
           validateGroveQuestionnaire(context)
         : [],
     ],
-    // qg-reference-1: Grove does not accept Reference questions.
-    refusesItemType: (type, document) =>
-      type === "reference" && hasProfile(document.root),
+    // qg-reference-1: Grove does not accept Reference questions or answer options.
+    refusesItemType: (type, root) => type === "reference" && hasProfile(root),
+    refusesValueType: (type, root) => type === "Reference" && hasProfile(root),
 
     // One template per measurement that the extraction inspector can author.
     itemTemplates: data.measurements.flatMap((entry) => {

@@ -206,7 +206,7 @@ const { rows, edges, lanes } = layoutFlow(store.getState().document);
 `V` sets the component types of a UI layer.
 `@schmiedmayerlab/anvil-react` supplies React component types.
 `createRegistry(plugins)` merges plugins in order, and a later entry with the same id replaces an earlier one.
-A plugin's `refusesItemType(type, document)` keeps the editor from offering an item type for a document; `registry.offersItemType` and `registry.itemTemplatesFor` apply it.
+A plugin's `refusesItemType(type, root)` and `refusesValueType(type, root)` keep the editor from offering an item type, or a value type for answer options and initial values, to a questionnaire with that root data; `registry.offersItemType`, `registry.offersValueType` and `registry.itemTemplatesFor` apply them.
 `COMMON_UCUM_UNITS` lists unit suggestions with a `label` for the suggestion list; a unit Coding made from a suggestion displays its UCUM code.
 The data and validators of the common FHIR and SDC extensions (`STANDARD_EXTENSIONS`, `STANDARD_ITEM_CONTROLS`, `validateStandardExtensions`, the unit helpers and `validateUnits`) are part of this package.
 

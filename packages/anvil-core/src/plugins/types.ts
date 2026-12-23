@@ -14,6 +14,7 @@ import {
 import {
   type QuestionnaireItem,
   type QuestionnaireItemType,
+  type ValueType,
 } from "../fhir/types";
 import { type Validator } from "../validation/types";
 
@@ -157,10 +158,15 @@ export interface Plugin<V extends Views = Views> {
   itemControls?: ItemControlDefinition[];
   extensions?: ExtensionDefinition[];
   validators?: Validator[];
-  /** Item types the plugin does not let a document use; the editor stops offering them. */
-  refusesItemType?: (
-    type: QuestionnaireItemType,
-    document: EditorDocument,
-  ) => boolean;
+  /**
+   * Item types the plugin does not let a questionnaire use, decided by its root data, such as its
+   * profile; the editor stops offering them.
+   */
+  refusesItemType?: (type: QuestionnaireItemType, root: RootData) => boolean;
+  /**
+   * `value[x]` types, such as `Reference`, the plugin does not let a questionnaire use for answer
+   * options and initial values; the editor stops offering them.
+   */
+  refusesValueType?: (type: ValueType, root: RootData) => boolean;
   previewRenderers?: Array<PreviewRenderer<V>>;
 }
