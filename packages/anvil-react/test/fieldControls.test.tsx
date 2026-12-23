@@ -46,6 +46,18 @@ describe("controls for plugin fields", () => {
     expect((await findByRole("tooltip")).textContent).toBe("Duplicate");
   });
 
+  it("describes only disabled icon buttons with their tooltip", () => {
+    const { getByRole } = render(
+      <IconButton icon={Copy} label="Duplicate" tooltip="Copy the item" />,
+    );
+
+    expect(
+      getByRole("button", { name: "Duplicate" }).hasAttribute(
+        "aria-describedby",
+      ),
+    ).toBe(false);
+  });
+
   it("explains why an icon button is disabled in its tooltip", async () => {
     const { getByRole, findByRole } = render(
       <IconButton
@@ -57,6 +69,10 @@ describe("controls for plugin fields", () => {
     );
     const button = getByRole("button", { name: "Duplicate" });
     expect(button).toHaveProperty("disabled", true);
+    expect(
+      document.getElementById(button.getAttribute("aria-describedby") ?? "")
+        ?.textContent,
+    ).toBe("The item cannot be copied");
     fireEvent.pointerMove(
       defined(button.parentElement, "the tooltip wrapper"),
       {

@@ -331,7 +331,7 @@ const ChooseDialog = ({
           <li key={i}>
             <button
               type="button"
-              className="anvil-choice"
+              className="anvil-choice focus-ring"
               onClick={() => onChoose(choice)}
             >
               <strong>{q.title ?? q.name ?? `Questionnaire ${i + 1}`}</strong>

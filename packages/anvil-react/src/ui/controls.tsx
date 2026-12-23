@@ -478,7 +478,8 @@ export const Button = ({
 
 /**
  * A square button with only an icon; `label` becomes its accessible name and tooltip.
- * `tooltip` replaces the tooltip text, for example to say why the button is disabled.
+ * `tooltip` replaces the tooltip text, for example to say why the button is disabled;
+ * on a disabled button it also describes the button to assistive technology.
  */
 export const IconButton = ({
   icon: Icon,
@@ -493,9 +494,13 @@ export const IconButton = ({
   label: string;
   tooltip?: string;
 }) => {
+  const descriptionId = useId();
+  // A disabled button cannot show its tooltip on focus, so the reason also becomes its description.
+  const describesReason = disabled === true && tooltip !== label;
   const button = (
     <GroveButton
       aria-label={label}
+      aria-describedby={describesReason ? descriptionId : undefined}
       variant={buttonVariants[variant]}
       size="xs"
       className={cn(
@@ -507,6 +512,11 @@ export const IconButton = ({
       {...rest}
     >
       <Icon size={15} />
+      {describesReason && (
+        <span id={descriptionId} className="sr-only">
+          {tooltip}
+        </span>
+      )}
     </GroveButton>
   );
   return (
