@@ -593,7 +593,7 @@ const HistoryButton = ({
       {steps.length > 0 && (
         <div className="anvil-history-menu">
           <div
-            className="anvil-history-panel"
+            className="anvil-history-panel bg-popover text-popover-foreground rounded-md border shadow-md"
             role="menu"
             aria-label={undo ? "Undo history" : "Redo history"}
           >

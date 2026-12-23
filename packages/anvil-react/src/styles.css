@@ -161,11 +161,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 10px 12px;
-  font-size: 12px;
   font-weight: 650;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--color-muted-foreground);
   border-bottom: 1px solid var(--color-border);
   position: sticky;
   top: 0;
@@ -506,14 +502,6 @@
   color: var(--color-muted-foreground);
 }
 
-.anvil-field-crash {
-  padding: 8px 10px;
-  border-radius: 0.375rem;
-  background: color-mix(in srgb, var(--color-destructive) 12%, transparent);
-  color: var(--color-destructive);
-  font-size: 13px;
-}
-
 /* Answer options */
 
 .anvil-option-list,
@@ -542,37 +530,6 @@
 /* The first input (the code) is narrower than the display text after it. */
 .anvil-option-main > [data-slot="input"]:first-of-type {
   flex: 0 0 30%;
-}
-
-/* Drag-to-reorder rows (answer options, value set codes, units). */
-.anvil-drag-handle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 18px;
-  height: 28px;
-  margin-right: -2px;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--color-muted-foreground);
-  cursor: grab;
-}
-
-.anvil-drag-handle:hover {
-  background: var(--color-accent);
-  color: var(--color-foreground);
-}
-
-.anvil-drag-handle:active {
-  cursor: grabbing;
-}
-
-.anvil-drag-handle:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: -2px;
 }
 
 .anvil-sort-before {
@@ -764,26 +721,6 @@
 
 .anvil-json-panel > .anvil-issue-messages {
   padding: 6px 12px;
-}
-
-.anvil-json-editor {
-  flex: 1;
-  min-height: 300px;
-  width: 100%;
-  padding: 12px;
-  border: none;
-  resize: none;
-  background: var(--color-surface-primary);
-  color: var(--color-foreground);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12px;
-  line-height: 1.5;
-  tab-size: 2;
-  white-space: pre;
-}
-
-.anvil-json-editor:focus {
-  outline: none;
 }
 
 .anvil-issues {
@@ -1203,70 +1140,6 @@ fieldset.anvil-pv-item {
 
 /* ---- Overlays ---------------------------------------------------------------- */
 
-.anvil-drop-overlay {
-  position: absolute;
-  inset: 8px;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px dashed var(--color-primary);
-  border-radius: 12px;
-  background: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--color-primary) 14%, transparent) 85%,
-    transparent
-  );
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--color-primary);
-  pointer-events: none;
-}
-
-.anvil-choice-list {
-  list-style: none;
-  margin: 10px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.anvil-choice {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-surface-primary);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-
-.anvil-choice:hover {
-  border-color: var(--color-primary);
-  background: color-mix(in srgb, var(--color-primary) 14%, transparent);
-}
-
-.anvil-pane-crash {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 16px;
-  padding: 12px 14px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--color-destructive) 12%, transparent);
-  color: var(--color-destructive);
-  font-size: 13px;
-}
-
 /* What an undo or redo changed: a short orange highlight. */
 .anvil-field-slot {
   margin: -4px;
@@ -1326,10 +1199,6 @@ fieldset.anvil-pv-item {
   min-width: 240px;
   max-width: min(380px, calc(100vw - 32px));
   padding: 6px;
-  background: var(--color-surface-primary);
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
   font-size: 13px;
 }
 
@@ -1339,17 +1208,13 @@ fieldset.anvil-pv-item {
   justify-content: space-between;
   padding: 2px 8px 6px;
   color: var(--color-muted-foreground);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .anvil-history-title kbd {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 11px;
-  letter-spacing: 0;
-  text-transform: none;
 }
 
 .anvil-history-panel ol {

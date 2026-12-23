@@ -115,18 +115,23 @@ const mockClipboard = (works: boolean) => {
 };
 
 describe("new, download and copy", () => {
-  it("starts a new questionnaire after asking when the current one has items", () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  it("starts a new questionnaire after asking when the current one has items", async () => {
     const { button, doc } = setup();
-    fireEvent.click(button("New"));
-    expect(confirm).toHaveBeenCalledTimes(1);
+    const answer = async (label: string) => {
+      fireEvent.click(button("New"));
+      const dialog = await dialogNamed("Start a new questionnaire?");
+      expect(dialog.textContent).toContain("Undo brings the current one back.");
+      fireEvent.click(buttonIn(dialog, label));
+      await settle();
+    };
+    await answer("Cancel");
     expect(doc().item).toHaveLength(2);
-    confirm.mockReturnValue(true);
-    fireEvent.click(button("New"));
+    await answer("New questionnaire");
     expect(doc().item).toBeUndefined();
     expect(doc().title).toBe("Untitled questionnaire");
     fireEvent.click(button("New"));
-    expect(confirm).toHaveBeenCalledTimes(2);
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("downloads the questionnaire, asking first when it has errors, and releases the URL", async () => {
@@ -150,7 +155,6 @@ describe("new, download and copy", () => {
       .mockImplementation(function (this: HTMLAnchorElement) {
         clicked.push({ download: this.download, href: this.href });
       });
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const { button, store } = setup({ ...q, name: "e1" });
     const rename = (name: string) =>
       act(() =>
@@ -158,23 +162,25 @@ describe("new, download and copy", () => {
           d.name = name;
         }),
       );
-    fireEvent.click(button("Download"));
-    expect(confirm).toHaveBeenCalledWith(
-      "This questionnaire has 1 validation error. Download anyway?",
-    );
+    const decline = async (message: string) => {
+      fireEvent.click(button("Download"));
+      const dialog = await dialogNamed("Download anyway?");
+      expect(dialog.textContent).toContain(message);
+      fireEvent.click(buttonIn(dialog, "Cancel"));
+      await settle();
+    };
+    await decline("This questionnaire has 1 validation error.");
     rename("e2");
-    fireEvent.click(button("Download"));
-    expect(confirm).toHaveBeenLastCalledWith(
-      "This questionnaire has 2 validation errors. Download anyway?",
-    );
+    await decline("This questionnaire has 2 validation errors.");
     expect(click).not.toHaveBeenCalled();
     rename("e0");
     fireEvent.click(button("Download"));
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(click).toHaveBeenCalledTimes(1);
     expect(clicked).toEqual([
       { download: "e0.json", href: "blob:questionnaire" },
     ]);
-    expect(confirm).toHaveBeenCalledTimes(2);
     const blob = createObjectURL.mock.calls[0]?.[0];
     if (!blob) throw new Error("Expected a download blob");
     expect(blob.type).toBe("application/fhir+json");
@@ -328,7 +334,7 @@ describe("importing", () => {
         "The Bundle contains 4 Questionnaires.",
       );
       const choice = [
-        ...dialog.querySelectorAll<HTMLButtonElement>(".anvil-choice"),
+        ...dialog.querySelectorAll<HTMLButtonElement>("li > button"),
       ].find((b) => b.querySelector("strong")?.textContent === label);
       if (!choice) throw new Error(`Missing the choice ${label}`);
       fireEvent.click(choice);
@@ -336,7 +342,7 @@ describe("importing", () => {
     const choices = async () => {
       await paste(utils, JSON.stringify(bundle));
       const dialog = await dialogNamed("Choose a Questionnaire");
-      const texts = [...dialog.querySelectorAll(".anvil-choice")].map(
+      const texts = [...dialog.querySelectorAll("li > button")].map(
         (b) => b.textContent,
       );
       fireEvent.click(buttonIn(dialog, "Close"));
@@ -411,7 +417,7 @@ describe("importing", () => {
 
   it("opens a dropped file and shows where to drop it", async () => {
     const { doc, container } = setup();
-    const overlay = () => container.querySelector(".anvil-drop-overlay");
+    const overlay = () => container.querySelector(".app-drop-overlay");
     const editor = container.querySelector(".anvil-editor");
     if (!editor) throw new Error("Expected the editor");
     expect(fireEvent.dragOver(editor)).toBe(true);

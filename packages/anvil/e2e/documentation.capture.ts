@@ -69,8 +69,10 @@ test("capture the documentation screenshots", async ({
     });
     expect(await page.evaluate(() => window.devicePixelRatio)).toBe(1);
     await page.mouse.move(0, 0);
-    const dismiss = page.getByRole("button", { name: "Dismiss" });
+    // Notices leave the screenshots; the toaster removes them after a short animation.
+    const dismiss = page.getByRole("button", { name: "Close toast" });
     while ((await dismiss.count()) > 0) await dismiss.first().click();
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
     for (const appearance of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: appearance });
       await expect

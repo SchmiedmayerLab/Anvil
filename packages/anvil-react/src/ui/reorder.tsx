@@ -11,6 +11,7 @@
  * codes, units). Rows are dragged by a handle; the handle also moves its row
  * with ↑ ↓ (and Home / End) for keyboard users.
  */
+import { Button } from "@schmiedmayerlab/grove-design-system/components/Button";
 import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import { GripVertical } from "lucide-react";
 import {
@@ -158,13 +159,14 @@ export const DragHandle = ({
   label,
   ...props
 }: { label: string } & ReturnType<Reorder["handleProps"]>) => (
-  <button
-    type="button"
-    className="anvil-drag-handle"
+  <Button
+    variant="ghost"
+    size={null}
+    className="text-muted-foreground h-7 w-4.5 flex-none cursor-grab rounded-sm p-0 active:cursor-grabbing"
     aria-label={label}
     title={`${label}: drag, or press ↑ ↓`}
     {...props}
   >
     <GripVertical size={14} />
-  </button>
+  </Button>
 );

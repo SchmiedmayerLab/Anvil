@@ -18,6 +18,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@schmiedmayerlab/grove-design-system/components/Tabs";
+import { Textarea } from "@schmiedmayerlab/grove-design-system/components/Textarea";
 import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import {
   Check,
@@ -308,8 +309,8 @@ const JsonPanel = () => {
           ]}
         />
       )}
-      <textarea
-        className="anvil-json-editor"
+      <Textarea
+        className="min-h-75 flex-1 resize-none rounded-none border-0 p-3 font-mono text-xs leading-normal whitespace-pre focus-visible:ring-offset-0 focus-visible:ring-inset"
         spellCheck={false}
         aria-label="Questionnaire JSON"
         value={displayed}
