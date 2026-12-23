@@ -534,16 +534,24 @@ describe("questionnaire rules", () => {
           enableWhen: [{ ...notA, question: "self" }],
         }),
         question("cycleA", "string", {
-          enableWhen: [{ ...notA, question: "cycleB" }],
+          enableBehavior: "all",
+          enableWhen: [{ ...notA, question: "cycleB" }, notA],
         }),
         question("cycleB", "string", {
           enableWhen: [{ ...notA, question: "cycleA" }],
         }),
+        {
+          linkId: "absent",
+          type: "group",
+          enableWhen: [{ ...answered, answerBoolean: false }],
+          item: [question("inside", "string", { enableWhen: [notA] })],
+        },
       ),
     );
     expect(paths(issues, "anvil.enableWhen.not-equal-unanswered")).toEqual([
       "Questionnaire.item[1].enableWhen[0].operator",
       "Questionnaire.item[2].enableWhen[1].operator",
+      "Questionnaire.item[7].enableWhen[1].operator",
     ]);
     expect(paths(issues, "anvil.enableWhen.dependency-cycle")).toEqual([
       "Questionnaire.item[6]",
@@ -554,7 +562,7 @@ describe("questionnaire rules", () => {
       issuesWith(issues, "anvil.enableWhen.not-equal-unanswered").map(
         (i) => i.severity,
       ),
-    ).toEqual(["info", "info"]);
+    ).toEqual(["info", "info", "info"]);
   });
 
   it("compares conditions on value set questions only for equality", () => {
