@@ -468,7 +468,7 @@ describe("questionnaire metadata fields", () => {
     resourceType: "Questionnaire",
     name: "lowercase",
     item: [{ linkId: "q", type: "string" }],
-  } as Questionnaire;
+  };
 
   it("edits text metadata, status, experimental and subject types", () => {
     const { inspector, exported, field } = setup(base);

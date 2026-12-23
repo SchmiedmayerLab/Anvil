@@ -49,7 +49,7 @@ const exported = store.text();
 
 ## Questionnaire Types
 
-Anvil's R4 Questionnaire types are based on the R4B schemas from [`@schmiedmayerlab/grove-fhir`](https://github.com/SchmiedmayerLab/grove-ts/tree/main/packages/fhir).
+Anvil's R4 Questionnaire types are based on the R4 schemas from [`@schmiedmayerlab/grove-fhir`](https://github.com/SchmiedmayerLab/grove-ts/tree/main/packages/fhir).
 Each type also admits members it does not name, because imported resources can carry elements of later FHIR versions, and the editor keeps them through a round trip.
 
 Successful `parseQuestionnaireJson` results include the original resource text in `texts`, in the same order as `questionnaires`.

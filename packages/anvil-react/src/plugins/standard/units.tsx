@@ -58,7 +58,7 @@ const UnitOptionsField = ({ item, uid, update }: ItemFieldProps) => {
   const systemId = useId();
   const rows = unitOptions(item).map(({ index, ext }) => ({
     n: index,
-    unit: (ext.valueCoding ?? {}) as Coding,
+    unit: ext.valueCoding ?? {},
   }));
   const indices = rows.map(({ n }) => n);
   const issues = useItemIssues(uid);
