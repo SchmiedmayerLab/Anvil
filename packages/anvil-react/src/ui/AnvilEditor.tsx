@@ -258,7 +258,7 @@ export const AnvilEditor = ({
             className={className}
           />
         </FlashContext>
-        <Toaster id={toasterId} closeButton />
+        <Toaster id={toasterId} position="bottom-right" closeButton />
         {confirmation && (
           <ConfirmDialog options={confirmation} onSettle={settleConfirm} />
         )}

@@ -375,7 +375,11 @@ export const Preview = ({
         },
         isAnswerActive: ({ item }, answer) => {
           // Keep the draft visible in its input without applying it to branches.
-          if (answer.type === "DateTime" || answer.type === "Time")
+          if (
+            answer.type === "Date" ||
+            answer.type === "DateTime" ||
+            answer.type === "Time"
+          )
             return isValidPreviewTemporalValue(answer.type, answer.value);
           const units = declaredUnits.get(item.uid);
           if (!units) return true;
@@ -510,12 +514,11 @@ export const Preview = ({
       {hasExpressions && (
         <p className="anvil-pv-expression-note">{t("expressionWarning")}</p>
       )}
-      <form
+      <div
         key={owner.generation}
         className="anvil-pv-form"
         lang={locale?.baseName}
         dir={locale && previewDirection(locale)}
-        onSubmit={(event) => event.preventDefault()}
       >
         {title && <h2 className="anvil-pv-title">{title}</h2>}
         {doc.items.length === 0 && (
@@ -534,7 +537,7 @@ export const Preview = ({
             locale={locale}
           />
         ))}
-      </form>
+      </div>
       {ownsAnswers &&
         draft &&
         renderResult?.({

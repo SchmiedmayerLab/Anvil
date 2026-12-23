@@ -173,6 +173,16 @@ describe("outline context menu", () => {
     expect(getByRole("menu", { name: "Actions for “Mood?”" })).toBeTruthy();
   });
 
+  it("moves to another row on a right-click there", () => {
+    const { getByRole, queryByRole, store, uids, row } = setup();
+    fireEvent.contextMenu(row("mood"));
+    expect(getByRole("menu", { name: "Actions for “Mood?”" })).toBeTruthy();
+    fireEvent.contextMenu(row("sleep"));
+    expect(store.getState().selection).toBe(uids.get("sleep"));
+    expect(getByRole("menu", { name: "Actions for “Sleep”" })).toBeTruthy();
+    expect(queryByRole("menu", { name: "Actions for “Mood?”" })).toBeNull();
+  });
+
   it("closes on a click outside", async () => {
     const { getByRole, queryByRole, row } = setup();
     fireEvent.contextMenu(row("mood"));

@@ -670,7 +670,8 @@ export const Outline = () => {
         <span>Outline</span>
         <AddItemMenu onPick={(t) => actions.addItem(store, t)} />
       </div>
-      <ContextMenu>
+      {/* Not modal, so a right-click on another row moves the menu there. */}
+      <ContextMenu modal={false}>
         <ContextMenuTrigger asChild>
           <div
             className="anvil-tree"

@@ -271,9 +271,11 @@ describe("preview layout", () => {
     expect(root().querySelector(".anvil-pv-title")).toBeNull();
   });
 
-  it("does not submit the form", () => {
-    const { root } = preview([{ linkId: "a", type: "string" }]);
-    expect(fireEvent.submit(query(root(), "form"))).toBe(false);
+  it("renders no form, so Radix adds no hidden inputs to radio buttons", () => {
+    const { root } = preview([{ linkId: "a", type: "boolean" }]);
+    expect(root().querySelector("form")).toBeNull();
+    expect(root().querySelector('input[type="radio"]')).toBeNull();
+    expect(root().querySelectorAll('[role="radio"]')).toHaveLength(2);
   });
 
   it("shows hidden items on request and resets answers", () => {
@@ -691,6 +693,7 @@ describe("preview inputs", () => {
       { linkId: "integer", type: "integer" },
       { linkId: "decimal", type: "decimal" },
       { linkId: "date", type: "date" },
+      { linkId: "month", type: "date", initial: [{ valueDate: "2024-05" }] },
       {
         linkId: "dateTime",
         type: "dateTime",
@@ -704,7 +707,9 @@ describe("preview inputs", () => {
     ]);
     expect(input("integer").step).toBe("1");
     expect(input("decimal").step).toBe("any");
-    expect(input("date").type).toBe("date");
+    // FHIR dates can be partial, which a date picker cannot show or produce.
+    expect(input("date").type).toBe("text");
+    expect(input("month").value).toBe("2024-05");
     expect(input("dateTime").value).toBe("2026-01-02T03:04:05Z");
     expect(input("text", "textarea").maxLength).toBe(20);
     const cases: Array<[string, string, string?]> = [
@@ -1476,15 +1481,15 @@ it("marks a preview in the selected questionnaire language and uses translated l
   ).toBeTruthy();
   expect(getByRole("option", { name: "Arabic (ar)" })).toBeTruthy();
   fireEvent.change(language, { target: { value: "ar" } });
-  expect(root().querySelector("form")?.dir).toBe("rtl");
+  expect(root().querySelector<HTMLElement>(".anvil-pv-form")?.dir).toBe("rtl");
   act(() => store.setLanguage("ar-SA"));
-  const form = root().querySelector("form");
+  const form = root().querySelector<HTMLElement>(".anvil-pv-form");
   expect([form?.lang, form?.dir]).toEqual(["ar-SA", "rtl"]);
   expect(getByRole("heading", { name: "مثال" })).toBeTruthy();
   expect(getByText("اللون")).toBeTruthy();
   expect(getByText("أحمر")).toBeTruthy();
   fireEvent.change(language, { target: { value: "" } });
-  expect(root().querySelector("form")?.dir).toBe("ltr");
+  expect(root().querySelector<HTMLElement>(".anvil-pv-form")?.dir).toBe("ltr");
   expect(getByText("Red")).toBeTruthy();
   expect(store.text()).toBe(source);
 });

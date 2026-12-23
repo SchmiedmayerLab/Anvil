@@ -290,6 +290,13 @@ export const ChoiceControl = ({
   );
 };
 
+/** The hint under a typed date or time: FHIR allows partial dates and seconds, which pickers do not. */
+const FORMAT_HINT = {
+  Date: "previewDateFormat",
+  Time: "previewTimeFormat",
+  DateTime: "previewDateTimeFormat",
+} as const;
+
 const TemporalInput = ({
   type,
   value,
@@ -297,7 +304,7 @@ const TemporalInput = ({
   inputId,
   disabled,
 }: {
-  type: "Time" | "DateTime";
+  type: "Date" | "Time" | "DateTime";
   value: string;
   onChange: (value: string) => void;
   inputId: string;
@@ -325,12 +332,18 @@ const TemporalInput = ({
         onChange={(event) => onChange(event.target.value)}
       />
       <div className="anvil-pv-note" id={hintId} lang={locale}>
-        {t(type === "Time" ? "previewTimeFormat" : "previewDateTimeFormat")}
+        {t(FORMAT_HINT[type])}
         {invalid && <> {t("previewInvalidTemporal")}</>}
       </div>
     </div>
   );
 };
+
+const TEMPORAL_TYPES = {
+  date: "Date",
+  dateTime: "DateTime",
+  time: "Time",
+} as const;
 
 /** One input for one value of a simple type. */
 const SingleInput = ({
@@ -382,18 +395,9 @@ const SingleInput = ({
       );
     }
     case "date":
-      return (
-        <Input
-          {...field}
-          className={narrow}
-          type="date"
-          value={typeof v === "string" ? v : ""}
-          onChange={(event) => text("Date")(event.target.value)}
-        />
-      );
     case "dateTime":
     case "time": {
-      const type = item.type === "time" ? "Time" : "DateTime";
+      const type = TEMPORAL_TYPES[item.type];
       return (
         <TemporalInput
           type={type}
