@@ -349,7 +349,7 @@ export const Select = <T extends string>({
   return (
     <NativeSelect
       id={id}
-      className={cn("h-8 px-2", className)}
+      className={cn("h-8 px-2 py-0", className)}
       value={value ?? ""}
       disabled={disabled}
       aria-label={rest["aria-label"]}

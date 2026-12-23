@@ -473,7 +473,7 @@ export const Preview = ({
           <label className="anvil-pv-language">
             {t("language")}
             <NativeSelect
-              className="h-8 w-auto max-w-full px-2"
+              className="h-8 w-auto max-w-full px-2 py-0"
               value={selected}
               onChange={(event) =>
                 store.setLanguage(event.target.value || null)
