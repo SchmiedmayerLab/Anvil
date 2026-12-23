@@ -17,6 +17,7 @@ import {
   answerOutcome,
   combine,
   compareAnswers,
+  hasValue,
   expectedAnswer,
   matchesQuestion,
 } from "./comparison";
@@ -158,6 +159,34 @@ const cyclicNodes = (
   return cyclic;
 };
 
+/**
+ * Items that may be on a dependency cycle in Grove: every condition whose question names an
+ * item adds an edge, whether or not Preview can compare it, as do enclosing items.
+ */
+const possibleCycles = (items: readonly EditorItem[]): Set<string> => {
+  const byLinkId = new Map<string, string[]>();
+  walkItems(items, (item) => {
+    const { linkId } = item.data;
+    if (typeof linkId === "string" && linkId)
+      byLinkId.set(linkId, [...(byLinkId.get(linkId) ?? []), item.uid]);
+  });
+  const dependencies = new Map<string, string[]>();
+  walkItems(items, (item, parent) => {
+    dependencies.set(item.uid, [
+      ...(parent ? [parent.uid] : []),
+      ...conditionsOf(item.data).flatMap((condition) =>
+        (
+          isObject<QuestionnaireEnableWhen>(condition) &&
+          typeof condition.question === "string"
+        ) ?
+          (byLinkId.get(condition.question) ?? [])
+        : [],
+      ),
+    ]);
+  });
+  return cyclicNodes(dependencies);
+};
+
 /** Items whose enablement depends on itself through comparable conditions or enclosing items. */
 export const cyclicEnablement = (items: readonly EditorItem[]): Set<string> => {
   const byLinkId = new Map<string, EditorItem | null>();
@@ -193,7 +222,7 @@ const evaluateOccurrences = (
   flatAnswers = false,
 ): PreviewOccurrence[] => {
   const { roots, entries } = expandOccurrences(items, input);
-  const cyclic = cyclicEnablement(items);
+  const cyclic = possibleCycles(items);
   const byLinkId = new Map<string, EditorItem | null>();
   walkItems(items, (item) => {
     indexSource(byLinkId, item);
@@ -295,6 +324,14 @@ const evaluateOccurrences = (
         { state: "enabled" as const, open: false }
       : stateAt(parent);
     if (parentState.state === "disabled")
+      return { state: "disabled", open: false };
+    // As in Grove, an item beneath a question is shown only once that question has an answer.
+    const container = parent === undefined ? undefined : entries[parent];
+    if (
+      container &&
+      container.occurrence.item.data.type !== "group" &&
+      !container.occurrence.answers.some(hasValue)
+    )
       return { state: "disabled", open: false };
     // Only an occurrence that could still be enabled is open.
     const possible = parentState.state === "enabled" || parentState.open;
