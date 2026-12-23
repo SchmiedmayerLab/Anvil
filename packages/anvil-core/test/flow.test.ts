@@ -14,6 +14,7 @@ import {
   layoutFlow,
   type QuestionnaireItem,
   type QuestionnaireEnableWhen,
+  validateQuestionnaire,
 } from "../src";
 
 const layout = (items: QuestionnaireItem[]): FlowLayout =>
@@ -660,6 +661,74 @@ it("marks both an expression gate and its descendants unresolved in Flow", () =>
   ).toEqual([
     [false, true, false],
     [false, true, true],
+  ]);
+});
+
+it("gives help text beneath a question the question's state", () => {
+  const expression = {
+    url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+    valueExpression: { language: "text/fhirpath", expression: "true" },
+  };
+  const help = (linkId: string, code = "help"): QuestionnaireItem => ({
+    linkId,
+    type: "display",
+    enableWhen: [
+      { question: "options", operator: "=", answerString: "unlisted" },
+    ],
+    extension: [
+      {
+        url: "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+        valueCodeableConcept: { coding: [{ code }] },
+      },
+      expression,
+    ],
+  });
+  const items: QuestionnaireItem[] = [
+    {
+      linkId: "options",
+      type: "choice",
+      answerOption: [{ valueString: "listed" }],
+      item: [help("shown"), help("flyover", "flyover")],
+    },
+    {
+      linkId: "never",
+      type: "string",
+      enableWhen: [
+        { question: "options", operator: "=", answerString: "unlisted" },
+      ],
+      item: [help("hidden", "help-button")],
+    },
+    {
+      linkId: "gate",
+      type: "string",
+      extension: [expression],
+      item: [help("gated")],
+    },
+  ];
+  expect(
+    Object.fromEntries(
+      itemRows(layout(items)).map((row) => [
+        row.item.data.linkId,
+        [row.reachable, row.unresolved, row.expression, row.ancestorExpression],
+      ]),
+    ),
+  ).toEqual({
+    options: [true, false, false, false],
+    shown: [true, false, false, false],
+    flyover: [false, true, true, false],
+    never: [false, false, false, false],
+    hidden: [false, false, false, false],
+    gate: [false, true, true, false],
+    gated: [false, true, false, true],
+  });
+  const unevaluated = validateQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: items,
+  }).filter(({ code }) => code === "anvil.enableWhen.expression-unevaluated");
+  expect(unevaluated.map(({ path }) => path)).toEqual([
+    "Questionnaire.item[0].item[1]",
+    "Questionnaire.item[2]",
   ]);
 });
 
