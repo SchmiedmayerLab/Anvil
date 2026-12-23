@@ -115,7 +115,7 @@ A condition with `exists` compares whether the question has an answer.
 `=` holds when at least one answer equals the condition's answer.
 `!=` holds when no answer equals it, as FHIR defines, so it also holds while the question has no answer or is disabled.
 Every other operator is false while the question has no answer or is disabled.
-Validation reports a `!=` condition as `anvil.enableWhen.not-equal-unanswered` (information) unless the item or an enclosing item requires that the question exists, or the item also has an `exists` false condition on it.
+Validation reports a `!=` condition as `anvil.enableWhen.not-equal-unanswered` (information) unless the item or an enclosing item requires that the question exists or has an `exists` false condition on it.
 An item requires an answer through a condition `exists` true when it is the item's only condition or `enableBehavior` is `all`.
 A `url` question supports only `exists`, because its answers are `valueUri` and no `enableWhen.answer[x]` type compares with them.
 Validation reports a comparison with a `url` question as `anvil.enableWhen.answer-type`.
