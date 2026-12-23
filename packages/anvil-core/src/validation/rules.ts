@@ -30,7 +30,11 @@ import type {
 import { choiceKeys, valuesEqual } from "../fhir/values";
 import { resolveValueSet, valueSetCodings } from "../fhir/valueSets";
 import { isObject, objectsOf } from "../json";
-import { cyclicEnablement, enableExpression } from "../preview/logic";
+import {
+  cyclicEnablement,
+  enableExpression,
+  isQuestionHelp,
+} from "../preview/logic";
 import { checkContained } from "./contained";
 import {
   itemIssue,
@@ -576,7 +580,10 @@ const checkUndecidedBranches = (ctx: ValidationContext): ValidationIssue[] => {
           "This item’s visibility depends on itself.",
         ),
       );
-    if (enableExpression(visit.item))
+    if (
+      enableExpression(visit.item) &&
+      !isQuestionHelp(visit.item, visit.parent)
+    )
       issues.push(
         itemIssue(
           visit,
