@@ -318,6 +318,27 @@ describe("units field", () => {
       { linkId: "w", type: "quantity", text: "Weight", extension },
     ]);
 
+  it("lets a UCUM unit's display follow its code until the author writes one", () => {
+    const { inspector, item } = inspect(
+      weight([unitOption({ system: UCUM })]),
+      "w",
+    );
+    const code = within(inspector).getByLabelText("Unit 1 code");
+    change(code, "kcal/d");
+    expect(item().extension?.[0]).toEqual(
+      unitOption({ system: UCUM, code: "kcal/d", display: "kcal/d" }),
+    );
+    change(code, "mm[Hg]");
+    expect(item().extension?.[0]).toEqual(
+      unitOption({ system: UCUM, code: "mm[Hg]", display: "mm[Hg]" }),
+    );
+    change(within(inspector).getByLabelText("Unit 1 display"), "pressure");
+    change(code, "kPa");
+    expect(item().extension?.[0]).toEqual(
+      unitOption({ system: UCUM, code: "kPa", display: "pressure" }),
+    );
+  });
+
   it("edits codes, displays, the shared system and removes units", () => {
     const { inspector, item } = inspect(
       weight([

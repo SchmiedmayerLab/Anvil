@@ -9,6 +9,12 @@
 import type { EnableWhenOperator } from "../fhir/types";
 import { isObject } from "../json";
 import { answerOutcome } from "../preview/comparison";
+import {
+  UCUM_SYSTEM,
+  UNIT_OPTION_URL,
+  UNIT_URL,
+  UNIT_VALUE_SET_URL,
+} from "../standard/units";
 import type {
   ValidationContext,
   ValidationIssue,
@@ -38,9 +44,9 @@ const URLS = {
   minQuantity: `${SDC}/sdc-questionnaire-minQuantity`,
   maxQuantity: `${SDC}/sdc-questionnaire-maxQuantity`,
   maxDecimalPlaces: `${SD}/maxDecimalPlaces`,
-  unit: `${SD}/questionnaire-unit`,
-  unitOption: `${SD}/questionnaire-unitOption`,
-  unitValueSet: `${SD}/questionnaire-unitValueSet`,
+  unit: UNIT_URL,
+  unitOption: UNIT_OPTION_URL,
+  unitValueSet: UNIT_VALUE_SET_URL,
   minOccurs: `${SD}/questionnaire-minOccurs`,
   maxOccurs: `${SD}/questionnaire-maxOccurs`,
   mimeType: `${SD}/mimeType`,
@@ -48,7 +54,7 @@ const URLS = {
   styleSensitive: `${SD}/rendering-styleSensitive`,
   translation: `${SD}/translation`,
 };
-const UCUM = "http://unitsofmeasure.org";
+const UCUM = UCUM_SYSTEM;
 const EXPRESSION_URLS = new Set([
   URLS.variable,
   URLS.enableExpression,
@@ -89,19 +95,29 @@ const isSemanticVersion = (version: string): boolean => {
   );
 };
 
+/**
+ * Whether a character is whitespace as Python reads it, as the guide's validator does: JavaScript's
+ * `\s` without U+FEFF, and with U+001C to U+001F and U+0085.
+ */
+const isPythonSpace = (character: string): boolean => {
+  const code = character.charCodeAt(0);
+  if (code === 0xfeff) return false;
+  return (
+    /\s/.test(character) || (code >= 0x1c && code <= 0x1f) || code === 0x85
+  );
+};
+
 /** One absolute HTTP(S) URL with an authority and without a version separator or fragment. */
 const isCanonical = (url: string): boolean => {
   const scheme = /^https?:\/\//.exec(url)?.[0];
   if (!scheme) return false;
   const rest = url.slice(scheme.length);
-  // Python's whitespace class, which the guide's validator uses, also covers U+001C to U+001F.
-  const forbidden = (code: number) => code >= 0x1c && code <= 0x1f;
   return (
     /^[^/?]/.test(rest) &&
-    !/[\s#|]/.test(rest) &&
-    !Array.from({ length: rest.length }, (_, index) =>
-      rest.charCodeAt(index),
-    ).some(forbidden)
+    !Array.from({ length: rest.length }, (_, index) => rest.charAt(index)).some(
+      (character) =>
+        character === "#" || character === "|" || isPythonSpace(character),
+    )
   );
 };
 
@@ -139,7 +155,10 @@ const firstValue = (element: Element, url: string) =>
   valueOf(extensionsOf(element, url)[0]);
 
 const nonBlank = (value: unknown): value is string =>
-  typeof value === "string" && value.trim() !== "";
+  typeof value === "string" &&
+  Array.from({ length: value.length }, (_, index) => value.charAt(index)).some(
+    (character) => !isPythonSpace(character),
+  );
 
 const nonEmpty = (value: unknown): value is string =>
   typeof value === "string" && value !== "";
@@ -195,12 +214,22 @@ const ordered = (type: string, minimum: unknown, maximum: unknown): boolean => {
 };
 
 /** Every element of a resource that carries a translation, depth first. */
-const translatedElements = (node: unknown): Element[] => {
-  if (Array.isArray(node)) return node.flatMap(translatedElements);
+const translatedElements = (
+  node: unknown,
+  path: string,
+): Array<[element: Element, path: string]> => {
+  if (Array.isArray(node))
+    return node.flatMap((child, index) =>
+      translatedElements(child, `${path}[${String(index)}]`),
+    );
   if (!isObject(node)) return [];
   return [
-    ...(extensionsOf(node, URLS.translation).length > 0 ? [node] : []),
-    ...Object.values(node).flatMap(translatedElements),
+    ...(extensionsOf(node, URLS.translation).length > 0 ?
+      [[node, path] as [Element, string]]
+    : []),
+    ...Object.entries(node).flatMap(([key, child]) =>
+      translatedElements(child, `${path}.${key}`),
+    ),
   ];
 };
 
@@ -236,7 +265,7 @@ const checkRoot = (root: Element, report: Report) => {
       "The questionnaire must state the base language of its texts.",
       "Questionnaire.language",
     );
-  for (const element of translatedElements(root)) {
+  for (const [element, path] of translatedElements(root, "Questionnaire")) {
     const languages = translationLanguages(element).map((tag) =>
       tag.toLowerCase(),
     );
@@ -248,6 +277,7 @@ const checkRoot = (root: Element, report: Report) => {
       report(
         "qg-translation-1",
         "A translation repeats the base language or another translation of the same text.",
+        path,
       );
   }
   if (

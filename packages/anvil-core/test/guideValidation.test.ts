@@ -101,7 +101,7 @@ describe("grove-fhir validator cases", () => {
       const document = guideJSON(`${VALIDATOR}/${base}`);
       for (const step of Array.isArray(mutation) ? mutation : [mutation])
         apply(document, step);
-      expect(rules(document)).toContain(expectedRule);
+      expect([...new Set(rules(document))]).toEqual([expectedRule]);
     },
   );
 });
@@ -139,7 +139,7 @@ describe("local validator cases", () => {
       const document = guideJSON(`${VALIDATOR}/${base}`);
       for (const step of Array.isArray(mutation) ? mutation : [mutation])
         apply(document, step);
-      expect(rules(document)).toContain(expectedRule);
+      expect([...new Set(rules(document))]).toEqual([expectedRule]);
     },
   );
 });
@@ -171,8 +171,8 @@ describe("grove-fhir temporal bound cases", () => {
           ],
         },
       ];
-      expect(rules(document).includes("qg-value-bounds-order")).toBe(
-        !expectedValid,
+      expect(rules(document)).toEqual(
+        expectedValid ? [] : ["qg-value-bounds-order"],
       );
     },
   );
