@@ -7,6 +7,7 @@
 //
 
 import {
+  allowedEnableWhenAnswerTypes,
   isItemType,
   isQuestionType,
   operatorsForAnswerType,
@@ -207,27 +208,9 @@ export const expectedAnswer = (
   return answer;
 };
 
-/**
- * The `answer[x]` types the guide compares with the answers of each item type: those of its
- * answers, with integers and decimals together. Other conditions have no outcome.
- */
-const CONDITION_TYPES: Readonly<Record<string, readonly string[]>> = {
-  boolean: ["Boolean"],
-  decimal: ["Decimal", "Integer"],
-  integer: ["Integer", "Decimal"],
-  date: ["Date"],
-  dateTime: ["DateTime"],
-  time: ["Time"],
-  string: ["String"],
-  text: ["String"],
-  choice: ["Coding"],
-  "open-choice": ["Coding", "String"],
-  quantity: ["Quantity"],
-};
-
 /** The answer types a condition compares with for a question of `type`. */
 export const conditionTypes = (type: string): readonly string[] =>
-  CONDITION_TYPES[type] ?? [];
+  isItemType(type) ? allowedEnableWhenAnswerTypes(type) : [];
 
 export const matchesQuestion = (
   operator: EnableWhenOperator,

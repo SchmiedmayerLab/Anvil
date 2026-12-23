@@ -117,7 +117,7 @@ it("localizes Flow statuses and keeps core and current host findings in their su
   const notes = (name: RegExp) =>
     tree.getByRole("treeitem", { name }).querySelector(".anvil-flow-note");
   const coreMessage =
-    '"later" is a string question; comparing it with a Integer never matches';
+    '"later" is a string question, so a condition comparing it with Integer has no outcome';
   expect(
     notes(/later = 3/)
       ?.getAttribute("title")
@@ -266,7 +266,7 @@ describe("flow panel", () => {
       "Integer, Packs per day, linkId packs, 1 condition depends on it",
       "Boolean, Tried to quit?, linkId quit",
       "when packs ≥ 1",
-      'or later = 3, Refers to a later item, "later" is a string question; comparing it with a Integer never matches',
+      'or later = 3, Refers to a later item, "later" is a string question, so a condition comparing it with Integer has no outcome',
       "String, Ghost question, linkId ghost, Unevaluated",
       "when gone = “x”, No item has this linkId",
       "String, Anything else?, linkId later, 1 condition depends on it",
@@ -285,7 +285,7 @@ describe("flow panel", () => {
     ]);
     // The finding the status does not cover is visible, not only a tooltip.
     expect(rows[6]?.textContent).toBe(
-      'orlater = 3Refers to a later item; "later" is a string question; comparing it with a Integer never matches',
+      'orlater = 3Refers to a later item; "later" is a string question, so a condition comparing it with Integer has no outcome',
     );
     const flowTree = getByRole("tree", { name: "Questionnaire flow" });
     const summary = document.getElementById(

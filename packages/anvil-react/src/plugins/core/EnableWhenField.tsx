@@ -64,12 +64,11 @@ const answerTypeFor = (
   target: EditorItem | undefined,
 ): ValueType | undefined => {
   if (!target) return undefined;
-  if (target.data.type === "choice" || target.data.type === "open-choice") {
-    const optionType = getChoice(target.data.answerOption?.[0], "value")
-      ?.type as ValueType | undefined;
-    return optionType ?? "Coding";
-  }
-  return allowedEnableWhenAnswerTypes(target.data.type)[0];
+  const allowed = allowedEnableWhenAnswerTypes(target.data.type);
+  // An open-choice question compares free text too; a choice question compares only Codings.
+  const optionType = getChoice(target.data.answerOption?.[0], "value")?.type as
+    ValueType | undefined;
+  return optionType && allowed.includes(optionType) ? optionType : allowed[0];
 };
 
 /** Read the option from the live draft so a copied Coding carries its exact JSON tokens. */
