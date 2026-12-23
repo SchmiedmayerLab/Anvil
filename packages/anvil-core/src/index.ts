@@ -44,12 +44,10 @@ export { isValidPreviewTemporalValue } from "./preview/comparison";
 export {
   computeEnabled,
   enableExpression,
-  evaluateCondition,
   initialAnswerEntries,
   initialAnswers,
   type InitialAnswerEntry,
   initialAnswerMap,
-  isItemEnabled,
   type AnswerMap,
   previewEnablement,
   previewOccurrences,
