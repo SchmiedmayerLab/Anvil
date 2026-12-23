@@ -479,6 +479,125 @@ it("reads a source whose enablement is unknown as absent, as Grove does", () => 
   });
 });
 
+it("compares a dateTime answer with a condition without a time by its date, as Grove does", () => {
+  const state = (bound: string, answer: string, operator = "=") =>
+    conditionState(
+      "dateTime",
+      {
+        operator: operator as QuestionnaireEnableWhen["operator"],
+        answerDateTime: bound,
+      },
+      { type: "DateTime", value: answer },
+    );
+  expect(state("2024-05-01", "2024-05-01T10:00:00Z")).toBe("enabled");
+  expect(state("2024-04-30", "2024-05-01T10:00:00Z", ">")).toBe("enabled");
+  expect(state("2024-05-02", "2024-05-01T10:00:00Z")).toBe("disabled");
+  // A year leaves the order of a day open in Grove too.
+  expect(state("2024", "2024-05-01T10:00:00Z")).toBe("notEvaluated");
+  // Grove reads an answer without a time as midnight in the participant's time zone.
+  expect(state("2024-05-01T00:00:00Z", "2024-05-01")).toBe("notEvaluated");
+});
+
+it("ignores a comparator on a condition's Quantity, as Grove does", () => {
+  expect(
+    conditionState(
+      "quantity",
+      {
+        operator: "=",
+        answerQuantity: { value: 60, comparator: ">", unit: "kg" },
+      },
+      { type: "Quantity", value: { value: 60, unit: "kg" } },
+    ),
+  ).toBe("enabled");
+});
+
+it("keeps a dependent unevaluated when Grove might decide its source differently", () => {
+  const items = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      { linkId: "n", type: "integer" },
+      { linkId: "d", type: "date" },
+      {
+        linkId: "open",
+        type: "string",
+        enableBehavior: "any",
+        // Preview cannot compare an integer with a string, Grove may.
+        enableWhen: [{ question: "n", operator: "=", answerString: "1" }],
+      },
+      {
+        linkId: "unknown",
+        type: "string",
+        enableBehavior: "all",
+        enableWhen: [
+          { question: "n", operator: "=", answerString: "1" },
+          { question: "d", operator: ">", answerDate: "2024" },
+        ],
+      },
+      ...["open", "unknown"].map((question) => ({
+        linkId: `${question}-equal`,
+        type: "display" as const,
+        enableWhen: [{ question, operator: "=" as const, answerString: "x" }],
+      })),
+    ],
+  }).items;
+  const x = [{ type: "String", value: "x" }];
+  const states = previewEnablement(
+    items,
+    new Map([
+      ["d", [{ type: "Date", value: "2024-05-01" }]],
+      ["open", x],
+      ["unknown", x],
+    ]),
+  );
+  expect(
+    Object.fromEntries(
+      items.map((item) => [item.data.linkId, states.get(item.uid)]),
+    ),
+  ).toEqual({
+    n: "enabled",
+    d: "enabled",
+    open: "notEvaluated",
+    unknown: "notEvaluated",
+    "open-equal": "notEvaluated",
+    // An unknown date comparison under all leaves Grove's state unknown, never enabled.
+    "unknown-equal": "disabled",
+  });
+});
+
+it("evaluates a chain of 5000 forward conditions", () => {
+  const count = 5000;
+  const items = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: Array.from({ length: count }, (_, i) => ({
+      linkId: `q${i}`,
+      type: "boolean" as const,
+      ...(i < count - 1 && {
+        enableWhen: [
+          {
+            question: `q${i + 1}`,
+            operator: "exists" as const,
+            answerBoolean: true,
+          },
+        ],
+      }),
+    })),
+  }).items;
+  // Each item is shown only once the next one is shown and answered.
+  const answered = (skip?: number) =>
+    previewEnablement(
+      items,
+      new Map(
+        Array.from({ length: count }, (_, i) => i)
+          .filter((i) => i !== skip)
+          .map((i) => [`q${i}`, [{ type: "Boolean", value: true }]]),
+      ),
+    ).get(at(items, 0).uid);
+  expect(answered()).toBe("enabled");
+  expect(answered(count - 1)).toBe("disabled");
+});
+
 it("preserves uncertainty in broken conditions and resolves decisive all and any results", () => {
   const broken = {
     question: "missing",
@@ -519,10 +638,11 @@ it("preserves uncertainty in broken conditions and resolves decisive all and any
   const states = (answers: Map<string, PreviewAnswer[]>) => [
     ...previewEnablement(items, answers).values(),
   ];
+  // A missing enableBehavior means all, as in Grove.
   expect(states(new Map())).toEqual([
     "enabled",
     "notEvaluated",
-    "notEvaluated",
+    "disabled",
     "notEvaluated",
     "disabled",
     "enabled",
@@ -532,7 +652,7 @@ it("preserves uncertainty in broken conditions and resolves decisive all and any
   ).toEqual([
     "enabled",
     "notEvaluated",
-    "notEvaluated",
+    "enabled",
     "enabled",
     "notEvaluated",
     "disabled",
@@ -542,7 +662,7 @@ it("preserves uncertainty in broken conditions and resolves decisive all and any
   ).toEqual([
     "enabled",
     "notEvaluated",
-    "notEvaluated",
+    "disabled",
     "notEvaluated",
     "disabled",
     "enabled",
@@ -638,18 +758,18 @@ it.each([
     "notEvaluated",
   ],
   [
-    "rejects an authored bound with a comparator",
+    "ignores a comparator on the bound, as Grove does",
     { value: 80, system: "urn:units", code: "kg" },
     "=",
     { value: 80, comparator: ">", system: "urn:units", code: "kg" },
-    "notEvaluated",
+    "enabled",
   ],
   [
-    "rejects an ordered observation without a magnitude",
+    "counts an observation without a magnitude as no answer",
     { system: "urn:units", code: "kg" },
     ">",
     { value: 60, system: "urn:units", code: "kg" },
-    "notEvaluated",
+    "disabled",
   ],
   [
     "matches equal uncoded quantities with the same unit",
