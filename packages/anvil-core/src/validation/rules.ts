@@ -429,8 +429,10 @@ const checkCondition = (
   }
   if (typeof ew.question !== "string" || !ew.question) return issues; // reported by the structure check
   // Lists in itemsByLinkId are never empty.
-  const target = ctx.itemsByLinkId.get(ew.question)?.[0]?.item;
-  if (!target) {
+  const targets = ctx.itemsByLinkId.get(ew.question) ?? [];
+  const [targetVisit] = targets;
+  const target = targetVisit?.item;
+  if (!targetVisit || !target) {
     issues.push(
       itemIssue(
         v,
@@ -493,12 +495,12 @@ const checkCondition = (
   issues.push(
     ...checkConditionAnswer(ctx, v, ew, sub, target, answerKey, answerType),
   );
-  // A self-reference or a source in a dependency cycle has its own finding.
-  const source = ctx.itemsByLinkId.get(ew.question)?.[0];
+  // A self-reference, a duplicate linkId, or a source in a dependency cycle has its own finding.
   if (
     ew.operator === "!=" &&
     target !== v.item &&
-    !(source && enablementCycles(ctx).has(source.itemPath.join("."))) &&
+    targets.length === 1 &&
+    !enablementCycles(ctx).has(targetVisit.itemPath.join(".")) &&
     !handlesNoAnswer(ctx, v, ew.question)
   ) {
     issues.push(
