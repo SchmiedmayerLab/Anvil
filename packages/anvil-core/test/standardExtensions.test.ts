@@ -315,7 +315,7 @@ describe("standard extension validation", () => {
   });
 });
 
-it("warns when a condition compares coded units with an uncoded quantity", () => {
+it("warns when a condition compares coded units with an uncoded or partially coded quantity", () => {
   const unit = { system: UCUM_SYSTEM, code: "kg" };
   const condition = (answerQuantity: Record<string, unknown>) => ({
     question: "weight",
@@ -333,11 +333,13 @@ it("warns when a condition compares coded units with an uncoded quantity", () =>
         condition({ value: 80, unit: "kg" }),
         condition({ value: 80, ...unit }),
         { ...condition({ value: 80 }), question: "free" },
+        condition({ value: 80, code: "kg" }),
       ],
     },
   );
   expect(found(issues, "std.unit.condition")).toEqual([
     "std.unit.condition Questionnaire.item[2].enableWhen[0].answerQuantity",
+    "std.unit.condition Questionnaire.item[2].enableWhen[3].answerQuantity",
   ]);
 });
 

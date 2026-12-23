@@ -292,7 +292,7 @@ const conditionUnitIssues = (ctx: ValidationContext): ValidationIssue[] => {
             v,
             "warning",
             "std.unit.condition",
-            `The quantity has no unit system and code, so Preview cannot compare it with answers to "${question}", which offers coded units`,
+            `"${question}" offers coded units, so the quantity needs both a unit system and a code to match or order its answers`,
             `enableWhen[${i}].answerQuantity`,
           ),
         ];
