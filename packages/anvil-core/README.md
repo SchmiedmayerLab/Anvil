@@ -106,12 +106,25 @@ Both functions accept a flat answer list per linkId for callers that do not mode
 It returns the item tree in display order with questionnaire definition paths, instance indexes, and the source occurrence of each evaluated condition.
 Preview reads the nearest ancestor, preceding occurrence, or following occurrence, in that order.
 The following axis excludes descendants.
-A disabled source contributes no answers.
-It leaves malformed conditions, dependency cycles, SDC `enableWhenExpression` gates and comparisons with unknown outcomes unevaluated.
-As in Grove, a condition reads a source whose enablement is unknown as absent, and a source behind an SDC `enableWhenExpression` gate leaves the condition unevaluated unless its outcome is the same with and without answers.
 Use `isValidPreviewTemporalValue` to check date, dateTime and time input against the same validation used by Preview comparisons.
-The flat helpers leave conditions that require instance-specific answers unevaluated.
-Use `previewOccurrences` to evaluate those conditions.
+Use `previewOccurrences` to evaluate conditions that require instance-specific answers, which the flat helpers leave unevaluated.
+
+### Grove Enablement
+
+Preview evaluates enablement as Grove does, in dependency order.
+A missing `enableBehavior` means `all`.
+A condition reads a source that is not enabled as absent, so a disabled source contributes no answers.
+Grove leaves the enablement of an item in a dependency cycle unknown, and so does Preview, and a condition on such an item reads it as absent.
+A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown in both.
+A `dateTime` condition without a time compares with the date of the answer.
+A comparator on a condition's Quantity is ignored.
+
+### Preview Limits
+
+Where Preview cannot tell the state Grove reaches, it reports `notEvaluated`.
+It does not evaluate SDC `enableWhenExpression` gates, malformed conditions, conditions it cannot compare, or answers it cannot read, although Grove may decide them.
+A condition on such an item stays unevaluated unless its outcome is the same with and without answers.
+A `dateTime` answer without a time against a condition with a time stays unevaluated, because Grove reads it in the participant's time zone.
 
 A condition with `exists` compares whether the question has an answer.
 `=` holds when at least one answer equals the condition's answer.
