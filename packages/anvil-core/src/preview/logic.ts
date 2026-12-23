@@ -69,22 +69,6 @@ export const initialAnswerMap = (
   return map;
 };
 
-/** Whether one well-formed condition holds against the supplied answers. */
-export const evaluateCondition = (
-  condition: QuestionnaireEnableWhen,
-  answers: AnswerMap,
-): boolean => {
-  const expected = expectedAnswer(condition);
-  return (
-    expected !== undefined &&
-    compareAnswers(
-      condition.operator,
-      expected,
-      answers.get(condition.question) ?? [],
-    ) === true
-  );
-};
-
 const ENABLE_EXPRESSION =
   "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression";
 
@@ -96,29 +80,6 @@ const conditionsOf = (item: ItemData): unknown[] =>
 
 export const invalidBehavior = (behavior: unknown, count: number): boolean =>
   behavior === undefined ? count > 1 : behavior !== "any" && behavior !== "all";
-
-export const isItemEnabled = (item: ItemData, answers: AnswerMap): boolean => {
-  const conditions = conditionsOf(item);
-  if (
-    enableExpression(item) ||
-    invalidBehavior(item.enableBehavior, conditions.length) ||
-    (item.enableWhen !== undefined && !Array.isArray(item.enableWhen))
-  )
-    return false;
-  return (
-    combine(
-      conditions.map((c) => {
-        if (!isObject<QuestionnaireEnableWhen>(c)) return undefined;
-        const expected = expectedAnswer(c);
-        return (
-          expected &&
-          compareAnswers(c.operator, expected, answers.get(c.question) ?? [])
-        );
-      }),
-      item.enableBehavior === "any" && conditions.length > 0,
-    ) === true
-  );
-};
 
 const conditionSource = (
   condition: QuestionnaireEnableWhen,
