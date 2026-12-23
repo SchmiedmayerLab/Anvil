@@ -387,6 +387,108 @@
       }
     },
     {
+      "name": "Codes that are canonically equivalent Unicode text match",
+      "questionnaire": {
+        "resourceType": "Questionnaire",
+        "status": "draft",
+        "item": [
+          {
+            "linkId": "c",
+            "type": "choice",
+            "text": "c",
+            "answerOption": [
+              {
+                "valueCoding": {
+                  "system": "http://example.org/codes",
+                  "code": "caf\u00e9"
+                }
+              }
+            ]
+          },
+          {
+            "linkId": "same",
+            "type": "display",
+            "text": "same",
+            "enableWhen": [
+              {
+                "question": "c",
+                "operator": "=",
+                "answerCoding": {
+                  "system": "http://example.org/codes",
+                  "code": "cafe\u0301"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "answers": {
+        "c": [
+          {
+            "type": "Coding",
+            "value": {
+              "system": "http://example.org/codes",
+              "code": "caf\u00e9"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "same": "enabled"
+      }
+    },
+    {
+      "name": "A Coding system that Grove may rewrite stays unevaluated",
+      "questionnaire": {
+        "resourceType": "Questionnaire",
+        "status": "draft",
+        "item": [
+          {
+            "linkId": "c",
+            "type": "choice",
+            "text": "c",
+            "answerOption": [
+              {
+                "valueCoding": {
+                  "system": "http://example.org/codes/[a]",
+                  "code": "a"
+                }
+              }
+            ]
+          },
+          {
+            "linkId": "same",
+            "type": "display",
+            "text": "same",
+            "enableWhen": [
+              {
+                "question": "c",
+                "operator": "=",
+                "answerCoding": {
+                  "system": "http://example.org/codes/%5Ba%5D",
+                  "code": "a"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "answers": {
+        "c": [
+          {
+            "type": "Coding",
+            "value": {
+              "system": "http://example.org/codes/[a]",
+              "code": "a"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "same": "notEvaluated"
+      }
+    },
+    {
       "name": "A second's fraction compares without trailing zeros",
       "questionnaire": {
         "resourceType": "Questionnaire",
