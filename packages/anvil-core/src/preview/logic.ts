@@ -174,6 +174,8 @@ const evaluateOccurrences = (
       .filter(({ occurrence }) => occurrence.item.data.repeats === true)
       .map(({ occurrence }) => occurrence.path),
   );
+  // `undefined` marks a condition that cannot be evaluated, as in Grove; `{ open: true }` marks
+  // one that Grove can evaluate but the flat answer map cannot.
   const rules = entries.map(({ occurrence }, index) =>
     conditionsOf(occurrence.item.data).map((condition) => {
       if (!isObject<QuestionnaireEnableWhen>(condition)) return undefined;
@@ -190,22 +192,23 @@ const evaluateOccurrences = (
         sourceIndex === undefined ? undefined : (
           entries[sourceIndex]?.occurrence
         );
-      if (!source) return undefined;
+      if (sourceIndex === undefined || !source) return undefined;
       // The legacy linkId map cannot distinguish answers under repeated containers.
       if (
         flatAnswers &&
         source.instance.length > 0 &&
         source.instance.some(({ path }) => repeatingPaths.has(path))
       )
-        return undefined;
+        return { open: true } as const;
       if (
         flatAnswers &&
         source.item.data.repeats === true &&
         occurrence.instance.some(({ path }) => path === source.path)
       )
-        return undefined;
+        return { open: true } as const;
       return {
         source,
+        sourceIndex,
         withoutAnswer: compareAnswers(condition.operator, rule.expected, []),
         withAnswer: compareAnswers(
           condition.operator,
@@ -216,69 +219,90 @@ const evaluateOccurrences = (
     }),
   );
 
+  /**
+   * The enablement of each occurrence, dependencies first. As in Grove, a condition reads a
+   * source that is not enabled as absent, also when its enablement is unknown. A source whose
+   * enablement depends on an enableWhenExpression is `open`: Grove evaluates it, Preview cannot.
+   */
+  interface Resolved {
+    state: PreviewEnablement;
+    open: boolean;
+  }
+  const resolved = new Map<number, Resolved>();
   const outcomesOf = (index: number) =>
     (rules[index] ?? []).map((rule) => {
-      if (!rule) return undefined;
-      if (rule.source.state === "disabled") return rule.withoutAnswer;
-      if (
-        rule.source.state === "enabled" ||
-        rule.withoutAnswer === rule.withAnswer
-      )
-        return rule.withAnswer;
-      return undefined;
+      if (rule === undefined) return { value: undefined, open: false };
+      if ("open" in rule) return { value: undefined, open: true };
+      const source = resolve(rule.sourceIndex);
+      if (source.state === "enabled")
+        return { value: rule.withAnswer, open: false, answers: true };
+      if (!source.open) return { value: rule.withoutAnswer, open: false };
+      return rule.withoutAnswer === rule.withAnswer ?
+          { value: rule.withAnswer, open: false, answers: true }
+        : { value: undefined, open: true, answers: true };
     });
-  const stateOf = (
-    occurrence: PreviewOccurrence,
-    index: number,
-    parentState: PreviewEnablement,
-  ): PreviewEnablement => {
-    if (parentState === "disabled") return "disabled";
+  const stateOf = (index: number): Resolved => {
+    const entry = entries[index];
+    if (!entry) return { state: "notEvaluated", open: false };
+    const { occurrence, parent } = entry;
+    const parentState =
+      parent === undefined ?
+        { state: "enabled" as const, open: false }
+      : resolve(parent);
+    if (parentState.state === "disabled")
+      return { state: "disabled", open: false };
     const { item } = occurrence;
-    if (cyclic.has(item.uid) || enableExpression(item.data))
-      return "notEvaluated";
-    const outcomes = outcomesOf(index);
+    if (enableExpression(item.data))
+      return { state: "notEvaluated", open: true };
     const { enableWhen, enableBehavior } = item.data;
+    const count = conditionsOf(item.data).length;
     if (
-      invalidBehavior(enableBehavior, outcomes.length) ||
+      cyclic.has(item.uid) ||
+      invalidBehavior(enableBehavior, count) ||
       (enableWhen !== undefined && !Array.isArray(enableWhen))
     )
-      return "notEvaluated";
+      return { state: "notEvaluated", open: parentState.open };
+    const outcomes = outcomesOf(index);
     const result = combine(
-      outcomes,
+      outcomes.map(({ value }) => value),
       enableBehavior === "any" && outcomes.length > 0,
     );
-    if (result === false) return "disabled";
-    if (parentState === "enabled" && result === true) return "enabled";
-    return "notEvaluated";
+    if (result === false) return { state: "disabled", open: false };
+    if (parentState.state === "enabled" && result === true)
+      return { state: "enabled", open: false };
+    return {
+      state: "notEvaluated",
+      open: parentState.open || outcomes.some(({ open }) => open),
+    };
   };
-
-  // Settled inputs and results independent of unknown inputs are safe to use on the next pass.
-  let changed = true;
-  while (changed) {
-    changed = false;
-    entries.forEach(({ occurrence, parent }, index) => {
-      if (occurrence.state !== "notEvaluated") return;
-      const parentState =
-        parent === undefined ? "enabled" : (
-          (entries[parent]?.occurrence.state ?? "notEvaluated")
-        );
-      const result = stateOf(occurrence, index, parentState);
-      if (result === "notEvaluated") return;
-      occurrence.state = result;
-      changed = true;
-    });
-  }
+  const evaluating = new Set<number>();
+  const resolve = (index: number): Resolved => {
+    const known = resolved.get(index);
+    if (known) return known;
+    // Item-level cycles are excluded above, so this guards only against malformed input.
+    if (evaluating.has(index)) return { state: "notEvaluated", open: false };
+    evaluating.add(index);
+    const result = stateOf(index);
+    evaluating.delete(index);
+    resolved.set(index, result);
+    const occurrence = entries[index]?.occurrence;
+    if (occurrence) occurrence.state = result.state;
+    return result;
+  };
+  entries.forEach((_, index) => resolve(index));
   entries.forEach(({ occurrence }, index) => {
-    occurrence.conditions = outcomesOf(index).map(
-      (outcome, condition): PreviewOccurrenceCondition => {
+    const outcomes = outcomesOf(index);
+    occurrence.conditions = outcomes.map(
+      ({ value, answers }, condition): PreviewOccurrenceCondition => {
         if (cyclic.has(occurrence.item.uid))
           return { state: "notEvaluated", answers: [] };
-        const source = rules[index]?.[condition]?.source;
-        const resolved = outcome ? "met" : "notMet";
+        const rule = rules[index]?.[condition];
+        const source = rule && "source" in rule ? rule.source : undefined;
+        const resolvedState = value ? "met" : "notMet";
         return {
-          state: outcome === undefined ? "notEvaluated" : resolved,
+          state: value === undefined ? "notEvaluated" : resolvedState,
           source: source && { path: source.path, instance: source.instance },
-          answers: source && source.state !== "disabled" ? source.answers : [],
+          answers: source && answers ? source.answers : [],
         };
       },
     );
