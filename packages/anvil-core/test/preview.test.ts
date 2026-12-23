@@ -400,6 +400,85 @@ it("reports local findings on a cycle and an expression after validation", () =>
   );
 });
 
+it("reads a source whose enablement is unknown as absent, as Grove does", () => {
+  const items = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      { linkId: "d", type: "date" },
+      {
+        linkId: "open",
+        type: "string",
+        // A year and a day have no order, so this stays unknown.
+        enableWhen: [{ question: "d", operator: ">", answerDate: "2024" }],
+      },
+      {
+        linkId: "a",
+        type: "string",
+        enableWhen: [{ question: "b", operator: "=", answerString: "x" }],
+      },
+      {
+        linkId: "b",
+        type: "string",
+        enableWhen: [{ question: "a", operator: "=", answerString: "x" }],
+      },
+      {
+        linkId: "expression",
+        type: "string",
+        extension: [
+          {
+            url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+            valueExpression: { language: "text/fhirpath", expression: "true" },
+          },
+        ],
+      },
+      ...["open", "a", "expression"].flatMap((question) => [
+        {
+          linkId: `${question}-equal`,
+          type: "display" as const,
+          enableWhen: [{ question, operator: "=" as const, answerString: "x" }],
+        },
+        {
+          linkId: `${question}-different`,
+          type: "display" as const,
+          enableWhen: [
+            { question, operator: "!=" as const, answerString: "x" },
+          ],
+        },
+      ]),
+    ],
+  }).items;
+  const x = [{ type: "String", value: "x" }];
+  const states = previewEnablement(
+    items,
+    new Map([
+      ["d", [{ type: "Date", value: "2024-05-01" }]],
+      ["open", x],
+      ["a", x],
+      ["b", x],
+      ["expression", x],
+    ]),
+  );
+  expect(
+    Object.fromEntries(
+      items.map((item) => [item.data.linkId, states.get(item.uid)]),
+    ),
+  ).toEqual({
+    d: "enabled",
+    open: "notEvaluated",
+    a: "notEvaluated",
+    b: "notEvaluated",
+    expression: "notEvaluated",
+    "open-equal": "disabled",
+    "open-different": "enabled",
+    "a-equal": "disabled",
+    "a-different": "enabled",
+    // Grove evaluates the expression, so its answers may count.
+    "expression-equal": "notEvaluated",
+    "expression-different": "notEvaluated",
+  });
+});
+
 it("preserves uncertainty in broken conditions and resolves decisive all and any results", () => {
   const broken = {
     question: "missing",
