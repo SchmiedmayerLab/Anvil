@@ -22,7 +22,6 @@ import {
   FHIR_PATTERNS,
   hasCodedQuantityUnit,
   quantityUnitsMatch,
-  valuesEqual,
 } from "../fhir/values";
 import { isObject } from "../json";
 import type { PreviewAnswer } from "../plugins/types";
@@ -267,16 +266,52 @@ const satisfies = (
   }
 };
 
+/** A Coding's system, where an empty one counts as none, as Grove reads it. */
+const codingSystem = (coding: Record<string, unknown>) =>
+  typeof coding.system === "string" && coding.system !== "" ?
+    coding.system
+  : undefined;
+
+/** Grove matches a Coding by its option token, `system|code`, or the code without a system. */
+const sameCoding = (
+  a: Record<string, unknown>,
+  b: Record<string, unknown>,
+): boolean =>
+  typeof a.code === "string" &&
+  a.code === b.code &&
+  codingSystem(a) === codingSystem(b);
+
+/** Grove's option token prefixes for string, integer, date, and time options. */
+const OPTION_KINDS = new Set(["string", "integer", "date", "time"]);
+
+/** An answer and a condition value of different types, which Grove does not equal or order. */
+const compareKinds = (
+  answer: PreviewAnswer,
+  expected: PreviewAnswer,
+): Outcome => {
+  // Grove orders a time option against a date condition, which Preview does not.
+  if (temporalPatterns.has(answer.type) && temporalPatterns.has(expected.type))
+    return OPEN;
+  // Grove matches the token of a string, integer, date, or time option, such as
+  // `string|Yes`, against a Coding with that system.
+  if (
+    expected.type === "Coding" &&
+    isObject(expected.value) &&
+    OPTION_KINDS.has(codingSystem(expected.value) ?? "")
+  )
+    return OPEN;
+  return definite(false);
+};
+
 const compareFields = (
   operator: EnableWhenOperator,
   type: string,
   answer: Record<string, unknown>,
   expected: Record<string, unknown>,
 ): Outcome => {
-  if (type === "Coding")
-    return definite(valuesEqual("Coding", answer, expected));
-  if (type === "Reference")
-    return definite(answer.reference === expected.reference);
+  if (type === "Coding") return definite(sameCoding(answer, expected));
+  // Grove does not convert a Reference condition, so Preview cannot tell its outcome.
+  if (type === "Reference") return OPEN;
   return compareQuantities(operator, answer, expected);
 };
 
@@ -310,7 +345,7 @@ const compareAnswer = (
         definite(satisfies(operator, comparison))
       );
   }
-  if (answer.type !== expected.type) return definite(false);
+  if (answer.type !== expected.type) return compareKinds(answer, expected);
   if (isObject(answer.value) && isObject(expected.value))
     return compareFields(operator, expected.type, answer.value, expected.value);
   return definite(answer.value === expected.value);
