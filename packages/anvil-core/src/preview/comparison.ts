@@ -196,13 +196,11 @@ export const expectedAnswer = (
     if (answer.type === "Coding" && answer.value.code === undefined) return;
     if (answer.type === "Reference" && answer.value.reference === undefined)
       return;
+    // An ordered bound without a coded unit compares with no answer, but still decides while
+    // the question has none, as in Grove.
     if (
       answer.type === "Quantity" &&
-      (!finite(answer.value.value) ||
-        answer.value.comparator !== undefined ||
-        (condition.operator !== "=" &&
-          condition.operator !== "!=" &&
-          !hasCodedQuantityUnit(answer.value)))
+      (!finite(answer.value.value) || answer.value.comparator !== undefined)
     )
       return;
   }

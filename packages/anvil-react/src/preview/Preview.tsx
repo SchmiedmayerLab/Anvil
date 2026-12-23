@@ -8,6 +8,7 @@
 
 import {
   allowedInitialTypes,
+  answerUnitIndex,
   enableExpression,
   hasUnits,
   type EditorDocument,
@@ -24,7 +25,6 @@ import {
   type ItemData,
   type PreviewAnswer,
   resolveValueSet,
-  unitChoiceIndex,
   unitChoices,
   valuesEqual,
   walkItems,
@@ -380,7 +380,7 @@ export const Preview = ({
             answer.type === "Quantity" &&
             isObject<Quantity>(value) &&
             Number.isFinite(value.value) &&
-            unitChoiceIndex(units, value) >= 0
+            answerUnitIndex(units, item.data, value, doc.root) >= 0
           );
         },
         answers: ({ item, key }) => {

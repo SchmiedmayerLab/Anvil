@@ -7,12 +7,14 @@
 //
 
 import {
+  answerUnitIndex,
   extensionIndex,
   fromQuestionnaire,
   getItemControl,
   hasItemControl,
   hasUnits,
   ITEM_CONTROL_SYSTEM,
+  questionUnitSystem,
   sharedSystem,
   STANDARD_EXTENSIONS,
   UCUM_SYSTEM,
@@ -354,6 +356,25 @@ it("warns when a condition compares coded units with a quantity the question can
     "std.unit.condition Questionnaire.item[3].enableWhen[4].answerQuantity",
     "std.unit.condition Questionnaire.item[3].enableWhen[6].answerQuantity",
   ]);
+});
+
+it("records a chosen unit with the system of the first option with its code", () => {
+  const item: QuestionnaireItem = {
+    linkId: "q",
+    type: "quantity",
+    extension: [
+      unitOption({ system: UCUM_SYSTEM, code: "kg" }),
+      unitOption({ system: "urn:local", code: "kg" }),
+    ],
+  };
+  const choices = [
+    { system: UCUM_SYSTEM, code: "kg" },
+    { system: "urn:local", code: "kg" },
+  ];
+  expect(questionUnitSystem(item, "kg")).toBe(UCUM_SYSTEM);
+  expect(answerUnitIndex(choices, item, choices[0])).toBe(0);
+  expect(answerUnitIndex(choices, item, choices[1])).toBe(-1);
+  expect(answerUnitIndex(choices, item, { code: "g" })).toBe(-1);
 });
 
 describe("standard extension helpers", () => {

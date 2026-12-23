@@ -165,11 +165,12 @@ const unitSystemOf = (value: unknown): string | undefined =>
   typeof value === "string" && value !== "" ? value : undefined;
 
 /**
- * The unit system Grove gives a condition's unit code without a system: the system of the
- * question's unitOption or contained unitValueSet concept with that code, or else the
- * question's own system, from questionnaire-unit or from its only unit option.
+ * The unit system Grove gives a unit code of a question, for a condition's code without a system
+ * and for a chosen answer unit: the system of the first unitOption or contained unitValueSet
+ * concept with that code, or else the question's own system, from questionnaire-unit or from its
+ * only unit option. As in Grove, value set excludes and expansions do not count.
  */
-const conditionUnitSystem = (
+export const questionUnitSystem = (
   item: ItemData,
   code: string,
   root?: { contained?: unknown },
@@ -211,7 +212,7 @@ export const conditionQuantity = (
 ): Record<string, unknown> => {
   if (unitSystemOf(bound.system) || typeof bound.code !== "string")
     return bound;
-  const system = conditionUnitSystem(item, bound.code, root);
+  const system = questionUnitSystem(item, bound.code, root);
   return system === undefined ? bound : { ...bound, system };
 };
 
@@ -233,6 +234,23 @@ export const unitChoices = (
   const set =
     document && resolveValueSet(document.root, sets[0]?.valueCanonical);
   return set ? containedUnitChoices(set) : [];
+};
+
+/**
+ * The choice an answer's unit uses, as Grove records a chosen unit: the first choice with the
+ * answer's code, when the answer has the system the question gives that code. Otherwise -1.
+ */
+export const answerUnitIndex = (
+  choices: readonly Coding[],
+  item: ItemData,
+  value: unknown,
+  root?: { contained?: unknown },
+): number => {
+  if (!isObject(value) || typeof value.code !== "string") return -1;
+  const { code } = value;
+  const index = choices.findIndex((choice) => choice.code === code);
+  const system = questionUnitSystem(item, code, root) ?? choices[index]?.system;
+  return index >= 0 && value.system === system ? index : -1;
 };
 
 /** A declared unit must match the same Coding used by the control. */

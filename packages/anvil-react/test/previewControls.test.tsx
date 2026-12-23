@@ -954,7 +954,7 @@ describe("preview inputs", () => {
     expect(store.text()).toBe(before);
   });
 
-  it("matches coded unit identity and leaves the authored display independent", () => {
+  it("records a chosen unit with the system of the first option with its code, as Grove does", () => {
     const code = "mm[Hg]";
     const condition = (linkId: string, system: string) =>
       shownWhen(linkId, {
@@ -992,7 +992,9 @@ describe("preview inputs", () => {
     ).toBeTruthy();
     change(select, "1");
     change(input("q"), "120");
-    expect([shown("ucum"), shown("local")]).toEqual([false, true]);
+    // Grove identifies a chosen unit by its code, so both options record the first one.
+    expect([shown("ucum"), shown("local")]).toEqual([true, false]);
+    expect((select as HTMLSelectElement).value).toBe("0");
     change(select, "0");
     expect([shown("ucum"), shown("local")]).toEqual([true, false]);
   });

@@ -781,6 +781,74 @@ it("gives a condition's unit code without a system the system its question decla
     "enabled",
   );
   expect(state(valueSet, { value: 80, code: "kg" })).toBe("disabled");
+  // As in Grove, excludes do not count, and an empty system is no system.
+  const excluded = [
+    {
+      resourceType: "ValueSet",
+      id: "units",
+      status: "active",
+      compose: {
+        include: [
+          { system: UCUM_SYSTEM, concept: [{ code: "kg" }] },
+          { system: "urn:local", concept: [{ code: "kg" }] },
+        ],
+        exclude: [{ system: UCUM_SYSTEM, concept: [{ code: "kg" }] }],
+      },
+    },
+  ];
+  expect(state(valueSet, { value: 80, code: "kg" }, "=", excluded)).toBe(
+    "enabled",
+  );
+  expect(state(several, { value: 80, system: "", code: "kg" })).toBe("enabled");
+});
+
+it("decides an ordered condition without a coded unit only while its question has no answer", () => {
+  const items = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      { linkId: "gate", type: "boolean" },
+      {
+        linkId: "q",
+        type: "quantity",
+        enableWhen: [{ question: "gate", operator: "=", answerBoolean: true }],
+      },
+      {
+        linkId: "target",
+        type: "display",
+        enableWhen: [
+          {
+            question: "q",
+            operator: ">",
+            answerQuantity: { value: 60, unit: "kg" },
+          },
+        ],
+      },
+    ],
+  }).items;
+  const state = (answers: Map<string, PreviewAnswer[]>) =>
+    previewEnablement(items, answers).get(at(items, 2).uid);
+  const open: PreviewAnswer[] = [{ type: "Boolean", value: true }];
+  const answer: PreviewAnswer[] = [
+    { type: "Quantity", value: { value: 80, unit: "kg" } },
+  ];
+  expect(state(new Map([["gate", open]]))).toBe("disabled");
+  expect(
+    state(
+      new Map([
+        ["gate", [{ type: "Boolean", value: false }] as PreviewAnswer[]],
+        ["q", answer],
+      ]),
+    ),
+  ).toBe("disabled");
+  expect(
+    state(
+      new Map([
+        ["gate", open],
+        ["q", answer],
+      ]),
+    ),
+  ).toBe("notEvaluated");
 });
 
 it.each([

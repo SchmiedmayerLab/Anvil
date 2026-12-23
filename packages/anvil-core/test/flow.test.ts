@@ -771,7 +771,7 @@ it("propagates unresolved gates in either document direction and keeps decisive 
   });
 });
 
-it("leaves an ordered Quantity gate unresolved without a coded unit identity", () => {
+it("never shows an ordered Quantity gate without a coded unit identity", () => {
   const flow = layout([
     { linkId: "weight", type: "quantity" },
     {
@@ -805,7 +805,8 @@ it("leaves an ordered Quantity gate unresolved without a coded unit identity", (
     itemRows(flow).map(({ reachable, unresolved }) => [reachable, unresolved]),
   ).toEqual([
     [true, false],
-    [false, true],
+    // No answer satisfies it, and it is false while the question is unanswered.
+    [false, false],
     [true, false],
   ]);
 });

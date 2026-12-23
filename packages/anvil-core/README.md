@@ -127,9 +127,11 @@ A code without a system counts as unit text, and the unit text defaults to the c
 Coded units match when their system and code are equal, and units without a system match when their text is equal character for character, also when neither has text.
 A coded unit never matches an uncoded one, and a unit with a system but no code matches nothing, so `=` is false and `!=` holds for such a pair.
 `valuesEqual` and `quantityUnitsMatch` apply these rules, and `hasCodedQuantityUnit` tells whether a Quantity has both a system and a code.
-A condition's unit code without a system takes a system from its question, as in Grove: the system of the unit option with that code, or else the question's own system from `questionnaire-unit` or from its only unit option.
-The concepts of a contained `questionnaire-unitValueSet` count as unit options when the caller passes the questionnaire root.
-Ordered conditions require the same coded unit on both sides.
+A condition's unit code without a system takes a system from its question, as in Grove: the system of the first unit option with that code, or else the question's own system from `questionnaire-unit` or from its only unit option.
+`questionUnitSystem` returns that system.
+The `compose.include` concepts of a contained `questionnaire-unitValueSet` count as unit options when the caller passes the questionnaire root, and its excludes do not count.
+A unit chosen in Preview is recorded with that system for its code, so options with the same code under different systems record the first one, and `answerUnitIndex` finds the choice an answer uses.
+Ordered conditions match only answers in the same coded unit, and an ordered condition without a coded unit is false while the question has no answer and unevaluated otherwise.
 With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit, even after this rule, while its question declares coded units.
 
 `previewResponseItems(roots)` returns the FHIR R4 `QuestionnaireResponse.item` data for a partial preview using the Grove Questionnaire response nesting and answer types.
