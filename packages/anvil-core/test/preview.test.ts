@@ -13,11 +13,13 @@ import {
   initialAnswers,
   previewEnablement,
   validateQuestionnaire,
+  walkItems,
   type PreviewAnswer,
   type Questionnaire,
   type QuestionnaireEnableWhen,
   type QuestionnaireItem,
 } from "../src";
+import parity from "./fixtures/grove-parity.json";
 import sample from "./fixtures/sample.json";
 import { at } from "./helpers";
 
@@ -762,18 +764,21 @@ it("compares temporal precision and quantity units without guessing", () => {
 });
 
 it.each([
-  ["12:59:59.9", "<", "12:59:60", "enabled"],
-  ["12:59:60", "<", "13:00:00", "enabled"],
-  ["13:00:00", "<", "12:59:60", "disabled"],
-  ["12:59:60", "=", "13:00:00", "disabled"],
-  ["12:59:60", "=", "12:59:60", "enabled"],
+  // Grove rolls a leap second over, which Preview leaves unevaluated.
+  ["12:59:59.9", "<", "12:59:60", "notEvaluated"],
+  ["12:59:60", "<", "13:00:00", "notEvaluated"],
+  ["12:59:60", "=", "12:59:60", "notEvaluated"],
   ["12:59:60.0", "<", "13:00:00", "notEvaluated"],
   ["12:59:59", "<", "12:59:60.0", "notEvaluated"],
-  ["11:30:00.0", "<", "11:30:00", "notEvaluated"],
-  ["11:30:00", "=", "11:30:00.0", "notEvaluated"],
-  ["11:30:00.1", "!=", "11:30:00.10", "notEvaluated"],
+  // As in Grove, a fraction compares without trailing zeros.
+  ["11:30:00.0", "<", "11:30:00", "disabled"],
+  ["11:30:00", "=", "11:30:00.0", "enabled"],
+  ["11:30:00.1", "!=", "11:30:00.10", "disabled"],
+  ["11:30:00.1", "<", "11:30:00.15", "notEvaluated"],
   ["11:30:00.19", "<", "11:30:00.2", "enabled"],
   ["11:30:00.0", "=", "11:30:00.0", "enabled"],
+  // Grove keeps nanoseconds, so Preview does not compare more precise fractions.
+  ["11:30:00.1234567891", "=", "11:30:00.1234567891", "notEvaluated"],
 ] as const)(
   "evaluates time %s %s %s as %s",
   (value, operator, bound, state) => {
@@ -797,9 +802,9 @@ it.each([
 );
 
 it.each([
-  ["2026-06-30T23:59:60Z", "<", "2026-07-01T01:00:00+01:00", "enabled"],
-  ["2026-06-30T23:59:60Z", "=", "2026-07-01T00:59:60+01:00", "enabled"],
-  ["2026-06-30T11:30:00.0Z", "=", "2026-06-30T12:30:00+01:00", "notEvaluated"],
+  ["2026-06-30T23:59:60Z", "<", "2026-07-01T01:00:00+01:00", "notEvaluated"],
+  ["2026-06-30T23:59:60Z", "=", "2026-07-01T00:59:60+01:00", "notEvaluated"],
+  ["2026-06-30T11:30:00.0Z", "=", "2026-06-30T12:30:00+01:00", "enabled"],
   ["2026-06-30", "<", "2026-07-01T00:00:00Z", "notEvaluated"],
 ] as const)(
   "evaluates dateTime %s %s %s as %s",
@@ -928,4 +933,20 @@ it.each([
       at(items, 1).uid,
     ),
   ).toBe(state);
+});
+
+describe("Grove parity", () => {
+  it.each(parity.cases)("$name", ({ questionnaire, answers, expected }) => {
+    const { items } = fromQuestionnaire(questionnaire as Questionnaire);
+    const states = previewEnablement(
+      items,
+      new Map(Object.entries(answers as Record<string, PreviewAnswer[]>)),
+    );
+    const byLinkId: Record<string, string | undefined> = {};
+    walkItems(items, (item) => {
+      byLinkId[item.data.linkId] = states.get(item.uid);
+    });
+    for (const [linkId, state] of Object.entries(expected))
+      expect(byLinkId[linkId], linkId).toBe(state);
+  });
 });
