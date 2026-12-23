@@ -44,7 +44,7 @@ Tailwind's base styles and Grove's `base.css` apply to the whole page, as in any
 The editor follows the light and dark theme that `GroveProvider` applies.
 Wrap the application in `GroveProvider` with `colorScheme="system"` to follow the system appearance.
 Without `GroveProvider`, the editor uses the light theme.
-Dialogs render into the themed portal container of the nearest `GroveProvider`, so they use the same theme.
+Menus and dialogs render into an element inside the editor, so they take the theme of the surrounding `GroveProvider`.
 
 ## Usage
 

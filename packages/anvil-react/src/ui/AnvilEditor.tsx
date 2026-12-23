@@ -65,6 +65,7 @@ import { FlashContext, type Flash } from "./flash";
 import { Inspector } from "./Inspector";
 import { UiLocaleContext, uiText, useUi } from "./locale";
 import { Outline } from "./Outline";
+import { PortalContext, usePortal } from "./portal";
 import { SidePanel } from "./SidePanel";
 
 /** The plugins every editor starts from: the FHIR elements and the common FHIR and SDC extensions. */
@@ -246,22 +247,29 @@ export const AnvilEditor = ({
   }, [store]);
 
   const ui = useMemo(() => uiText(uiLocale), [uiLocale]);
+  const [portal, setPortal] = useState<HTMLElement>();
   return (
     <UiLocaleContext value={ui}>
       <EditorProvider value={context}>
-        <FlashContext value={flash}>
-          <EditorLayout
-            toolbar={toolbar}
-            showJsonPanel={showJsonPanel}
-            sidePanels={sidePanels}
-            renderPreviewResult={renderPreviewResult}
-            className={className}
+        <PortalContext value={portal}>
+          <FlashContext value={flash}>
+            <EditorLayout
+              toolbar={toolbar}
+              showJsonPanel={showJsonPanel}
+              sidePanels={sidePanels}
+              renderPreviewResult={renderPreviewResult}
+              className={className}
+            />
+          </FlashContext>
+          <Toaster id={toasterId} position="bottom-right" closeButton />
+          {confirmation && (
+            <ConfirmDialog options={confirmation} onSettle={settleConfirm} />
+          )}
+          <div
+            ref={(element) => setPortal(element ?? undefined)}
+            data-anvil-portals=""
           />
-        </FlashContext>
-        <Toaster id={toasterId} position="bottom-right" closeButton />
-        {confirmation && (
-          <ConfirmDialog options={confirmation} onSettle={settleConfirm} />
-        )}
+        </PortalContext>
       </EditorProvider>
     </UiLocaleContext>
   );
@@ -661,7 +669,7 @@ export const Dialog = ({
       if (!open) onClose();
     }}
   >
-    <DialogPortal>
+    <DialogPortal container={usePortal()}>
       <DialogOverlay />
       <DialogContentElement
         size={size}

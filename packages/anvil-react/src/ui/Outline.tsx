@@ -79,6 +79,7 @@ import * as actions from "./actions";
 import { Button, IconButton } from "./controls";
 import { useDeleteItem } from "./deleteItem";
 import { clearFlashes, flashElement, useFlash } from "./flash";
+import { usePortal } from "./portal";
 import { copyText } from "./SidePanel";
 
 const DRAG_TYPE = "application/x-anvil-item";
@@ -244,7 +245,11 @@ export const AddItemMenu = ({
           {label}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-62">
+      <DropdownMenuContent
+        align="start"
+        className="w-62"
+        container={usePortal()}
+      >
         {groups.map(([category, templates]) => (
           <DropdownMenuGroup key={category}>
             <DropdownMenuLabel>{category}</DropdownMenuLabel>
@@ -288,6 +293,7 @@ export const Outline = () => {
   const [menuFor, setMenuFor] = useState<string | null>(null);
   // Whether the open context menu closed because of a press or focus outside it.
   const closedOutsideRef = useRef(false);
+  const portal = usePortal();
   const treeRef = useRef<HTMLDivElement>(null);
   const rows = useMemo(
     () => visibleRows(doc.items, collapsed),
@@ -842,6 +848,7 @@ export const Outline = () => {
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent
+          container={portal}
           className="max-w-80 min-w-56"
           aria-label={
             menuFor ?
