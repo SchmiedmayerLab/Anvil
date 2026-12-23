@@ -114,6 +114,7 @@ Use `previewOccurrences` to evaluate conditions that require instance-specific a
 Preview follows these rules of Grove's evaluator, in dependency order.
 A missing `enableBehavior` means `all`.
 An item beneath a question is shown only once that question has an answer.
+A `display` item directly beneath a question whose first `itemControl` code is `help` or `help-button` is the question's help text: it follows the question's state, and its own conditions are not evaluated.
 A condition reads a source that is not enabled as absent, so a disabled source contributes no answers.
 A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown, and a condition on an item that depends on it reads that item as absent.
 A fraction of a second compares without trailing zeros, so `12:00:00` equals `12:00:00.0`.

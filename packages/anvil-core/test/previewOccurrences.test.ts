@@ -88,15 +88,6 @@ interface ExpectedItem {
   conditions?: ExpectedCondition[];
 }
 
-/**
- * Where Grove's evaluator differs from a shared scenario. Grove shows an item beneath a
- * question only once that question has an answer (`nestedTasks` in Questionnaire+FromFHIR.swift),
- * so the unanswered allergy question keeps its follow-up hidden.
- */
-const groveStates: Record<string, Record<string, string>> = {
-  "no medication": { "Questionnaire.item[5].item[0]": "disabled" },
-};
-
 describe.each([axes, contexts])("$description", (fixture) => {
   const questionnaire = fixture.questionnaire as Questionnaire;
   const { items } = fromQuestionnaire(questionnaire);
@@ -108,12 +99,8 @@ describe.each([axes, contexts])("$description", (fixture) => {
       const result = flatten(
         previewOccurrences(items, scenarioInput(questionnaire, scenario.item)),
       );
-      const grove = fixture === contexts ? groveStates[scenario.name] : {};
       expect(result.map(({ path, state }) => ({ path, state }))).toEqual(
-        expected.map(({ path, state }) => ({
-          path,
-          state: grove?.[path] ?? state,
-        })),
+        expected.map(({ path, state }) => ({ path, state })),
       );
       for (const [index, item] of expected.entries()) {
         const occurrence = result[index];
