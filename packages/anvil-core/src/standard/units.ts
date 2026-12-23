@@ -172,7 +172,8 @@ const questionUnits = (item: ItemData, root?: { contained?: unknown }) => {
   const options = [
     ...unitOptions(item).flatMap(({ ext }) => {
       const coding = unitCoding(ext);
-      return typeof coding?.code === "string" ?
+      // An empty system or code counts as absent.
+      return typeof coding?.code === "string" && coding.code !== "" ?
           [
             {
               code: coding.code,
@@ -185,7 +186,7 @@ const questionUnits = (item: ItemData, root?: { contained?: unknown }) => {
     ...objectsOf<ValueSetInclude>(valueSet?.compose?.include).flatMap(
       (include) =>
         objectsOf<ValueSetConcept>(include.concept).flatMap((concept) =>
-          typeof concept.code === "string" ?
+          typeof concept.code === "string" && concept.code !== "" ?
             [
               {
                 code: concept.code,
@@ -201,7 +202,7 @@ const questionUnits = (item: ItemData, root?: { contained?: unknown }) => {
   const fixed = extension && unitCoding(extension);
   const only =
     item.type === "quantity" && options.length === 1 ? options[0] : undefined;
-  const fixedCode = typeof fixed?.code === "string" ? fixed.code : undefined;
+  const fixedCode = textOf(fixed?.code);
   return {
     options,
     system: unitSystemOf(fixed?.system) ?? only?.system,
@@ -222,9 +223,11 @@ const questionUnits = (item: ItemData, root?: { contained?: unknown }) => {
  */
 export const answerQuantityUnit = (
   item: ItemData,
-  code: string | undefined,
+  chosen: string | undefined,
   root?: { contained?: unknown },
 ): Pick<Quantity, "system" | "code" | "unit"> => {
+  // An empty code counts as none.
+  const code = textOf(chosen);
   const units = questionUnits(item, root);
   const option =
     code === undefined ? undefined : (

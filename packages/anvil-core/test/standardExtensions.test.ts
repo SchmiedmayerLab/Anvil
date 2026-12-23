@@ -7,6 +7,7 @@
 //
 
 import {
+  answerQuantityUnit,
   answerUnitIndex,
   extensionIndex,
   fromQuestionnaire,
@@ -385,6 +386,25 @@ it("warns when a condition compares coded units with a quantity the question can
     "std.unit.condition Questionnaire.item[4].enableWhen[5].answerQuantity",
     "std.unit.condition Questionnaire.item[4].enableWhen[6].answerQuantity",
   ]);
+});
+
+it("reads an empty unit code as no code", () => {
+  const empty = unitOption({ system: UCUM_SYSTEM, code: "" });
+  const item: QuestionnaireItem = {
+    linkId: "q",
+    type: "quantity",
+    extension: [empty, unitOption({ system: UCUM_SYSTEM, code: "kg" })],
+  };
+  // The empty option offers no unit, so kg is the question's only unit.
+  const kg = { system: UCUM_SYSTEM, code: "kg", unit: "kg" };
+  expect(answerQuantityUnit(item, undefined)).toEqual(kg);
+  expect(answerQuantityUnit(item, "")).toEqual(kg);
+  expect(
+    answerQuantityUnit(
+      { linkId: "e", type: "quantity", extension: [empty] },
+      "",
+    ),
+  ).toEqual({});
 });
 
 it("records a chosen unit with the system of the first option with its code", () => {
