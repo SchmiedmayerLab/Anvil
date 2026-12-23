@@ -6,6 +6,7 @@
 // SPDX-License-Identifier: MIT
 //
 
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -17,7 +18,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
 import { cacheDirectory, LOCAL_GUIDE, localGuide, pin } from "./files";
@@ -67,33 +68,20 @@ const files = (archive: Buffer): Map<string, Buffer> => {
   return entries;
 };
 
-/** The commit a git checkout is at, read from its HEAD without running git. */
-const checkoutRevision = (directory: string): string | undefined => {
-  let git = join(directory, ".git");
-  if (statSync(git, { throwIfNoEntry: false })?.isFile())
-    git = resolve(
-      directory,
-      readFileSync(git, "utf8")
-        .replace(/^gitdir: /, "")
-        .trim(),
+/** Runs git in a checkout; an absolute path, so the test setup does not depend on PATH. */
+const git = (directory: string, ...arguments_: string[]): string =>
+  execFileSync("/usr/bin/git", ["-C", directory, ...arguments_], {
+    encoding: "utf8",
+  }).trim();
+
+/** The commit a checkout is at; a checkout with changes to tracked or new files is refused. */
+const checkoutRevision = (directory: string): string => {
+  const changes = git(directory, "status", "--porcelain");
+  if (changes)
+    throw new Error(
+      `${LOCAL_GUIDE} names ${directory}, a grove-fhir checkout with uncommitted changes`,
     );
-  const head = readFileSync(join(git, "HEAD"), "utf8").trim();
-  if (!head.startsWith("ref: ")) return head;
-  const ref = head.slice("ref: ".length);
-  const common =
-    existsSync(join(git, "commondir")) ?
-      resolve(git, readFileSync(join(git, "commondir"), "utf8").trim())
-    : git;
-  for (const base of [git, common]) {
-    const loose = join(base, ref);
-    if (existsSync(loose)) return readFileSync(loose, "utf8").trim();
-  }
-  const packed = join(common, "packed-refs");
-  if (!existsSync(packed)) return undefined;
-  return readFileSync(packed, "utf8")
-    .split("\n")
-    .find((line) => line.endsWith(` ${ref}`))
-    ?.split(" ")[0];
+  return git(directory, "rev-parse", "HEAD");
 };
 
 /** The revision a directory holds the guide of: an unpacked release or a checkout. */
@@ -167,7 +155,11 @@ const unpack = (archive: Buffer) => {
  */
 export const setup = async () => {
   const local = localGuide();
-  if (local && statSync(local, { throwIfNoEntry: false })?.isDirectory()) {
+  if (local && !existsSync(local))
+    throw new Error(
+      `${LOCAL_GUIDE} names ${local}, which does not exist. Name the release archive ${pin.asset}, the unpacked archive, or a grove-fhir checkout at ${pin.revision}.`,
+    );
+  if (local && statSync(local).isDirectory()) {
     const revision = directoryRevision(local);
     if (revision !== pin.revision)
       throw new Error(
