@@ -183,7 +183,11 @@ const MenuEntries = ({
     if (entry.submenu)
       return (
         <ContextMenuSub key={entry.id}>
-          <ContextMenuSubTrigger disabled={entry.disabled} title={entry.title}>
+          <ContextMenuSubTrigger
+            disabled={entry.disabled}
+            title={entry.title}
+            className={cn(entry.title && "data-disabled:pointer-events-auto")}
+          >
             {content}
           </ContextMenuSubTrigger>
           <ContextMenuSubContent aria-label={entry.label}>

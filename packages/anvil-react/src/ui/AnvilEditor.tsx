@@ -123,6 +123,9 @@ const isTextEntry = (el: Element | null): boolean => {
 
 const NO_PANELS: readonly SidePanelDefinition[] = [];
 
+/** Numbers the editors' toasters on the page. */
+let toasterCount = 0;
+
 /** How long a notice stays: errors longest, notices with an action long enough to use it. */
 const noticeDuration = (kind: NoticeKind, options: NoticeOptions) => {
   if (kind === "error") return 8000;
@@ -145,7 +148,7 @@ export const AnvilEditor = ({
   const registry = useMemo(() => createRegistry(plugins), [plugins]);
   // The editor's own toaster, so a host's Grove toaster neither repeats nor swallows its notices.
   // Unique across React roots, unlike useId, so two editors on one page keep their notices apart.
-  const [toasterId] = useState(() => crypto.randomUUID());
+  const [toasterId] = useState(() => `anvil-notices-${++toasterCount}`);
   // The notice shown for each key; a new notice with that key replaces it.
   const keyedRef = useRef(new Map<string, string | number>());
   const notify = useCallback(
