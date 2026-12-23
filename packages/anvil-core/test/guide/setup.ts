@@ -21,32 +21,38 @@ import {
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
-import { cacheDirectory, LOCAL_GUIDE, localGuide, pin } from "./files";
+import { archive, cacheDirectory, LOCAL_GUIDE, localGuide, pin } from "./files";
 
 const text = (block: Buffer) => {
   const end = block.indexOf(0);
   return block.toString("utf8", 0, end < 0 ? block.length : end);
 };
 
-/** The `path` record of a pax extended header. */
-const paxPath = (records: Buffer): string | undefined => {
+/** A record of a pax header, such as `path` or the `comment` a git archive gives its commit. */
+const paxRecord = (records: Buffer, key: string): string | undefined => {
   for (let offset = 0; offset < records.length;) {
     const space = records.indexOf(0x20, offset);
     const length = Number(records.toString("utf8", offset, space));
     if (space < 0 || !Number.isInteger(length) || length <= 0) return undefined;
     const record = records.toString("utf8", space + 1, offset + length - 1);
-    if (record.startsWith("path=")) return record.slice("path=".length);
+    if (record.startsWith(`${key}=`)) return record.slice(key.length + 1);
     offset += length;
   }
   return undefined;
 };
 
-/** The regular files of a tar archive, by path; long names may come from pax or GNU headers. */
-const files = (archive: Buffer): Map<string, Buffer> => {
+/**
+ * The regular files of a tar archive, by path, and the commit a git archive names in its global
+ * header. Long names may come from pax or GNU headers.
+ */
+const files = (
+  tar: Buffer,
+): { entries: Map<string, Buffer>; commit?: string } => {
   const entries = new Map<string, Buffer>();
+  let commit: string | undefined;
   let longName: string | undefined;
-  for (let offset = 0; offset + 512 <= archive.length;) {
-    const header = archive.subarray(offset, offset + 512);
+  for (let offset = 0; offset + 512 <= tar.length;) {
+    const header = tar.subarray(offset, offset + 512);
     const name = text(header.subarray(0, 100));
     if (!name) break;
     const size = Number.parseInt(
@@ -55,8 +61,9 @@ const files = (archive: Buffer): Map<string, Buffer> => {
     );
     const type = text(header.subarray(156, 157));
     const prefix = text(header.subarray(345, 500));
-    const content = archive.subarray(offset + 512, offset + 512 + size);
-    if (type === "x") longName = paxPath(content);
+    const content = tar.subarray(offset + 512, offset + 512 + size);
+    if (type === "g") commit = paxRecord(content, "comment") ?? commit;
+    else if (type === "x") longName = paxRecord(content, "path");
     else if (type === "L") longName = text(content);
     else {
       if (type === "0" || type === "")
@@ -65,7 +72,20 @@ const files = (archive: Buffer): Map<string, Buffer> => {
     }
     offset += 512 + Math.ceil(size / 512) * 512;
   }
-  return entries;
+  return { entries, commit };
+};
+
+/** A source archive's files hold one top-level directory, such as `grove-fhir-<revision>/`. */
+const withoutTopDirectory = (entries: Map<string, Buffer>) => {
+  const tops = new Set([...entries.keys()].map((path) => path.split("/")[0]));
+  const [top] = tops;
+  if (tops.size !== 1 || top === undefined) return entries;
+  return new Map(
+    [...entries].map(([path, content]) => [
+      path.slice(top.length + 1),
+      content,
+    ]),
+  );
 };
 
 /** Runs git in a checkout; an absolute path, so the test setup does not depend on PATH. */
@@ -121,25 +141,29 @@ const download = async (url: string): Promise<Buffer> => {
 };
 
 /** Unpacks the archive into the cache, so concurrent first runs never share a directory. */
-const unpack = (archive: Buffer) => {
+const unpack = (data: Buffer) => {
   const directory = cacheDirectory();
+  const { name } = archive();
   mkdirSync(dirname(directory), { recursive: true });
   const partial = mkdtempSync(`${directory}.`);
   try {
-    for (const [path, content] of files(gunzipSync(archive))) {
+    const { entries, commit } = files(gunzipSync(data));
+    const release = pin.tag !== undefined && pin.asset !== undefined;
+    for (const [path, content] of release ? entries : (
+      withoutTopDirectory(entries)
+    )) {
       const target = join(partial, path);
       const inside = relative(partial, target);
       if (!inside || inside.startsWith("..") || isAbsolute(inside))
-        throw new Error(
-          `${pin.asset} holds a path outside the archive: ${path}`,
-        );
+        throw new Error(`${name} holds a path outside the archive: ${path}`);
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, content);
     }
-    const revision = directoryRevision(partial);
+    // A release names its revision in its index, a source archive in its git header.
+    const revision = release ? directoryRevision(partial) : commit;
     if (revision !== pin.revision)
       throw new Error(
-        `${pin.asset} is from revision ${String(revision)}, the pin names ${pin.revision}`,
+        `${name} is from revision ${String(revision)}, the pin names ${pin.revision}`,
       );
     renameSync(partial, directory);
   } catch (error) {
@@ -157,7 +181,7 @@ export const setup = async () => {
   const local = localGuide();
   if (local && !existsSync(local))
     throw new Error(
-      `${LOCAL_GUIDE} names ${local}, which does not exist. Name the release archive ${pin.asset}, the unpacked archive, or a grove-fhir checkout at ${pin.revision}.`,
+      `${LOCAL_GUIDE} names ${local}, which does not exist. Name ${archive().name}, the unpacked archive, or a grove-fhir checkout at ${pin.revision}.`,
     );
   if (local && statSync(local).isDirectory()) {
     const revision = directoryRevision(local);
@@ -168,12 +192,12 @@ export const setup = async () => {
     return;
   }
   if (existsSync(cacheDirectory())) return;
-  const url = `https://github.com/${pin.repository}/releases/download/${pin.tag}/${pin.asset}`;
-  const archive = local ? readFileSync(local) : await download(url);
-  const digest = createHash("sha256").update(archive).digest("hex");
+  const { url } = archive();
+  const data = local ? readFileSync(local) : await download(url);
+  const digest = createHash("sha256").update(data).digest("hex");
   if (digest !== pin.sha256)
     throw new Error(
       `${local ?? url} has SHA-256 ${digest}, the pin names ${pin.sha256}`,
     );
-  unpack(archive);
+  unpack(data);
 };

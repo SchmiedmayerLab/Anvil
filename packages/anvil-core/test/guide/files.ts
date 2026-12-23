@@ -11,8 +11,32 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import pinned from "./grove-fhir.json";
 
-/** The grove-fhir release whose case files the tests read. */
-export const pin = pinned;
+/**
+ * The grove-fhir revision whose case files the tests read: a release asset when the pin names a
+ * tag and an asset, otherwise GitHub's source archive of the revision.
+ */
+export interface GuidePin {
+  repository: string;
+  revision: string;
+  /** The SHA-256 digest of the downloaded archive. */
+  sha256: string;
+  tag?: string;
+  asset?: string;
+}
+
+export const pin: GuidePin = pinned;
+
+/** The archive the pin names, and where to download it. */
+export const archive = (): { name: string; url: string } =>
+  pin.tag && pin.asset ?
+    {
+      name: pin.asset,
+      url: `https://github.com/${pin.repository}/releases/download/${pin.tag}/${pin.asset}`,
+    }
+  : {
+      name: `the source archive of ${pin.revision}`,
+      url: `https://github.com/${pin.repository}/archive/${pin.revision}.tar.gz`,
+    };
 
 /**
  * A local copy of the pinned release for offline runs: its archive, the unpacked archive, or a
