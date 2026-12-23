@@ -462,3 +462,24 @@ describe("importing", () => {
     expect(overlay()).toBeNull();
   });
 });
+
+describe("dialog focus", () => {
+  it("gives the focus back to the button that opened a dialog", async () => {
+    const { button } = setup({ ...q, name: "e1" });
+    for (const [opener, title] of [
+      ["Paste", "Paste Questionnaire JSON"],
+      ["New", "Start a new questionnaire?"],
+      ["Download", "Download anyway?"],
+    ] as const) {
+      const trigger = button(opener);
+      trigger.focus();
+      fireEvent.click(trigger);
+      const dialog = await dialogNamed(title);
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      fireEvent.click(buttonIn(dialog, "Cancel"));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    }
+  });
+});

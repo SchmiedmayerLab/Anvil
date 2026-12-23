@@ -163,8 +163,9 @@ const MenuEntries = ({
   entries,
 }: {
   entries: MenuEntry[] | (() => MenuEntry[]);
-}) =>
-  (typeof entries === "function" ? entries() : entries).map((entry) => {
+}) => {
+  const portal = usePortal();
+  return (typeof entries === "function" ? entries() : entries).map((entry) => {
     if (entry.kind === "separator")
       return <ContextMenuSeparator key={entry.id} />;
     if (entry.kind === "heading")
@@ -191,7 +192,7 @@ const MenuEntries = ({
           >
             {content}
           </ContextMenuSubTrigger>
-          <ContextMenuSubContent aria-label={entry.label}>
+          <ContextMenuSubContent aria-label={entry.label} container={portal}>
             <MenuEntries entries={entry.submenu} />
           </ContextMenuSubContent>
         </ContextMenuSub>
@@ -210,6 +211,7 @@ const MenuEntries = ({
       </ContextMenuItem>
     );
   });
+};
 
 /** Menu entries for every item template, under category headings. */
 const templateEntries = (

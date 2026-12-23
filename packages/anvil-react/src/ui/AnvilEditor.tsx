@@ -248,6 +248,10 @@ export const AnvilEditor = ({
 
   const ui = useMemo(() => uiText(uiLocale), [uiLocale]);
   const [portal, setPortal] = useState<HTMLElement>();
+  const setPortalElement = useCallback(
+    (element: HTMLDivElement | null) => setPortal(element ?? undefined),
+    [],
+  );
   return (
     <UiLocaleContext value={ui}>
       <EditorProvider value={context}>
@@ -265,10 +269,7 @@ export const AnvilEditor = ({
           {confirmation && (
             <ConfirmDialog options={confirmation} onSettle={settleConfirm} />
           )}
-          <div
-            ref={(element) => setPortal(element ?? undefined)}
-            data-anvil-portals=""
-          />
+          <div ref={setPortalElement} data-anvil-portals="" />
         </PortalContext>
       </EditorProvider>
     </UiLocaleContext>
@@ -662,39 +663,50 @@ export const Dialog = ({
   size?: ComponentProps<typeof DialogContentElement>["size"];
   /** Whether a click outside the dialog closes it. Escape and the close button always do. */
   closeOnOutsideClick?: boolean;
-}) => (
-  <GroveDialog
-    open
-    onOpenChange={(open) => {
-      if (!open) onClose();
-    }}
-  >
-    <DialogPortal container={usePortal()}>
-      <DialogOverlay />
-      <DialogContentElement
-        size={size}
-        className="grid-cols-[minmax(0,1fr)] gap-3 p-5"
-        aria-describedby={undefined}
-        onInteractOutside={(event) => {
-          if (!closeOnOutsideClick) event.preventDefault();
-        }}
-        onOpenAutoFocus={(event) => {
-          // Prefer the control marked for it over the first one.
-          const preferred = (
-            event.currentTarget as HTMLElement
-          ).querySelector<HTMLElement>("[data-autofocus]");
-          if (!preferred) return;
-          event.preventDefault();
-          preferred.focus();
-        }}
-      >
-        <DialogTitle className="pr-8 text-base">{title}</DialogTitle>
-        {children}
-        <DialogCloseX />
-      </DialogContentElement>
-    </DialogPortal>
-  </GroveDialog>
-);
+}) => {
+  // The control that had the focus when the dialog opened, such as the button that opened it.
+  const [opener] = useState(() => globalThis.document.activeElement);
+  const portal = usePortal();
+  return (
+    <GroveDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogPortal container={portal}>
+        <DialogOverlay />
+        <DialogContentElement
+          size={size}
+          className="grid-cols-[minmax(0,1fr)] gap-3 p-5"
+          aria-describedby={undefined}
+          onInteractOutside={(event) => {
+            if (!closeOnOutsideClick) event.preventDefault();
+          }}
+          onCloseAutoFocus={(event) => {
+            // Back to the control that opened the dialog, also when the dialog unmounts.
+            if (!(opener instanceof HTMLElement && opener.isConnected)) return;
+            event.preventDefault();
+            opener.focus();
+          }}
+          onOpenAutoFocus={(event) => {
+            // Prefer the control marked for it over the first one.
+            const preferred = (
+              event.currentTarget as HTMLElement
+            ).querySelector<HTMLElement>("[data-autofocus]");
+            if (!preferred) return;
+            event.preventDefault();
+            preferred.focus();
+          }}
+        >
+          <DialogTitle className="pr-8 text-base">{title}</DialogTitle>
+          {children}
+          <DialogCloseX />
+        </DialogContentElement>
+      </DialogPortal>
+    </GroveDialog>
+  );
+};
 
 const ConfirmDialog = ({
   options,

@@ -22,7 +22,7 @@ import {
 } from "@testing-library/react";
 import { AnvilEditor } from "../src";
 import { defined } from "../src/assert";
-import { at } from "./helpers";
+import { at, query } from "./helpers";
 
 afterEach(cleanup);
 
@@ -198,6 +198,24 @@ describe("outline context menu", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(queryByRole("menu")).toBeNull();
     expect(document.activeElement).toBe(field);
+  });
+
+  it("renders the menu and its submenus inside the editor", () => {
+    const { getByRole, row } = setup();
+    fireEvent.contextMenu(row("sleep"));
+    fireEvent.click(
+      within(getByRole("menu", { name: "Actions for “Sleep”" })).getByRole(
+        "menuitem",
+        { name: "Add item inside" },
+      ),
+    );
+    const portals = query(document.body, "[data-anvil-portals]");
+    expect(
+      portals.contains(getByRole("menu", { name: "Actions for “Sleep”" })),
+    ).toBe(true);
+    expect(
+      portals.contains(getByRole("menu", { name: "Add item inside" })),
+    ).toBe(true);
   });
 
   it("closes on a click outside", async () => {
