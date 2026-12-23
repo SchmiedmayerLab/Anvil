@@ -299,8 +299,9 @@ const evaluateOccurrences = (
     // Only an occurrence that could still be enabled is open.
     const possible = parentState.state === "enabled" || parentState.open;
     const { item } = occurrence;
-    // Grove leaves the conditions of an item in a dependency cycle unknown.
-    if (cyclic.has(item.uid)) return { state: "notEvaluated", open: false };
+    // Grove finds cycles through the conditions it can evaluate, which may differ from
+    // Preview's, so an item in a cycle stays open.
+    if (cyclic.has(item.uid)) return { state: "notEvaluated", open: possible };
     const { enableWhen, enableBehavior } = item.data;
     if (
       enableExpression(item.data) ||
