@@ -17,10 +17,9 @@ import {
   previewResponseItems,
   type PreviewOccurrence,
   initialAnswerEntries,
+  documentLanguages,
   isObject,
   isValidPreviewTemporalValue,
-  objectsOf,
-  type QuestionnaireAnswerOption,
   type Quantity,
   type ItemData,
   type PreviewAnswer,
@@ -52,7 +51,6 @@ import {
   previewDirection,
   previewLocale,
   previewText,
-  translationLanguages,
 } from "./language";
 
 const matchesOption = (
@@ -373,22 +371,10 @@ export const Preview = ({
   }));
   const locale = previewLocale(language) ?? previewLocale(doc.root.language);
   const title = previewText(doc.root.title, doc.root._title, locale);
+  // The languages the texts translate into, as the translation view lists them.
   const languages = useMemo(() => {
-    const tags = new Set(translationLanguages(doc.root._title));
-    const add = (metadata: unknown) => {
-      for (const tag of translationLanguages(metadata)) tags.add(tag);
-    };
-    walkItems(doc.items, ({ data }) => {
-      add(data._text);
-      add(data._prefix);
-      for (const option of objectsOf<QuestionnaireAnswerOption>(
-        data.answerOption,
-      )) {
-        add(option._valueString);
-        if (isObject(option.valueCoding)) add(option.valueCoding._display);
-      }
-    });
-    for (const language of addedLanguages) {
+    const tags = new Set<string>();
+    for (const language of documentLanguages(doc, addedLanguages)) {
       const tag = previewLocale(language)?.baseName;
       if (tag) tags.add(tag);
     }

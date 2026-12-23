@@ -71,16 +71,21 @@ export function QuestionnaireEditor({
 
 ## Host Properties
 
-| Property              | Purpose                                                                       |
-| --------------------- | ----------------------------------------------------------------------------- |
-| `store`               | The store that holds the questionnaire, created with `createEditorStore`      |
-| `plugins`             | Editor plugins in order (defaults to `defaultPlugins`)                        |
-| `onChange`            | Called with the questionnaire after every change of the document              |
-| `externalIssues`      | Findings computed elsewhere for one revision of the document                  |
-| `showJsonPanel`       | Whether to show the built-in JSON toolbar button and tab. Defaults to `true`. |
-| `sidePanels`          | Extra side panel tabs that the host renders                                   |
-| `renderPreviewResult` | Renders host content from the current synthetic Preview answers               |
-| `toolbar`             | Content at the start and the end of the toolbar                               |
+| Property               | Purpose                                                                       |
+| ---------------------- | ----------------------------------------------------------------------------- |
+| `store`                | The store that holds the questionnaire, created with `createEditorStore`      |
+| `plugins`              | Editor plugins in order (defaults to `defaultPlugins`)                        |
+| `onChange`             | Called with the questionnaire after every change of the document              |
+| `externalIssues`       | Findings computed elsewhere for one revision of the document                  |
+| `showJsonPanel`        | Whether to show the built-in JSON toolbar button and tab. Defaults to `true`. |
+| `sidePanels`           | Extra side panel tabs that the host renders                                   |
+| `renderPreviewResult`  | Renders host content from the current synthetic Preview answers               |
+| `toolbar`              | Content at the start and the end of the toolbar                               |
+| `uiLocale`             | Interface language, English or German                                         |
+| `view`, `onViewChange` | The main view, `items` or `translations`, when the host controls it           |
+| `baseline`             | The saved version as JSON text, for the Changes tab and changed translations  |
+| `renderLanguageStatus` | Host content next to each language of the translation view                    |
+| `validateLanguage`     | The host's reason to reject a new language tag                                |
 
 The `onChange` callback also runs for edits that only change a source token and when those edits are undone or redone.
 Use `store.text()` in the callback when saving exact JSON.
@@ -143,6 +148,23 @@ const reviewPanel: SidePanelDefinition = {
 };
 
 <AnvilEditor store={store} sidePanels={[reviewPanel]} />;
+```
+
+### Translations
+
+The toolbar switches between the items and the translation view.
+The translation view lists every text a participant sees next to its translation into the edited language, with the language and writing direction of each.
+It shows how many texts each language translates, filters the texts without a translation, and adds and removes languages.
+A new tag must be a canonical BCP 47 tag that the questionnaire does not have yet, and `validateLanguage` can reject more.
+Preview follows the edited language.
+With `baseline`, the Changes tab lists the changes since the saved version, and the translation view marks texts whose source or translation changed.
+
+```tsx
+<AnvilEditor
+  store={store}
+  baseline={savedText}
+  renderLanguageStatus={(language) => <ApprovalStatus language={language} />}
+/>
 ```
 
 ## Plugins

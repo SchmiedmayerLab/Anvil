@@ -90,12 +90,44 @@ An update that introduces an accessor throws before recording the change.
 | `update`, `updateItem`, `updateRoot`         | Change the document with an immer recipe                          |
 | `select`, `selectPath`                       | Select an item by uid or by index path, such as `[0, 2]`          |
 | `setLanguage`, `addLanguage`                 | Choose the edited language                                        |
+| `removeLanguage`                             | Remove every translation into a language                          |
 | `load(input, { label, resetHistory })`       | Replace the document, as an undoable step or with a fresh history |
 | `undo(steps)`, `redo(steps)`, `getHistory()` | Move through the history                                          |
 | `questionnaire()`                            | The current document as a FHIR Questionnaire                      |
 | `subscribe(listener)`                        | Listen to every state change                                      |
 
 Hosts can subscribe to store changes to implement persistence.
+
+## Translations
+
+The texts a participant sees, and so the texts that need a translation, come from the [Grove FHIR Questionnaire guide](https://github.com/SchmiedmayerLab/grove-fhir/blob/main/questionnaire/input/pagecontent/instruments.md) through `@schmiedmayerlab/grove-fhir/questionnaire-translation`.
+Anvil keeps no list of its own and passes the guide's shared test cases.
+
+```ts
+import {
+  documentLanguages,
+  documentTexts,
+  isTranslated,
+  setTranslation,
+} from "@schmiedmayerlab/anvil-core";
+
+const document = store.getState().document;
+documentLanguages(document); // ["en", "de"]
+const missing = documentTexts(document).filter(
+  (text) => !isTranslated(text, "de"),
+);
+
+store.update((draft) => {
+  setTranslation(draft, missing[0].path, "de", "Wie geht es Ihnen?");
+});
+store.removeLanguage("fr");
+```
+
+`documentTexts` returns each text with its FHIRPath, its source text, its translations, its item and a `key` that names items by linkId, so the same text can be found in another version of the questionnaire.
+Language tags compare without regard to case.
+`setTranslation` with empty content removes the translation and keeps the string's other extensions and the source text of everything else.
+`store.removeLanguage` removes every translation into a language as one undoable step.
+`compareDocuments(baseline, edited)` lists the changes from a saved version: changed source texts and translations, and added, removed, moved and reordered items, changed item elements and questionnaire details.
 
 ## Preview Enablement
 

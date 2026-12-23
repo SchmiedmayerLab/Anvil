@@ -137,6 +137,12 @@ export interface TextInputProps {
   /** Id of a `<datalist>` with suggestions (single-line inputs only). */
   list?: string;
   "aria-label"?: string;
+  "aria-describedby"?: string;
+  /** Marks the value as invalid, for a check the field makes itself. */
+  invalid?: boolean;
+  /** The language and writing direction of the value, when it differs from the interface. */
+  lang?: string;
+  dir?: "ltr" | "rtl";
   className?: string;
 }
 
@@ -170,7 +176,10 @@ export const TextInput = ({
     autoFocus,
     onBlur,
     "aria-label": rest["aria-label"],
-    "aria-invalid": invalid || undefined,
+    "aria-describedby": rest["aria-describedby"],
+    lang: rest.lang,
+    dir: rest.dir,
+    "aria-invalid": invalid || rest.invalid === true || undefined,
     className: cn(monospace && "anvil-mono", className),
     onChange: (event: { target: { value: string } }) =>
       onChange(event.target.value === "" ? undefined : event.target.value),

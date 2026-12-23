@@ -1,0 +1,579 @@
+//
+// This source file is part of the Anvil open-source project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
+//
+// SPDX-License-Identifier: MIT
+//
+
+import fixtures from "@schmiedmayerlab/grove-fhir/questionnaire-translation-cases.json" with { type: "json" };
+import {
+  compareDocuments,
+  createEditorStore,
+  documentLanguages,
+  documentTexts,
+  fromQuestionnaire,
+  indentItem,
+  isTranslated,
+  type Questionnaire,
+  setTranslation,
+  translationOf,
+  translationProgress,
+} from "../src";
+import { at } from "./helpers";
+
+const translation = (lang: string, content: string) => ({
+  url: "http://hl7.org/fhir/StructureDefinition/translation",
+  extension: [
+    { url: "lang", valueCode: lang },
+    { url: "content", valueString: content },
+  ],
+});
+
+describe.each(fixtures.cases)("shared case: $name", (testCase) => {
+  const document = fromQuestionnaire(testCase.questionnaire as Questionnaire);
+
+  it("lists the texts", () => {
+    expect(
+      new Set(
+        documentTexts(document).map(({ path, source }) => `${path} ${source}`),
+      ),
+    ).toEqual(
+      new Set(testCase.texts.map(({ path, source }) => `${path} ${source}`)),
+    );
+  });
+
+  it("offers the languages", () => {
+    expect(documentLanguages(document).map((tag) => tag.toLowerCase())).toEqual(
+      testCase.languages.map((tag) => tag.toLowerCase()),
+    );
+  });
+
+  it("finds the untranslated texts", () => {
+    const untranslated: Record<string, string[] | undefined> =
+      testCase.untranslated;
+    for (const [language, paths] of Object.entries(untranslated))
+      expect(
+        new Set(
+          documentTexts(document)
+            .filter((text) => !isTranslated(text, language))
+            .map((text) => text.path),
+        ),
+      ).toEqual(new Set(paths));
+  });
+});
+
+const bilingual = `{
+    "resourceType": "Questionnaire",
+    "status": "draft",
+    "language": "en",
+    "title": "Caf\\u00e9",
+    "item": [
+        {
+            "linkId": "drink",
+            "type": "choice",
+            "text": "What did you drink?",
+            "_text": {
+                "extension": [
+                    { "url": "https://example.org/other", "valueDecimal": 1.50 },
+                    ${JSON.stringify(translation("DE", "Was?"))}
+                ]
+            },
+            "answerOption": [
+                { "valueCoding": { "system": "https://example.org", "code": "tea", "display": "Tea" } }
+            ]
+        }
+    ]
+}
+`;
+
+describe("translations in the store", () => {
+  it("edits, adds and removes translations and keeps the rest of the source", () => {
+    const store = createEditorStore(bilingual);
+    const [, question, option] = documentTexts(store.getState().document);
+    if (!question || !option) throw new Error("Expected the item texts");
+    expect(question.key).toBe("Questionnaire.item[drink].text");
+    expect(translationOf(question, "de")).toBe("Was?");
+
+    store.update((document) => {
+      setTranslation(document, question.path, "de", "Was haben Sie getrunken?");
+      setTranslation(document, option.path, "de", "Tee");
+    });
+    const text = store.text();
+    expect(text).toContain('"title": "Caf\\u00e9"');
+    expect(text).toContain('"valueDecimal": 1.50');
+    expect(text).toContain('{"url":"lang","valueCode":"DE"}');
+    expect(text).toContain("Was haben Sie getrunken?");
+    const document = store.getState().document;
+    expect(translationProgress(document, "de")).toEqual({
+      translated: 2,
+      total: 3,
+    });
+
+    store.update((draft) => {
+      setTranslation(draft, option.path, "de", "");
+    });
+    expect(
+      store.questionnaire().item?.[0]?.answerOption?.[0]?.valueCoding,
+    ).toEqual({
+      system: "https://example.org",
+      code: "tea",
+      display: "Tea",
+    });
+    store.undo();
+    store.undo();
+    expect(store.text()).toBe(bilingual);
+  });
+
+  it("removes a language as one undoable step", () => {
+    const store = createEditorStore(bilingual);
+    store.addLanguage("fr");
+    store.setLanguage("de");
+    store.removeLanguage("de");
+    expect(store.getState().language).toBeNull();
+    expect(documentLanguages(store.getState().document)).toEqual(["en"]);
+    expect(store.text()).toContain("https://example.org/other");
+    expect(store.getState().addedLanguages).toEqual(["fr"]);
+    store.removeLanguage("fr");
+    expect(store.getState().addedLanguages).toEqual([]);
+    store.undo();
+    expect(store.text()).toBe(bilingual);
+  });
+
+  it("writes a Markdown translation of Markdown", () => {
+    const store = createEditorStore({
+      resourceType: "Questionnaire",
+      status: "draft",
+      language: "en",
+      item: [
+        {
+          linkId: "a",
+          type: "display",
+          text: "A",
+          _text: {
+            extension: [
+              {
+                url: "http://hl7.org/fhir/StructureDefinition/rendering-markdown",
+                valueMarkdown: "**A**",
+              },
+            ],
+          },
+        },
+      ],
+    });
+    const markdown = documentTexts(store.getState().document).find(
+      (text) => text.kind === "markdownText",
+    );
+    if (!markdown) throw new Error("Expected the Markdown text");
+    store.update((document) => {
+      setTranslation(document, markdown.path, "de", "**B**");
+    });
+    expect(
+      store.questionnaire().item?.[0]?._text?.extension?.[0]?._valueMarkdown,
+    ).toEqual({
+      extension: [
+        {
+          url: "http://hl7.org/fhir/StructureDefinition/translation",
+          extension: [
+            { url: "lang", valueCode: "de" },
+            { url: "content", valueMarkdown: "**B**" },
+          ],
+        },
+      ],
+    });
+  });
+});
+
+const questionnaire = (item: Questionnaire["item"]): Questionnaire => ({
+  resourceType: "Questionnaire",
+  status: "active",
+  language: "en",
+  item,
+});
+const question = (linkId: string) => ({
+  linkId,
+  type: "boolean" as const,
+  text: linkId,
+});
+const group = (linkId: string, item: Array<ReturnType<typeof question>>) => ({
+  linkId,
+  type: "group" as const,
+  text: linkId,
+  item,
+});
+
+describe("changes against a saved version", () => {
+  const saved = questionnaire([
+    group("first", [question("a"), question("b")]),
+    group("second", [question("c")]),
+  ]);
+
+  it("separates wording from structure", () => {
+    const edited = structuredClone(saved);
+    const a = edited.item?.[0]?.item?.[0];
+    if (!a) throw new Error("Expected item a");
+    a.text = "Changed";
+    a._text = { extension: [translation("de", "Neu")] };
+    a.required = true;
+    expect(
+      compareDocuments(fromQuestionnaire(saved), fromQuestionnaire(edited)),
+    ).toEqual([
+      {
+        kind: "source",
+        change: "changed",
+        key: "Questionnaire.item[a].text",
+        linkId: "a",
+        text: "text",
+      },
+      {
+        kind: "translation",
+        key: "Questionnaire.item[a].text",
+        linkId: "a",
+        text: "text",
+        language: "de",
+      },
+      { kind: "changed", item: "a", elements: ["required"] },
+    ]);
+  });
+
+  it("reports moves, reorders, additions and removals by linkId", () => {
+    const edited = questionnaire([
+      group("first", [question("b")]),
+      group("second", [question("c"), question("a"), question("d")]),
+    ]);
+    expect(
+      compareDocuments(fromQuestionnaire(saved), fromQuestionnaire(edited)),
+    ).toEqual([
+      { kind: "moved", item: "a", parent: "second" },
+      { kind: "added", item: "d" },
+    ]);
+  });
+
+  it("reports a group nested by the store as one move", () => {
+    const store = createEditorStore(saved);
+    const second = store.getState().document.items[1];
+    if (!second) throw new Error("Expected the second group");
+    store.update((document) => {
+      indentItem(document, second.uid);
+    });
+    expect(
+      compareDocuments(fromQuestionnaire(saved), store.getState().document),
+    ).toEqual([{ kind: "moved", item: "second", parent: "first" }]);
+  });
+
+  it("reports questionnaire details and removed items", () => {
+    const edited = {
+      ...questionnaire([group("first", [question("a")])]),
+      status: "draft" as const,
+    };
+    expect(
+      compareDocuments(fromQuestionnaire(saved), fromQuestionnaire(edited)),
+    ).toEqual([
+      { kind: "details", elements: ["status"] },
+      { kind: "removed", item: "b" },
+      { kind: "removed", item: "second" },
+      { kind: "removed", item: "c" },
+    ]);
+  });
+});
+
+describe("review cases", () => {
+  const markdown = (content: string) => ({
+    url: "http://hl7.org/fhir/StructureDefinition/rendering-markdown",
+    valueMarkdown: content,
+  });
+
+  it("removes a language when a translation precedes a Markdown text", () => {
+    const store = createEditorStore({
+      resourceType: "Questionnaire",
+      status: "draft",
+      language: "en",
+      item: [
+        {
+          linkId: "a",
+          type: "display",
+          text: "Hi",
+          _text: {
+            extension: [
+              translation("de", "Hallo"),
+              {
+                ...markdown("**Hi**"),
+                _valueMarkdown: { extension: [translation("de", "**Hallo**")] },
+              },
+              translation("de", "Doppelt"),
+            ],
+          },
+        },
+      ],
+    });
+    store.setLanguage("de");
+    store.removeLanguage("de");
+    expect(documentLanguages(store.getState().document)).toEqual(["en"]);
+    expect(store.questionnaire().item?.[0]?._text).toEqual({
+      extension: [markdown("**Hi**")],
+    });
+    expect(store.getState().language).toBeNull();
+  });
+
+  it("translates a Markdown text whose item has no plain text", () => {
+    const store = createEditorStore({
+      resourceType: "Questionnaire",
+      status: "draft",
+      language: "en",
+      item: [
+        {
+          linkId: "a",
+          type: "display",
+          _text: { extension: [markdown("**Hi**")] },
+        },
+      ],
+    });
+    const [text] = documentTexts(store.getState().document);
+    if (!text) throw new Error("Expected the Markdown text");
+    store.update((document) => {
+      setTranslation(document, text.path, "de", "**Hallo**");
+    });
+    expect(
+      isTranslated(at(documentTexts(store.getState().document), 0), "de"),
+    ).toBe(true);
+  });
+
+  it("orders texts by item and names options by code", () => {
+    const document = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      language: "en",
+      title: "T",
+      item: [
+        {
+          linkId: "q1",
+          prefix: "1.",
+          type: "choice",
+          text: "One",
+          answerOption: [{ valueCoding: { code: "x", display: "X" } }],
+        },
+        { linkId: "q2", prefix: "2.", type: "string", text: "Two" },
+      ],
+    });
+    expect(documentTexts(document).map((text) => text.key)).toEqual([
+      "Questionnaire.title",
+      "Questionnaire.item[q1].text",
+      "Questionnaire.item[q1].prefix",
+      "Questionnaire.item[q1].answerOption[|x].valueCoding.display",
+      "Questionnaire.item[q2].text",
+      "Questionnaire.item[q2].prefix",
+    ]);
+  });
+
+  it("compares translations without a base language and reports added, removed and blank texts", () => {
+    const saved = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        {
+          linkId: "a",
+          type: "string",
+          text: "A",
+          prefix: "1.",
+          _text: { extension: [translation("de", "x")] },
+        },
+        { linkId: "b", type: "string", text: " " },
+      ],
+    });
+    const edited = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      title: "New",
+      item: [
+        {
+          linkId: "a",
+          type: "string",
+          text: "A",
+          _text: { extension: [translation("de", "y")] },
+        },
+        { linkId: "b", type: "string", text: "B" },
+      ],
+    });
+    expect(compareDocuments(saved, edited)).toEqual([
+      {
+        kind: "source",
+        change: "added",
+        key: "Questionnaire.title",
+        text: "title",
+      },
+      {
+        kind: "translation",
+        language: "de",
+        key: "Questionnaire.item[a].text",
+        linkId: "a",
+        text: "text",
+      },
+      {
+        kind: "source",
+        change: "added",
+        key: "Questionnaire.item[b].text",
+        linkId: "b",
+        text: "text",
+      },
+      {
+        kind: "source",
+        change: "removed",
+        key: "Questionnaire.item[a].prefix",
+        linkId: "a",
+        text: "prefix",
+      },
+    ]);
+  });
+
+  it("reports only the inserted item, not its shifted siblings", () => {
+    const saved = questionnaire([question("a"), question("b"), question("c")]);
+    const edited = questionnaire([
+      question("new"),
+      question("a"),
+      question("c"),
+      question("b"),
+    ]);
+    expect(
+      compareDocuments(fromQuestionnaire(saved), fromQuestionnaire(edited)),
+    ).toEqual([
+      { kind: "added", item: "new" },
+      { kind: "reordered", item: "b" },
+    ]);
+  });
+
+  it("keys extension texts by URL and options by system and code", () => {
+    const shortText = {
+      url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-shortText",
+      valueString: "Short",
+    };
+    const item = (extension: unknown[]) =>
+      fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        language: "en",
+        item: [
+          {
+            linkId: "a",
+            type: "choice",
+            text: "A",
+            extension: extension as never,
+            answerOption: [
+              { valueCoding: { system: "s1", code: "1", display: "One" } },
+              { valueCoding: { system: "s2", code: "1", display: "Uno" } },
+            ],
+          },
+        ],
+      });
+    const before = item([shortText]);
+    const after = item([
+      {
+        url: "https://example.org/fhir/StructureDefinition/note",
+        valueBoolean: true,
+      },
+      shortText,
+    ]);
+    expect(documentTexts(after).map((text) => text.key)).toContain(
+      "Questionnaire.item[a].extension[http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-shortText#0].valueString",
+    );
+    expect(new Set(documentTexts(after).map((text) => text.key)).size).toBe(4);
+    expect(compareDocuments(before, after)).toEqual([
+      { kind: "changed", item: "a", elements: ["extension"] },
+    ]);
+  });
+
+  it("reports a changed translation of a blank text as structure", () => {
+    const blankText = (content: string) =>
+      fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        language: "en",
+        item: [
+          {
+            linkId: "a",
+            type: "display",
+            text: "",
+            _text: { extension: [translation("de", content)] },
+          },
+        ],
+      });
+    expect(compareDocuments(blankText("x"), blankText("y"))).toEqual([
+      { kind: "changed", item: "a", elements: ["_text"] },
+    ]);
+  });
+
+  it("removes a language also from codes and hidden items, and keeps one translation per language", () => {
+    const store = createEditorStore({
+      resourceType: "Questionnaire",
+      status: "draft",
+      language: "en",
+      item: [
+        {
+          linkId: "a",
+          type: "boolean",
+          text: "A",
+          _text: {
+            extension: [translation("de-CH", "x"), translation("de-ch", "y")],
+          },
+          code: [
+            {
+              code: "c",
+              display: "C",
+              _display: { extension: [translation("de-CH", "C")] },
+            },
+          ],
+        },
+        {
+          linkId: "h",
+          type: "display",
+          text: "Hidden",
+          _text: { extension: [translation("de-CH", "Versteckt")] },
+          extension: [
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/questionnaire-hidden",
+              valueBoolean: true,
+            },
+          ],
+        },
+      ],
+    });
+    const [text] = documentTexts(store.getState().document);
+    if (!text) throw new Error("Expected the item text");
+    store.update((document) => {
+      setTranslation(document, text.path, "DE-ch", "z");
+    });
+    expect(store.questionnaire().item?.[0]?._text).toEqual({
+      extension: [translation("de-CH", "z")],
+    });
+    store.removeLanguage("de-ch");
+    expect(store.text()).not.toContain("de-CH");
+  });
+
+  it("names a changed value set concept by its code", () => {
+    const withDisplay = (display: string) =>
+      fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        language: "en",
+        contained: [
+          {
+            resourceType: "ValueSet",
+            id: "vs",
+            status: "active",
+            compose: {
+              include: [{ system: "s", concept: [{ code: "x", display }] }],
+            },
+          },
+        ],
+        item: [
+          { linkId: "a", type: "choice", text: "A", answerValueSet: "#vs" },
+        ],
+      });
+    expect(compareDocuments(withDisplay("X"), withDisplay("Y"))).toEqual([
+      expect.objectContaining({
+        kind: "source",
+        code: "x",
+        text: "valueSetDisplay",
+      }),
+    ]);
+  });
+});

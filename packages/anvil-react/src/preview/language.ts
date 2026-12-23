@@ -11,9 +11,9 @@ import {
   objectsOf,
   type Extension,
   isObject,
+  translationExtensionUrl,
 } from "@schmiedmayerlab/anvil-core";
 
-const TRANSLATION = "http://hl7.org/fhir/StructureDefinition/translation";
 const RTL_SCRIPTS = new Set(
   "Adlm Arab Hebr Mand Mend Nkoo Rohg Samr Syrc Thaa Yezi".split(" "),
 );
@@ -44,7 +44,7 @@ export const previewDirection = (locale: Intl.Locale): "rtl" | "ltr" =>
 const translations = (metadata: unknown): Map<string, string> => {
   if (!isObject(metadata)) return new Map();
   const contentByLanguage = new Map<string, string>();
-  for (const translation of getExtensions(metadata, TRANSLATION)) {
+  for (const translation of getExtensions(metadata, translationExtensionUrl)) {
     const parts = objectsOf<Extension>(translation.extension);
     const tag = previewLocale(
       parts.find((part) => part.url === "lang")?.valueCode,
@@ -60,10 +60,6 @@ const translations = (metadata: unknown): Map<string, string> => {
   }
   return contentByLanguage;
 };
-
-export const translationLanguages = (metadata: unknown): string[] => [
-  ...translations(metadata).keys(),
-];
 
 /** Read a FHIR primitive translation without changing the source value. */
 export const previewText = (

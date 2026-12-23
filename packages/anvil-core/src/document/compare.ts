@@ -1,0 +1,290 @@
+//
+// This source file is part of the Anvil open-source project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
+//
+// SPDX-License-Identifier: MIT
+//
+
+/**
+ * What changed between two versions of a questionnaire that were loaded
+ * separately, such as a saved version and the edited one. Items match by
+ * linkId and texts by their key, so the versions need no shared editor state.
+ */
+import {
+  translatableTexts,
+  translationExtensionUrl,
+} from "@schmiedmayerlab/grove-fhir/questionnaire-translation";
+import { isObject } from "../json";
+import { type EditorDocument, toQuestionnaire } from "./model";
+import {
+  type DocumentText,
+  documentLanguages,
+  documentTexts,
+  sameLanguage,
+  translationOf,
+} from "./translations";
+import { walkItems } from "./tree";
+
+/** A text named for a change list: its key, the item's linkId and the kind of text. */
+interface ChangedText {
+  key: string;
+  linkId?: string;
+  text: string;
+  /** The code of the coding or concept that holds the text, such as a value set concept's code. */
+  code?: string;
+}
+
+export type QuestionnaireChange =
+  /** A text was added, removed, or its base text changed. */
+  | ({ kind: "source"; change: "added" | "removed" | "changed" } & ChangedText)
+  /** The translation of a text into `language` changed. */
+  | ({ kind: "translation"; language: string } & ChangedText)
+  | { kind: "added" | "removed" | "reordered"; item: string }
+  /** The item moved to another parent; `parent` is its linkId, or absent for the top level. */
+  | { kind: "moved"; item: string; parent?: string }
+  /** Elements of the item other than its texts changed, such as `type` or `enableWhen`. */
+  | { kind: "changed"; item: string; elements: string[] }
+  /** Elements of the questionnaire other than its texts and items changed. */
+  | { kind: "details"; elements: string[] };
+
+const same = (left: unknown, right: unknown) =>
+  JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+
+/** Stands in front of a blank string, so that the catalog walk finds blank texts too. */
+const blank = "\u0000";
+
+const markBlankStrings = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(markBlankStrings);
+  if (isObject(value))
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [
+        key,
+        markBlankStrings(entry),
+      ]),
+    );
+  return typeof value === "string" && value.trim() === "" ?
+      blank + value
+    : value;
+};
+
+/**
+ * The document as plain JSON without its texts and their translations. Other
+ * extensions on a text stay, so adding one is a change of structure.
+ */
+const withoutTexts = (document: EditorDocument) => {
+  const copy = markBlankStrings(toQuestionnaire(document)) as Record<
+    string,
+    unknown
+  >;
+  for (const { holder, member } of translatableTexts(copy)) {
+    const object = holder as Record<string, unknown>;
+    const value = object[member];
+    Reflect.deleteProperty(object, member);
+    // A blank text is not listed as wording, so its translations stay part of the structure.
+    if (typeof value === "string" && value.startsWith(blank)) continue;
+    const element = object[`_${member}`];
+    if (!isObject(element) || !Array.isArray(element.extension)) continue;
+    const others = element.extension.filter(
+      (extension) =>
+        !isObject(extension) || extension.url !== translationExtensionUrl,
+    );
+    if (others.length > 0) element.extension = others;
+    else Reflect.deleteProperty(element, "extension");
+    if (Object.keys(element).length === 0)
+      Reflect.deleteProperty(object, `_${member}`);
+  }
+  // Language tags compare without regard to case.
+  if (typeof copy.language === "string")
+    copy.language = copy.language.toLowerCase();
+  return copy;
+};
+
+/** The members of an object other than its nested items. */
+const withoutItems = (object: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(object).filter(([key]) => key !== "item"));
+
+interface Placed {
+  data: Record<string, unknown>;
+  parent?: string;
+}
+
+/** Each item by linkId, or by position when it has none, with its parent and its own data. */
+const placed = (document: EditorDocument) => {
+  const plain = withoutTexts(document);
+  const items = new Map<string, Placed>();
+  /** The item names of each parent in order; the top level is "". */
+  const children = new Map<string, string[]>();
+  walkItems(document.items, (item, parent, path) => {
+    // The plain copy has the same item positions as the document.
+    let node: unknown = plain;
+    for (const index of path)
+      node =
+        isObject(node) && Array.isArray(node.item) ?
+          node.item[index]
+        : undefined;
+    // Imported items can lack a linkId; they match by position.
+    const name = (item.data.linkId as string | undefined) ?? path.join(".");
+    const parentName = parent?.data.linkId;
+    items.set(name, {
+      data: isObject(node) ? withoutItems(node) : {},
+      ...(parentName === undefined ? {} : { parent: parentName }),
+    });
+    const siblings = children.get(parentName ?? "") ?? [];
+    siblings.push(name);
+    children.set(parentName ?? "", siblings);
+    return undefined;
+  });
+  return { items, children };
+};
+
+const changedElements = (
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+) =>
+  [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
+    (key) => !same(before[key], after[key]),
+  );
+
+/** The entries of `after` outside a longest common subsequence with `before`. */
+const outOfOrder = (before: string[], after: string[]): Set<string> => {
+  const table = Array.from({ length: before.length + 1 }, () =>
+    new Array<number>(after.length + 1).fill(0),
+  );
+  const cell = (i: number, j: number) => table[i]?.[j] ?? 0;
+  for (let i = before.length - 1; i >= 0; i--) {
+    const row = table[i] ?? [];
+    for (let j = after.length - 1; j >= 0; j--)
+      row[j] =
+        before[i] === after[j] ?
+          cell(i + 1, j + 1) + 1
+        : Math.max(cell(i + 1, j), cell(i, j + 1));
+  }
+  const kept = new Set<string>();
+  for (let i = 0, j = 0; i < before.length && j < after.length;) {
+    const name = after[j];
+    if (name !== undefined && before[i] === name) {
+      kept.add(name);
+      i++;
+      j++;
+    } else if (cell(i + 1, j) >= cell(i, j + 1)) i++;
+    else j++;
+  }
+  return new Set(after.filter((name) => !kept.has(name)));
+};
+
+const named = (text: DocumentText): ChangedText => ({
+  key: text.key,
+  ...(text.linkId === undefined ? {} : { linkId: text.linkId }),
+  ...(text.code === undefined ? {} : { code: text.code }),
+  text: text.kind,
+});
+
+const wordingChanges = (
+  baseline: EditorDocument,
+  edited: EditorDocument,
+): QuestionnaireChange[] => {
+  const changes: QuestionnaireChange[] = [];
+  const base = edited.root.language ?? baseline.root.language;
+  const languages = [
+    ...documentLanguages(baseline),
+    ...documentLanguages(edited),
+  ].filter(
+    (tag, index, all) =>
+      (base === undefined || !sameLanguage(tag, base)) &&
+      all.findIndex((other) => sameLanguage(other, tag)) === index,
+  );
+  // Texts of an added or removed item are part of that structure change.
+  const linkIds = (document: EditorDocument) => {
+    const ids = new Set<string>();
+    walkItems(document.items, (item) => {
+      ids.add(item.data.linkId);
+      return undefined;
+    });
+    return ids;
+  };
+  const inBoth = (text: DocumentText, other: Set<string>) =>
+    text.linkId === undefined || other.has(text.linkId);
+  const baselineItems = linkIds(baseline);
+  const editedItems = linkIds(edited);
+  const before = new Map(
+    documentTexts(baseline)
+      .filter((text) => inBoth(text, editedItems))
+      .map((text) => [text.key, text]),
+  );
+  const after = new Set<string>();
+  for (const text of documentTexts(edited)) {
+    if (!inBoth(text, baselineItems)) continue;
+    after.add(text.key);
+    const previous = before.get(text.key);
+    if (previous?.source !== text.source)
+      changes.push({
+        kind: "source",
+        change: previous ? "changed" : "added",
+        ...named(text),
+      });
+    for (const language of languages)
+      if (
+        (previous && translationOf(previous, language)) !==
+        translationOf(text, language)
+      )
+        changes.push({ kind: "translation", language, ...named(text) });
+  }
+  for (const text of before.values())
+    if (!after.has(text.key))
+      changes.push({ kind: "source", change: "removed", ...named(text) });
+  return changes;
+};
+
+const structureChanges = (
+  baseline: EditorDocument,
+  edited: EditorDocument,
+): QuestionnaireChange[] => {
+  const changes: QuestionnaireChange[] = [];
+  const details = changedElements(
+    withoutItems(withoutTexts(baseline)),
+    withoutItems(withoutTexts(edited)),
+  );
+  if (details.length > 0) changes.push({ kind: "details", elements: details });
+  const before = placed(baseline);
+  const after = placed(edited);
+  // Within each parent, only the items whose order among the common items changed.
+  const reordered = new Set<string>();
+  for (const [parent, names] of after.children) {
+    const common = (list: readonly string[], other: Map<string, Placed>) =>
+      list.filter((name) => (other.get(name)?.parent ?? "") === parent);
+    for (const name of outOfOrder(
+      common(before.children.get(parent) ?? [], after.items),
+      common(names, before.items),
+    ))
+      reordered.add(name);
+  }
+  for (const [item, entry] of after.items) {
+    const previous = before.items.get(item);
+    if (!previous) {
+      changes.push({ kind: "added", item });
+      continue;
+    }
+    if (previous.parent !== entry.parent)
+      changes.push({
+        kind: "moved",
+        item,
+        ...(entry.parent === undefined ? {} : { parent: entry.parent }),
+      });
+    else if (reordered.has(item)) changes.push({ kind: "reordered", item });
+    const elements = changedElements(previous.data, entry.data);
+    if (elements.length > 0) changes.push({ kind: "changed", item, elements });
+  }
+  for (const item of before.items.keys())
+    if (!after.items.has(item)) changes.push({ kind: "removed", item });
+  return changes;
+};
+
+/** The changes from `baseline` to `edited`: wording first, then structure. */
+export const compareDocuments = (
+  baseline: EditorDocument,
+  edited: EditorDocument,
+): QuestionnaireChange[] => [
+  ...wordingChanges(baseline, edited),
+  ...structureChanges(baseline, edited),
+];

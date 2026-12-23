@@ -1,0 +1,248 @@
+//
+// This source file is part of the Anvil open-source project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
+//
+// SPDX-License-Identifier: MIT
+//
+
+import {
+  createEditorStore,
+  type Questionnaire,
+} from "@schmiedmayerlab/anvil-core";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { AnvilEditor, type AnvilEditorProps } from "../src";
+import { at } from "./helpers";
+
+afterEach(cleanup);
+
+/** The text of every element that describes `element`. */
+const described = (element: HTMLElement) =>
+  (element.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent)
+    .join(" | ");
+
+const translation = (lang: string, content: string) => ({
+  url: "http://hl7.org/fhir/StructureDefinition/translation",
+  extension: [
+    { url: "lang", valueCode: lang },
+    { url: "content", valueString: content },
+  ],
+});
+
+const saved: Questionnaire = {
+  resourceType: "Questionnaire",
+  status: "draft",
+  language: "en",
+  title: "Check-in",
+  _title: { extension: [translation("de", "Befragung")] },
+  item: [
+    {
+      linkId: "drink",
+      type: "choice",
+      text: "What did you drink?",
+      answerOption: [
+        {
+          valueCoding: {
+            system: "https://example.org",
+            code: "tea",
+            display: "Tea",
+          },
+        },
+      ],
+    },
+    { linkId: "note", type: "string", text: "Anything else?" },
+  ],
+};
+
+const savedText = `${JSON.stringify(saved, null, 2)}\n`;
+
+const mount = (props: Partial<AnvilEditorProps> = {}, text = savedText) => {
+  const store = createEditorStore(text);
+  render(<AnvilEditor store={store} {...props} />);
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: props.uiLocale === "de" ? "Übersetzungen" : "Translations",
+    }),
+  );
+  return store;
+};
+
+describe("translation view", () => {
+  it("edits a translation next to its source and keeps the edit undoable", () => {
+    const store = mount();
+    fireEvent.change(screen.getByLabelText("Translation language"), {
+      target: { value: "de" },
+    });
+    expect(store.getState().language).toBe("de");
+    const rows = screen.getByRole("list", { name: "Texts in en and de" });
+    expect(within(rows).getByText("What did you drink?")).toHaveProperty(
+      "lang",
+      "en",
+    );
+    const field = within(rows).getByRole("textbox", {
+      name: "drink Text in de",
+    });
+    expect(
+      within(rows).getByRole("textbox", {
+        name: "drink Answer option tea in de",
+      }),
+    ).toBeTruthy();
+    expect(field).toHaveProperty("value", "");
+    expect(field.getAttribute("lang")).toBe("de");
+    expect(described(field)).toBe("What did you drink? | No de text");
+
+    fireEvent.change(field, { target: { value: "Was haben Sie getrunken?" } });
+    expect(store.text()).toContain('"valueString": "Was haben Sie getrunken?"');
+    expect(screen.getByText("2 of 4 translated")).toBeTruthy();
+    store.undo();
+    expect(store.text()).toBe(savedText);
+  });
+
+  it("keeps rows that lacked a translation while the filter is on", () => {
+    mount();
+    fireEvent.change(screen.getByLabelText("Translation language"), {
+      target: { value: "de" },
+    });
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: "Only texts without a de translation",
+      }),
+    );
+    const rows = screen.getByRole("list", { name: "Texts in en and de" });
+    expect(within(rows).queryByText("Check-in")).toBeNull();
+    const note = within(rows).getByRole("textbox", { name: "note Text in de" });
+    fireEvent.change(note, { target: { value: "Sonst noch etwas?" } });
+    expect(
+      within(rows).getByRole("textbox", { name: "note Text in de" }),
+    ).toBeTruthy();
+  });
+
+  it("adds a language with a valid, new tag and removes it after confirmation", async () => {
+    const store = mount({
+      validateLanguage: (tag) => (tag === "fr" ? "Not offered" : undefined),
+    });
+    const input = screen.getByLabelText("Add a language");
+    const add = screen.getByRole("button", { name: "Add" });
+    fireEvent.change(input, { target: { value: "DE" } });
+    expect(screen.getByText("Write it as de.")).toBeTruthy();
+    fireEvent.change(input, { target: { value: "de" } });
+    expect(
+      screen.getByText("The questionnaire already has this language."),
+    ).toBeTruthy();
+    fireEvent.change(input, { target: { value: "fr" } });
+    expect(screen.getByText("Not offered")).toBeTruthy();
+    expect(add).toHaveProperty("disabled", true);
+    fireEvent.change(input, { target: { value: "ar" } });
+    fireEvent.click(add);
+    expect(store.getState().language).toBe("ar");
+    const field = screen.getByRole("textbox", { name: "drink Text in ar" });
+    expect(field.getAttribute("dir")).toBe("rtl");
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove de" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Remove de" })).toBeNull();
+    });
+    expect(store.text()).not.toContain("Befragung");
+    store.undo();
+    expect(store.text()).toBe(savedText);
+  });
+
+  it("sets the source language of a questionnaire without one", () => {
+    const store = mount(
+      {},
+      '{"resourceType": "Questionnaire", "status": "draft"}',
+    );
+    fireEvent.change(screen.getByLabelText("Source language"), {
+      target: { value: "en" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Set" }));
+    expect(store.questionnaire().language).toBe("en");
+  });
+
+  it("marks texts that changed since the saved version and lists the changes", () => {
+    const store = mount({
+      baseline: savedText,
+      renderLanguageStatus: (language) => <span>Approved {language}</span>,
+    });
+    expect(screen.getByText("Approved de")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Translation language"), {
+      target: { value: "de" },
+    });
+    const field = screen.getByRole("textbox", { name: "Title in de" });
+    fireEvent.change(field, { target: { value: "Neu" } });
+    expect(described(field)).toBe("Check-in | Changed since the saved version");
+    store.updateItem(store.getState().document.items[1]?.uid ?? "", (item) => {
+      item.required = true;
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Changes" }));
+    const wording = screen.getByRole("region", { name: "Wording" });
+    expect(wording.textContent).toContain("Changed the de text of Title.");
+    expect(
+      screen.getByRole("region", { name: "Structure and conditions" })
+        .textContent,
+    ).toContain("Changed required of note.");
+  });
+
+  it("speaks German when the interface is German", () => {
+    mount({ uiLocale: "de" });
+    expect(screen.getByLabelText("Sprache hinzufügen")).toBeTruthy();
+    expect(screen.getByText("1 von 4 übersetzt")).toBeTruthy();
+  });
+
+  it("keeps the table while the last translation is cleared and after an undo with the filter on", () => {
+    const store = mount();
+    fireEvent.change(screen.getByLabelText("Translation language"), {
+      target: { value: "de" },
+    });
+    const title = screen.getByRole("textbox", { name: "Title in de" });
+    fireEvent.change(title, { target: { value: "" } });
+    expect(screen.getByRole("textbox", { name: "Title in de" })).toBe(title);
+    store.undo();
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: "Only texts without a de translation",
+      }),
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "note Text in de" }), {
+      target: { value: "Sonst?" },
+    });
+    act(() => {
+      store.undo();
+    });
+    const note = screen.getByRole("textbox", { name: "note Text in de" });
+    fireEvent.change(note, { target: { value: "S" } });
+    expect(screen.getByRole("textbox", { name: "note Text in de" })).toBe(note);
+  });
+
+  it("adds a language with Enter and shows an item from its row", () => {
+    const store = mount();
+    const input = screen.getByLabelText("Add a language");
+    fireEvent.change(input, { target: { value: "x-" } });
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(input, { target: { value: "fr" } });
+    fireEvent.submit(input);
+    expect(store.getState().language).toBe("fr");
+    fireEvent.click(
+      at(screen.getAllByRole("button", { name: "Show item drink" }), 0),
+    );
+    expect(store.getState().selection).toBe(
+      store.getState().document.items[0]?.uid,
+    );
+    expect(
+      screen
+        .getByRole("button", { name: "Items" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+  });
+});

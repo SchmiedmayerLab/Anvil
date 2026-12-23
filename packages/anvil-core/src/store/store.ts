@@ -20,6 +20,7 @@ import {
   itemToFhir,
   toQuestionnaire,
 } from "../document/model";
+import { removeTranslations, sameLanguage } from "../document/translations";
 import { type ItemLocation, findItem, itemAtPath } from "../document/tree";
 import { type Questionnaire } from "../fhir/types";
 import {
@@ -123,6 +124,11 @@ export interface EditorStore {
   selectPath: (itemPath: readonly number[]) => boolean;
   setLanguage: (language: string | null) => void;
   addLanguage: (language: string) => void;
+  /**
+   * Removes every translation into `language` as one undoable step, and the
+   * language from the added ones. The edited language returns to the source.
+   */
+  removeLanguage: (language: string) => void;
   /** Replaces the document. JSON text also supplies the original source for text export. */
   load: (input: EditorInput, options?: LoadOptions) => void;
   undo: (steps?: number) => void;
@@ -168,9 +174,6 @@ interface Entry {
   session: number;
   label?: string;
 }
-
-const sameLanguage = (left: string, right: string) =>
-  left.toLowerCase() === right.toLowerCase();
 
 /**
  * Creates the store that holds one questionnaire while it is edited: the
@@ -420,6 +423,26 @@ export const createEditorStore = (initial: EditorInput): EditorStore => {
       if (state.addedLanguages.some((tag) => sameLanguage(tag, language)))
         return;
       state = { ...state, addedLanguages: [...state.addedLanguages, language] };
+      emit();
+    },
+    removeLanguage: (language) => {
+      store.update(
+        (document) => {
+          removeTranslations(document, language);
+        },
+        { label: `Removed the ${language} translation` },
+      );
+      // The language state changes only after the document did.
+      state = {
+        ...state,
+        addedLanguages: state.addedLanguages.filter(
+          (tag) => !sameLanguage(tag, language),
+        ),
+        language:
+          state.language !== null && sameLanguage(state.language, language) ?
+            null
+          : state.language,
+      };
       emit();
     },
     load: (input, options = {}) => {

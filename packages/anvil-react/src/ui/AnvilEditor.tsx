@@ -12,6 +12,8 @@ import {
   type EditorDocument,
   type EditorStore,
   focusOfChange,
+  fromQuestionnaire,
+  isObject,
   type HistoryStep,
   type Questionnaire,
 } from "@schmiedmayerlab/anvil-core";
@@ -30,7 +32,17 @@ import {
   toast,
 } from "@schmiedmayerlab/grove-design-system/components/Toaster";
 import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
-import { Braces, PanelRight, Play, Redo2, Undo2, Workflow } from "lucide-react";
+import {
+  Braces,
+  GitCompare,
+  Languages,
+  ListTree,
+  PanelRight,
+  Play,
+  Redo2,
+  Undo2,
+  Workflow,
+} from "lucide-react";
 import {
   use,
   useCallback,
@@ -69,6 +81,20 @@ import { UiLocaleContext, uiText, useUi } from "./locale";
 import { Outline } from "./Outline";
 import { EditorRootContext, PortalContext, usePortal } from "./portal";
 import { SidePanel } from "./SidePanel";
+import { Changes, Translations } from "./Translations";
+
+/** The saved version as a document, or `undefined` when the text is not a Questionnaire. */
+const readBaseline = (text: string | undefined): EditorDocument | undefined => {
+  if (text === undefined) return undefined;
+  try {
+    const value: unknown = JSON.parse(text);
+    return isObject(value) && value.resourceType === "Questionnaire" ?
+        fromQuestionnaire(value as Questionnaire)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 /** The plugins every editor starts from: the FHIR elements and the common FHIR and SDC extensions. */
 export const defaultPlugins: readonly Plugin[] = [
@@ -99,8 +125,23 @@ export interface AnvilEditorProps {
   toolbar?: { start?: ReactNode; end?: ReactNode };
   /** Interface language for Preview and Flow. Independent of the questionnaire language. */
   uiLocale?: string;
+  /**
+   * The saved version as JSON text. The Changes tab lists what differs from
+   * it, and the translation view marks the texts whose wording changed.
+   */
+  baseline?: string;
+  /** Host content next to each language in the translation view, such as its approval. */
+  renderLanguageStatus?: (language: string) => ReactNode;
+  /** Why the host does not accept a new language tag, or `undefined` when it does. */
+  validateLanguage?: (tag: string) => string | undefined;
+  /** The main view; omit it to let the editor keep its own. */
+  view?: EditorView;
+  onViewChange?: (view: EditorView) => void;
   className?: string;
 }
+
+/** The items with the outline and the inspector, or the translation view. */
+export type EditorView = "items" | "translations";
 
 const isTextEntry = (el: Element | null): boolean => {
   if (!el) return false;
@@ -146,6 +187,11 @@ export const AnvilEditor = ({
   renderPreviewResult,
   toolbar,
   uiLocale = "en",
+  baseline,
+  renderLanguageStatus,
+  validateLanguage,
+  view,
+  onViewChange,
   className,
 }: AnvilEditorProps) => {
   const registry = useMemo(() => createRegistry(plugins), [plugins]);
@@ -267,6 +313,11 @@ export const AnvilEditor = ({
                 showJsonPanel={showJsonPanel}
                 sidePanels={sidePanels}
                 renderPreviewResult={renderPreviewResult}
+                baseline={baseline}
+                renderLanguageStatus={renderLanguageStatus}
+                validateLanguage={validateLanguage}
+                view={view}
+                onViewChange={onViewChange}
                 className={className}
               />
             </FlashContext>
@@ -293,13 +344,51 @@ const EditorLayout = ({
   showJsonPanel,
   sidePanels,
   renderPreviewResult,
+  baseline,
+  renderLanguageStatus,
+  validateLanguage,
+  view,
+  onViewChange,
   className,
-}: Pick<AnvilEditorProps, "toolbar" | "className" | "renderPreviewResult"> & {
+}: Pick<
+  AnvilEditorProps,
+  | "toolbar"
+  | "className"
+  | "renderPreviewResult"
+  | "baseline"
+  | "renderLanguageStatus"
+  | "validateLanguage"
+  | "view"
+  | "onViewChange"
+> & {
   rootRef: RefObject<HTMLDivElement | null>;
   showJsonPanel: boolean;
   sidePanels: readonly SidePanelDefinition[];
 }) => {
   const { store } = useEditor();
+  const [ownView, setOwnView] = useState<EditorView>("items");
+  const shownView = view ?? ownView;
+  const changeView = (next: EditorView) => {
+    setOwnView(next);
+    onViewChange?.(next);
+  };
+  const { t } = useUi();
+  const saved = useMemo(() => readBaseline(baseline), [baseline]);
+  const panels = useMemo(
+    () =>
+      saved ?
+        [
+          {
+            id: "changes",
+            label: t("changes"),
+            icon: GitCompare,
+            render: () => <Changes baseline={saved} />,
+          },
+          ...sidePanels,
+        ]
+      : sidePanels,
+    [saved, sidePanels, t],
+  );
   // Closed at first: the preview, JSON, flow and issues open on demand.
   const [side, setSide] = useState<SideState>({ open: false, tab: "preview" });
   if (!showJsonPanel && side.tab === "json")
@@ -339,22 +428,55 @@ const EditorLayout = ({
         end={toolbar?.end}
         side={side}
         showJsonPanel={showJsonPanel}
-        sidePanels={sidePanels}
+        sidePanels={panels}
+        view={shownView}
+        onView={changeView}
         onToggleSide={toggleSide}
       />
-      <div className={cn("anvil-main", !side.open && "anvil-side-closed")}>
-        <PaneBoundary name="The outline">
-          <Outline />
-        </PaneBoundary>
-        <PaneBoundary name="The inspector">
-          <Inspector />
-        </PaneBoundary>
+      <div
+        className={cn(
+          "anvil-main",
+          !side.open && "anvil-side-closed",
+          shownView === "translations" && "anvil-main-translations",
+        )}
+      >
+        {shownView === "translations" ?
+          <PaneBoundary name="The translations">
+            <Translations
+              onShowItem={(uid) => {
+                store.select(uid);
+                changeView("items");
+                // The outline renders on the next frame, and expands the item's ancestors on the one after.
+                requestAnimationFrame(() =>
+                  requestAnimationFrame(() =>
+                    rootRef.current
+                      ?.querySelector<HTMLElement>(
+                        '[role="treeitem"][aria-selected="true"]',
+                      )
+                      ?.focus(),
+                  ),
+                );
+              }}
+              baseline={saved}
+              renderLanguageStatus={renderLanguageStatus}
+              validateLanguage={validateLanguage}
+            />
+          </PaneBoundary>
+        : <>
+            <PaneBoundary name="The outline">
+              <Outline />
+            </PaneBoundary>
+            <PaneBoundary name="The inspector">
+              <Inspector />
+            </PaneBoundary>
+          </>
+        }
         {side.open && (
           <PaneBoundary name="This panel">
             <SidePanel
               tab={side.tab}
               showJsonPanel={showJsonPanel}
-              panels={sidePanels}
+              panels={panels}
               renderPreviewResult={renderPreviewResult}
               onTab={(tab) => setSide({ open: true, tab })}
               onClose={() => setSide((s) => ({ ...s, open: false }))}
@@ -372,6 +494,8 @@ const Toolbar = ({
   side,
   showJsonPanel,
   sidePanels,
+  view,
+  onView,
   onToggleSide,
 }: {
   start: ReactNode;
@@ -379,6 +503,8 @@ const Toolbar = ({
   side: SideState;
   showJsonPanel: boolean;
   sidePanels: readonly SidePanelDefinition[];
+  view: EditorView;
+  onView: (view: EditorView) => void;
   onToggleSide: (tab: string) => void;
 }) => {
   const canUndo = useEditorState((s) => s.canUndo);
@@ -396,6 +522,20 @@ const Toolbar = ({
         <span className="anvil-doc-title" title={title}>
           {title === undefined || title === "" ? "Untitled" : title}
         </span>
+      </div>
+      <div className="anvil-toolbar-group" role="group" aria-label={t("view")}>
+        {(["items", "translations"] as const).map((option) => (
+          <Button
+            key={option}
+            size="sm"
+            variant={view === option ? "default" : "ghost"}
+            icon={option === "items" ? ListTree : Languages}
+            aria-pressed={view === option}
+            onClick={() => onView(option)}
+          >
+            {t(option)}
+          </Button>
+        ))}
       </div>
       <div className="anvil-toolbar-group">
         <HistoryButton kind="undo" enabled={canUndo} />

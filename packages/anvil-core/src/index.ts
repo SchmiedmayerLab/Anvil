@@ -23,6 +23,8 @@ export * from "./document/codes";
 export * from "./document/valueSets";
 export * from "./document/diff";
 export * from "./document/flow";
+export * from "./document/translations";
+export * from "./document/compare";
 
 // Validation
 export * from "./validation";
