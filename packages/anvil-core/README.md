@@ -113,17 +113,18 @@ Use `previewOccurrences` to evaluate conditions that require instance-specific a
 Preview evaluates enablement as Grove does, in dependency order.
 A missing `enableBehavior` means `all`.
 A condition reads a source that is not enabled as absent, so a disabled source contributes no answers.
-Grove leaves the enablement of an item in a dependency cycle unknown, and so does Preview, and a condition on such an item reads it as absent.
-A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown in both.
+A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown in both, and a condition on an item that depends on it reads that item as absent.
 A `dateTime` condition without a time compares with the date of the answer.
 A comparator on a condition's Quantity is ignored.
+A Coding matches an answer when its code and system are equal, where an empty system counts as none.
 
 ### Preview Limits
 
 Where Preview cannot tell the state Grove reaches, it reports `notEvaluated`.
-It does not evaluate SDC `enableWhenExpression` gates, malformed conditions, conditions it cannot compare, or answers it cannot read, although Grove may decide them.
+It does not evaluate SDC `enableWhenExpression` gates, dependency cycles, malformed conditions, conditions it cannot compare, or answers it cannot read, although Grove may decide them.
 A condition on such an item stays unevaluated unless its outcome is the same with and without answers.
 A `dateTime` answer without a time against a condition with a time stays unevaluated, because Grove reads it in the participant's time zone.
+A Reference condition stays unevaluated, because Grove does not convert it, and so does a time option against a date condition and a Coding condition whose system names a kind of option, such as `string`, which Grove matches against option tokens such as `string|Yes`.
 
 ### Operators
 
