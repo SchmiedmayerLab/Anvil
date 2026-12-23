@@ -520,11 +520,35 @@ describe("questionnaire rules", () => {
           enableBehavior: "all",
           enableWhen: [answered, notA],
         }),
+        {
+          linkId: "group",
+          type: "group",
+          enableWhen: [answered],
+          item: [question("nested", "string", { enableWhen: [notA] })],
+        },
+        question("unanswered", "string", {
+          enableBehavior: "any",
+          enableWhen: [{ ...answered, answerBoolean: false }, notA],
+        }),
+        question("self", "string", {
+          enableWhen: [{ ...notA, question: "self" }],
+        }),
+        question("cycleA", "string", {
+          enableWhen: [{ ...notA, question: "cycleB" }],
+        }),
+        question("cycleB", "string", {
+          enableWhen: [{ ...notA, question: "cycleA" }],
+        }),
       ),
     );
     expect(paths(issues, "anvil.enableWhen.not-equal-unanswered")).toEqual([
       "Questionnaire.item[1].enableWhen[0].operator",
       "Questionnaire.item[2].enableWhen[1].operator",
+    ]);
+    expect(paths(issues, "anvil.enableWhen.dependency-cycle")).toEqual([
+      "Questionnaire.item[6]",
+      "Questionnaire.item[7]",
+      "Questionnaire.item[8]",
     ]);
     expect(
       issuesWith(issues, "anvil.enableWhen.not-equal-unanswered").map(
