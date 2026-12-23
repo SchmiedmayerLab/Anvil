@@ -18,3 +18,11 @@ export const query = (container: ParentNode, selector: string): Element =>
 
 /** Accepts any arguments and does nothing, for callbacks a test needs to silence. */
 export const doNothing = (): undefined => undefined;
+
+/** The editor's notices: the Grove toaster's list, which exists while a notice shows. */
+export const noticeList = (): HTMLElement =>
+  query(document.body, "[data-sonner-toaster]") as HTMLElement;
+
+/** The text of the notices that show, or "" when none does. */
+export const noticeText = (): string =>
+  document.body.querySelector("[data-sonner-toaster]")?.textContent ?? "";

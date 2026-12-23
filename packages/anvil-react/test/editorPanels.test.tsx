@@ -35,7 +35,7 @@ import {
 import { defined } from "../src/assert";
 import { ErrorBoundary } from "../src/ui/ErrorBoundary";
 import { fieldMatchesFlash, type Flash } from "../src/ui/flash";
-import { at, doNothing, query } from "./helpers";
+import { at, doNothing, noticeText, query } from "./helpers";
 
 afterEach(() => {
   // The clipboard mock is an own property that restoreAllMocks does not undo.
@@ -78,7 +78,7 @@ const setup = (
     act(() => store.select(index === null ? null : uid(index)));
   const inspector = () =>
     within(utils.getByRole("main", { name: "Properties" }));
-  const notices = () => query(document.body, ".anvil-notices").textContent;
+  const notices = noticeText;
   const doc = () => toQuestionnaire(store.getState().document);
   return { ...utils, store, uid, select, inspector, notices, doc };
 };
@@ -314,7 +314,7 @@ describe("JSON panel", () => {
     return { ...utils, editor, type, panel };
   };
 
-  it("applies edited JSON and reports what cannot be applied", () => {
+  it("applies edited JSON and reports what cannot be applied", async () => {
     const { type, panel, editor, doc, notices } = openJson();
     const original = editor().value;
     type(original);
@@ -369,7 +369,7 @@ describe("JSON panel", () => {
     type(JSON.stringify({ ...q, title: "Edited" }));
     fireEvent.click(panel().getByRole("button", { name: "Apply" }));
     expect(doc().title).toBe("Edited");
-    expect(notices()).toContain("Applied JSON changes");
+    await expect.poll(notices).toContain("Applied JSON changes");
     expect(panel().queryByRole("button", { name: "Apply" })).toBeNull();
   });
 
@@ -380,13 +380,13 @@ describe("JSON panel", () => {
       fireEvent.click(panel().getByRole("button", { name: "Copy" }));
       return Promise.resolve();
     });
-    expect(notices()).toContain("Copied JSON");
+    await expect.poll(notices).toContain("Copied JSON");
     mockClipboard(false);
     await act(() => {
       fireEvent.click(panel().getByRole("button", { name: "Copy" }));
       return Promise.resolve();
     });
-    expect(notices()).toContain("Could not copy to the clipboard");
+    await expect.poll(notices).toContain("Could not copy to the clipboard");
   });
 });
 

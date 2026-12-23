@@ -244,6 +244,7 @@ Plugins can supply labels and highlight targets.
 - ``data-flash-path={flashPath(uid, `answerOption[${i}]`)}`` on a list row lets an undo highlight just that row.
 
 `useEditor()` also gives fields `notify(kind, message)` for notices and `confirm({ title, message })` for a confirmation dialog.
+Notices show in the editor's own Grove toaster, so a host's toaster neither repeats nor hides them.
 
 The standalone app adds its own plugins in [`packages/anvil/src/plugins`](../anvil/src/plugins/index.ts).
 

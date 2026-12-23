@@ -74,7 +74,7 @@ const setup = (questionnaire: Questionnaire = q) => {
   );
   const button = (name: string) => utils.getByRole("button", { name });
   const notices = () =>
-    document.querySelector(".anvil-notices")?.textContent ?? "";
+    document.querySelector("[data-sonner-toaster]")?.textContent ?? "";
   const doc = () => toQuestionnaire(store.getState().document);
   return { ...utils, store, button, notices, doc };
 };
@@ -200,11 +200,11 @@ describe("new, download and copy", () => {
     expect(JSON.parse(writeText.mock.calls[0]?.[0] ?? "")).toMatchObject({
       title: "Check-in",
     });
-    expect(notices()).toContain("Copied the questionnaire JSON");
+    await expect.poll(notices).toContain("Copied the questionnaire JSON");
     mockClipboard(false);
     fireEvent.click(button("Copy JSON"));
     await settle();
-    expect(notices()).toContain("Could not copy to the clipboard");
+    await expect.poll(notices).toContain("Could not copy to the clipboard");
   });
 });
 
@@ -257,7 +257,7 @@ describe("importing", () => {
     const utils = setup();
     const dialog = await paste(utils, "{ not json");
     expect(dialog.querySelector(".anvil-sev-error")?.textContent).toMatch(/\S/);
-    expect(utils.notices()).toContain("Could not import pasted JSON");
+    await expect.poll(utils.notices).toContain("Could not import pasted JSON");
     expect(utils.doc().title).toBe("Check-in");
     // Typing again clears the error; Cancel closes the dialog.
     fireEvent.change(within(dialog).getByLabelText("Questionnaire JSON"), {
@@ -270,7 +270,7 @@ describe("importing", () => {
     await paste(utils, JSON.stringify({ ...q, title: "Pasted", item: [] }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(utils.doc().title).toBe("Pasted");
-    expect(utils.notices()).toContain("Imported pasted JSON");
+    await expect.poll(utils.notices).toContain("Imported pasted JSON");
     expect(utils.store.getHistory().undo[0]?.label).toBe(
       "Imported pasted JSON",
     );
@@ -285,9 +285,9 @@ describe("importing", () => {
     expect(dialog.querySelector(".anvil-sev-error")?.textContent).toBe(
       "Refused for the test",
     );
-    expect(utils.notices()).toContain(
-      "Could not import pasted JSON: Refused for the test",
-    );
+    await expect
+      .poll(utils.notices)
+      .toContain("Could not import pasted JSON: Refused for the test");
     expect(utils.doc().title).toBe("Check-in");
   });
 
@@ -353,14 +353,20 @@ describe("importing", () => {
     expect(utils.doc().title).toBe("Check-in");
 
     await choose("Titled");
-    expect(utils.notices()).toContain("Imported Titled from the Bundle");
+    await expect
+      .poll(utils.notices)
+      .toContain("Imported Titled from the Bundle");
     await choose("named");
-    expect(utils.notices()).toContain("Imported named from the Bundle");
+    await expect
+      .poll(utils.notices)
+      .toContain("Imported named from the Bundle");
     await choose("Questionnaire 3");
     expect(utils.doc().id).toBe("ided");
-    expect(utils.notices()).toContain("Imported ided from the Bundle");
+    await expect.poll(utils.notices).toContain("Imported ided from the Bundle");
     await choose("Questionnaire 4");
-    expect(utils.notices()).toContain("Imported questionnaire from the Bundle");
+    await expect
+      .poll(utils.notices)
+      .toContain("Imported questionnaire from the Bundle");
     expect(utils.store.getHistory().undo[0]?.label).toBe(
       "Imported a questionnaire from a Bundle",
     );
@@ -381,9 +387,9 @@ describe("importing", () => {
       },
     });
     await settle();
-    expect(notices()).toMatch(
-      /Could not import file\.json.*expected "Questionnaire"/,
-    );
+    await expect
+      .poll(notices)
+      .toMatch(/Could not import file\.json.*expected "Questionnaire"/);
     expect(doc().title).toBe("Check-in");
     // The picker is cleared so the same file name can be chosen again.
     expect(input.value).toBe("");
@@ -397,7 +403,7 @@ describe("importing", () => {
     });
     await settle();
     expect(doc().title).toBe("Fixed");
-    expect(notices()).toContain("Imported file.json");
+    await expect.poll(notices).toContain("Imported file.json");
     fireEvent.change(input, { target: { files: [] } });
     await settle();
     expect(doc().title).toBe("Fixed");

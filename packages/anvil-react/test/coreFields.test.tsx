@@ -33,7 +33,7 @@ import {
 } from "../src";
 import { defined } from "../src/assert";
 import { FOCUS_TEXT_EVENT } from "../src/plugins/core/generalFields";
-import { at, doNothing, query } from "./helpers";
+import { at, doNothing, noticeText, query } from "./helpers";
 
 afterEach(cleanup);
 
@@ -78,11 +78,7 @@ const setup = (
       inspector().querySelector<HTMLElement>(`[data-field="${id}"]`),
       `the field ${id}`,
     );
-  const notices = () =>
-    defined(
-      utils.container.ownerDocument.querySelector(".anvil-notices"),
-      "the notices",
-    ).textContent;
+  const notices = noticeText;
   return {
     ...utils,
     store,
@@ -520,7 +516,7 @@ describe("questionnaire metadata fields", () => {
 });
 
 describe("answer fields", () => {
-  it("converts text options to codes and says what changed", () => {
+  it("converts text options to codes and says what changed", async () => {
     const condition = (question: string, answerString: string) => ({
       question,
       operator: "=" as const,
@@ -570,7 +566,7 @@ describe("answer fields", () => {
       code: "yes",
       display: "Yes",
     });
-    expect(notices()).toContain("Converted 1 option to codes");
+    await expect.poll(notices).toContain("Converted 1 option to codes");
 
     select("two");
     fireEvent.click(
@@ -578,9 +574,11 @@ describe("answer fields", () => {
         name: "Convert to codes",
       }),
     );
-    expect(notices()).toContain(
-      "Converted 2 options to codes, and updated 1 initial value and 2 conditions that used them",
-    );
+    await expect
+      .poll(notices)
+      .toContain(
+        "Converted 2 options to codes, and updated 1 initial value and 2 conditions that used them",
+      );
 
     select("three");
     fireEvent.click(
@@ -588,9 +586,11 @@ describe("answer fields", () => {
         name: "Convert to codes",
       }),
     );
-    expect(notices()).toContain(
-      "Converted 2 options to codes, and updated 2 initial values and 1 condition that used them",
-    );
+    await expect
+      .poll(notices)
+      .toContain(
+        "Converted 2 options to codes, and updated 2 initial values and 1 condition that used them",
+      );
   });
 
   it("edits coded options, their system and their defaults", () => {
@@ -740,7 +740,7 @@ describe("answer fields", () => {
     ]);
   });
 
-  it("moves options into a shared value set", () => {
+  it("moves options into a shared value set", async () => {
     const { select, field, item, exported, notices } = setup({
       resourceType: "Questionnaire",
       status: "draft",
@@ -764,16 +764,20 @@ describe("answer fields", () => {
       }),
     );
     expect(item("texts").answerValueSet).toBe("#texts");
-    expect(notices()).toContain(
-      "Moved 2 options into the value set #texts (text options became codes). Other questions can pick it now.",
-    );
+    await expect
+      .poll(notices)
+      .toContain(
+        "Moved 2 options into the value set #texts (text options became codes). Other questions can pick it now.",
+      );
     select("coded");
     fireEvent.click(
       within(field("core.answerOption")).getByRole("button", {
         name: "Move to shared value set",
       }),
     );
-    expect(notices()).toContain("Moved 1 option into the value set #coded.");
+    await expect
+      .poll(notices)
+      .toContain("Moved 1 option into the value set #coded.");
     expect(exported().contained).toHaveLength(2);
   });
 
@@ -1025,7 +1029,7 @@ describe("value set fields", () => {
     });
   });
 
-  it("renames a value set and the questions that use it", () => {
+  it("renames a value set and the questions that use it", async () => {
     const { field, item, notices } = setup(withValueSets());
     const id = () =>
       within(
@@ -1038,14 +1042,14 @@ describe("value set fields", () => {
 
     change(id(), "");
     fireEvent.blur(id());
-    expect(notices()).toContain("A value set needs an id");
+    await expect.poll(notices).toContain("A value set needs an id");
     expect(id().value).toBe("colors");
 
     change(id(), "empty");
     fireEvent.blur(id());
-    expect(notices()).toContain(
-      "Another contained resource already has the id “empty”.",
-    );
+    await expect
+      .poll(notices)
+      .toContain("Another contained resource already has the id “empty”.");
 
     change(id(), " hues ");
     fireEvent.blur(id());

@@ -17,6 +17,7 @@ import {
   render,
   waitFor,
   within,
+  screen,
 } from "@testing-library/react";
 import { AnvilEditor } from "../src";
 import { defined } from "../src/assert";
@@ -48,9 +49,9 @@ describe("value set ids", () => {
     ],
   };
 
-  it("refuses an empty id or one another resource has, and says why", () => {
+  it("refuses an empty id or one another resource has, and says why", async () => {
     const store = createEditorStore(q);
-    const { getByRole, getByText } = render(<AnvilEditor store={store} />);
+    const { getByRole } = render(<AnvilEditor store={store} />);
     const id = within(
       getByRole("region", { name: "Value set a" }),
     ).getByLabelText<HTMLInputElement>("Value set id");
@@ -59,14 +60,18 @@ describe("value set ids", () => {
     fireEvent.blur(id);
     expect(id.value).toBe("a");
     expect(
-      getByText("A value set needs an id; questions refer to it by its id."),
+      await screen.findByText(
+        "A value set needs an id; questions refer to it by its id.",
+      ),
     ).toBeTruthy();
 
     fireEvent.change(id, { target: { value: "b" } });
     fireEvent.blur(id);
     expect(id.value).toBe("a");
     expect(
-      getByText("Another contained resource already has the id “b”."),
+      await screen.findByText(
+        "Another contained resource already has the id “b”.",
+      ),
     ).toBeTruthy();
     expect(
       defined(toQuestionnaire(store.getState().document).item, "the items").map(

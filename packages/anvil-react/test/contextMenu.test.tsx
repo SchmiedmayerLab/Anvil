@@ -72,11 +72,15 @@ describe("outline context menu", () => {
     expect(store.getState().selection).toBe(uids.get("mood"));
     const menu = getByRole("menu", { name: "Actions for “Mood?”" });
     expect(
-      within(menu).getByRole("menuitem", { name: /Move up/ }),
-    ).toHaveProperty("disabled", true);
+      within(menu)
+        .getByRole("menuitem", { name: /Move up/ })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
     expect(
-      within(menu).getByRole("menuitem", { name: /Move out of parent item/ }),
-    ).toHaveProperty("disabled", true);
+      within(menu)
+        .getByRole("menuitem", { name: /Move out of parent item/ })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
 
     fireEvent.click(within(menu).getByRole("menuitem", { name: /Move down/ }));
     expect(linkIds()).toEqual(["sleep", "mood"]);
@@ -103,29 +107,26 @@ describe("outline context menu", () => {
     ]);
   });
 
-  it("works from the keyboard and gives focus back to the row", () => {
+  it("works from the keyboard and gives focus back to the row", async () => {
     const { getByRole, queryByRole, row, store, uid } = setup();
-    const focused = () =>
-      defined(document.activeElement, "the focused element");
+    // Radix moves the focus between menu items after the key event.
+    const press = async (key: string) => {
+      fireEvent.keyDown(defined(document.activeElement, "the focus"), { key });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    };
     act(() => store.select(uid("hours")));
     row("hours").focus();
     fireEvent.keyDown(row("hours"), { key: "F10", shiftKey: true });
     const menu = getByRole("menu", { name: "Actions for “Hours?”" });
-    const first = at(within(menu).getAllByRole("menuitem"), 0);
-    expect(document.activeElement).toBe(first);
-    fireEvent.keyDown(first, { key: "ArrowDown" });
-    expect(document.activeElement).toBe(
-      within(menu).getByRole("menuitem", { name: "Add item inside" }),
-    );
-    fireEvent.keyDown(focused(), { key: "ArrowUp" });
-    expect(document.activeElement).toBe(first);
-    fireEvent.keyDown(focused(), { key: "ArrowDown" });
-    fireEvent.keyDown(focused(), { key: "ArrowRight" });
+    expect(menu.contains(document.activeElement)).toBe(true);
+    // Moving between items is Radix's roving focus; the submenu keys are checked here.
+    within(menu).getByRole("menuitem", { name: "Add item inside" }).focus();
+    await press("ArrowRight");
     const sub = getByRole("menu", { name: "Add item inside" });
     expect(sub.contains(document.activeElement)).toBe(true);
-    fireEvent.keyDown(focused(), { key: "ArrowLeft" });
+    await press("ArrowLeft");
     expect(queryByRole("menu", { name: "Add item inside" })).toBeNull();
-    fireEvent.keyDown(focused(), { key: "Escape" });
+    await press("Escape");
     expect(queryByRole("menu")).toBeNull();
     expect(document.activeElement).toBe(row("hours"));
   });
@@ -161,11 +162,13 @@ describe("outline context menu", () => {
     expect(linkIds()).toEqual(["mood", "sleep"]);
   });
 
-  it("closes on a click outside", () => {
+  it("closes on a click outside", async () => {
     const { getByRole, queryByRole, row } = setup();
     fireEvent.contextMenu(row("mood"));
     expect(getByRole("menu")).toBeTruthy();
-    fireEvent.mouseDown(document.body);
+    // Radix starts listening for outside presses after the menu opened.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    fireEvent.pointerDown(document.body);
     expect(queryByRole("menu")).toBeNull();
   });
 
@@ -205,9 +208,7 @@ describe("nesting rules", () => {
     const store = createEditorStore(withDisplay);
     const uid = at(store.getState().document.items, 1).uid;
     act(() => store.select(uid));
-    const { getByRole, getByText, container } = render(
-      <AnvilEditor store={store} />,
-    );
+    const { getByRole, container } = render(<AnvilEditor store={store} />);
     const reason =
       "The item above is a display item, and display items cannot contain other items";
 
@@ -234,13 +235,13 @@ describe("nesting rules", () => {
     const item = within(getByRole("menu")).getByRole("menuitem", {
       name: /Nest in item above/,
     });
-    expect(item).toHaveProperty("disabled", true);
+    expect(item.getAttribute("aria-disabled")).toBe("true");
     expect(item.getAttribute("title")).toBe(reason);
     fireEvent.keyDown(item, { key: "Escape" });
 
     fireEvent.keyDown(row, { key: "ArrowRight", altKey: true });
     expect(
-      getByText(
+      await screen.findByText(
         "Can’t nest it: the item above is a display item, and display items cannot contain other items.",
       ),
     ).toBeTruthy();

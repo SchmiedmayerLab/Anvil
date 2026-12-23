@@ -24,6 +24,9 @@ import {
 import { Button as GroveButton } from "@schmiedmayerlab/grove-design-system/components/Button";
 import { Checkbox as GroveCheckbox } from "@schmiedmayerlab/grove-design-system/components/Checkbox";
 import { Input } from "@schmiedmayerlab/grove-design-system/components/Input";
+import { Label } from "@schmiedmayerlab/grove-design-system/components/Label";
+import { NativeSelect } from "@schmiedmayerlab/grove-design-system/components/NativeSelect";
+import { SideLabel } from "@schmiedmayerlab/grove-design-system/components/SideLabel";
 import { Textarea } from "@schmiedmayerlab/grove-design-system/components/Textarea";
 import { Tooltip } from "@schmiedmayerlab/grove-design-system/components/Tooltip";
 import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
@@ -42,9 +45,6 @@ const textFieldClassName =
   "min-w-0 px-2.5 py-1 aria-invalid:border-destructive";
 const inputClassName = cn(textFieldClassName, "h-8");
 const textareaClassName = cn(textFieldClassName, "min-h-9 resize-y");
-/** The design system has no native select, so selects take the Grove input style. */
-const selectClassName =
-  "focus-ring border-input bg-surface-primary h-8 w-full min-w-0 rounded-md border px-2 text-sm disabled:cursor-not-allowed disabled:opacity-50";
 
 const SEVERITY_ICON = {
   error: CircleAlert,
@@ -98,9 +98,12 @@ export const Field = ({
   className,
 }: FieldProps) => (
   <div className={cn("anvil-field", className)}>
-    <label className="anvil-field-label" htmlFor={htmlFor}>
+    <Label
+      className="text-muted-foreground text-xs leading-snug font-semibold"
+      htmlFor={htmlFor}
+    >
       {label}
-    </label>
+    </Label>
     {children}
     {hint ?
       <div className="anvil-field-hint">{hint}</div>
@@ -344,9 +347,9 @@ export const Select = <T extends string>({
       </option>
     ));
   return (
-    <select
+    <NativeSelect
       id={id}
-      className={cn(selectClassName, className)}
+      className={cn("h-8 px-2", className)}
       value={value ?? ""}
       disabled={disabled}
       aria-label={rest["aria-label"]}
@@ -367,7 +370,7 @@ export const Select = <T extends string>({
           </optgroup>
         : renderOptions(list),
       )}
-    </select>
+    </NativeSelect>
   );
 };
 
@@ -387,26 +390,24 @@ export const Checkbox = ({
   hint,
   disabled,
 }: CheckboxProps) => {
-  const id = useId();
   return (
-    <div className="flex items-start gap-2">
+    <SideLabel
+      center={false}
+      label={
+        <span className="flex flex-col gap-1 leading-snug">
+          {label}
+          {hint ?
+            <span className="anvil-field-hint">{hint}</span>
+          : null}
+        </span>
+      }
+    >
       <GroveCheckbox
-        id={id}
-        className="mt-0.5"
         checked={checked === true}
         disabled={disabled}
         onCheckedChange={(value) => onChange(value === true ? true : undefined)}
       />
-      <label
-        htmlFor={id}
-        className="flex cursor-pointer flex-col peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-      >
-        {label}
-        {hint ?
-          <span className="anvil-field-hint">{hint}</span>
-        : null}
-      </label>
-    </div>
+    </SideLabel>
   );
 };
 

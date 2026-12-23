@@ -15,6 +15,7 @@ import {
   type HistoryStep,
   type Questionnaire,
 } from "@schmiedmayerlab/anvil-core";
+import { Badge } from "@schmiedmayerlab/grove-design-system/components/Badge";
 import { Button as GroveButton } from "@schmiedmayerlab/grove-design-system/components/Button";
 import {
   Dialog as GroveDialog,
@@ -24,19 +25,16 @@ import {
   DialogPortal,
   DialogTitle,
 } from "@schmiedmayerlab/grove-design-system/components/Dialog";
-import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import {
-  Braces,
-  PanelRight,
-  Play,
-  Redo2,
-  Undo2,
-  Workflow,
-  X,
-} from "lucide-react";
+  Toaster,
+  toast,
+} from "@schmiedmayerlab/grove-design-system/components/Toaster";
+import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
+import { Braces, PanelRight, Play, Redo2, Undo2, Workflow } from "lucide-react";
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -59,10 +57,10 @@ import {
   useEditorState,
   useValidation,
   type ConfirmOptions,
-  type Notice,
+  type NoticeKind,
   type NoticeOptions,
 } from "../store/context";
-import { Button, IconButton } from "./controls";
+import { Button } from "./controls";
 import { PaneBoundary } from "./ErrorBoundary";
 import { FlashContext, type Flash } from "./flash";
 import { Inspector } from "./Inspector";
@@ -127,7 +125,7 @@ const isTextEntry = (el: Element | null): boolean => {
 const NO_PANELS: readonly SidePanelDefinition[] = [];
 
 /** How long a notice stays: errors longest, notices with an action long enough to use it. */
-const noticeDuration = (kind: Notice["kind"], options: NoticeOptions) => {
+const noticeDuration = (kind: NoticeKind, options: NoticeOptions) => {
   if (kind === "error") return 8000;
   return options.action ? 5000 : 3500;
 };
@@ -146,21 +144,25 @@ export const AnvilEditor = ({
   className,
 }: AnvilEditorProps) => {
   const registry = useMemo(() => createRegistry(plugins), [plugins]);
-  const [notices, setNotices] = useState<Notice[]>([]);
-  const nextNoticeRef = useRef(1);
+  // The editor's own toaster, so a host's Grove toaster neither repeats nor swallows its notices.
+  const toasterId = useId();
+  // The notice shown for each key; a new notice with that key replaces it.
+  const keyedRef = useRef(new Map<string, string | number>());
   const notify = useCallback(
-    (kind: Notice["kind"], message: string, options: NoticeOptions = {}) => {
-      const id = nextNoticeRef.current++;
-      setNotices((n) => [
-        ...n.filter((x) => !options.key || x.key !== options.key).slice(-3),
-        { ...options, id, kind, message },
-      ]);
-      setTimeout(
-        () => setNotices((n) => n.filter((x) => x.id !== id)),
-        noticeDuration(kind, options),
-      );
+    (kind: NoticeKind, message: string, options: NoticeOptions = {}) => {
+      const { action, key } = options;
+      const previous =
+        key === undefined ? undefined : keyedRef.current.get(key);
+      if (previous !== undefined) toast.dismiss(previous);
+      const show = kind === "info" ? toast : toast[kind];
+      const id = show(message, {
+        toasterId,
+        duration: noticeDuration(kind, options),
+        action: action && { label: action.label, onClick: action.run },
+      });
+      if (key !== undefined) keyedRef.current.set(key, id);
     },
-    [],
+    [toasterId],
   );
   // One confirmation at a time; a new one answers an open one with "no".
   const [confirmation, setConfirmation] = useState<ConfirmOptions | null>(null);
@@ -253,34 +255,7 @@ export const AnvilEditor = ({
             className={className}
           />
         </FlashContext>
-        <div className="anvil-notices" role="status" aria-live="polite">
-          {notices.map((n) => {
-            const { action } = n;
-            const dismiss = () =>
-              setNotices((list) => list.filter((x) => x.id !== n.id));
-            return (
-              <div
-                key={n.id}
-                className={cn("anvil-notice", `anvil-notice-${n.kind}`)}
-              >
-                <span>{n.message}</span>
-                {action && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      action.run();
-                      dismiss();
-                    }}
-                  >
-                    {action.label}
-                  </Button>
-                )}
-                <IconButton icon={X} label="Dismiss" onClick={dismiss} />
-              </div>
-            );
-          })}
-        </div>
+        <Toaster id={toasterId} closeButton />
         {confirmation && (
           <ConfirmDialog options={confirmation} onSettle={settleConfirm} />
         )}
@@ -446,39 +421,44 @@ const Toolbar = ({
             onToggle={onToggleSide}
           />
         ))}
-        <button
-          type="button"
-          className={cn("anvil-status", statusClass(counts))}
-          aria-pressed={side.open && side.tab === "issues"}
-          title={
-            side.open && side.tab === "issues" ?
-              "Hide the issues"
-            : "Show the issues"
-          }
-          onClick={() => onToggleSide("issues")}
+        <Badge
+          asChild
+          variant={statusVariant(counts)}
+          className="ml-1 rounded-full px-3 py-1 text-xs"
         >
-          {counts.error === 0 && counts.warning === 0 ?
-            "Valid"
-          : [
-              counts.error &&
-                `${counts.error} error${counts.error === 1 ? "" : "s"}`,
-              counts.warning &&
-                `${counts.warning} warning${counts.warning === 1 ? "" : "s"}`,
-            ]
-              .filter(Boolean)
-              .join(", ")
-          }
-        </button>
+          <button
+            type="button"
+            aria-pressed={side.open && side.tab === "issues"}
+            title={
+              side.open && side.tab === "issues" ?
+                "Hide the issues"
+              : "Show the issues"
+            }
+            onClick={() => onToggleSide("issues")}
+          >
+            {counts.error === 0 && counts.warning === 0 ?
+              "Valid"
+            : [
+                counts.error &&
+                  `${counts.error} error${counts.error === 1 ? "" : "s"}`,
+                counts.warning &&
+                  `${counts.warning} warning${counts.warning === 1 ? "" : "s"}`,
+              ]
+                .filter(Boolean)
+                .join(", ")
+            }
+          </button>
+        </Badge>
       </div>
     </header>
   );
 };
 
-/** The status button's colour: the most severe kind of issue, or ok. */
-const statusClass = (counts: { error: number; warning: number }) => {
-  if (counts.error > 0) return "anvil-sev-error";
-  if (counts.warning > 0) return "anvil-sev-warning";
-  return "anvil-sev-ok";
+/** The status button's variant: the most severe kind of issue, or success. */
+const statusVariant = (counts: { error: number; warning: number }) => {
+  if (counts.error > 0) return "destructiveLight";
+  if (counts.warning > 0) return "warningLight";
+  return "successLight";
 };
 
 /** Toolbar button that opens the side panel on one tab, or closes it when that tab is showing. */

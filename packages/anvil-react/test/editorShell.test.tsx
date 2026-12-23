@@ -16,6 +16,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  screen,
   within,
 } from "@testing-library/react";
 import { useState } from "react";
@@ -28,7 +29,7 @@ import {
   type AnvilEditorProps,
 } from "../src";
 import { defined } from "../src/assert";
-import { at, query } from "./helpers";
+import { at, noticeList, noticeText, query } from "./helpers";
 
 afterEach(() => {
   cleanup();
@@ -81,7 +82,7 @@ const setup = (
   const store = createEditorStore(questionnaire);
   const utils = render(<AnvilEditor store={store} {...props} />);
   const button = (name: string | RegExp) => utils.getByRole("button", { name });
-  const notices = () => query(document.body, ".anvil-notices").textContent;
+  const notices = noticeText;
   const doc = () => toQuestionnaire(store.getState().document);
   const root = () => query(utils.container, ".anvil-editor") as HTMLElement;
   return { ...utils, store, button, notices, doc, root };
@@ -128,13 +129,16 @@ describe("editor setup", () => {
 
   it("runs without any plugins", () => {
     const { button, root } = setup(q, { plugins: [] });
-    fireEvent.click(
+    fireEvent.pointerDown(
       within(query(root(), ".anvil-outline") as HTMLElement).getByRole(
         "button",
         { name: "Add item" },
       ),
+      { button: 0, ctrlKey: false },
     );
-    expect(document.querySelector(".anvil-menu [role=menuitem]")).toBeNull();
+    const menu = screen.getByRole("menu");
+    expect(within(menu).queryByRole("menuitem")).toBeNull();
+    fireEvent.keyDown(menu, { key: "Escape" });
     expect(button("Valid")).toBeTruthy();
   });
 });
@@ -145,36 +149,41 @@ describe("notices", () => {
     const { store, notices } = setup();
     rename(store, "Changed");
     act(() => store.undo());
+    act(() => {
+      vi.advanceTimersByTime(10);
+    });
     expect(notices()).toContain("Undid: Renamed to Changed");
     act(() => {
       vi.advanceTimersByTime(6000);
     });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
     expect(notices()).toBe("");
   });
 
-  it("offer to redo an undo and to undo a redo", () => {
-    const { store, notices, doc, root } = setup();
+  it("offer to redo an undo and to undo a redo", async () => {
+    const { store, notices, doc } = setup();
     rename(store, "Changed");
     act(() => store.undo());
-    fireEvent.click(
-      within(root().parentElement ?? root()).getByRole("button", {
-        name: "Redo",
-      }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Redo" }));
     expect(doc().title).toBe("Changed");
     act(() => store.undo());
     act(() => store.redo());
-    expect(notices()).toContain("Redid: Renamed to Changed");
+    await expect.poll(notices).toContain("Redid: Renamed to Changed");
+    // The notice it replaced may still be leaving; the current one is not removed.
     fireEvent.click(
-      within(query(document.body, ".anvil-notices") as HTMLElement).getByRole(
-        "button",
-        { name: "Undo" },
-      ),
+      within(
+        query(
+          noticeList(),
+          '[data-sonner-toast][data-removed="false"]',
+        ) as HTMLElement,
+      ).getByRole("button", { name: "Undo" }),
     );
     expect(doc().title).toBe("Check-in");
   });
 
-  it("describe an unlabelled change by the extension it touched", () => {
+  it("describe an unlabelled change by the extension it touched", async () => {
     const { store, notices } = setup();
     const uid = at(store.getState().document.items, 0).uid;
     act(() =>
@@ -183,7 +192,7 @@ describe("notices", () => {
       }),
     );
     act(() => store.undo());
-    expect(notices()).toMatch(/Undid: .*hidden/i);
+    await expect.poll(notices).toMatch(/Undid: .*hidden/i);
   });
 });
 
@@ -256,7 +265,7 @@ describe("toolbar", () => {
     );
     const status = () => getByRole("button", { name: /Valid|error|warning/ });
     expect(status().textContent).toBe("1 error, 1 warning");
-    expect(status().classList).toContain("anvil-sev-error");
+    expect(status().dataset.variant).toBe("destructiveLight");
     const setName = (name: string) =>
       act(() =>
         store.updateRoot((d) => {
@@ -267,7 +276,7 @@ describe("toolbar", () => {
     expect(status().textContent).toBe("2 errors, 2 warnings");
     setName("e0w0");
     expect(status().textContent).toBe("1 warning");
-    expect(status().classList).toContain("anvil-sev-warning");
+    expect(status().dataset.variant).toBe("warningLight");
     fireEvent.click(status());
     expect(status().getAttribute("title")).toBe("Hide the issues");
   });
