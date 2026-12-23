@@ -219,11 +219,7 @@ const compareQuantities = (
   if (!finite(answer.value) || !finite(expected.value))
     return equality ? false : undefined;
   const sameUnit = quantityUnitsMatch(answer, expected);
-  // A coded and an uncoded unit may name the same unit, so their comparison stays unevaluated.
-  if (equality)
-    return sameUnit === undefined ? undefined : (
-        sameUnit && answer.value === expected.value
-      );
+  if (equality) return sameUnit && answer.value === expected.value;
   if (!sameUnit || !hasCodedQuantityUnit(answer)) return undefined;
   return satisfies(operator, order(answer.value, expected.value));
 };

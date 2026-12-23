@@ -122,7 +122,7 @@ A `url` question supports only `exists`, because its answers are `valueUri` and 
 Validation reports a comparison with a `url` question as `anvil.enableWhen.answer-type`.
 Quantity values compare by system and code when both are coded, and by unit text when neither has a system or code.
 `valuesEqual` and `quantityUnitsMatch` apply this rule, and `hasCodedQuantityUnit` tells whether a Quantity has both a system and a code.
-An equality condition between a coded and an uncoded unit stays unevaluated, and a unit with only a system or only a code matches nothing.
+A coded unit never matches an uncoded one, and a unit with only a system or only a code matches nothing, so `=` is false and `!=` holds for such a pair.
 Ordered conditions require the same coded unit on both sides.
 With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit while its question declares coded units.
 

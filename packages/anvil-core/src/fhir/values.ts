@@ -190,15 +190,14 @@ export const hasCodedQuantityUnit = (quantity: Record<string, unknown>) =>
 
 /**
  * Whether two Quantities use the same unit: by system and code when both are coded, by
- * unit text when neither has a system or code. Undefined when exactly one is coded.
+ * unit text when neither has a system or code. A coded unit never matches an uncoded one.
  */
 export const quantityUnitsMatch = (
   a: Record<string, unknown>,
   b: Record<string, unknown>,
-): boolean | undefined => {
+): boolean => {
   const kinds = new Set([quantityUnitKind(a), quantityUnitKind(b)]);
-  if (kinds.has("partial")) return false;
-  if (kinds.size > 1) return undefined;
+  if (kinds.has("partial") || kinds.size > 1) return false;
   return kinds.has("coded") ?
       a.system === b.system && a.code === b.code
     : a.unit === b.unit;
@@ -220,7 +219,7 @@ export const valuesEqual = (type: string, a: unknown, b: unknown): boolean => {
       isObject(a) &&
       isObject(b) &&
       a.value === b.value &&
-      quantityUnitsMatch(a, b) === true
+      quantityUnitsMatch(a, b)
     );
   if (type === "Reference") {
     return (

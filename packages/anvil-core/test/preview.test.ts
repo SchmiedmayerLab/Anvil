@@ -183,10 +183,10 @@ describe("enableWhen evaluation", () => {
       "notEvaluated",
     );
     expect(holds(quantity, ">", { answerQuantity: {} })).toBe("notEvaluated");
-    // A coded and an uncoded unit may name the same unit.
+    // A coded unit never matches an uncoded one.
     expect(
       holds(quantity, "=", { answerQuantity: { value: 70, unit: "kg" } }),
-    ).toBe("notEvaluated");
+    ).toBe("disabled");
     expect(
       holds({ type: "Quantity", value: "70 kg" }, ">", {
         answerQuantity: { value: 60 },
@@ -590,18 +590,18 @@ it.each([
     "disabled",
   ],
   [
-    "leaves a coded answer against an uncoded bound unevaluated",
+    "does not match a coded answer with an uncoded bound",
     { value: 80, unit: "kg", system: "urn:units", code: "kg" },
     "=",
     { value: 80, unit: "kg" },
-    "notEvaluated",
+    "disabled",
   ],
   [
-    "leaves an uncoded answer against a coded bound unevaluated for inequality",
+    "counts an uncoded answer as different from a coded bound",
     { value: 80, unit: "kg" },
     "!=",
     { value: 80, unit: "kg", system: "urn:units", code: "kg" },
-    "notEvaluated",
+    "enabled",
   ],
 ] as const)("Quantity Preview %s", (_label, value, operator, bound, state) => {
   const items = fromQuestionnaire({
