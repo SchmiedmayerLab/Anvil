@@ -179,7 +179,8 @@ describe("previewResponseItems", () => {
       ],
       input,
     );
-    expect(roots[0]?.children[0]?.state).toBe("enabled");
+    // As in Grove, the follow-up stays hidden while its question has no active answer.
+    expect(roots[0]?.children[0]?.state).toBe("disabled");
     expect(roots[0]?.activeAnswerIndexes).toEqual([]);
     expect(previewResponseItems(roots)).toEqual([]);
   });
