@@ -901,8 +901,8 @@ describe("preview inputs", () => {
     change(unit(), "kg");
     change(value(), "3");
     expect([value().value, unit().value]).toEqual(["3", "kg"]);
-    // Grove records no unit for a question without units, so a typed unit does not count.
-    expect(shown("kg")).toBe(false);
+    // The question declares no unit, so the answer keeps the typed one.
+    expect(shown("kg")).toBe(true);
     change(unit(), "");
     expect(unit().value).toBe("");
     expect(shown("kg")).toBe(false);

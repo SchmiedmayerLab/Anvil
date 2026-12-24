@@ -1020,6 +1020,45 @@ it("never equals or orders a condition's Quantity with only one of unit system a
   expect(state({ value: 60, code: "kg" }, ">")).toBe("notEvaluated");
   expect(state({ value: 60, code: "kg" }, ">", [])).toBe("disabled");
 });
+
+it("compares an answer to a question without units in the unit the answer states", () => {
+  const { items } = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      { linkId: "q", type: "quantity" },
+      {
+        linkId: "target",
+        type: "display",
+        enableWhen: [
+          {
+            question: "q",
+            operator: ">",
+            answerQuantity: { value: 60, system: UCUM_SYSTEM, code: "kg" },
+          },
+        ],
+      },
+    ],
+  });
+  const state = (code: string) =>
+    previewEnablement(
+      items,
+      new Map([
+        [
+          "q",
+          [
+            {
+              type: "Quantity",
+              value: { value: 80, system: UCUM_SYSTEM, code },
+            },
+          ],
+        ],
+      ]),
+    ).get(at(items, 1).uid);
+  expect(state("kg")).toBe("enabled");
+  expect(state("[lb_av]")).toBe("notEvaluated");
+});
+
 it("decides an ordered condition without a coded unit only while its question has no answer", () => {
   const items = fromQuestionnaire({
     resourceType: "Questionnaire",
