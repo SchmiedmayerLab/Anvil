@@ -678,11 +678,11 @@ it("preserves uncertainty in broken conditions and resolves decisive all and any
   const states = (answers: Map<string, PreviewAnswer[]>) => [
     ...previewEnablement(items, answers).values(),
   ];
-  // A missing enableBehavior means all, as in Grove.
+  // FHIR R4 requires an enableBehavior for several conditions, so noMode has no outcome.
   expect(states(new Map())).toEqual([
     "enabled",
     "notEvaluated",
-    "disabled",
+    "notEvaluated",
     "notEvaluated",
     "disabled",
     "enabled",
@@ -692,7 +692,7 @@ it("preserves uncertainty in broken conditions and resolves decisive all and any
   ).toEqual([
     "enabled",
     "notEvaluated",
-    "enabled",
+    "notEvaluated",
     "enabled",
     "notEvaluated",
     "disabled",
@@ -702,7 +702,7 @@ it("preserves uncertainty in broken conditions and resolves decisive all and any
   ).toEqual([
     "enabled",
     "notEvaluated",
-    "disabled",
+    "notEvaluated",
     "notEvaluated",
     "disabled",
     "enabled",
