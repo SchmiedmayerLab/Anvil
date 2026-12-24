@@ -106,6 +106,8 @@ describe("grove-fhir validator cases", () => {
   );
 });
 
+const SD = "http://hl7.org/fhir/StructureDefinition";
+
 // Rules the guide's validator checks but no case of the release exercises.
 const localCases: InvalidCase[] = [
   {
@@ -128,6 +130,72 @@ const localCases: InvalidCase[] = [
       op: "replace",
       path: "/item/1/extension/1/valueQuantity/system",
       value: "urn:example:units",
+    },
+  },
+  {
+    id: "questionnaire-style-sensitive",
+    base: "valid/questionnaire.json",
+    expectedRule: "qg-style-sensitive-1",
+    mutation: {
+      op: "add",
+      path: "/extension/-",
+      value: { url: `${SD}/rendering-styleSensitive`, valueBoolean: true },
+    },
+  },
+  {
+    id: "questionnaire-fixed-unit-on-text",
+    base: "valid/questionnaire.json",
+    expectedRule: "qg-unit-1",
+    mutation: {
+      op: "add",
+      path: "/item/-",
+      value: {
+        linkId: "unit-on-text",
+        type: "string",
+        text: "Text",
+        extension: [
+          {
+            url: `${SD}/questionnaire-unit`,
+            valueCoding: { system: "http://unitsofmeasure.org", code: "kg" },
+          },
+        ],
+      },
+    },
+  },
+  {
+    id: "questionnaire-min-occurs-not-required",
+    base: "valid/questionnaire.json",
+    expectedRule: "qg-occurrence-1",
+    mutation: {
+      op: "add",
+      path: "/item/-",
+      value: {
+        linkId: "optional-repeats",
+        type: "string",
+        text: "Text",
+        repeats: true,
+        extension: [{ url: `${SD}/questionnaire-minOccurs`, valueInteger: 1 }],
+      },
+    },
+  },
+  {
+    id: "questionnaire-target-constraint-without-severity",
+    base: "valid/questionnaire.json",
+    expectedRule: "qg-target-constraint-shape",
+    mutation: {
+      op: "add",
+      path: "/extension/-",
+      value: {
+        url: `${SD}/targetConstraint`,
+        extension: [
+          { url: "key", valueId: "constraint" },
+          { url: "human", valueString: "Check the answers." },
+          {
+            url: "expression",
+            valueExpression: { language: "text/fhirpath", expression: "true" },
+          },
+        ],
+      },
     },
   },
 ];
