@@ -7,6 +7,7 @@
 //
 
 import {
+  answerUnitIndex,
   type Coding,
   type EditorDocument,
   type ItemData,
@@ -15,6 +16,7 @@ import {
   getExtensionValue,
   hasUnits,
   isObject,
+  answerQuantityUnit,
   UNIT_VALUE_SET_URL,
   unitChoiceIndex,
   unitChoices,
@@ -54,7 +56,7 @@ export const QuantityInput = ({
   const { unit, ...other } = quantity;
   delete other.code;
   delete other.system;
-  const answered = unitChoiceIndex(units, quantity);
+  const answered = answerUnitIndex(units, item, quantity, document.root);
   const pending = unitChoiceIndex(units, picked);
   if (quantity.value !== undefined && picked) setPicked(undefined);
   const preferred = pending >= 0 ? pending : answered;
@@ -64,13 +66,13 @@ export const QuantityInput = ({
   const label = (choice: Coding) =>
     previewText(choice.display, choice._display, locale) ?? unitLabel(choice);
   const write = (value: Quantity) => onChange({ type: "Quantity", value });
+  // As in Grove, a chosen unit is recorded as the question gives it: the system and display
+  // of the first option with its code, and only unit text without a system.
   const writeCoded = (value: number, choice: Coding) =>
     write({
       ...other,
       value,
-      unit: unitLabel(choice),
-      system: choice.system,
-      code: choice.code,
+      ...answerQuantityUnit(item, choice.code, document.root),
     });
   const reference = getExtensionValue<string>(
     item,

@@ -7,6 +7,8 @@
 //
 
 import {
+  answerQuantityUnit,
+  answerUnitIndex,
   extensionIndex,
   fromQuestionnaire,
   getItemControl,
@@ -315,6 +317,114 @@ describe("standard extension validation", () => {
   });
 });
 
+it("does not warn about a condition on a question without coded units", () => {
+  const issues = validate(
+    {
+      linkId: "weight",
+      type: "quantity",
+      extension: [unitOption({ code: "kg", display: "Kilogram" })],
+    },
+    {
+      linkId: "target",
+      type: "display",
+      enableWhen: [
+        {
+          question: "weight",
+          operator: "=",
+          answerQuantity: { value: 80, unit: "Kilogram" },
+        },
+      ],
+    },
+  );
+  expect(found(issues, "std.unit.condition")).toEqual([]);
+});
+
+it("warns when a condition compares coded units with a quantity the question cannot code", () => {
+  const unit = { system: UCUM_SYSTEM, code: "kg" };
+  const condition = (
+    answerQuantity: Record<string, unknown>,
+    question = "weight",
+  ) => ({ question, operator: "=" as const, answerQuantity });
+  const issues = validate(
+    { linkId: "weight", type: "quantity", extension: [unitOption(unit)] },
+    {
+      linkId: "mass",
+      type: "quantity",
+      extension: [
+        unitOption(unit),
+        unitOption({ system: "urn:local", code: "stone" }),
+      ],
+    },
+    { linkId: "free", type: "quantity" },
+    {
+      linkId: "plain",
+      type: "display",
+      // Only one of system and code equals no answer, also on a question without coded units.
+      enableWhen: [condition({ value: 80, code: "kg" }, "free")],
+    },
+    {
+      linkId: "target",
+      type: "display",
+      enableBehavior: "any",
+      enableWhen: [
+        condition({ value: 80, unit: "kg" }),
+        condition({ value: 80, ...unit }),
+        condition({ value: 80 }, "free"),
+        // A code without a system is not a coded unit, also where the question offers it.
+        condition({ value: 80, code: "kg" }),
+        condition({ value: 80, system: UCUM_SYSTEM }),
+        condition({ value: 12, code: "stone" }, "mass"),
+        condition({ value: 12, code: "lb" }, "mass"),
+      ],
+    },
+  );
+  expect(found(issues, "std.unit.condition")).toEqual([
+    "std.unit.condition Questionnaire.item[3].enableWhen[0].answerQuantity",
+    "std.unit.condition Questionnaire.item[4].enableWhen[0].answerQuantity",
+    "std.unit.condition Questionnaire.item[4].enableWhen[3].answerQuantity",
+    "std.unit.condition Questionnaire.item[4].enableWhen[4].answerQuantity",
+    "std.unit.condition Questionnaire.item[4].enableWhen[5].answerQuantity",
+    "std.unit.condition Questionnaire.item[4].enableWhen[6].answerQuantity",
+  ]);
+});
+
+it("reads an empty unit code as no code", () => {
+  const empty = unitOption({ system: UCUM_SYSTEM, code: "" });
+  const item: QuestionnaireItem = {
+    linkId: "q",
+    type: "quantity",
+    extension: [empty, unitOption({ system: UCUM_SYSTEM, code: "kg" })],
+  };
+  // The empty option offers no unit, so kg is the question's only unit.
+  const kg = { system: UCUM_SYSTEM, code: "kg", unit: "kg" };
+  expect(answerQuantityUnit(item, undefined)).toEqual(kg);
+  expect(answerQuantityUnit(item, "")).toEqual(kg);
+  expect(
+    answerQuantityUnit(
+      { linkId: "e", type: "quantity", extension: [empty] },
+      "",
+    ),
+  ).toEqual({});
+});
+
+it("records a chosen unit with the system of the first option with its code", () => {
+  const item: QuestionnaireItem = {
+    linkId: "q",
+    type: "quantity",
+    extension: [
+      unitOption({ system: UCUM_SYSTEM, code: "kg" }),
+      unitOption({ system: "urn:local", code: "kg" }),
+    ],
+  };
+  const choices = [
+    { system: UCUM_SYSTEM, code: "kg" },
+    { system: "urn:local", code: "kg" },
+  ];
+  expect(answerUnitIndex(choices, item, choices[0])).toBe(0);
+  expect(answerUnitIndex(choices, item, choices[1])).toBe(-1);
+  expect(answerUnitIndex(choices, item, { code: "g" })).toBe(-1);
+});
+
 describe("standard extension helpers", () => {
   it("reads item controls from the FHIR or another code system", () => {
     const standard: QuestionnaireItem = {
@@ -470,9 +580,8 @@ describe("standard extension helpers", () => {
       total: 1,
       contains: [{ system: UCUM_SYSTEM, code: "kg" }],
     };
-    expect(choices({ expansion })).toEqual([
-      { system: UCUM_SYSTEM, code: "kg" },
-    ]);
+    // As in Grove, an expansion offers no units.
+    expect(choices({ expansion })).toEqual([]);
     expect(choices({})).toEqual([]);
     expect(choices({ compose: "invalid compose", expansion })).toEqual([]);
     expect(choices({ compose: { include: [null] }, expansion })).toEqual([]);

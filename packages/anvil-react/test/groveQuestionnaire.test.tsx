@@ -8,11 +8,13 @@
 
 import {
   createEditorStore,
+  createRegistry,
   toQuestionnaire,
   UNIT_OPTION_URL,
   UNIT_VALUE_SET_URL,
   type Questionnaire,
   type QuestionnaireItem,
+  validateQuestionnaire,
 } from "@schmiedmayerlab/anvil-core";
 import {
   act,
@@ -550,7 +552,8 @@ it("derives one template per authorable measurement from its title and value kin
         valueCoding: {
           system: weightUnit.system,
           code: "/min",
-          display: "beats/minute",
+          // A UCUM Coding without an authoring display displays its code.
+          display: "/min",
         },
       },
     ],
@@ -855,3 +858,75 @@ it.each([
     expect(store.text()).toBe(edited);
   },
 );
+
+it("checks the guide's rules and stops offering Reference items once the profile applies", () => {
+  const { exported, select, store } = setup({
+    ...questionnaire,
+    item: [{ linkId: "who", type: "reference", text: "Who" }],
+  });
+  const registry = createRegistry([...defaultPlugins, plugin]);
+  const rules = () =>
+    validateQuestionnaire(exported(), {
+      validators: registry.validators,
+    }).filter(({ source }) => source === "grove-questionnaire");
+  const addMenu = () => {
+    act(() => store.select(null));
+    fireEvent.click(
+      within(
+        screen.getByRole("navigation", { name: "Questionnaire outline" }),
+      ).getByRole("button", { name: "Add item" }),
+    );
+    const menu = within(screen.getByRole("menu"));
+    const offered = menu.queryByRole("menuitem", { name: "Reference" });
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    return offered;
+  };
+  expect(rules()).toEqual([]);
+  expect(addMenu()).toBeTruthy();
+
+  applyProfile();
+  expect(rules().map(({ code }) => code)).toContain("qg-reference-1");
+  expect(addMenu()).toBeNull();
+  select(0);
+  const types = within(screen.getByRole("combobox", { name: "Type" }))
+    .getAllByRole("option")
+    .map(({ textContent }) => textContent);
+  // The item keeps its own type, so the author can see and change it.
+  expect(types).toContain("Reference");
+  act(() =>
+    store.updateItem(at(store.getState().document.items, 0).uid, (item) => {
+      item.type = "string";
+    }),
+  );
+  expect(
+    within(screen.getByRole("combobox", { name: "Type" }))
+      .getAllByRole("option")
+      .map(({ textContent }) => textContent),
+  ).not.toContain("Reference");
+  expect(rules().map(({ code }) => code)).not.toContain("qg-reference-1");
+});
+
+it("stops offering Reference answer options once the profile applies", () => {
+  const { select, store } = setup({
+    ...questionnaire,
+    item: [
+      {
+        linkId: "c",
+        type: "choice",
+        text: "Choice",
+        answerOption: [{ valueCoding: { code: "a" } }],
+      },
+    ],
+  });
+  select(0);
+  const optionTypes = () =>
+    within(screen.getByRole("combobox", { name: "Type of new options" }))
+      .getAllByRole("option")
+      .map(({ textContent }) => textContent);
+  expect(optionTypes()).toContain("Reference");
+  act(() => store.select(null));
+  applyProfile();
+  select(0);
+  expect(optionTypes()).not.toContain("Reference");
+  expect(optionTypes()).toContain("Coding");
+});

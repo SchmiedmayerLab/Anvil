@@ -12,12 +12,19 @@ import type {
   EnableWhenOperator,
   QuestionnaireEnableWhen,
 } from "../fhir/types";
-import { formatValue, getChoice, valuesEqual } from "../fhir/values";
+import {
+  formatValue,
+  getChoice,
+  hasCodedQuantityUnit,
+  hasPartialQuantityUnit,
+  valuesEqual,
+} from "../fhir/values";
 import { isObject } from "../json";
 import {
   combine,
   compareAnswers,
   expectedAnswer,
+  conditionTypes,
   matchesQuestion,
 } from "../preview/comparison";
 import {
@@ -173,6 +180,18 @@ const statusOf = (
     : "ok";
 };
 
+/** An ordered Quantity condition without a coded unit, which no answer satisfies. */
+const uncodedOrder = (
+  operator: EnableWhenOperator,
+  expected: NonNullable<ReturnType<typeof expectedAnswer>>,
+): boolean =>
+  operator !== "exists" &&
+  operator !== "=" &&
+  operator !== "!=" &&
+  expected.type === "Quantity" &&
+  isObject(expected.value) &&
+  !hasCodedQuantityUnit(expected.value);
+
 /** A closed choice with inline options can rule out an equality independently of its answers. */
 const allowsEquality = (
   source: EditorItem,
@@ -188,7 +207,10 @@ const allowsEquality = (
     return true;
   return answerOption.some((option) => {
     const value = getChoice(option, "value");
-    return !value || compareAnswers("=", expected, [value]) !== false;
+    return (
+      !value ||
+      compareAnswers("=", expected, [value], conditionTypes(type)) !== false
+    );
   });
 };
 
@@ -210,7 +232,15 @@ const flowRule = (
     return undefined;
   return {
     source: source.uid,
-    withAnswers: operator !== "=" || allowsEquality(source, expected),
+    withAnswers:
+      operator === "=" ?
+        allowsEquality(source, expected) &&
+        !(
+          expected.type === "Quantity" &&
+          isObject(expected.value) &&
+          hasPartialQuantityUnit(expected.value)
+        )
+      : !uncodedOrder(operator, expected),
     withoutAnswers: compareAnswers(operator, expected, []),
   };
 };

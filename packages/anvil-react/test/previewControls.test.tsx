@@ -356,11 +356,21 @@ describe("preview conditions", () => {
 
   it("evaluates comparisons and exists checks on answers", () => {
     const { shown, input, change } = preview([
-      { linkId: "w", type: "quantity", text: "Weight" },
+      {
+        linkId: "w",
+        type: "quantity",
+        text: "Weight",
+        extension: [
+          {
+            url: UNIT_OPTION_URL,
+            valueCoding: { system: UCUM_SYSTEM, code: "kg" },
+          },
+        ],
+      },
       shownWhen("heavy", {
         question: "w",
         operator: ">",
-        answerQuantity: { value: 80 },
+        answerQuantity: { value: 80, system: UCUM_SYSTEM, code: "kg" },
       }),
       { linkId: "s", type: "string", text: "Word" },
       shownWhen("early", { question: "s", operator: "<", answerString: "m" }),
@@ -638,14 +648,17 @@ describe("preview choice controls", () => {
           type: "choice",
           extension: [itemControl("autocomplete")],
           answerOption: [
-            { valueString: "apple", initialSelected: true },
-            { valueString: "pear" },
+            {
+              valueCoding: { code: "apple", display: "apple" },
+              initialSelected: true,
+            },
+            { valueCoding: { code: "pear", display: "pear" } },
           ],
         },
         shownWhen("pear", {
           question: "c",
           operator: "=",
-          answerString: "pear",
+          answerCoding: { code: "pear" },
         }),
       ],
       { standard: true },
@@ -735,8 +748,8 @@ describe("preview inputs", () => {
     });
     change(field, "12:59:60");
     expect(field).toHaveProperty("value", "12:59:60");
-    // Grove rolls a leap second over, so Preview leaves the branch unevaluated.
-    expect(shown("before")).toBe(false);
+    // A leap second precedes the next second.
+    expect(shown("before")).toBe(true);
     expect(shown("answered")).toBe(true);
     change(field, "12:59:59");
     expect(shown("before")).toBe(true);
@@ -744,8 +757,8 @@ describe("preview inputs", () => {
     expect(shown("before")).toBe(false);
     change(field, "11:30:00.0");
     expect(field).toHaveProperty("value", "11:30:00.0");
-    // As in Grove, a fraction compares without trailing zeros.
-    expect(shown("whole")).toBe(true);
+    // A fraction keeps its written precision, so its order against a whole second is unknown.
+    expect(shown("whole")).toBe(false);
     expect(shown("fraction")).toBe(true);
     change(field, "12:59:60.0");
     expect(field).toHaveProperty("value", "12:59:60.0");
@@ -791,8 +804,8 @@ describe("preview inputs", () => {
     const input = () =>
       getByRole("textbox", { name: "Observed date and time" });
     expect(input()).toHaveProperty("value", initial);
-    // Grove rolls a leap second over, so Preview leaves the branch unevaluated.
-    expect(shown("before")).toBe(false);
+    // A leap second precedes the next second.
+    expect(shown("before")).toBe(true);
     expect(shown("answered")).toBe(true);
     change(input(), "2026-07-01T01:00");
     expect(input()).toHaveProperty("value", "2026-07-01T01:00");
@@ -812,8 +825,8 @@ describe("preview inputs", () => {
     expect(shown("answered")).toBe(true);
     fireEvent.click(getByRole("button", { name: "Reset answers" }));
     expect(input()).toHaveProperty("value", initial);
-    // Grove rolls a leap second over, so Preview leaves the branch unevaluated.
-    expect(shown("before")).toBe(false);
+    // A leap second precedes the next second.
+    expect(shown("before")).toBe(true);
     expect(shown("answered")).toBe(true);
     expect(store.text()).toBe(source);
   });
@@ -888,6 +901,7 @@ describe("preview inputs", () => {
     change(unit(), "kg");
     change(value(), "3");
     expect([value().value, unit().value]).toEqual(["3", "kg"]);
+    // The question declares no unit, so the answer keeps the typed one.
     expect(shown("kg")).toBe(true);
     change(unit(), "");
     expect(unit().value).toBe("");
@@ -956,7 +970,61 @@ describe("preview inputs", () => {
     expect(store.text()).toBe(before);
   });
 
-  it("matches coded unit identity and leaves the authored display independent", () => {
+  it("records a chosen unit without a system as unit text, as Grove does", () => {
+    const { change, input, shown } = preview([
+      {
+        linkId: "q",
+        type: "quantity",
+        extension: [
+          {
+            url: UNIT_OPTION_URL,
+            valueCoding: { code: "kg", display: "Kilogram" },
+          },
+        ],
+      },
+      shownWhen("text", {
+        question: "q",
+        operator: "=",
+        answerQuantity: { value: 80, unit: "Kilogram" },
+      }),
+      shownWhen("coded", {
+        question: "q",
+        operator: "=",
+        answerQuantity: { value: 80, system: UCUM_SYSTEM, code: "kg" },
+      }),
+    ]);
+    change(input("q"), "80");
+    expect([shown("text"), shown("coded")]).toEqual([true, false]);
+  });
+
+  it("records the chosen one of several unit options without a system", () => {
+    const option = (code: string, display: string) => ({
+      url: UNIT_OPTION_URL,
+      valueCoding: { code, display },
+    });
+    const { change, input, item, shown } = preview([
+      {
+        linkId: "q",
+        type: "quantity",
+        extension: [option("kg", "Kilogram"), option("lb", "Pound")],
+      },
+      shownWhen("pounds", {
+        question: "q",
+        operator: "=",
+        answerQuantity: { value: 80, unit: "Pound" },
+      }),
+      shownWhen("kilograms", {
+        question: "q",
+        operator: "=",
+        answerQuantity: { value: 80, unit: "Kilogram" },
+      }),
+    ]);
+    change(within(item("q")).getByRole("combobox", { name: "Unit" }), "1");
+    change(input("q"), "80");
+    expect([shown("pounds"), shown("kilograms")]).toEqual([true, false]);
+  });
+
+  it("records a chosen unit with the system of the first option with its code, as Grove does", () => {
     const code = "mm[Hg]";
     const condition = (linkId: string, system: string) =>
       shownWhen(linkId, {
@@ -994,7 +1062,9 @@ describe("preview inputs", () => {
     ).toBeTruthy();
     change(select, "1");
     change(input("q"), "120");
-    expect([shown("ucum"), shown("local")]).toEqual([false, true]);
+    // Grove identifies a chosen unit by its code, so both options record the first one.
+    expect([shown("ucum"), shown("local")]).toEqual([true, false]);
+    expect((select as HTMLSelectElement).value).toBe("0");
     change(select, "0");
     expect([shown("ucum"), shown("local")]).toEqual([true, false]);
   });

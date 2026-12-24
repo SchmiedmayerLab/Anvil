@@ -148,6 +148,24 @@ describe("previewResponseItems", () => {
     ]);
   });
 
+  it("exports a unit code without a system as unit text, as Grove does", () => {
+    const roots = preview([{ linkId: "w", type: "quantity", repeats: true }], {
+      answers: () => [
+        { type: "Quantity", value: { value: 2, code: "kg" } },
+        { type: "Quantity", value: { value: 3, unit: "Kilogram", code: "kg" } },
+      ],
+    });
+    expect(previewResponseItems(roots)).toEqual([
+      {
+        linkId: "w",
+        answer: [
+          { valueQuantity: { value: 2, unit: "kg" } },
+          { valueQuantity: { value: 3, unit: "Kilogram" } },
+        ],
+      },
+    ]);
+  });
+
   it("omits answers rejected by Preview and drops their answerless scopes", () => {
     const input: PreviewOccurrenceInput = {
       isAnswerActive: (_, answer) => {
@@ -371,7 +389,6 @@ describe("previewResponseItems", () => {
         { value: NaN },
         { value: Infinity },
         { value: 2, code: 123 },
-        { value: 2, code: "kg" },
         { value: 2, code: "kg", system: "" },
         { value: 2, code: "kg", system: " " },
       ],

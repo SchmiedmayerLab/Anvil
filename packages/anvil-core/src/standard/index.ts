@@ -23,6 +23,8 @@ export {
   UNIT_OPTION_URL,
   UNIT_URL,
   UNIT_VALUE_SET_URL,
+  answerQuantityUnit,
+  answerUnitIndex,
   unitChoiceIndex,
   unitChoices,
   unitCoding,

@@ -193,6 +193,22 @@ describe("enableWhen field", () => {
     ]);
   });
 
+  it("starts a condition on a choice with string options as a Coding", () => {
+    const { getByRole, exported } = setup({ linkId: "t", type: "string" }, [
+      {
+        linkId: "mood",
+        type: "choice",
+        text: "Mood",
+        answerOption: [{ valueString: "Calm" }],
+      },
+    ]);
+    fireEvent.click(getByRole("button", { name: "Add condition" }));
+    // A choice condition compares only Codings, so a string condition would have no outcome.
+    expect(exported().enableWhen).toEqual([
+      { question: "mood", operator: "=", answerCoding: { code: "" } },
+    ]);
+  });
+
   it("disables adding without questions", () => {
     const { getByRole, field } = setup({ linkId: "t", type: "string" }, [
       at(questions, 6),

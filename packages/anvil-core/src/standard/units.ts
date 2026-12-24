@@ -9,14 +9,20 @@
 import { type EditorDocument, type ItemData } from "../document/model";
 import { getExtension, getExtensions } from "../fhir/extensions";
 import { type Coding, type Extension, type Quantity } from "../fhir/types";
-import { valuesEqual } from "../fhir/values";
+import {
+  hasCodedQuantityUnit,
+  hasPartialQuantityUnit,
+  valuesEqual,
+} from "../fhir/values";
 import {
   resolveValueSet,
   type ValueSet,
+  type ValueSetConcept,
   type ValueSetInclude,
   valueSetCodings,
 } from "../fhir/valueSets";
-import { isObject } from "../json";
+import { isObject, objectsOf } from "../json";
+import { type PreviewAnswer } from "../plugins/types";
 import {
   itemIssue,
   type ItemVisit,
@@ -30,33 +36,37 @@ export const UNIT_OPTION_URL = `${SD}/questionnaire-unitOption`;
 export const UNIT_VALUE_SET_URL = `${SD}/questionnaire-unitValueSet`;
 export const UCUM_SYSTEM = "http://unitsofmeasure.org";
 
-/** Common UCUM units, suggested while typing a unit code. */
+/**
+ * Common UCUM units, suggested while typing a unit code. `label` describes a unit in the
+ * suggestion list; a unit Coding displays its code, the one display UCUM publishes, so
+ * `mm[Hg]` displays as `mm[Hg]`, not `mmHg`.
+ */
 export const COMMON_UCUM_UNITS: ReadonlyArray<{
   code: string;
-  display: string;
+  label: string;
 }> = [
-  { code: "kg", display: "kg" },
-  { code: "g", display: "g" },
-  { code: "[lb_av]", display: "lb" },
-  { code: "cm", display: "cm" },
-  { code: "m", display: "m" },
-  { code: "[in_i]", display: "in" },
-  { code: "[ft_i]", display: "ft" },
-  { code: "Cel", display: "°C" },
-  { code: "[degF]", display: "°F" },
-  { code: "mm[Hg]", display: "mmHg" },
-  { code: "/min", display: "per minute" },
-  { code: "%", display: "%" },
-  { code: "L", display: "L" },
-  { code: "mL", display: "mL" },
-  { code: "mg", display: "mg" },
-  { code: "mg/dL", display: "mg/dL" },
-  { code: "mmol/L", display: "mmol/L" },
-  { code: "kcal", display: "kcal" },
-  { code: "min", display: "minutes" },
-  { code: "h", display: "hours" },
-  { code: "d", display: "days" },
-  { code: "wk", display: "weeks" },
+  { code: "kg", label: "kilogram" },
+  { code: "g", label: "gram" },
+  { code: "[lb_av]", label: "pound" },
+  { code: "cm", label: "centimeter" },
+  { code: "m", label: "meter" },
+  { code: "[in_i]", label: "inch" },
+  { code: "[ft_i]", label: "foot" },
+  { code: "Cel", label: "degree Celsius" },
+  { code: "[degF]", label: "degree Fahrenheit" },
+  { code: "mm[Hg]", label: "millimeter of mercury" },
+  { code: "/min", label: "per minute" },
+  { code: "%", label: "percent" },
+  { code: "L", label: "liter" },
+  { code: "mL", label: "milliliter" },
+  { code: "mg", label: "milligram" },
+  { code: "mg/dL", label: "milligram per deciliter" },
+  { code: "mmol/L", label: "millimole per liter" },
+  { code: "kcal", label: "kilocalorie" },
+  { code: "min", label: "minute" },
+  { code: "h", label: "hour" },
+  { code: "d", label: "day" },
+  { code: "wk", label: "week" },
 ];
 
 /** The entries of an item's extension list; an imported list may hold anything. */
@@ -120,28 +130,8 @@ const explicitUnitClauses = (clauses: unknown): clauses is ValueSetInclude[] =>
       ),
   );
 
+// Grove reads only `compose.include`, so a value set with only an expansion offers no units.
 const containedUnitChoices = (valueSet: ValueSet): Coding[] => {
-  if (valueSet.compose === undefined) {
-    const expansion = valueSet.expansion;
-    if (!isObject(expansion)) return [];
-    const { contains, offset, total } = expansion;
-    if (
-      !Array.isArray(contains) ||
-      (offset !== undefined && offset !== 0) ||
-      (total !== undefined && total !== contains.length) ||
-      !contains.every(
-        (entry) =>
-          isObject(entry) &&
-          entry.system &&
-          validUnitCoding(entry) &&
-          entry.abstract !== true &&
-          entry.inactive !== true &&
-          entry.contains === undefined,
-      )
-    )
-      return [];
-    return valueSetCodings(valueSet);
-  }
   if (!isObject(valueSet.compose)) return [];
   const { include, exclude = [] } = valueSet.compose;
   if (
@@ -157,6 +147,144 @@ const containedUnitChoices = (valueSet: ValueSet): Coding[] => {
           clause.system === choice.system &&
           clause.concept?.some((concept) => concept.code === choice.code),
       ),
+  );
+};
+
+const unitSystemOf = (value: unknown): string | undefined =>
+  typeof value === "string" && value !== "" ? value : undefined;
+
+const textOf = (value: unknown): string | undefined =>
+  typeof value === "string" && value !== "" ? value : undefined;
+
+/**
+ * A quantity question's units as Grove reads them: its unitOption codings and the
+ * `compose.include` concepts of its contained unitValueSet, each with its display or else its
+ * code, and the question's own unit from questionnaire-unit or from its only unit option.
+ * As in Grove, value set excludes and expansions do not count.
+ */
+const questionUnits = (item: ItemData, root?: { contained?: unknown }) => {
+  const valueSet =
+    root &&
+    resolveValueSet(
+      root,
+      getExtension(item, UNIT_VALUE_SET_URL)?.valueCanonical,
+    );
+  const options = [
+    ...unitOptions(item).flatMap(({ ext }) => {
+      const coding = unitCoding(ext);
+      // An empty system or code counts as absent.
+      return typeof coding?.code === "string" && coding.code !== "" ?
+          [
+            {
+              code: coding.code,
+              system: unitSystemOf(coding.system),
+              display: textOf(coding.display) ?? coding.code,
+            },
+          ]
+        : [];
+    }),
+    ...objectsOf<ValueSetInclude>(valueSet?.compose?.include).flatMap(
+      (include) =>
+        objectsOf<ValueSetConcept>(include.concept).flatMap((concept) =>
+          typeof concept.code === "string" && concept.code !== "" ?
+            [
+              {
+                code: concept.code,
+                system: unitSystemOf(include.system),
+                display: textOf(concept.display) ?? concept.code,
+              },
+            ]
+          : [],
+        ),
+    ),
+  ];
+  const extension = getExtension(item, UNIT_URL);
+  const fixed = extension && unitCoding(extension);
+  const only =
+    item.type === "quantity" && options.length === 1 ? options[0] : undefined;
+  const fixedCode = textOf(fixed?.code);
+  return {
+    options,
+    system: unitSystemOf(fixed?.system) ?? only?.system,
+    code: fixedCode ?? only?.code,
+    text:
+      textOf(fixed?.display) ??
+      textOf(fixedCode) ??
+      only?.display ??
+      options[0]?.display,
+  };
+};
+
+/**
+ * The unit Grove records for an answer in the unit with `code`, or in the question's own unit
+ * without one: the system of the first unit option with that code or else the question's own
+ * system, and that option's display, the question's unit text, or the code as unit text. A code
+ * counts only together with a system, and a system without a code matches no unit.
+ */
+export const answerQuantityUnit = (
+  item: ItemData,
+  chosen: string | undefined,
+  root?: { contained?: unknown },
+): Pick<Quantity, "system" | "code" | "unit"> => {
+  // An empty code counts as none.
+  const code = textOf(chosen);
+  const units = questionUnits(item, root);
+  const option =
+    code === undefined ? undefined : (
+      units.options.find((candidate) => candidate.code === code)
+    );
+  const system = option ? (option.system ?? units.system) : units.system;
+  const recorded = code ?? units.code;
+  const unit = option?.display ?? units.text ?? recorded;
+  // The code stays with the answer to identify the chosen option; without a system it does
+  // not count as a coded unit, as in Grove.
+  return {
+    ...(unit !== undefined && { unit }),
+    ...(system !== undefined && { system }),
+    ...(recorded !== undefined && { code: recorded }),
+  };
+};
+
+/**
+ * A Quantity answer of a quantity question with the unit Grove records for it. A question that
+ * declares no unit leaves the answer as the response states it.
+ */
+export const recordedQuantityAnswer = (
+  item: ItemData,
+  answer: PreviewAnswer,
+  root?: { contained?: unknown },
+): PreviewAnswer => {
+  if (
+    item.type !== "quantity" ||
+    answer.type !== "Quantity" ||
+    !isObject(answer.value)
+  )
+    return answer;
+  if (!hasUnits(item)) return answer;
+  const { code } = answer.value;
+  const value = { ...answer.value };
+  delete value.system;
+  delete value.code;
+  delete value.unit;
+  return {
+    type: "Quantity",
+    value: {
+      ...value,
+      ...answerQuantityUnit(
+        item,
+        typeof code === "string" ? code : undefined,
+        root,
+      ),
+    },
+  };
+};
+
+/** Whether a quantity question offers a unit with both a system and a code. */
+const hasCodedUnits = (item: ItemData, root?: { contained?: unknown }) => {
+  const units = questionUnits(item, root);
+  return (
+    units.options.some(({ system }) => system !== undefined) ||
+    (units.system !== undefined && units.code !== undefined)
   );
 };
 
@@ -178,6 +306,27 @@ export const unitChoices = (
   const set =
     document && resolveValueSet(document.root, sets[0]?.valueCanonical);
   return set ? containedUnitChoices(set) : [];
+};
+
+/**
+ * The choice an answer's unit uses, as Grove records a chosen unit: the first choice whose
+ * recorded unit is the answer's. Otherwise -1.
+ */
+export const answerUnitIndex = (
+  choices: readonly Coding[],
+  item: ItemData,
+  value: unknown,
+  root?: { contained?: unknown },
+): number => {
+  if (!isObject(value)) return -1;
+  return choices.findIndex((choice) => {
+    const unit = answerQuantityUnit(item, choice.code, root);
+    return (
+      unit.system === value.system &&
+      unit.code === value.code &&
+      (unit.system !== undefined || unit.unit === value.unit)
+    );
+  });
 };
 
 /** A declared unit must match the same Coding used by the control. */
@@ -266,8 +415,57 @@ const initialUnitIssues = (
   return issues;
 };
 
+/** Conditions that compare a question with declared units against a Quantity without a coded unit. */
+const conditionUnitIssues = (ctx: ValidationContext): ValidationIssue[] => {
+  const declared = new Set(
+    ctx.items.flatMap(({ item }) =>
+      (
+        item.type === "quantity" &&
+        item.linkId &&
+        hasCodedUnits(item, ctx.questionnaire)
+      ) ?
+        [item.linkId]
+      : [],
+    ),
+  );
+  return ctx.items.flatMap((v) =>
+    (Array.isArray(v.item.enableWhen) ? v.item.enableWhen : []).flatMap(
+      (condition: unknown, i: number) => {
+        if (!isObject(condition)) return [];
+        const { question, answerQuantity: bound } = condition;
+        const source =
+          typeof question === "string" && declared.has(question) ?
+            ctx.itemsByLinkId.get(question)?.[0]?.item
+          : undefined;
+        if (!isObject(bound)) return [];
+        // A Quantity with only one of system and code equals no answer, whatever the question.
+        if (hasPartialQuantityUnit(bound))
+          return [
+            itemIssue(
+              v,
+              "warning",
+              "std.unit.condition",
+              "The quantity has only one of a unit system and code, so it equals no answer",
+              `enableWhen[${i}].answerQuantity`,
+            ),
+          ];
+        if (!source || hasCodedQuantityUnit(bound)) return [];
+        return [
+          itemIssue(
+            v,
+            "warning",
+            "std.unit.condition",
+            `"${String(question)}" offers coded units, so the quantity needs a unit system and code to match or order its answers`,
+            `enableWhen[${i}].answerQuantity`,
+          ),
+        ];
+      },
+    ),
+  );
+};
+
 export const validateUnits = (ctx: ValidationContext): ValidationIssue[] => {
-  const issues: ValidationIssue[] = [];
+  const issues: ValidationIssue[] = conditionUnitIssues(ctx);
   for (const v of ctx.items) {
     const item = v.item;
     const indices = unitOptionIndices(item);

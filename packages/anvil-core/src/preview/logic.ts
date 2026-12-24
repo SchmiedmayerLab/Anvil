@@ -12,9 +12,12 @@ import { getExtension } from "../fhir/extensions";
 import type { QuestionnaireEnableWhen } from "../fhir/types";
 import { getChoice } from "../fhir/values";
 import { isObject } from "../json";
+import { readDocument, type SourceNode } from "../json/reader";
 import type { PreviewAnswer } from "../plugins/types";
+import { recordedQuantityAnswer } from "../standard/units";
 import {
   answerOutcome,
+  conditionTypes,
   combine,
   compareAnswers,
   hasValue,
@@ -127,6 +130,9 @@ export const invalidBehavior = (item: ItemData): boolean => {
     : behavior !== "any" && behavior !== "all";
 };
 
+/** The questionnaire that holds the items, for the unit value sets it contains. */
+type Container = { contained?: unknown } | undefined;
+
 const conditionSource = (
   condition: QuestionnaireEnableWhen,
   byLinkId: ReadonlyMap<string, EditorItem | null>,
@@ -202,34 +208,6 @@ const cyclicNodes = (
   return cyclic;
 };
 
-/**
- * Items that may be on a dependency cycle in Grove: every condition whose question names an
- * item adds an edge, whether or not Preview can compare it, as do enclosing items.
- */
-const possibleCycles = (items: readonly EditorItem[]): Set<string> => {
-  const byLinkId = new Map<string, string[]>();
-  walkItems(items, (item) => {
-    const { linkId } = item.data;
-    if (typeof linkId === "string" && linkId)
-      byLinkId.set(linkId, [...(byLinkId.get(linkId) ?? []), item.uid]);
-  });
-  const dependencies = new Map<string, string[]>();
-  walkItems(items, (item, parent) => {
-    dependencies.set(item.uid, [
-      ...(parent ? [parent.uid] : []),
-      ...conditionsOf(item.data, parent?.data).flatMap((condition) =>
-        (
-          isObject<QuestionnaireEnableWhen>(condition) &&
-          typeof condition.question === "string"
-        ) ?
-          (byLinkId.get(condition.question) ?? [])
-        : [],
-      ),
-    ]);
-  });
-  return cyclicNodes(dependencies);
-};
-
 /** Items whose enablement depends on itself through comparable conditions or enclosing items. */
 export const cyclicEnablement = (items: readonly EditorItem[]): Set<string> => {
   const byLinkId = new Map<string, EditorItem | null>();
@@ -239,18 +217,71 @@ export const cyclicEnablement = (items: readonly EditorItem[]): Set<string> => {
   const dependencies = new Map<string, string[]>();
   walkItems(items, (item, parent) => {
     const sources = parent ? [parent.uid] : [];
-    if (!enableExpression(item.data)) {
-      for (const condition of conditionsOf(item.data, parent?.data)) {
-        const valid =
-          isObject<QuestionnaireEnableWhen>(condition) &&
-          conditionSource(condition, byLinkId);
-        if (valid) sources.push(valid.source.uid);
-      }
+    // As in the guide, only a condition with an outcome for its question creates a dependency.
+    for (const condition of conditionsOf(item.data, parent?.data)) {
+      const valid =
+        isObject<QuestionnaireEnableWhen>(condition) &&
+        conditionSource(condition, byLinkId);
+      if (valid) sources.push(valid.source.uid);
     }
     dependencies.set(item.uid, sources);
   });
 
   return cyclicNodes(dependencies);
+};
+
+/** Reads the spelling of the number at a definition path, such as `Questionnaire.item[0].enableWhen[1].answerDecimal`. */
+const decimalSpelling = (
+  source: string | undefined,
+): ((path: string) => string | undefined) => {
+  if (source === undefined) return () => undefined;
+  // Read only once a condition compares with a decimal.
+  let root: SourceNode | null | undefined;
+  const document = () => {
+    if (root === undefined) {
+      try {
+        root = readDocument(source);
+      } catch {
+        root = null;
+      }
+    }
+    return root ?? undefined;
+  };
+  return (path) => {
+    let node: SourceNode | undefined = document();
+    for (const [, key, index] of path.matchAll(/\.(\w+)(?:\[(\d+)\])?/g)) {
+      if (node?.kind !== "object" || key === undefined) return undefined;
+      node = node.members.get(key)?.node;
+      if (index !== undefined)
+        node =
+          node?.kind === "array" ? node.elements[Number(index)] : undefined;
+    }
+    return node?.kind === "primitive" && typeof node.value === "number" ?
+        source.slice(node.start, node.end)
+      : undefined;
+  };
+};
+
+/** The condition's answer with the spelling of its decimal, where the source has the same number. */
+const exactExpected = (
+  expected: PreviewAnswer,
+  path: string,
+  spelling: (path: string) => string | undefined,
+): PreviewAnswer => {
+  const quantity = expected.type === "Quantity" && isObject(expected.value);
+  const number =
+    quantity && isObject(expected.value) ?
+      expected.value.value
+    : expected.value;
+  if (typeof number !== "number" || (!quantity && expected.type !== "Decimal"))
+    return expected;
+  const text = spelling(
+    `${path}.answer${expected.type}${quantity ? ".value" : ""}`,
+  );
+  // A spelling of another number belongs to a different document than the items.
+  return text !== undefined && Number(text) === number ?
+      { ...expected, text }
+    : expected;
 };
 
 /** Evaluate each item occurrence with answers in questionnaire document order. */
@@ -265,7 +296,7 @@ const evaluateOccurrences = (
   flatAnswers = false,
 ): PreviewOccurrence[] => {
   const { roots, entries } = expandOccurrences(items, input);
-  const cyclic = possibleCycles(items);
+  const cyclic = cyclicEnablement(items);
   const byLinkId = new Map<string, EditorItem | null>();
   walkItems(items, (item) => {
     indexSource(byLinkId, item);
@@ -283,6 +314,7 @@ const evaluateOccurrences = (
       .filter(({ occurrence }) => occurrence.item.data.repeats === true)
       .map(({ occurrence }) => occurrence.path),
   );
+  const spelling = decimalSpelling(input.source);
   // `undefined` marks a condition that cannot be evaluated, as in Grove; `{ open: true }` marks
   // one that Grove can evaluate but the flat answer map cannot.
   const rules = entries.map(({ occurrence, parent }, index) =>
@@ -291,8 +323,23 @@ const evaluateOccurrences = (
       parent === undefined ? undefined : entries[parent]?.occurrence.item.data,
     ).map((condition) => {
       if (!isObject<QuestionnaireEnableWhen>(condition)) return undefined;
-      const rule = conditionSource(condition, byLinkId);
-      if (!rule) return undefined;
+      const found = conditionSource(condition, byLinkId);
+      if (!found) return undefined;
+      const position =
+        Array.isArray(occurrence.item.data.enableWhen) ?
+          occurrence.item.data.enableWhen.indexOf(condition)
+        : -1;
+      const rule =
+        position < 0 ? found : (
+          {
+            ...found,
+            expected: exactExpected(
+              found.expected,
+              `${occurrence.path}.enableWhen[${String(position)}]`,
+              spelling,
+            ),
+          }
+        );
       const uid = rule.source.uid;
       const sourceIndex = nearestOccurrence(
         entries,
@@ -322,99 +369,79 @@ const evaluateOccurrences = (
         sourceIndex,
         activeAnswers,
         withoutAnswer: compareAnswers(condition.operator, rule.expected, []),
+        // Grove compares an answer in the unit it records for it.
         withAnswer: answerOutcome(
           condition.operator,
           rule.expected,
-          activeAnswers,
+          activeAnswers.map((answer) =>
+            recordedQuantityAnswer(source.item.data, answer, input.root),
+          ),
+          conditionTypes(source.item.data.type),
         ),
       };
     }),
   );
 
   /**
-   * The enablement of each occurrence, dependencies first, as Grove evaluates it. A condition
-   * reads a source that is not enabled as absent, also when Grove leaves its enablement
-   * unknown. Preview never decides where Grove might decide differently: an occurrence whose
-   * enablement Preview cannot tell, but which Grove might enable, is `open`, and a condition
-   * on an open source stays unevaluated unless its outcome is the same with and without answers.
+   * The enablement of each occurrence, dependencies first. A condition reads a disabled source
+   * as absent; a source whose enablement is unknown decides it only where its outcome is the same
+   * with and without answers, as the guide's reference validator decides.
    */
-  interface Resolved {
-    state: PreviewEnablement;
-    open: boolean;
-  }
-  const resolved = new Map<number, Resolved>();
-  const pendingState: Resolved = { state: "notEvaluated", open: true };
-  const stateAt = (index: number) => resolved.get(index) ?? pendingState;
+  const resolved = new Map<number, PreviewEnablement>();
+  const stateAt = (index: number) => resolved.get(index) ?? "notEvaluated";
   const outcomesOf = (index: number) =>
     (rules[index] ?? []).map((rule) => {
-      // A condition Preview cannot evaluate may still decide in Grove.
       if (rule === undefined || "open" in rule)
-        return { value: undefined, open: true, answers: false };
+        return { value: undefined, answers: false };
       const source = stateAt(rule.sourceIndex);
-      if (source.state === "enabled")
-        return { ...rule.withAnswer, answers: true };
-      if (!source.open)
-        return { value: rule.withoutAnswer, open: false, answers: false };
-      return (
-          !rule.withAnswer.open && rule.withoutAnswer === rule.withAnswer.value
-        ) ?
-          { value: rule.withoutAnswer, open: false, answers: true }
-        : { value: undefined, open: true, answers: true };
+      if (source === "enabled")
+        return { value: rule.withAnswer, answers: true };
+      if (source === "disabled")
+        return { value: rule.withoutAnswer, answers: false };
+      return {
+        value:
+          rule.withoutAnswer === rule.withAnswer ?
+            rule.withoutAnswer
+          : undefined,
+        answers: true,
+      };
     });
-  const stateOf = (index: number): Resolved => {
+  const stateOf = (index: number): PreviewEnablement => {
     const entry = entries[index];
-    if (!entry) return pendingState;
+    if (!entry) return "notEvaluated";
     const { occurrence, parent } = entry;
-    const parentState =
-      parent === undefined ?
-        { state: "enabled" as const, open: false }
-      : stateAt(parent);
-    if (parentState.state === "disabled")
-      return { state: "disabled", open: false };
+    const parentState = parent === undefined ? "enabled" : stateAt(parent);
+    if (parentState === "disabled") return "disabled";
     const container = parent === undefined ? undefined : entries[parent];
     if (isQuestionHelp(occurrence.item.data, container?.occurrence.item.data))
       return parentState;
-    // As in Grove, an item beneath a question is shown only once that question has an answer.
+    // An item beneath a question is shown only once that question has an answer.
     if (
       container &&
       container.occurrence.item.data.type !== "group" &&
       !container.activeAnswers.some(hasValue)
     )
-      return { state: "disabled", open: false };
-    // Only an occurrence that could still be enabled is open.
-    const possible = parentState.state === "enabled" || parentState.open;
+      return "disabled";
     const { item } = occurrence;
-    // Grove finds cycles through the conditions it can evaluate, which may differ from
-    // Preview's, so an item in a cycle stays open.
-    if (cyclic.has(item.uid)) return { state: "notEvaluated", open: possible };
+    // An item whose enablement depends on itself cannot be evaluated.
+    if (cyclic.has(item.uid)) return "notEvaluated";
     const { enableWhen, enableBehavior } = item.data;
     if (
       enableExpression(item.data) ||
       invalidBehavior(item.data) ||
       (enableWhen !== undefined && !Array.isArray(enableWhen))
     )
-      return { state: "notEvaluated", open: possible };
+      return "notEvaluated";
     const outcomes = outcomesOf(index);
     const any = enableBehavior === "any" && outcomes.length > 0;
     const result = combine(
       outcomes.map(({ value }) => value),
       any,
     );
-    if (result === false) return { state: "disabled", open: false };
-    if (parentState.state === "enabled" && result === true)
-      return { state: "enabled", open: false };
-    const mayHold = ({
-      value,
-      open,
-    }: {
-      value: boolean | undefined;
-      open: boolean;
-    }) => value === true || open;
-    return {
-      state: "notEvaluated",
-      open:
-        possible && (any ? outcomes.some(mayHold) : outcomes.every(mayHold)),
-    };
+    if (result === false) return "disabled";
+    return parentState === "enabled" && result === true ?
+        "enabled"
+      : "notEvaluated";
   };
   const dependenciesOf = (index: number): number[] => {
     const parent = entries[index]?.parent;
@@ -426,7 +453,7 @@ const evaluateOccurrences = (
     ];
   };
   // A post-order walk with an explicit stack, as Grove's `evaluate`, so long chains do not
-  // exhaust the call stack. An occurrence that is still being expanded reads as open.
+  // exhaust the call stack. An occurrence that is still being expanded reads as unknown.
   const expanded = new Set<number>();
   entries.forEach((_, start) => {
     const stack = [start];
@@ -455,7 +482,7 @@ const evaluateOccurrences = (
       const result = stateOf(current);
       resolved.set(current, result);
       const occurrence = entries[current]?.occurrence;
-      if (occurrence) occurrence.state = result.state;
+      if (occurrence) occurrence.state = result;
     }
   });
   entries.forEach(({ occurrence }, index) => {
@@ -483,10 +510,12 @@ const evaluateOccurrences = (
 export const previewEnablement = (
   items: readonly EditorItem[],
   answers: AnswerMap,
+  root?: Container,
+  source?: string,
 ): Map<string, PreviewEnablement> => {
   const roots = evaluateOccurrences(
     items,
-    { answers: ({ item }) => answers.get(item.data.linkId) },
+    { answers: ({ item }) => answers.get(item.data.linkId), root, source },
     true,
   );
   const states = new Map<string, PreviewEnablement>();
@@ -504,9 +533,10 @@ export const previewEnablement = (
 export const computeEnabled = (
   items: readonly EditorItem[],
   answers: AnswerMap,
+  root?: Container,
 ): Set<string> =>
   new Set(
-    [...previewEnablement(items, answers)]
+    [...previewEnablement(items, answers, root)]
       .filter(([, state]) => state === "enabled")
       .map(([uid]) => uid),
   );

@@ -479,7 +479,7 @@ const checkCondition = (
         v,
         "warning",
         "anvil.enableWhen.answer-type",
-        `"${ew.question}" is a ${target.type} question; comparing it with a ${answerType} never matches`,
+        `"${ew.question}" is a ${target.type} question, so a condition comparing it with ${answerType} has no outcome`,
         `${sub}.${answerKey}`,
       ),
     );

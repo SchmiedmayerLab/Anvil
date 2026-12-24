@@ -482,7 +482,6 @@ describe("questionnaire rules", () => {
       ["string", "String", "a"],
       ["text", "String", "a"],
       ["quantity", "Quantity", { value: 1 }],
-      ["reference", "Reference", { reference: "Patient/1" }],
     ];
     const issues = validateQuestionnaire(
       withItems(
@@ -501,6 +500,8 @@ describe("questionnaire rules", () => {
       [],
     );
     expect(allowedEnableWhenAnswerTypes("group")).toEqual([]);
+    // No question takes Reference answers, so a Reference condition has no outcome.
+    expect(allowedEnableWhenAnswerTypes("reference")).toEqual([]);
     expect(operatorsForAnswerType("Quantity")).toContain(">=");
     expect(operatorsForAnswerType(undefined)).toEqual(["exists", "=", "!="]);
   });

@@ -18,7 +18,10 @@ import {
   type Questionnaire,
   type QuestionnaireEnableWhen,
   type QuestionnaireItem,
+  UCUM_SYSTEM,
+  UNIT_OPTION_URL,
 } from "../src";
+import { defined } from "../src/assert";
 import parity from "./fixtures/grove-parity.json";
 import sample from "./fixtures/sample.json";
 import { at } from "./helpers";
@@ -35,7 +38,10 @@ const uids = (linkIds: string[]) => {
   return out;
 };
 
-/** The Preview state of an item whose one condition refers to the repeating question `q`. */
+/**
+ * The Preview state of an item whose one condition refers to the repeating question `q`. A
+ * quantity question offers kilograms in UCUM.
+ */
 const conditionState = (
   type: QuestionnaireItem["type"],
   condition: Partial<QuestionnaireEnableWhen>,
@@ -45,7 +51,19 @@ const conditionState = (
     resourceType: "Questionnaire",
     status: "draft",
     item: [
-      { linkId: "q", type, repeats: true },
+      {
+        linkId: "q",
+        type,
+        repeats: true,
+        ...(type === "quantity" && {
+          extension: [
+            {
+              url: UNIT_OPTION_URL,
+              valueCoding: { system: UCUM_SYSTEM, code: "kg" },
+            },
+          ],
+        }),
+      },
       {
         linkId: "dependent",
         type: "display",
@@ -153,43 +171,45 @@ describe("enableWhen evaluation", () => {
     expect(gated(new Map())).toBe("enabled");
   });
 
-  it("compares choice answers as Grove's option tokens do", () => {
+  it("compares choice answers by Coding system and code", () => {
     const coding = (value: Record<string, unknown>) => ({
       type: "Coding",
       value,
     });
-    // An empty system is no system.
+    const choice = (
+      condition: Partial<QuestionnaireEnableWhen>,
+      answer: PreviewAnswer,
+    ) => conditionState("choice", { operator: "=", ...condition }, answer);
+    // Systems compare character for character, so an empty system is not a missing one.
     expect(
-      conditionState(
-        "choice",
-        { operator: "=", answerCoding: { code: "a" } },
+      choice(
+        { answerCoding: { code: "a" } },
         coding({ system: "", code: "a" }),
       ),
-    ).toBe("enabled");
+    ).toBe("disabled");
     expect(
-      conditionState(
-        "choice",
-        { operator: "=", answerCoding: { system: "urn:a", code: "a" } },
+      choice(
+        { answerCoding: { system: "urn:a", code: "a" } },
         coding({ code: "a" }),
       ),
     ).toBe("disabled");
-    // A string option's token is `string|Yes`, which a Coding with that system matches.
-    const yes = { type: "String", value: "Yes" };
+    // A bar or brackets are ordinary characters of a system or code.
     expect(
-      conditionState(
-        "choice",
-        { operator: "=", answerCoding: { system: "string", code: "Yes" } },
-        yes,
-      ),
-    ).toBe("notEvaluated");
-    expect(
-      conditionState(
-        "choice",
-        { operator: "=", answerCoding: { system: "urn:a", code: "Yes" } },
-        yes,
+      choice(
+        { answerCoding: { system: "urn:a|b", code: "c" } },
+        coding({ system: "urn:a", code: "b|c" }),
       ),
     ).toBe("disabled");
-    // Grove orders a time option against a date condition.
+    expect(
+      choice(
+        { answerCoding: { system: "urn:[a]", code: "b|c" } },
+        coding({ system: "urn:[a]", code: "b|c" }),
+      ),
+    ).toBe("enabled");
+    // A choice question takes Codings only, so other conditions have no outcome.
+    expect(
+      choice({ answerString: "Yes" }, { type: "String", value: "Yes" }),
+    ).toBe("notEvaluated");
     expect(
       conditionState(
         "choice",
@@ -197,6 +217,24 @@ describe("enableWhen evaluation", () => {
         { type: "Time", value: "10:00:00" },
       ),
     ).toBe("notEvaluated");
+  });
+
+  it("compares an open-choice's free text and codes as different", () => {
+    const state = (
+      condition: Partial<QuestionnaireEnableWhen>,
+      answer: PreviewAnswer,
+    ) => conditionState("open-choice", { operator: "=", ...condition }, answer);
+    const code = { type: "Coding", value: { system: "urn:a", code: "a" } };
+    expect(state({ answerString: "a" }, code)).toBe("disabled");
+    expect(
+      state(
+        { answerCoding: { system: "urn:a", code: "a" } },
+        { type: "String", value: "a" },
+      ),
+    ).toBe("disabled");
+    expect(state({ answerString: "a" }, { type: "String", value: "a" })).toBe(
+      "enabled",
+    );
   });
 
   it("orders comparable numbers, quantities and dates", () => {
@@ -222,14 +260,19 @@ describe("enableWhen evaluation", () => {
     expect(holds(decimal, "<", { answerDecimal: 2 })).toBe("disabled");
     expect(holds(decimal, ">=", { answerDecimal: 3 })).toBe("disabled");
 
-    const quantity = { type: "Quantity", value: { value: 70, code: "kg" } };
+    const unit = { system: "http://unitsofmeasure.org", code: "kg" };
+    const quantity = { type: "Quantity", value: { value: 70, ...unit } };
     expect(
-      holds(quantity, ">", { answerQuantity: { value: 60, code: "kg" } }),
+      holds(quantity, ">", { answerQuantity: { value: 60, ...unit } }),
     ).toBe("enabled");
     expect(holds(quantity, "<=", { answerQuantity: { value: 60 } })).toBe(
       "notEvaluated",
     );
     expect(holds(quantity, ">", { answerQuantity: {} })).toBe("notEvaluated");
+    // A coded unit never matches an uncoded one.
+    expect(
+      holds(quantity, "=", { answerQuantity: { value: 70, unit: "kg" } }),
+    ).toBe("disabled");
     expect(
       holds({ type: "Quantity", value: "70 kg" }, ">", {
         answerQuantity: { value: 60 },
@@ -439,7 +482,7 @@ it("reports local findings on a cycle and an expression after validation", () =>
   );
 });
 
-it("reads a source whose enablement is unknown as absent, as Grove does", () => {
+it("decides a condition on a source with unknown enablement only where its answers make no difference", () => {
   const items = fromQuestionnaire({
     resourceType: "Questionnaire",
     status: "draft",
@@ -508,8 +551,9 @@ it("reads a source whose enablement is unknown as absent, as Grove does", () => 
     a: "notEvaluated",
     b: "notEvaluated",
     expression: "notEvaluated",
-    "open-equal": "disabled",
-    "open-different": "enabled",
+    // With its answer, `open = x` holds; without it, it does not, so the outcome is unknown.
+    "open-equal": "notEvaluated",
+    "open-different": "notEvaluated",
     // Grove's cycles may differ from Preview's, so a cyclic source stays open.
     "a-equal": "notEvaluated",
     "a-different": "notEvaluated",
@@ -517,9 +561,26 @@ it("reads a source whose enablement is unknown as absent, as Grove does", () => 
     "expression-equal": "notEvaluated",
     "expression-different": "notEvaluated",
   });
+  // Answered with another text, the outcome is the same with and without the answer.
+  const other = previewEnablement(
+    items,
+    new Map([
+      ["d", [{ type: "Date", value: "2024-05-01" }]],
+      ["open", [{ type: "String", value: "y" }]],
+    ]),
+  );
+  const state = (linkId: string) =>
+    other.get(
+      defined(
+        items.find((item) => item.data.linkId === linkId),
+        linkId,
+      ).uid,
+    );
+  expect(state("open-equal")).toBe("disabled");
+  expect(state("open-different")).toBe("enabled");
 });
 
-it("compares a dateTime answer with a condition without a time by its date, as Grove does", () => {
+it("compares a dateTime without a time with the other value's day", () => {
   const state = (bound: string, answer: string, operator = "=") =>
     conditionState(
       "dateTime",
@@ -532,21 +593,31 @@ it("compares a dateTime answer with a condition without a time by its date, as G
   expect(state("2024-05-01", "2024-05-01T10:00:00Z")).toBe("enabled");
   expect(state("2024-04-30", "2024-05-01T10:00:00Z", ">")).toBe("enabled");
   expect(state("2024-05-02", "2024-05-01T10:00:00Z")).toBe("disabled");
-  // A year leaves the order of a day open in Grove too.
+  // A year leaves the order of a day open.
   expect(state("2024", "2024-05-01T10:00:00Z")).toBe("notEvaluated");
-  // Grove reads an answer without a time as midnight in the participant's time zone.
-  expect(state("2024-05-01T00:00:00Z", "2024-05-01")).toBe("notEvaluated");
+  // An answer without a time compares with the day the condition states in its own offset.
+  expect(state("2024-05-01T00:00:00Z", "2024-05-01")).toBe("enabled");
+  // In UTC, the condition's day would be 2024-05-02.
+  expect(state("2024-05-01T23:30:00-05:00", "2024-05-01")).toBe("enabled");
 });
 
-it("ignores a comparator on a condition's Quantity, as Grove does", () => {
+it("ignores a comparator on a condition's Quantity", () => {
   expect(
     conditionState(
       "quantity",
       {
         operator: "=",
-        answerQuantity: { value: 60, comparator: ">", unit: "kg" },
+        answerQuantity: {
+          value: 60,
+          comparator: ">",
+          system: UCUM_SYSTEM,
+          code: "kg",
+        },
       },
-      { type: "Quantity", value: { value: 60, unit: "kg" } },
+      {
+        type: "Quantity",
+        value: { value: 60, system: UCUM_SYSTEM, code: "kg" },
+      },
     ),
   ).toBe("enabled");
 });
@@ -600,8 +671,8 @@ it("keeps a dependent unevaluated when Grove might decide its source differently
     open: "notEvaluated",
     unknown: "notEvaluated",
     "open-equal": "notEvaluated",
-    // An unknown date comparison under all leaves Grove's state unknown, never enabled.
-    "unknown-equal": "disabled",
+    // An unknown date comparison under all leaves the source's enablement unknown.
+    "unknown-equal": "notEvaluated",
   });
 });
 
@@ -730,14 +801,40 @@ it("compares temporal precision and quantity units without guessing", () => {
       "enabled",
     ],
     [
-      { type: "Quantity", value: { value: 80, code: "kg" } },
+      {
+        type: "Quantity",
+        value: { value: 80, system: "urn:local", code: "kg" },
+      },
       {
         question: "q",
         operator: ">",
-        answerQuantity: { value: 60, code: "lb" },
+        answerQuantity: { value: 60, code: "kg" },
       },
       "quantity",
       "notEvaluated",
+    ],
+    [
+      {
+        type: "Quantity",
+        value: { value: 80, system: "urn:local", code: "kg" },
+      },
+      {
+        question: "q",
+        operator: ">",
+        answerQuantity: { value: 60, system: "urn:local", code: "lb" },
+      },
+      "quantity",
+      "notEvaluated",
+    ],
+    [
+      { type: "Quantity", value: { system: "urn:local", code: "kg" } },
+      {
+        question: "q",
+        operator: "=",
+        answerQuantity: { value: 60, system: "urn:local", code: "kg" },
+      },
+      "quantity",
+      "disabled",
     ],
     [
       { type: "Coding", value: { system: "s", code: "red" } },
@@ -763,22 +860,272 @@ it("compares temporal precision and quantity units without guessing", () => {
   }
 });
 
+const coded = [
+  {
+    url: UNIT_OPTION_URL,
+    valueCoding: { system: "urn:units", code: "kg", display: "kg" },
+  },
+];
+const uncoded = [{ url: UNIT_OPTION_URL, valueCoding: { code: "kg" } }];
+
+// Grove records an answer in the unit of the option with its code, so the question's units
+// decide whether the answer is coded.
 it.each([
-  // Grove rolls a leap second over, which Preview leaves unevaluated.
-  ["12:59:59.9", "<", "12:59:60", "notEvaluated"],
-  ["12:59:60", "<", "13:00:00", "notEvaluated"],
-  ["12:59:60", "=", "12:59:60", "notEvaluated"],
+  [
+    "ignores a comparator on an answer, as the guide does",
+    coded,
+    { value: 80, comparator: ">", code: "kg" },
+    ">",
+    { value: 60, system: "urn:units", code: "kg" },
+    "enabled",
+  ],
+  [
+    "ignores a comparator on the bound",
+    coded,
+    { value: 80, code: "kg" },
+    "=",
+    { value: 80, comparator: ">", system: "urn:units", code: "kg" },
+    "enabled",
+  ],
+  [
+    "counts an observation without a magnitude as no answer",
+    coded,
+    { code: "kg" },
+    ">",
+    { value: 60, system: "urn:units", code: "kg" },
+    "disabled",
+  ],
+  [
+    "matches equal uncoded quantities with the same unit",
+    uncoded,
+    { value: 80, code: "kg" },
+    "=",
+    { value: 80, unit: "kg" },
+    "enabled",
+  ],
+  [
+    "keeps uncoded units distinct for inequality",
+    uncoded,
+    { value: 80, code: "kg" },
+    "!=",
+    { value: 80, unit: "lb" },
+    "enabled",
+  ],
+  [
+    "does not equal a condition with a code but no system",
+    uncoded,
+    { value: 80, code: "kg" },
+    "=",
+    { value: 80, code: "kg" },
+    "disabled",
+  ],
+  [
+    "does not treat a system without a code as an uncoded match",
+    uncoded,
+    { value: 80, code: "kg" },
+    "=",
+    { value: 80, unit: "kg", system: "urn:units" },
+    "disabled",
+  ],
+  [
+    "does not match a coded answer with an uncoded bound",
+    coded,
+    { value: 80, code: "kg" },
+    "=",
+    { value: 80, unit: "kg" },
+    "disabled",
+  ],
+  [
+    "counts an uncoded answer as different from a coded bound",
+    uncoded,
+    { value: 80, code: "kg" },
+    "!=",
+    { value: 80, unit: "kg", system: "urn:units", code: "kg" },
+    "enabled",
+  ],
+  [
+    "records an answer without a unit code in the question's only unit",
+    coded,
+    { value: 80, unit: "pounds" },
+    "=",
+    { value: 80, system: "urn:units", code: "kg" },
+    "enabled",
+  ],
+] as const)(
+  "Quantity Preview %s",
+  (_label, extension, value, operator, bound, state) => {
+    const items = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        { linkId: "q", type: "quantity", extension: [...extension] },
+        {
+          linkId: "target",
+          type: "display",
+          enableWhen: [{ question: "q", operator, answerQuantity: bound }],
+        },
+      ],
+    }).items;
+    expect(
+      previewEnablement(
+        items,
+        new Map([["q", [{ type: "Quantity", value }]]]),
+      ).get(at(items, 1).uid),
+    ).toBe(state);
+  },
+);
+
+it("never equals or orders a condition's Quantity with only one of unit system and code", () => {
+  const kg = { value: 80, system: UCUM_SYSTEM, code: "kg" };
+  const state = (
+    bound: Record<string, unknown>,
+    operator: QuestionnaireEnableWhen["operator"],
+    answers: PreviewAnswer[] = [{ type: "Quantity", value: kg }],
+  ) => {
+    const items = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        {
+          linkId: "q",
+          type: "quantity",
+          extension: [
+            {
+              url: UNIT_OPTION_URL,
+              valueCoding: { system: UCUM_SYSTEM, code: "kg" },
+            },
+            {
+              url: UNIT_OPTION_URL,
+              valueCoding: { system: "urn:local", code: "stone" },
+            },
+          ],
+        },
+        {
+          linkId: "target",
+          type: "display",
+          enableWhen: [{ question: "q", operator, answerQuantity: bound }],
+        },
+      ],
+    }).items;
+    return previewEnablement(items, new Map([["q", answers]])).get(
+      at(items, 1).uid,
+    );
+  };
+  expect(state(kg, "=")).toBe("enabled");
+  // A coded and a partly coded Quantity are not equal, also where the question offers the code.
+  expect(state({ value: 80, code: "kg" }, "=")).toBe("disabled");
+  expect(state({ value: 80, code: "kg" }, "!=")).toBe("enabled");
+  expect(state({ value: 80, system: UCUM_SYSTEM }, "=")).toBe("disabled");
+  // They have no order, and an ordered condition is false without an answer.
+  expect(state({ value: 60, code: "kg" }, ">")).toBe("notEvaluated");
+  expect(state({ value: 60, code: "kg" }, ">", [])).toBe("disabled");
+});
+
+it("compares an answer to a question without units in the unit the answer states", () => {
+  const { items } = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      { linkId: "q", type: "quantity" },
+      {
+        linkId: "target",
+        type: "display",
+        enableWhen: [
+          {
+            question: "q",
+            operator: ">",
+            answerQuantity: { value: 60, system: UCUM_SYSTEM, code: "kg" },
+          },
+        ],
+      },
+    ],
+  });
+  const state = (code: string) =>
+    previewEnablement(
+      items,
+      new Map([
+        [
+          "q",
+          [
+            {
+              type: "Quantity",
+              value: { value: 80, system: UCUM_SYSTEM, code },
+            },
+          ],
+        ],
+      ]),
+    ).get(at(items, 1).uid);
+  expect(state("kg")).toBe("enabled");
+  expect(state("[lb_av]")).toBe("notEvaluated");
+});
+
+it("decides an ordered condition without a coded unit only while its question has no answer", () => {
+  const items = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      { linkId: "gate", type: "boolean" },
+      {
+        linkId: "q",
+        type: "quantity",
+        enableWhen: [{ question: "gate", operator: "=", answerBoolean: true }],
+      },
+      {
+        linkId: "target",
+        type: "display",
+        enableWhen: [
+          {
+            question: "q",
+            operator: ">",
+            answerQuantity: { value: 60, unit: "kg" },
+          },
+        ],
+      },
+    ],
+  }).items;
+  const state = (answers: Map<string, PreviewAnswer[]>) =>
+    previewEnablement(items, answers).get(at(items, 2).uid);
+  const open: PreviewAnswer[] = [{ type: "Boolean", value: true }];
+  const answer: PreviewAnswer[] = [
+    { type: "Quantity", value: { value: 80, unit: "kg" } },
+  ];
+  expect(state(new Map([["gate", open]]))).toBe("disabled");
+  expect(
+    state(
+      new Map([
+        ["gate", [{ type: "Boolean", value: false }] as PreviewAnswer[]],
+        ["q", answer],
+      ]),
+    ),
+  ).toBe("disabled");
+  expect(
+    state(
+      new Map([
+        ["gate", open],
+        ["q", answer],
+      ]),
+    ),
+  ).toBe("notEvaluated");
+});
+
+it.each([
+  // A leap second follows the second before it and precedes the next one.
+  ["12:59:59.9", "<", "12:59:60", "enabled"],
+  ["12:59:60", "<", "13:00:00", "enabled"],
+  ["12:59:60", "=", "12:59:60", "enabled"],
+  // A leap second with a fraction is not a valid time.
   ["12:59:60.0", "<", "13:00:00", "notEvaluated"],
   ["12:59:59", "<", "12:59:60.0", "notEvaluated"],
-  // As in Grove, a fraction compares without trailing zeros.
-  ["11:30:00.0", "<", "11:30:00", "disabled"],
-  ["11:30:00", "=", "11:30:00.0", "enabled"],
-  ["11:30:00.1", "!=", "11:30:00.10", "disabled"],
+  // A fraction keeps its written precision, so trailing zeros make a narrower range.
+  ["11:30:00.0", "<", "11:30:00", "notEvaluated"],
+  ["11:30:00", "=", "11:30:00.0", "notEvaluated"],
+  ["11:30:00.1", "!=", "11:30:00.10", "notEvaluated"],
   ["11:30:00.1", "<", "11:30:00.15", "notEvaluated"],
   ["11:30:00.19", "<", "11:30:00.2", "enabled"],
   ["11:30:00.0", "=", "11:30:00.0", "enabled"],
-  // Grove keeps nanoseconds, so Preview does not compare more precise fractions.
-  ["11:30:00.1234567891", "=", "11:30:00.1234567891", "notEvaluated"],
+  // Fractions compare in full, also beyond nanoseconds.
+  ["11:30:00.1234567891", "=", "11:30:00.1234567891", "enabled"],
+  ["11:30:00.1234567891", "<", "11:30:00.1234567892", "enabled"],
 ] as const)(
   "evaluates time %s %s %s as %s",
   (value, operator, bound, state) => {
@@ -802,10 +1149,11 @@ it.each([
 );
 
 it.each([
-  ["2026-06-30T23:59:60Z", "<", "2026-07-01T01:00:00+01:00", "notEvaluated"],
-  ["2026-06-30T23:59:60Z", "=", "2026-07-01T00:59:60+01:00", "notEvaluated"],
-  ["2026-06-30T11:30:00.0Z", "=", "2026-06-30T12:30:00+01:00", "enabled"],
-  ["2026-06-30", "<", "2026-07-01T00:00:00Z", "notEvaluated"],
+  ["2026-06-30T23:59:60Z", "<", "2026-07-01T01:00:00+01:00", "enabled"],
+  ["2026-06-30T23:59:60Z", "=", "2026-07-01T00:59:60+01:00", "enabled"],
+  ["2026-06-30T11:30:00.0Z", "=", "2026-06-30T12:30:00+01:00", "notEvaluated"],
+  ["2026-06-30T11:30:00.0Z", "=", "2026-06-30T12:30:00.0+01:00", "enabled"],
+  ["2026-06-30", "<", "2026-07-01T00:00:00Z", "enabled"],
 ] as const)(
   "evaluates dateTime %s %s %s as %s",
   (value, operator, bound, state) => {
@@ -874,7 +1222,7 @@ it.each([
   ["2024-02-30T00:00:00Z", "2024-02-29T00:00:00Z", "notEvaluated"],
   ["2024-02-29T00:00:00+14:01", "2024-02-29T00:00:00Z", "notEvaluated"],
   ["2024-02-28T19:00:00-05:00", "2024-02-29T00:00:00Z", "enabled"],
-  ["2024-02-29", "2024-02-29T00:00:00Z", "notEvaluated"],
+  ["2024-02-29", "2024-02-29T00:00:00Z", "enabled"],
 ] as const)("compares imported dateTime %s with %s", (value, bound, state) => {
   const items = fromQuestionnaire({
     resourceType: "Questionnaire",
@@ -941,6 +1289,7 @@ describe("Grove parity", () => {
     const states = previewEnablement(
       items,
       new Map(Object.entries(answers as Record<string, PreviewAnswer[]>)),
+      questionnaire as Questionnaire,
     );
     const byLinkId: Record<string, string | undefined> = {};
     walkItems(items, (item) => {
@@ -949,4 +1298,65 @@ describe("Grove parity", () => {
     for (const [linkId, state] of Object.entries(expected))
       expect(byLinkId[linkId], linkId).toBe(state);
   });
+});
+
+it("compares decimals exactly with the digits of the questionnaire's JSON", () => {
+  const source = `{"resourceType":"Questionnaire","status":"draft","item":[{"linkId":"w","type":"decimal"},{"linkId":"less","type":"display","enableWhen":[{"question":"w","operator":"<","answerDecimal":80.00000000000000001}]},{"linkId":"same","type":"display","enableWhen":[{"question":"w","operator":"=","answerDecimal":80.00000000000000001}]},{"linkId":"mass","type":"quantity","extension":[{"url":"${UNIT_OPTION_URL}","valueCoding":{"system":"${UCUM_SYSTEM}","code":"kg"}}]},{"linkId":"heavier","type":"display","enableWhen":[{"question":"mass","operator":">","answerQuantity":{"value":79.99999999999999999,"system":"${UCUM_SYSTEM}","code":"kg"}}]}]}`;
+  const { items } = fromQuestionnaire(JSON.parse(source) as Questionnaire);
+  const answers = new Map([
+    ["w", [{ type: "Decimal", value: 80 }]],
+    [
+      "mass",
+      [
+        {
+          type: "Quantity",
+          value: { value: 80, system: UCUM_SYSTEM, code: "kg" },
+        },
+      ],
+    ],
+  ]);
+  const states = (text?: string) => {
+    const result = previewEnablement(items, answers, undefined, text);
+    return items.slice(1).map((item) => result.get(item.uid));
+  };
+  expect(states(source)).toEqual(["enabled", "disabled", "enabled", "enabled"]);
+  // Without the text, the conditions hold the nearest JavaScript numbers.
+  expect(states()).toEqual(["disabled", "enabled", "enabled", "disabled"]);
+  // Spellings of other numbers belong to another document, so they are ignored.
+  expect(
+    states(
+      source
+        .replaceAll("80.00000000000000001", "81")
+        .replace("79.99999999999999999", "79"),
+    ),
+  ).toEqual(states());
+});
+
+it("finds cycles only through conditions with an outcome, as the guide does", () => {
+  const { items } = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      {
+        linkId: "a",
+        type: "string",
+        // A date condition on a boolean question has no outcome, so it closes no cycle.
+        enableWhen: [
+          { question: "b", operator: "=", answerDate: "2026-01-01" },
+        ],
+      },
+      {
+        linkId: "b",
+        type: "boolean",
+        enableWhen: [{ question: "a", operator: "!=", answerString: "x" }],
+      },
+    ],
+  });
+  const states = previewEnablement(
+    items,
+    new Map([["a", [{ type: "String", value: "y" }]]]),
+  );
+  expect(states.get(at(items, 0).uid)).toBe("notEvaluated");
+  // `a != x` holds with the answer `y` and without any answer, so b is enabled.
+  expect(states.get(at(items, 1).uid)).toBe("enabled");
 });

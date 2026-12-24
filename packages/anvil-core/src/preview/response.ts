@@ -78,6 +78,16 @@ const contentAttachmentSchema = attachmentSchema.refine(
     : isWireString(data) && isWireCode(contentType),
 );
 
+/** A Quantity whose unit code has no system, with the code as unit text instead. */
+const textUnit = (value: Record<string, unknown>) => {
+  const quantity: Record<string, unknown> = {
+    ...value,
+    unit: value.unit ?? value.code,
+  };
+  delete quantity.code;
+  return quantity;
+};
+
 const complexAnswer = (
   type: "Coding" | "Quantity" | "Attachment",
   value: unknown,
@@ -93,7 +103,16 @@ const complexAnswer = (
       return coding ? { valueCoding: coding } : undefined;
     }
     case "Quantity": {
-      const quantity = parseProjected(measuredQuantitySchema, value, [
+      // As in Grove, a unit code without a system is exported as unit text.
+      const recorded: unknown =
+        (
+          isObject(value) &&
+          value.system === undefined &&
+          typeof value.code === "string"
+        ) ?
+          textUnit(value)
+        : value;
+      const quantity = parseProjected(measuredQuantitySchema, recorded, [
         "value",
         "comparator",
         "unit",

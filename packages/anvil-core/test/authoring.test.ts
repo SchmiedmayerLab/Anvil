@@ -12,6 +12,7 @@ import {
   preservesDecimal,
   type Questionnaire,
 } from "../src";
+import { compareDecimalText } from "../src/json";
 import { at } from "./helpers";
 
 describe("authoring through scoped JSON and source drafts", () => {
@@ -113,5 +114,25 @@ describe("authoring through scoped JSON and source drafts", () => {
       ],
     });
     expect(store.itemText("missing")).toBeUndefined();
+  });
+});
+
+describe("exact decimal order", () => {
+  it("orders JSON number spellings by their decimal values", () => {
+    const pairs: Array<[string, string, number]> = [
+      ["80", "80.00000000000000001", -1],
+      ["80.0", "80", 0],
+      ["-1", "1", -1],
+      ["-2", "-1", -1],
+      ["0", "-0", 0],
+      ["1e2", "100", 0],
+      ["0.001", "1e-3", 0],
+      ["2.5", "10", -1],
+      ["0.5", "0.05", 1],
+      ["-0.5", "0", -1],
+    ];
+    for (const [left, right, order] of pairs)
+      expect(compareDecimalText(left, right), `${left} ${right}`).toBe(order);
+    expect(compareDecimalText("1,5", "1")).toBeUndefined();
   });
 });

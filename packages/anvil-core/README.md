@@ -99,45 +99,42 @@ Hosts can subscribe to store changes to implement persistence.
 
 ## Preview Enablement
 
-`previewEnablement(items, answers)` returns `enabled`, `disabled`, or `notEvaluated` for each item UID.
+`previewEnablement(items, answers, root, source)` returns `enabled`, `disabled`, or `notEvaluated` for each item UID.
 `computeEnabled` returns the UIDs of the enabled items.
-Both functions accept a flat answer list per linkId for callers that do not model occurrences.
-`previewOccurrences(items, input)` uses answer lists and group instances supplied by the caller.
+Both functions accept a flat answer list per linkId for callers that do not model occurrences, and the questionnaire root as an optional third argument.
+`previewOccurrences(items, input)` uses answer lists and group instances supplied by the caller, `input.root` for the questionnaire root, and `input.source` for its JSON text.
+With the text, conditions compare with the exact digits of their decimals, such as `80.00000000000000001`; without it, at JavaScript precision.
 It returns the item tree in display order with questionnaire definition paths, instance indexes, and the source occurrence of each evaluated condition.
 Preview reads the nearest ancestor, preceding occurrence, or following occurrence, in that order.
 The following axis excludes descendants.
 Use `isValidPreviewTemporalValue` to check date, dateTime and time input against the same validation used by Preview comparisons.
 Use `previewOccurrences` to evaluate conditions that require instance-specific answers, which the flat helpers leave unevaluated.
 
-### Grove Enablement
+### Enablement Rules
 
-Preview follows these rules of Grove's evaluator, in dependency order.
-Several conditions without an `enableBehavior` are not evaluated, because FHIR R4 requires one; Grove reads a missing one as `all`.
+Preview follows the comparison semantics of the [Grove FHIR Questionnaire guide](https://github.com/SchmiedmayerLab/grove-fhir) and Grove's rules for nested items, in dependency order.
+Several conditions without an `enableBehavior` are not evaluated, because FHIR R4 requires one; the guide's validator and Grove read a missing one as `all`.
 An item beneath a question is shown only once that question has an answer.
 A `display` item whose first `itemControl` code is `help` or `help-button`, directly beneath a question, is that question's help text: it follows the question's state, and its own conditions are not evaluated.
-A condition reads a source that is not enabled as absent, so a disabled source contributes no answers.
-A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown, and a condition on an item that depends on it reads that item as absent.
-A fraction of a second compares without trailing zeros, so `12:00:00` equals `12:00:00.0`.
-A `dateTime` condition without a time compares with the date of the answer.
-A comparator on a condition's Quantity is ignored, and a Quantity answer without a value counts as no answer.
-A Coding matches an answer when their tokens are equal: `system|code`, or the code where the system is missing or empty.
-Canonically equivalent Unicode text in a token is equal.
+A disabled question contributes no answers to a condition.
+A condition on a question whose enablement is unknown decides only where the question's answers make no difference to its outcome.
+A condition compares with the answer types of its question: Coding for `choice`, Coding and string for `open-choice`, integer and decimal together for numbers, and the question's own type otherwise.
+Any other condition, such as a string condition on a `choice` question, has no outcome.
+`allowedEnableWhenAnswerTypes` returns these types; validation reports any other condition as `anvil.enableWhen.answer-type`, and the condition editor offers only these types.
+In an `open-choice` question, free text is not equal to a code, and a code is not equal to free text.
+Integers and decimals compare by their exact values.
+A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown.
+A fraction of a second keeps the precision it is written with, so the order of `12:00:00` and `12:00:00.0` is unknown.
+A leap second follows the second before it and precedes the next one.
+A `dateTime` without a time compares with the calendar day the other value states in its own offset.
+A Coding equals another when both have a code and their systems and codes are the same, character for character.
+A comparator on a Quantity is ignored, and a Quantity answer without a value counts as no answer.
+An item whose enablement depends on itself, through conditions with an outcome or through its enclosing items, cannot be evaluated.
 
 ### Preview Limits
 
-Where Preview cannot tell the state Grove reaches, it reports `notEvaluated`.
-A condition on such an item stays unevaluated unless its outcome is the same with and without answers.
-Preview does not evaluate these, although Grove may decide them:
-
-- SDC `enableWhenExpression` gates, malformed conditions, conditions Preview cannot compare, and answers it cannot read;
-- an item that may be on a dependency cycle, counting every condition whose question names an item;
-- a Reference condition, which Grove does not convert;
-- a leap second, and a fraction of a second with more than nine digits;
-- a `dateTime` answer without a time against a condition with a time, which Grove reads in the participant's time zone;
-- a time option against a date condition;
-- a Coding with `|` in its system or code, a system with brackets, percent signs, or characters a URL does not allow, and a Coding whose token starts with an option kind such as `string|`, which Grove matches against option tokens such as `string|Yes`.
-
-One comparison can be decided differently than in Grove: Preview reads numbers at JavaScript precision, so a condition's decimal with more than 15 significant digits is rounded before it is compared, while Grove keeps every digit.
+Preview reports `notEvaluated` where the outcome is unknown.
+It does not evaluate SDC `enableWhenExpression` gates, malformed conditions, and answers it cannot read.
 
 ### Operators
 
@@ -150,6 +147,28 @@ It skips a condition that refers to the item itself, to a duplicate linkId, or t
 An item requires an answer through a condition `exists` true when it is the item's only condition or `enableBehavior` is `all`.
 A `url` question supports only `exists`, because its answers are `valueUri` and no `enableWhen.answer[x]` type compares with them.
 Validation reports a comparison with a `url` question as `anvil.enableWhen.answer-type`.
+
+### Quantity Units
+
+Quantity units follow the guide, and answers record their unit as Grove records it.
+A Quantity unit is coded when it has both a system and a code.
+In an answer, a code without a system counts as unit text, and the unit text defaults to the code, as Grove exports it.
+Coded units match when their system and code are equal, and units without a system match when their text is equal character for character, also when neither has text.
+A coded unit never matches an uncoded one, and a unit with a system but no code matches nothing, so `=` is false and `!=` holds for such a pair.
+`valuesEqual` and `quantityUnitsMatch` apply these rules, and `hasCodedQuantityUnit` tells whether a Quantity has both a system and a code.
+A question's unit options are its `questionnaire-unitOption` codings and the `compose.include` concepts of its contained `questionnaire-unitValueSet`, whose excludes and expansion do not count.
+An answer is compared in the unit Grove records for it: the system of the first unit option with its unit code, or else the question's own unit from `questionnaire-unit` or from its only unit option, with that option's display as unit text.
+A unit with a system but no code, such as a `questionnaire-unit` coding without a code, matches no unit.
+A Preview answer keeps the chosen unit code also without a system, and its response exports only the unit text, or the code as unit text, as Grove records it.
+`answerQuantityUnit` returns that unit, and `answerUnitIndex` finds the unit choice an answer uses, so options with the same code under different systems record the first one.
+An answer to a question that declares no unit keeps the unit it states, as the guide evaluates conditions against the response.
+A condition's Quantity with only one of a system and a code is neither coded nor uncoded, as the guide compares them: it equals no answer and orders none.
+Ordered conditions match only answers in the same coded unit, and an ordered condition without a coded unit is false while the question has no answer and unevaluated otherwise.
+With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit while its question offers a unit with both a system and a code.
+
+Preview reads a contained unit value set only when the caller passes the questionnaire root.
+
+### Response Items
 
 `previewResponseItems(roots)` returns the FHIR R4 `QuestionnaireResponse.item` data for a partial preview using the Grove Questionnaire response nesting and answer types.
 It uses the active answer indexes recorded by `previewOccurrences`, and any answer that fails wire validation is omitted with its follow-ups.
@@ -164,6 +183,8 @@ The host sets the response metadata.
 
 `validateQuestionnaire(input, { validators })` checks structure (element names, cardinality, primitive formats), the Questionnaire invariants, contained resources and value sets, conditions and answer types, and common authoring mistakes.
 Each `ValidationIssue` has a `severity`, a stable `code`, a `message`, a FHIRPath-style `path` and, for item issues, the item's `itemPath` and `linkId`.
+`validateGroveQuestionnaire` is a validator for the static rules of the Grove Questionnaire profile, reported as errors with the keys of the profile's invariants, such as `qg-reference-1`.
+It leaves linkIds and `enableWhen` questions to the core rules.
 
 ## Flow
 
@@ -186,6 +207,8 @@ const { rows, edges, lanes } = layoutFlow(store.getState().document);
 `V` sets the component types of a UI layer.
 `@schmiedmayerlab/anvil-react` supplies React component types.
 `createRegistry(plugins)` merges plugins in order, and a later entry with the same id replaces an earlier one.
+A plugin's `refusesItemType(type, root)` and `refusesValueType(type, root)` keep the editor from offering an item type, or a value type for answer options and initial values, to a questionnaire with that root data; `registry.offersItemType`, `registry.offersValueType` and `registry.itemTemplatesFor` apply them.
+`COMMON_UCUM_UNITS` lists unit suggestions with a `label` for the suggestion list; a unit Coding made from a suggestion displays its UCUM code.
 The data and validators of the common FHIR and SDC extensions (`STANDARD_EXTENSIONS`, `STANDARD_ITEM_CONTROLS`, `validateStandardExtensions`, the unit helpers and `validateUnits`) are part of this package.
 
 ## License

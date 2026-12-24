@@ -122,7 +122,7 @@ describe("item tree helpers", () => {
 });
 
 describe("FHIR helpers", () => {
-  it("allows the same value types for choice and open-choice questions", () => {
+  it("allows the same option and initial types for choice and open-choice questions", () => {
     const choiceTypes = [
       "Coding",
       "String",
@@ -133,7 +133,12 @@ describe("FHIR helpers", () => {
     ];
     expect(allowedInitialTypes("choice")).toEqual(choiceTypes);
     expect(allowedInitialTypes("open-choice")).toEqual(choiceTypes);
-    expect(allowedEnableWhenAnswerTypes("open-choice")).toEqual(choiceTypes);
+    // Conditions compare only with the answer types of the question.
+    expect(allowedEnableWhenAnswerTypes("choice")).toEqual(["Coding"]);
+    expect(allowedEnableWhenAnswerTypes("open-choice")).toEqual([
+      "Coding",
+      "String",
+    ]);
   });
 
   it("reads an extension value of any type and removes the last extension", () => {

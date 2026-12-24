@@ -13,6 +13,7 @@ export default defineConfig({
     globals: true,
     environment: "node",
     include: ["test/**/*.test.{ts,tsx}"],
+    globalSetup: ["test/guide/setup.ts"],
     coverage: {
       provider: "v8",
       thresholds: {

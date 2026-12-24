@@ -175,6 +175,63 @@ const formatPlainValue = (value: unknown): string => {
   }
 };
 
+/**
+ * A Quantity's unit as Grove records it: a code counts only together with a system,
+ * and the unit text defaults to the code.
+ */
+const recordedUnit = (quantity: Record<string, unknown>) => {
+  const system =
+    typeof quantity.system === "string" && quantity.system !== "" ?
+      quantity.system
+    : undefined;
+  const code =
+    typeof quantity.code === "string" && quantity.code !== "" ?
+      quantity.code
+    : undefined;
+  const unit = typeof quantity.unit === "string" ? quantity.unit : undefined;
+  return {
+    system,
+    code: system === undefined ? undefined : code,
+    text: unit ?? code,
+  };
+};
+
+const isCoded = (unit: ReturnType<typeof recordedUnit>) =>
+  unit.system !== undefined && unit.code !== undefined;
+
+/**
+ * Whether a Quantity has only one of a unit system and a code: neither coded nor uncoded, so the
+ * guide equals and orders it with no other Quantity.
+ */
+export const hasPartialQuantityUnit = (quantity: Record<string, unknown>) =>
+  [quantity.system, quantity.code].filter(
+    (part) => typeof part === "string" && part !== "",
+  ).length === 1;
+
+/** Whether a Quantity has both a unit system and a code. */
+export const hasCodedQuantityUnit = (quantity: Record<string, unknown>) =>
+  isCoded(recordedUnit(quantity));
+
+/**
+ * Whether two Quantities use the same unit, as Grove decides: coded units by system and
+ * code, units without a system by their exact text, also when both have none. A coded
+ * unit never matches an uncoded one, and a unit with a system but no code matches nothing.
+ */
+export const quantityUnitsMatch = (
+  a: Record<string, unknown>,
+  b: Record<string, unknown>,
+): boolean => {
+  const left = recordedUnit(a);
+  const right = recordedUnit(b);
+  if (isCoded(left) && isCoded(right))
+    return left.system === right.system && left.code === right.code;
+  return (
+    left.system === undefined &&
+    right.system === undefined &&
+    left.text === right.text
+  );
+};
+
 /** Structural equality for FHIR values. Coding identity uses the exact system and code. */
 export const valuesEqual = (type: string, a: unknown, b: unknown): boolean => {
   if (type === "Coding") {
@@ -186,16 +243,13 @@ export const valuesEqual = (type: string, a: unknown, b: unknown): boolean => {
       a.system === b.system
     );
   }
-  if (type === "Quantity") {
-    const qa = a as
-      { value?: number; code?: string; unit?: string } | undefined;
-    const qb = b as
-      { value?: number; code?: string; unit?: string } | undefined;
-    if (!qa || !qb) return false;
+  if (type === "Quantity")
     return (
-      qa.value === qb.value && (qa.code ?? qa.unit) === (qb.code ?? qb.unit)
+      isObject(a) &&
+      isObject(b) &&
+      a.value === b.value &&
+      quantityUnitsMatch(a, b)
     );
-  }
   if (type === "Reference") {
     return (
       (a as { reference?: string } | undefined)?.reference ===

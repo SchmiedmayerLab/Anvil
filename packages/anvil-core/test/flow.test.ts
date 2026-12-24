@@ -283,6 +283,60 @@ describe("flow layout", () => {
     });
   });
 
+  it("never reaches a condition whose Quantity has a unit code but no system", () => {
+    const flow = layout([
+      {
+        linkId: "weight",
+        type: "quantity",
+        extension: [
+          {
+            url: "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+            valueCoding: { system: "http://unitsofmeasure.org", code: "kg" },
+          },
+        ],
+      },
+      {
+        linkId: "heavy",
+        type: "display",
+        enableWhen: [
+          {
+            question: "weight",
+            operator: ">",
+            answerQuantity: { value: 100, code: "kg" },
+          },
+        ],
+      },
+      {
+        linkId: "uncoded",
+        type: "display",
+        enableWhen: [
+          {
+            question: "weight",
+            operator: ">",
+            answerQuantity: { value: 100, unit: "kg" },
+          },
+        ],
+      },
+      {
+        linkId: "exact",
+        type: "display",
+        enableWhen: [
+          {
+            question: "weight",
+            operator: "=",
+            answerQuantity: { value: 100, code: "kg" },
+          },
+        ],
+      },
+    ]);
+    expect(reachable(flow)).toEqual({
+      weight: true,
+      heavy: false,
+      uncoded: false,
+      exact: false,
+    });
+  });
+
   it("finds items that can never be enabled", () => {
     const flow = layout([
       { linkId: "q", type: "boolean" },
@@ -685,7 +739,11 @@ it("gives help text beneath a question the question's state", () => {
     linkId,
     type: "display",
     enableWhen: [
-      { question: "options", operator: "=", answerString: "unlisted" },
+      {
+        question: "options",
+        operator: "=",
+        answerCoding: { code: "unlisted" },
+      },
     ],
     extension: [
       {
@@ -699,14 +757,18 @@ it("gives help text beneath a question the question's state", () => {
     {
       linkId: "options",
       type: "choice",
-      answerOption: [{ valueString: "listed" }],
+      answerOption: [{ valueCoding: { code: "listed" } }],
       item: [help("shown"), help("flyover", "flyover")],
     },
     {
       linkId: "never",
       type: "string",
       enableWhen: [
-        { question: "options", operator: "=", answerString: "unlisted" },
+        {
+          question: "options",
+          operator: "=",
+          answerCoding: { code: "unlisted" },
+        },
       ],
       item: [help("hidden", "help-button")],
     },
@@ -770,14 +832,18 @@ it("propagates unresolved gates in either document direction and keeps decisive 
       "decisiveAll",
       [
         gate("transitive"),
-        { question: "options", operator: "=", answerString: "unlisted" },
+        {
+          question: "options",
+          operator: "=",
+          answerCoding: { code: "unlisted" },
+        },
       ],
       "all",
     ),
     {
       linkId: "options",
       type: "choice",
-      answerOption: [{ valueString: "listed" }],
+      answerOption: [{ valueCoding: { code: "listed" } }],
     },
     {
       linkId: "expression",
@@ -808,6 +874,46 @@ it("propagates unresolved gates in either document direction and keeps decisive 
     options: [true, false],
     expression: [false, true],
   });
+});
+
+it("never shows an ordered Quantity gate without a coded unit identity", () => {
+  const flow = layout([
+    { linkId: "weight", type: "quantity" },
+    {
+      linkId: "code-only",
+      type: "display",
+      enableWhen: [
+        {
+          question: "weight",
+          operator: ">",
+          answerQuantity: { value: 80, code: "kg" },
+        },
+      ],
+    },
+    {
+      linkId: "coded",
+      type: "display",
+      enableWhen: [
+        {
+          question: "weight",
+          operator: ">",
+          answerQuantity: {
+            value: 80,
+            system: "http://unitsofmeasure.org",
+            code: "kg",
+          },
+        },
+      ],
+    },
+  ]);
+  expect(
+    itemRows(flow).map(({ reachable, unresolved }) => [reachable, unresolved]),
+  ).toEqual([
+    [true, false],
+    // No answer satisfies it, and it is false while the question is unanswered.
+    [false, false],
+    [true, false],
+  ]);
 });
 
 it("looks up Coding displays by exact system and code", () => {

@@ -58,6 +58,45 @@ describe("plugin registry", () => {
   it("rejects a plugin registered twice", () => {
     expect(() => createRegistry([base, base])).toThrow(/registered twice/);
   });
+
+  it("withholds the types a plugin refuses for a questionnaire's root data", () => {
+    const refusing: Plugin<NamedViews> = {
+      id: "refusing",
+      itemTemplates: (["reference", "string"] as const).map((type) => ({
+        id: type,
+        label: type,
+        category: "Test",
+        create: ({ linkId }) => ({ linkId, type }),
+      })),
+      refusesItemType: (type, root) =>
+        type === "reference" && root.title === "Refused",
+      refusesValueType: (type, root) =>
+        type === "Reference" && root.title === "Refused",
+    };
+    const registry = createRegistry([base, refusing]);
+    const offered = (title: string) => {
+      const { root } = fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        title,
+      });
+      return [
+        registry.offersItemType("reference", root),
+        registry.offersItemType("string", root),
+        registry.offersValueType("Reference", root),
+        registry.offersValueType("String", root),
+        registry.itemTemplatesFor(root).map(({ id }) => id),
+      ];
+    };
+    expect(offered("Refused")).toEqual([false, true, false, true, ["string"]]);
+    expect(offered("Other")).toEqual([
+      true,
+      true,
+      true,
+      true,
+      ["reference", "string"],
+    ]);
+  });
 });
 
 describe("plugin registry lookups", () => {

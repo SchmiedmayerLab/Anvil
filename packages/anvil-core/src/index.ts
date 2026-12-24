@@ -35,6 +35,7 @@ export {
   PluginRegistry,
 } from "./plugins/registry";
 export * from "./standard";
+export { validateGroveQuestionnaire } from "./grove/validation";
 
 // Store
 export * from "./store/store";

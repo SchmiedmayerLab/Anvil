@@ -8,6 +8,7 @@
 
 import {
   allowedInitialTypes,
+  answerUnitIndex,
   enableExpression,
   hasUnits,
   type EditorDocument,
@@ -24,7 +25,6 @@ import {
   type ItemData,
   type PreviewAnswer,
   resolveValueSet,
-  unitChoiceIndex,
   unitChoices,
   valuesEqual,
   walkItems,
@@ -363,6 +363,9 @@ export const Preview = ({
       const nextOverrides = new Map<string, AnswerWithOrigin[]>();
       const nextGroups = new Map<string, string[]>();
       const roots = previewOccurrences(doc.items, {
+        root: doc.root,
+        // The text holds the exact digits of the decimals that conditions compare with.
+        source: store.text(),
         groupInstances: ({ key }) => {
           const saved = groups.get(key);
           if (saved) nextGroups.set(key, saved);
@@ -379,7 +382,7 @@ export const Preview = ({
             answer.type === "Quantity" &&
             isObject<Quantity>(value) &&
             Number.isFinite(value.value) &&
-            unitChoiceIndex(units, value) >= 0
+            answerUnitIndex(units, item.data, value, doc.root) >= 0
           );
         },
         answers: ({ item, key }) => {
@@ -393,7 +396,7 @@ export const Preview = ({
         },
       });
       return { roots, nextOverrides, nextGroups, nextDefaults, hasExpressions };
-    }, [doc, overrides, groups, defaults]);
+    }, [doc, overrides, groups, defaults, store]);
 
   // The host result recomputes the draft text per revision and the response items per answer state.
   const hasResult = renderResult !== undefined;
