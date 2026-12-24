@@ -97,6 +97,59 @@ An update that introduces an accessor throws before recording the change.
 
 Hosts can subscribe to store changes to implement persistence.
 
+## Preview Enablement
+
+`previewEnablement(items, answers)` returns `enabled`, `disabled`, or `notEvaluated` for each item UID.
+`computeEnabled` returns the UIDs of the enabled items.
+Both functions accept a flat answer list per linkId for callers that do not model occurrences.
+`previewOccurrences(items, input)` uses answer lists and group instances supplied by the caller.
+It returns the item tree in display order with questionnaire definition paths, instance indexes, and the source occurrence of each evaluated condition.
+Preview reads the nearest ancestor, preceding occurrence, or following occurrence, in that order.
+The following axis excludes descendants.
+Use `previewOccurrences` to evaluate conditions that require instance-specific answers, which the flat helpers leave unevaluated.
+
+### Grove Enablement
+
+Preview follows these rules of Grove's evaluator, in dependency order.
+Several conditions without an `enableBehavior` are not evaluated, because FHIR R4 requires one; Grove reads a missing one as `all`.
+An item beneath a question is shown only once that question has an answer.
+A `display` item whose first `itemControl` code is `help` or `help-button`, directly beneath a question, is that question's help text: it follows the question's state, and its own conditions are not evaluated.
+A condition reads a source that is not enabled as absent, so a disabled source contributes no answers.
+A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown, and a condition on an item that depends on it reads that item as absent.
+A fraction of a second compares without trailing zeros, so `12:00:00` equals `12:00:00.0`.
+A `dateTime` condition without a time compares with the date of the answer.
+A comparator on a condition's Quantity is ignored, and a Quantity answer without a value counts as no answer.
+A Coding matches an answer when their tokens are equal: `system|code`, or the code where the system is missing or empty.
+Canonically equivalent Unicode text in a token is equal.
+
+### Preview Limits
+
+Where Preview cannot tell the state Grove reaches, it reports `notEvaluated`.
+A condition on such an item stays unevaluated unless its outcome is the same with and without answers.
+Preview does not evaluate these, although Grove may decide them:
+
+- SDC `enableWhenExpression` gates, malformed conditions, conditions Preview cannot compare, and answers it cannot read;
+- an item that may be on a dependency cycle, counting every condition whose question names an item;
+- a Reference condition, which Grove does not convert;
+- a leap second, and a fraction of a second with more than nine digits;
+- a `dateTime` answer without a time against a condition with a time, which Grove reads in the participant's time zone;
+- a time option against a date condition;
+- a Coding with `|` in its system or code, a system with brackets, percent signs, or characters a URL does not allow, and a Coding whose token starts with an option kind such as `string|`, which Grove matches against option tokens such as `string|Yes`.
+
+One comparison can be decided differently than in Grove: Preview reads numbers at JavaScript precision, so a condition's decimal with more than 15 significant digits is rounded before it is compared, while Grove keeps every digit.
+
+### Operators
+
+A condition with `exists` compares whether the question has an answer.
+`=` holds when at least one answer equals the condition's answer.
+`!=` holds when no answer equals it, as FHIR defines, so it also holds while the question has no answer or is disabled.
+Every other operator is false while the question has no answer or is disabled.
+Validation reports a `!=` condition as `anvil.enableWhen.not-equal-unanswered` (information) unless the item or an enclosing item requires that the question exists or has an `exists` false condition on it.
+It skips a condition that refers to the item itself, to a duplicate linkId, or to a question in a dependency cycle, because those have their own findings.
+An item requires an answer through a condition `exists` true when it is the item's only condition or `enableBehavior` is `all`.
+A `url` question supports only `exists`, because its answers are `valueUri` and no `enableWhen.answer[x]` type compares with them.
+Validation reports a comparison with a `url` question as `anvil.enableWhen.answer-type`.
+
 ## Validation
 
 `validateQuestionnaire(input, { validators })` checks structure (element names, cardinality, primitive formats), the Questionnaire invariants, contained resources and value sets, conditions and answer types, and common authoring mistakes.

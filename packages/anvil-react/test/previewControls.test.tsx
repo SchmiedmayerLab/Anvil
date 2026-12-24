@@ -8,7 +8,6 @@
 
 import {
   createEditorStore,
-  evaluateCondition,
   ITEM_CONTROL_SYSTEM,
   STANDARD_EXTENSIONS,
   walkItems,
@@ -16,7 +15,13 @@ import {
   type QuestionnaireEnableWhen,
   type QuestionnaireItem,
 } from "@schmiedmayerlab/anvil-core";
-import { cleanup, fireEvent, render, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  within,
+} from "@testing-library/react";
 import {
   AnvilEditor,
   corePlugin,
@@ -108,7 +113,7 @@ const checked = (container: HTMLElement) =>
 
 describe("preview layout", () => {
   it("renders groups, display items, required markers and child questions", () => {
-    const { root, item, store, uid } = preview(
+    const { root, item, store, uid, change, input, shown } = preview(
       [
         {
           linkId: "g",
@@ -145,6 +150,9 @@ describe("preview layout", () => {
     expect(name.textContent).toBe("name *");
     expect(within(item("name")).getByLabelText("required")).toBeTruthy();
     expect(query(item("parent"), "label").textContent).toBe("Parent");
+    // As in Grove, a child question appears once its parent question has an answer.
+    expect(shown("child")).toBe(false);
+    change(input("parent"), "Answer");
     expect(
       query(item("parent"), ".anvil-pv-children").contains(item("child")),
     ).toBe(true);
@@ -259,7 +267,11 @@ describe("preview conditions", () => {
       { linkId: "s", type: "string", text: "Word" },
       shownWhen("early", { question: "s", operator: "<", answerString: "m" }),
       shownWhen("exact", { question: "s", operator: ">=", answerString: "m" }),
-      shownWhen("answered", { question: "s", operator: "exists" }),
+      shownWhen("answered", {
+        question: "s",
+        operator: "exists",
+        answerBoolean: true,
+      }),
       { linkId: "n", type: "integer", text: "Number" },
       shownWhen("mixed", { question: "n", operator: ">", answerDecimal: 1 }),
       {
@@ -283,52 +295,26 @@ describe("preview conditions", () => {
 
     change(input("s"), "a");
     expect([shown("early"), shown("exact"), shown("answered")]).toEqual([
-      true,
+      false,
       false,
       true,
     ]);
     change(input("s"), "m");
-    expect([shown("early"), shown("exact")]).toEqual([false, true]);
+    expect([shown("early"), shown("exact")]).toEqual([false, false]);
     change(input("s"), "z");
     expect([shown("early"), shown("exact"), shown("either")]).toEqual([
       false,
-      true,
+      false,
       true,
     ]);
 
-    // An Integer answer never satisfies a Decimal condition.
+    // Integer and Decimal conditions share numeric comparison.
     change(input("n"), "5");
-    expect(shown("mixed")).toBe(false);
+    expect(shown("mixed")).toBe(true);
     change(input("s"), "");
     expect(shown("either")).toBe(false);
     change(input("n"), "1");
     expect(shown("either")).toBe(true);
-  });
-
-  it("cannot compare values of different kinds", () => {
-    const quantity = new Map([
-      ["q", [{ type: "Quantity", value: { value: 3 } }]],
-    ]);
-    expect(
-      evaluateCondition(
-        { question: "q", operator: ">", answerQuantity: { unit: "kg" } },
-        quantity,
-      ),
-    ).toBe(false);
-    const malformed = new Map([["q", [{ type: "Quantity", value: 3 }]]]);
-    expect(
-      evaluateCondition(
-        { question: "q", operator: "<", answerQuantity: { value: 5 } },
-        malformed,
-      ),
-    ).toBe(false);
-    const text = new Map([["d", [{ type: "Date", value: 20260101 }]]]);
-    expect(
-      evaluateCondition(
-        { question: "d", operator: ">", answerDate: "2025-01-01" },
-        text,
-      ),
-    ).toBe(false);
   });
 });
 
@@ -567,10 +553,11 @@ describe("preview choice controls", () => {
       { standard: true },
     );
     expect(input("c").value).toBe("apple");
+    fireEvent.focus(input("c"));
     expect(
-      [...item("c").querySelectorAll("datalist option")].map((o) =>
-        o.getAttribute("value"),
-      ),
+      within(item("c"))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
     ).toEqual(["apple", "pear"]);
     change(input("c"), "pe");
     expect(shown("pear")).toBe(false);
@@ -699,4 +686,473 @@ describe("preview inputs", () => {
     );
     expect(rows().map((r) => r.value)).toEqual(["three", ""]);
   });
+});
+
+it("marks a preview in the selected questionnaire language and uses translated labels", () => {
+  const translated = (value: string) => ({
+    extension: [
+      {
+        url: "http://hl7.org/fhir/StructureDefinition/translation",
+        extension: [
+          { url: "lang", valueCode: "ar" },
+          { url: "content", valueString: value },
+        ],
+      },
+    ],
+  });
+  const { store, root, getByRole, getByText } = preview(
+    [
+      {
+        linkId: "color",
+        type: "choice",
+        text: "Color",
+        _text: translated("اللون"),
+        answerOption: [
+          {
+            valueCoding: {
+              code: "r",
+              display: "Red",
+              _display: translated("أحمر"),
+            },
+          },
+        ],
+      },
+    ],
+    { extra: { language: "en", title: "Example", _title: translated("مثال") } },
+  );
+  const source = store.text();
+  const language = getByRole("combobox", { name: "Preview language" });
+  expect(
+    getByRole("option", { name: "Source language: English (en)" }),
+  ).toBeTruthy();
+  expect(getByRole("option", { name: "Arabic (ar)" })).toBeTruthy();
+  fireEvent.change(language, { target: { value: "ar" } });
+  expect(root().querySelector("form")?.dir).toBe("rtl");
+  act(() => store.setLanguage("ar-SA"));
+  const form = root().querySelector("form");
+  expect([form?.lang, form?.dir]).toEqual(["ar-SA", "rtl"]);
+  expect(getByRole("heading", { name: "مثال" })).toBeTruthy();
+  expect(getByText("اللون")).toBeTruthy();
+  expect(getByText("أحمر")).toBeTruthy();
+  fireEvent.change(language, { target: { value: "" } });
+  expect(root().querySelector("form")?.dir).toBe("ltr");
+  expect(getByText("Red")).toBeTruthy();
+  expect(store.text()).toBe(source);
+});
+
+it("hides an unevaluated SDC expression instead of treating it as unconditional", () => {
+  const { shown } = preview([
+    {
+      linkId: "adult-only",
+      type: "display",
+      extension: [
+        {
+          url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+          valueExpression: {
+            language: "text/fhirpath",
+            expression:
+              "%resource.item.where(linkId = 'age').answer.value.first() >= 18",
+          },
+        },
+      ],
+    },
+  ]);
+  expect(shown("adult-only")).toBe(false);
+});
+
+it("evaluates the following and preceding axes and preserves surviving group answers on removal", () => {
+  const { store, root, getByRole } = preview([
+    {
+      linkId: "round",
+      type: "group",
+      text: "Round",
+      repeats: true,
+      item: [
+        { linkId: "score", type: "integer", text: "Score" },
+        {
+          ...shownWhen("early", {
+            question: "gate",
+            operator: "=",
+            answerBoolean: true,
+          }),
+          text: "Early branch",
+        },
+        { linkId: "gate", type: "boolean", text: "Gate" },
+        {
+          ...shownWhen("late", {
+            question: "gate",
+            operator: "=",
+            answerBoolean: true,
+          }),
+          text: "Late branch",
+        },
+      ],
+    },
+  ]);
+  const source = store.text();
+  fireEvent.click(getByRole("button", { name: "Add another group" }));
+  const rounds = () => within(root()).getAllByRole("group", { name: /^Round/ });
+  const first = within(at(rounds(), 0));
+  const second = within(at(rounds(), 1));
+  fireEvent.change(first.getByLabelText("Score"), { target: { value: "14" } });
+  fireEvent.change(second.getByLabelText("Score"), { target: { value: "23" } });
+  fireEvent.click(first.getByRole("radio", { name: "Yes" }));
+  fireEvent.click(second.getByRole("radio", { name: "No" }));
+  expect(first.getByText("Early branch")).toBeTruthy(); // nearest following in round one
+  expect(first.getByText("Late branch")).toBeTruthy();
+  expect(second.getByText("Early branch")).toBeTruthy(); // nearest preceding in round one
+  expect(second.queryByText("Late branch")).toBeNull();
+  fireEvent.click(first.getByRole("button", { name: "Remove group 1" }));
+  const remaining = within(at(rounds(), 0));
+  expect(remaining.getByLabelText<HTMLInputElement>("Score").value).toBe("23");
+  expect(remaining.queryByText("Early branch")).toBeNull();
+  expect(remaining.queryByText("Late branch")).toBeNull();
+  expect(store.text()).toBe(source);
+});
+
+it("keeps follow-up answers with their selected choices and reads the whole ancestor question", () => {
+  const { root, getByRole } = preview([
+    {
+      linkId: "colors",
+      type: "choice",
+      text: "Colors",
+      repeats: true,
+      answerOption: [
+        { valueCoding: { code: "r", display: "Red" } },
+        { valueCoding: { code: "b", display: "Blue" } },
+      ],
+      item: [
+        { linkId: "note", type: "string", text: "Note" },
+        {
+          ...shownWhen("with-red", {
+            question: "colors",
+            operator: "=",
+            answerCoding: { code: "r" },
+          }),
+          text: "Red was chosen",
+        },
+      ],
+    },
+  ]);
+  fireEvent.click(getByRole("checkbox", { name: "Red" }));
+  fireEvent.click(getByRole("checkbox", { name: "Blue" }));
+  const answer = (number: number) =>
+    within(root()).getByRole("group", { name: `Answer ${number}` });
+  expect(within(answer(1)).getByText("Red was chosen")).toBeTruthy();
+  expect(within(answer(2)).getByText("Red was chosen")).toBeTruthy();
+  fireEvent.change(within(answer(1)).getByLabelText("Note"), {
+    target: { value: "Red note" },
+  });
+  fireEvent.change(within(answer(2)).getByLabelText("Note"), {
+    target: { value: "Blue note" },
+  });
+  fireEvent.click(getByRole("checkbox", { name: "Red" }));
+  expect(within(root()).getByLabelText<HTMLInputElement>("Note").value).toBe(
+    "Blue note",
+  );
+  expect(within(root()).queryByText("Red was chosen")).toBeNull();
+  fireEvent.click(getByRole("checkbox", { name: "Red" }));
+  expect(within(answer(1)).getByLabelText<HTMLInputElement>("Note").value).toBe(
+    "Blue note",
+  );
+  expect(within(answer(2)).getByLabelText<HTMLInputElement>("Note").value).toBe(
+    "",
+  );
+});
+
+it("selects and clears only the option with the same Coding system and code", () => {
+  const { shown, getByLabelText } = preview([
+    {
+      linkId: "red",
+      type: "choice",
+      repeats: true,
+      answerOption: [
+        {
+          valueCoding: {
+            system: "http://example.org/colors",
+            code: "red",
+            display: "Red from system",
+          },
+        },
+        { valueCoding: { code: "red", display: "Red without system" } },
+      ],
+    },
+    shownWhen("coded", {
+      question: "red",
+      operator: "=",
+      answerCoding: { system: "http://example.org/colors", code: "red" },
+    }),
+    shownWhen("plain", {
+      question: "red",
+      operator: "=",
+      answerCoding: { code: "red" },
+    }),
+  ]);
+  const coded = getByLabelText("Red from system") as HTMLInputElement;
+  const plain = getByLabelText("Red without system") as HTMLInputElement;
+  fireEvent.click(plain);
+  expect([
+    coded.checked,
+    plain.checked,
+    shown("coded"),
+    shown("plain"),
+  ]).toEqual([false, true, false, true]);
+  fireEvent.click(coded);
+  expect([
+    coded.checked,
+    plain.checked,
+    shown("coded"),
+    shown("plain"),
+  ]).toEqual([true, true, true, true]);
+  fireEvent.click(plain);
+  expect([
+    coded.checked,
+    plain.checked,
+    shown("coded"),
+    shown("plain"),
+  ]).toEqual([true, false, true, false]);
+});
+
+it("keeps default follow-ups with semantic choices across reorder, removal, and explicit selection", () => {
+  const { store, root, uid, getByRole } = preview([
+    {
+      linkId: "color-defaults",
+      type: "choice",
+      text: "Colors",
+      repeats: true,
+      answerOption: [
+        {
+          valueCoding: {
+            system: "urn:colors-a",
+            code: "red",
+            display: "First red",
+          },
+          initialSelected: true,
+        },
+        {
+          valueCoding: {
+            system: "urn:colors-b",
+            code: "red",
+            display: "Second red",
+          },
+          initialSelected: true,
+        },
+      ],
+      item: [{ linkId: "note-default", type: "string", text: "Follow-up" }],
+    },
+  ]);
+  const notes = () =>
+    within(root()).getAllByLabelText<HTMLInputElement>("Follow-up");
+  const write = (index: number, value: string) =>
+    fireEvent.change(at(notes(), index), { target: { value } });
+  const values = () => notes().map((note) => note.value);
+  write(0, "first note");
+  write(1, "second note");
+
+  act(() =>
+    store.updateItem(uid("color-defaults"), (item) => {
+      item.answerOption?.reverse();
+    }),
+  );
+  expect(values()).toEqual(["second note", "first note"]);
+  act(() =>
+    store.updateItem(uid("color-defaults"), (item) => {
+      item.answerOption?.shift();
+    }),
+  );
+  expect(values()).toEqual(["first note"]);
+  act(() =>
+    store.updateItem(uid("color-defaults"), (item) => {
+      const option = item.answerOption?.[0]?.valueCoding;
+      if (option) option.display = "First red, revised";
+    }),
+  );
+  expect(values()).toEqual(["first note"]);
+
+  act(() =>
+    store.updateItem(uid("color-defaults"), (item) => {
+      item.answerOption?.push({
+        valueCoding: {
+          system: "urn:colors-b",
+          code: "red",
+          display: "Second red",
+        },
+      });
+    }),
+  );
+  fireEvent.click(getByRole("checkbox", { name: "Second red" }));
+  expect(values()).toEqual(["first note", ""]);
+  write(1, "explicit second note");
+  fireEvent.click(getByRole("checkbox", { name: "First red, revised" }));
+  expect(values()).toEqual(["explicit second note"]);
+});
+
+it("preserves the surviving source among identical typed defaults", () => {
+  const { store, root, uid } = preview([
+    {
+      linkId: "same",
+      type: "string",
+      text: "Repeated",
+      repeats: true,
+      initial: [{ valueString: "same" }, { valueString: "same" }],
+      item: [
+        {
+          linkId: "duplicate-note",
+          type: "string",
+          text: "Duplicate follow-up",
+        },
+      ],
+    },
+  ]);
+  const notes = () =>
+    within(root()).getAllByLabelText<HTMLInputElement>("Duplicate follow-up");
+  fireEvent.change(at(notes(), 0), { target: { value: "first" } });
+  fireEvent.change(at(notes(), 1), { target: { value: "second" } });
+  act(() =>
+    store.updateItem(uid("same"), (item) => {
+      item.initial?.shift();
+    }),
+  );
+  expect(notes().map((note) => note.value)).toEqual(["second"]);
+});
+
+it("does not automatically select one of two Arabic autocomplete labels", () => {
+  const translation = (text: string) => ({
+    extension: [
+      {
+        url: "http://hl7.org/fhir/StructureDefinition/translation",
+        extension: [
+          { url: "lang", valueCode: "ar" },
+          { url: "content", valueString: text },
+        ],
+      },
+    ],
+  });
+  const { input, change, shown, getByRole } = preview(
+    [
+      {
+        linkId: "autocomplete",
+        type: "choice",
+        text: "Color",
+        extension: [itemControl("autocomplete")],
+        answerOption: [
+          {
+            valueCoding: {
+              system: "urn:colors-a",
+              code: "red",
+              display: "Crimson",
+              _display: translation("أحمر"),
+            },
+          },
+          {
+            valueCoding: {
+              system: "urn:colors-b",
+              code: "r",
+              display: "Red",
+              _display: translation("أحمر"),
+            },
+          },
+        ],
+      },
+      shownWhen("branch-a", {
+        question: "autocomplete",
+        operator: "=",
+        answerCoding: { system: "urn:colors-a", code: "red" },
+      }),
+      shownWhen("branch-b", {
+        question: "autocomplete",
+        operator: "=",
+        answerCoding: { system: "urn:colors-b", code: "r" },
+      }),
+    ],
+    { standard: true, extra: { language: "ar" } },
+  );
+  const combo = input("autocomplete");
+  act(() => combo.focus());
+  change(combo, "أحمر");
+  expect([shown("branch-a"), shown("branch-b")]).toEqual([false, false]);
+  const optionA = getByRole("option", { name: "أحمر (red, urn:colors-a)" });
+  const optionB = getByRole("option", { name: "أحمر (r, urn:colors-b)" });
+  fireEvent.keyDown(combo, { key: "ArrowUp" });
+  expect(combo.getAttribute("aria-activedescendant")).toBe(optionB.id);
+  fireEvent.keyDown(combo, { key: "ArrowUp" });
+  expect(combo.getAttribute("aria-activedescendant")).toBe(optionA.id);
+  fireEvent.keyDown(combo, { key: "ArrowDown" });
+  expect(combo.getAttribute("aria-activedescendant")).toBe(optionB.id);
+  fireEvent.keyDown(combo, { key: "Enter" });
+  expect([shown("branch-a"), shown("branch-b")]).toEqual([false, true]);
+  const selectedLabel = combo.value;
+  change(combo, "أحمر");
+  expect(combo.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.keyDown(combo, { key: "ArrowDown" });
+  expect(combo.getAttribute("aria-activedescendant")).toBe(
+    getByRole("option", { name: "أحمر (red, urn:colors-a)" }).id,
+  );
+  fireEvent.keyDown(combo, { key: "Escape" });
+  expect(combo.getAttribute("aria-expanded")).toBe("false");
+  expect(combo.hasAttribute("aria-activedescendant")).toBe(false);
+  expect(document.activeElement).toBe(combo);
+  expect(combo.value).toBe(selectedLabel);
+  expect([shown("branch-a"), shown("branch-b")]).toEqual([false, true]);
+  change(combo, "أحمر");
+  fireEvent.click(getByRole("option", { name: "أحمر (red, urn:colors-a)" }));
+  expect([shown("branch-a"), shown("branch-b")]).toEqual([true, false]);
+});
+
+it("reserves authored option labels before adding autocomplete discriminators", () => {
+  const qualified = "Red (x, urn:s)";
+  const authored = [`${qualified} (Option 1)`, `${qualified} (Option 2)`];
+  const choices = [
+    { system: "urn:s", code: "x", display: "Red" },
+    { system: "urn:s", code: "y", display: "Red" },
+    { system: "urn:other", code: "z", display: qualified },
+    { system: "urn:other", code: "u", display: authored[0] },
+    { system: "urn:other", code: "v", display: authored[1] },
+  ];
+  const { input, change, shown, getByRole, getAllByRole } = preview(
+    [
+      {
+        linkId: "red",
+        type: "choice",
+        text: "Color",
+        extension: [itemControl("autocomplete")],
+        answerOption: choices.map((valueCoding) => ({ valueCoding })),
+      },
+      ...choices.map(({ system, code }) =>
+        shownWhen(`branch-${code}`, {
+          question: "red",
+          operator: "=",
+          answerCoding: { system, code },
+        }),
+      ),
+    ],
+    { standard: true },
+  );
+
+  const combo = input("red");
+  change(combo, "Red");
+  for (const label of authored) {
+    expect(getAllByRole("option", { name: label })).toHaveLength(1);
+  }
+  const names = [
+    `${qualified} (Option 3)`,
+    "Red (y, urn:s)",
+    `${qualified} (Option 4)`,
+    ...authored,
+  ];
+  for (const [index, name] of names.entries()) {
+    change(combo, "Red");
+    const option = getByRole("option", { name });
+    expect(option.textContent).toBe(name);
+    if (index === 0) {
+      fireEvent.keyDown(combo, { key: "ArrowDown" });
+      expect(combo.getAttribute("aria-activedescendant")).toBe(option.id);
+      fireEvent.keyDown(combo, { key: "Enter" });
+    } else {
+      fireEvent.click(option);
+    }
+    expect(choices.map(({ code }) => shown(`branch-${code}`))).toEqual(
+      choices.map((_, candidate) => candidate === index),
+    );
+  }
 });

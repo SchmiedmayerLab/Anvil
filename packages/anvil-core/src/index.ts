@@ -42,9 +42,22 @@ export * from "./store/store";
 // Enablement
 export {
   computeEnabled,
-  evaluateCondition,
+  enableExpression,
+  initialAnswerEntries,
   initialAnswers,
+  type InitialAnswerEntry,
   initialAnswerMap,
-  isItemEnabled,
   type AnswerMap,
+  previewEnablement,
+  previewOccurrences,
 } from "./preview/logic";
+
+export {
+  type PreviewEnablement,
+  type PreviewInstance,
+  type PreviewOccurrence,
+  type PreviewOccurrenceAnswer,
+  type PreviewOccurrenceCondition,
+  type PreviewOccurrenceInput,
+  type PreviewOccurrenceLocation,
+} from "./preview/occurrences";

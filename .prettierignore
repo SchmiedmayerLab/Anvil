@@ -16,3 +16,7 @@
 node_modules
 deploy
 package-lock.json
+
+# Preserve shared Grove scenario fixtures byte for byte.
+packages/anvil-core/test/fixtures/repeat-axes.json
+packages/anvil-core/test/fixtures/repeat-context.json

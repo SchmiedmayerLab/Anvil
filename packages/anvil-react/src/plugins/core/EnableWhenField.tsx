@@ -13,6 +13,7 @@ import {
   defaultValueFor,
   type EditorDocument,
   type EditorItem,
+  enableExpression,
   type EnableWhenOperator,
   findItem,
   flattenItems,
@@ -272,6 +273,13 @@ export const EnableWhenField = ({
 }: ItemFieldProps) => {
   const { store } = useEditor();
   const conditions = item.enableWhen ?? [];
+  const hasExpression = enableExpression(item) !== undefined;
+  let hint: string | undefined;
+  if (hasExpression)
+    hint =
+      "This item uses enableWhenExpression. Preview leaves its visibility unevaluated.";
+  else if (conditions.length === 0)
+    hint = "Always shown. Add a condition to show it only for some answers.";
   const issues = useItemIssues(uid);
   // The condition editor resolves a link ID to the first other question that has it.
   // Duplicate link IDs are invalid but editable, so the picker offers each link ID once,
@@ -312,15 +320,7 @@ export const EnableWhenField = ({
     });
 
   return (
-    <Field
-      label="Show this item when"
-      issues={listIssues}
-      hint={
-        conditions.length === 0 ?
-          "Always shown. Add a condition to show it only for some answers."
-        : undefined
-      }
-    >
+    <Field label="Show this item when" issues={listIssues} hint={hint}>
       {conditions.length > 1 && (
         <div className="anvil-inline-field">
           <Select
@@ -377,7 +377,7 @@ export const EnableWhenField = ({
           size="sm"
           icon={Plus}
           onClick={add}
-          disabled={questions.length === 0}
+          disabled={hasExpression || questions.length === 0}
         >
           Add condition
         </Button>
