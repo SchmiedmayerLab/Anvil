@@ -311,7 +311,7 @@ describe("the app", () => {
       if (!blob) throw new Error("Expected a download blob");
       expect(await blob.text()).toBe(original);
       await act(async () => {
-        vi.advanceTimersByTime(1000);
+        vi.runOnlyPendingTimers();
         await Promise.resolve();
       });
       expect(revoke).toHaveBeenCalledWith("blob:download");

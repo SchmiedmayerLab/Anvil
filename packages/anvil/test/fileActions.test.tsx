@@ -191,7 +191,7 @@ describe("new, download and copy", () => {
     expect(document.querySelector("a[download]")).toBeNull();
     expect(revokeObjectURL).not.toHaveBeenCalled();
     act(() => {
-      vi.advanceTimersByTime(1000);
+      vi.runOnlyPendingTimers();
     });
     expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith(
       "blob:questionnaire",
