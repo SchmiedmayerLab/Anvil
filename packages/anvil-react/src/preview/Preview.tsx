@@ -31,9 +31,22 @@ import {
 import { NativeSelect } from "@schmiedmayerlab/grove-design-system/components/NativeSelect";
 import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import { Plus, RotateCcw, Trash2 } from "lucide-react";
-import { memo, useCallback, useId, useMemo, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { type PreviewResultRenderer } from "../host";
-import { useDocument, useEditor, useEditorState } from "../store/context";
+import {
+  useDocument,
+  useEditor,
+  useEditorState,
+  useSelection,
+} from "../store/context";
 import { Button, Checkbox } from "../ui/controls";
 import { useUi } from "../ui/locale";
 import {
@@ -521,6 +534,24 @@ export const Preview = ({
     [store, session, owner],
   );
 
+  // Show the item selected elsewhere, also when Preview opens after the selection.
+  const selection = useSelection();
+  const formRef = useRef<HTMLDivElement>(null);
+  const clickedRef = useRef<string>(undefined);
+  useEffect(() => {
+    const clicked = clickedRef.current;
+    clickedRef.current = undefined;
+    // An item clicked here is in view already, perhaps as a later instance of a group.
+    if (!selection || selection === clicked) return;
+    const element = formRef.current?.querySelector(
+      `[data-uid=${JSON.stringify(selection)}]`,
+    );
+    const target = element?.firstElementChild ?? element;
+    // Some environments, such as jsdom, do not implement scrollIntoView.
+    if (target && "scrollIntoView" in target)
+      target.scrollIntoView({ block: "nearest" });
+  }, [selection]);
+
   return (
     <div className="anvil-preview" lang={uiLocale}>
       <div className="anvil-panel-toolbar">
@@ -567,6 +598,16 @@ export const Preview = ({
       )}
       <div
         key={owner.generation}
+        ref={formRef}
+        onClick={(event) => {
+          const uid =
+            event.target instanceof Element ?
+              event.target.closest<HTMLElement>("[data-uid]")?.dataset.uid
+            : undefined;
+          // The item's own handler has selected it by now, if it does so at all.
+          clickedRef.current =
+            uid && uid === (store.getState().selection ?? "") ? uid : undefined;
+        }}
         className="anvil-pv-form"
         lang={locale?.baseName}
         dir={locale && previewDirection(locale)}

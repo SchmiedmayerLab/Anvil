@@ -10,7 +10,13 @@ import {
   createEditorStore,
   type Questionnaire,
 } from "@schmiedmayerlab/anvil-core";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import {
   AnvilEditor,
   defaultPlugins,
@@ -123,5 +129,35 @@ describe("preview rendering", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     expect(screen.getByRole("radiogroup").getAttribute("dir")).toBe("rtl");
+  });
+
+  it("scrolls to the item selected elsewhere and stays for one clicked in the preview", () => {
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.closest(".anvil-pv-form")) scrolled.push(this.textContent);
+    };
+    try {
+      const store = createEditorStore(questionnaire);
+      const uid = (index: number) =>
+        store.getState().document.items[index]?.uid ?? null;
+      store.select(uid(30));
+      render(<AnvilEditor store={store} />);
+      // Opening Preview shows the item that is already selected.
+      fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+      expect(scrolled).toEqual(["Question 28"]);
+      act(() => store.select(uid(40)));
+      expect(scrolled).toEqual(["Question 28", "Question 38"]);
+
+      const label = screen.getByText("Question 5", {
+        selector: ".anvil-pv-form label",
+      });
+      fireEvent.click(label);
+      expect(store.getState().selection).toBe(uid(7));
+      expect(scrolled).toHaveLength(2);
+      act(() => store.select(uid(40)));
+      expect(scrolled).toHaveLength(3);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
   });
 });
