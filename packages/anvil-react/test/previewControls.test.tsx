@@ -10,6 +10,10 @@ import {
   createEditorStore,
   ITEM_CONTROL_SYSTEM,
   STANDARD_EXTENSIONS,
+  UCUM_SYSTEM,
+  UNIT_OPTION_URL,
+  UNIT_URL,
+  UNIT_VALUE_SET_URL,
   walkItems,
   type Questionnaire,
   type QuestionnaireEnableWhen,
@@ -647,6 +651,200 @@ describe("preview inputs", () => {
     expect(shown("kg")).toBe(false);
     change(value(), "");
     expect(value().value).toBe("");
+  });
+
+  it("uses the Home Vitals authored quantity units with only the core plugin", () => {
+    const measured = (linkId: string, code: string): QuestionnaireItem => ({
+      linkId,
+      type: "quantity",
+      extension: [
+        {
+          url: UNIT_OPTION_URL,
+          valueCoding: { system: UCUM_SYSTEM, code, display: code },
+        },
+      ],
+    });
+    const capture = definePlugin({
+      id: "capture-quantity",
+      previewRenderers: [
+        {
+          id: "capture",
+          matches: (item) => item.type === "quantity",
+          component: (props) => (
+            <>
+              <DefaultControl {...props} />
+              <output>
+                {JSON.stringify(props.answers.map(({ value }) => value))}
+              </output>
+            </>
+          ),
+        },
+      ],
+    });
+    const { change, input, item, store } = preview(
+      [
+        measured("body-weight", "kg"),
+        {
+          linkId: "blood-pressure",
+          type: "group",
+          item: [
+            measured("systolic", "mm[Hg]"),
+            measured("diastolic", "mm[Hg]"),
+          ],
+        },
+      ],
+      { plugins: [corePlugin, capture] },
+    );
+    const before = store.text();
+    for (const [id, value, code] of [
+      ["body-weight", 72.5, "kg"],
+      ["systolic", 118, "mm[Hg]"],
+      ["diastolic", 76, "mm[Hg]"],
+    ] as const) {
+      change(input(id), String(value));
+      expect(query(item(id), ".anvil-pv-unit").textContent).toBe(code);
+      expect(query(item(id), "output").textContent).toBe(
+        JSON.stringify([{ value, unit: code, system: UCUM_SYSTEM, code }]),
+      );
+      expect(
+        within(item(id)).queryByRole("textbox", { name: "Unit" }),
+      ).toBeNull();
+    }
+    expect(store.text()).toBe(before);
+  });
+
+  it("matches coded unit identity and leaves the authored display independent", () => {
+    const code = "mm[Hg]";
+    const condition = (linkId: string, system: string) =>
+      shownWhen(linkId, {
+        question: "q",
+        operator: "=",
+        answerQuantity: { value: 120, code, system, unit: "another label" },
+      });
+    const { change, input, item, shown } = preview([
+      {
+        linkId: "q",
+        type: "quantity",
+        extension: [
+          {
+            url: UNIT_OPTION_URL,
+            valueCoding: { system: UCUM_SYSTEM, code, display: "Pressure" },
+          },
+          {
+            url: UNIT_OPTION_URL,
+            valueCoding: {
+              system: "urn:local-units",
+              code,
+              display: "Pressure",
+            },
+          },
+        ],
+      },
+      condition("ucum", UCUM_SYSTEM),
+      condition("local", "urn:local-units"),
+    ]);
+    const select = within(item("q")).getByRole("combobox", { name: "Unit" });
+    expect(
+      within(select).getByRole("option", {
+        name: "Pressure (mm[Hg], urn:local-units)",
+      }),
+    ).toBeTruthy();
+    change(select, "1");
+    change(input("q"), "120");
+    expect([shown("ucum"), shown("local")]).toEqual([false, true]);
+    change(select, "0");
+    expect([shown("ucum"), shown("local")]).toEqual([true, false]);
+  });
+
+  it("uses fixed units and disables input for an external unexpanded unit value set", () => {
+    const reference = "urn:example:units";
+    const { change, input, item, shown } = preview([
+      {
+        linkId: "fixed",
+        type: "quantity",
+        extension: [
+          {
+            url: UNIT_URL,
+            valueCoding: {
+              system: UCUM_SYSTEM,
+              code: "kg",
+              display: "kilograms",
+            },
+          },
+        ],
+      },
+      {
+        linkId: "external",
+        type: "quantity",
+        extension: [{ url: UNIT_VALUE_SET_URL, valueCanonical: reference }],
+      },
+      shownWhen("matches", {
+        question: "fixed",
+        operator: "=",
+        answerQuantity: {
+          value: 5,
+          system: UCUM_SYSTEM,
+          code: "kg",
+        },
+      }),
+    ]);
+    change(input("fixed"), "5");
+    expect(shown("matches")).toBe(true);
+    expect(query(item("fixed"), ".anvil-pv-unit").textContent).toBe(
+      "kilograms",
+    );
+    expect(input("external").disabled).toBe(true);
+    expect(item("external").textContent).toContain(reference);
+    expect(
+      within(item("external")).queryByRole("textbox", { name: "Unit" }),
+    ).toBeNull();
+  });
+
+  it("requires an explicit selection for an initial value with a different fixed unit identity", () => {
+    const { change, input, item, shown } = preview([
+      {
+        linkId: "q",
+        type: "quantity",
+        initial: [
+          {
+            valueQuantity: {
+              value: 5,
+              code: "kg",
+              system: "urn:other-units",
+              unit: "kilograms",
+            },
+          },
+        ],
+        extension: [
+          {
+            url: UNIT_URL,
+            valueCoding: {
+              system: UCUM_SYSTEM,
+              code: "kg",
+              display: "kilograms",
+            },
+          },
+        ],
+      },
+      shownWhen("matches", {
+        question: "q",
+        operator: "=",
+        answerQuantity: {
+          value: 5,
+          code: "kg",
+          system: UCUM_SYSTEM,
+        },
+      }),
+    ]);
+    expect(shown("matches")).toBe(false);
+    expect(input("q").disabled).toBe(true);
+    const select = within(item("q")).getByRole<HTMLSelectElement>("combobox", {
+      name: "Unit",
+    });
+    expect(select.value).toBe("");
+    change(select, "0");
+    expect(shown("matches")).toBe(true);
+    expect(input("q").disabled).toBe(false);
   });
 
   it("answers, changes and clears a yes / no question", () => {

@@ -27,6 +27,7 @@ import { cx } from "../ui/controls";
 import { uiText, useUi, type UiText } from "../ui/locale";
 import { Autocomplete, type OptionEntry } from "./Autocomplete";
 import { previewText } from "./language";
+import { QuantityInput } from "./QuantityInput";
 
 export type { OptionEntry } from "./Autocomplete";
 
@@ -255,17 +256,20 @@ const SingleInput = ({
   onChange,
   inputId,
   disabled,
+  document,
+  locale,
 }: {
   item: ItemData;
   answer: PreviewAnswer | undefined;
   onChange: (answer: PreviewAnswer | undefined) => void;
   inputId: string;
   disabled: boolean;
+  document: EditorDocument;
+  locale?: Intl.Locale;
 }) => {
   const v = answer?.value;
   const text = (type: string) => (value: string) =>
     onChange(value === "" ? undefined : { type, value });
-  const { locale: uiLocale, t } = useUi();
   switch (item.type) {
     case "integer":
     case "decimal": {
@@ -386,45 +390,18 @@ const SingleInput = ({
           }}
         />
       );
-    case "quantity": {
-      const q = (v as { value?: number; unit?: string } | undefined) ?? {};
+    case "quantity":
       return (
-        <span className="anvil-pv-quantity-input">
-          <input
-            id={inputId}
-            className="anvil-pv-input anvil-pv-narrow"
-            type="number"
-            step="any"
-            disabled={disabled}
-            value={q.value ?? ""}
-            onChange={(event) =>
-              onChange(
-                event.target.value === "" ?
-                  undefined
-                : {
-                    type: "Quantity",
-                    value: { ...q, value: Number(event.target.value) },
-                  },
-              )
-            }
-          />
-          <input
-            className="anvil-pv-input anvil-pv-narrow"
-            placeholder={t("unitPlaceholder")}
-            lang={uiLocale}
-            aria-label={t("unit")}
-            disabled={disabled}
-            value={q.unit ?? ""}
-            onChange={(event) =>
-              onChange({
-                type: "Quantity",
-                value: { ...q, unit: event.target.value || undefined },
-              })
-            }
-          />
-        </span>
+        <QuantityInput
+          item={item}
+          answer={answer}
+          onChange={onChange}
+          inputId={inputId}
+          disabled={disabled}
+          document={document}
+          locale={locale}
+        />
       );
-    }
     default:
       return (
         <input
@@ -497,13 +474,15 @@ export const DefaultControl = (props: PreviewItemProps) => {
   if (
     item.type === "choice" ||
     item.type === "open-choice" ||
-    (item.answerOption?.length ?? 0) > 0
+    (item.type !== "quantity" && (item.answerOption?.length ?? 0) > 0)
   )
     return <ChoiceControl {...props} />;
   if (!item.repeats) {
     return (
       <SingleInput
         item={item}
+        document={props.document}
+        locale={props.locale}
         answer={answers[0]}
         inputId={inputId}
         disabled={disabled}
@@ -535,6 +514,8 @@ export const DefaultControl = (props: PreviewItemProps) => {
               />
             : <SingleInput
                 item={item}
+                document={props.document}
+                locale={props.locale}
                 answer={answer}
                 inputId={id}
                 disabled={disabled}
