@@ -21,7 +21,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { type SidePanelDefinition } from "../host";
+import { type PreviewResultRenderer, type SidePanelDefinition } from "../host";
 import { Preview } from "../preview/Preview";
 import { useEditor, useEditorState, useValidation } from "../store/context";
 import { Button, cx, IconButton, IssueMessages } from "./controls";
@@ -376,6 +376,7 @@ export const SidePanel = ({
   tab,
   showJsonPanel,
   panels,
+  renderPreviewResult,
   onTab,
   onClose,
 }: {
@@ -383,6 +384,7 @@ export const SidePanel = ({
   showJsonPanel: boolean;
   /** The host's extra panels, after the built-in ones. */
   panels: readonly SidePanelDefinition[];
+  renderPreviewResult?: PreviewResultRenderer;
   onTab: (tab: string) => void;
   onClose?: () => void;
 }) => {
@@ -432,7 +434,7 @@ export const SidePanel = ({
         )}
       </div>
       <div className="anvil-tab-body" role="tabpanel">
-        {tab === "preview" && <Preview />}
+        {tab === "preview" && <Preview renderResult={renderPreviewResult} />}
         {showJsonPanel && tab === "json" && <JsonPanel />}
         {tab === "flow" && <FlowPanel />}
         {tab === "issues" && <IssuesPanel />}

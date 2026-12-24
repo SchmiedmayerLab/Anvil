@@ -50,18 +50,22 @@ export function QuestionnaireEditor({
 
 ## Host Properties
 
-| Property         | Purpose                                                                       |
-| ---------------- | ----------------------------------------------------------------------------- |
-| `store`          | The store that holds the questionnaire, created with `createEditorStore`      |
-| `plugins`        | Editor plugins in order (defaults to `defaultPlugins`)                        |
-| `onChange`       | Called with the questionnaire after every change of the document              |
-| `externalIssues` | Findings computed elsewhere for one revision of the document                  |
-| `showJsonPanel`  | Whether to show the built-in JSON toolbar button and tab. Defaults to `true`. |
-| `sidePanels`     | Extra side panel tabs that the host renders                                   |
-| `toolbar`        | Content at the start and the end of the toolbar                               |
+| Property              | Purpose                                                                       |
+| --------------------- | ----------------------------------------------------------------------------- |
+| `store`               | The store that holds the questionnaire, created with `createEditorStore`      |
+| `plugins`             | Editor plugins in order (defaults to `defaultPlugins`)                        |
+| `onChange`            | Called with the questionnaire after every change of the document              |
+| `externalIssues`      | Findings computed elsewhere for one revision of the document                  |
+| `showJsonPanel`       | Whether to show the built-in JSON toolbar button and tab. Defaults to `true`. |
+| `sidePanels`          | Extra side panel tabs that the host renders                                   |
+| `renderPreviewResult` | Renders host content from the current synthetic Preview answers               |
+| `toolbar`             | Content at the start and the end of the toolbar                               |
 
 The `onChange` callback also runs for edits that only change a source token and when those edits are undone or redone.
 Use `store.text()` in the callback when saving exact JSON.
+
+`renderPreviewResult` receives the exact Questionnaire text, the editor revision, the selected questionnaire language, and the current synthetic R4 response items.
+The host controls any additional evaluation and should bind results to the same draft and answers.
 
 ### External Issues
 
