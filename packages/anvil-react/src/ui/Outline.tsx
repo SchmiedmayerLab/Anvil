@@ -59,6 +59,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import {
+  memo,
   useEffect,
   useMemo,
   useRef,
@@ -274,6 +275,34 @@ export const AddItemMenu = ({
     </DropdownMenu>
   );
 };
+
+/** A row's buttons. Every row renders on each change, so its buttons are memoized with their tooltips. */
+const RowActions = memo(({ uid }: { uid: string }) => {
+  const { store } = useEditor();
+  const deleteItem = useDeleteItem();
+  return (
+    <span className="anvil-row-actions">
+      <IconButton
+        icon={Copy}
+        label="Duplicate"
+        tabIndex={-1}
+        onClick={(event) => {
+          event.stopPropagation();
+          actions.duplicate(store, uid);
+        }}
+      />
+      <IconButton
+        icon={Trash2}
+        label="Delete"
+        tabIndex={-1}
+        onClick={(event) => {
+          event.stopPropagation();
+          void deleteItem(uid);
+        }}
+      />
+    </span>
+  );
+});
 
 export const Outline = () => {
   const doc = useDocument();
@@ -819,26 +848,7 @@ export const Outline = () => {
                       (i) => i.severity !== "info",
                     )}
                   />
-                  <span className="anvil-row-actions">
-                    <IconButton
-                      icon={Copy}
-                      label="Duplicate"
-                      tabIndex={-1}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        actions.duplicate(store, item.uid);
-                      }}
-                    />
-                    <IconButton
-                      icon={Trash2}
-                      label="Delete"
-                      tabIndex={-1}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void deleteItem(item.uid);
-                      }}
-                    />
-                  </span>
+                  <RowActions uid={item.uid} />
                 </div>
               );
             })}
