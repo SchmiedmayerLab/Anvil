@@ -100,9 +100,6 @@ describe("undo and redo in the editor", () => {
 
     fireEvent.keyDown(document.body, { key: "z", metaKey: true });
     expect(store.getState().selection).toBe(why);
-    expect(
-      await screen.findByText("Undid: Changed text of “Why?”"),
-    ).toBeTruthy();
     expect(query(container, '[data-field="core.text"]').classList).toContain(
       "anvil-flash",
     );
@@ -112,6 +109,9 @@ describe("undo and redo in the editor", () => {
     expect(
       query(container, '[data-field="core.linkId"]').classList,
     ).not.toContain("anvil-flash");
+    expect(
+      await screen.findByText("Undid: Changed text of “Why?”"),
+    ).toBeTruthy();
 
     fireEvent.click(getByRole("button", { name: "Redo" }));
     expect(
