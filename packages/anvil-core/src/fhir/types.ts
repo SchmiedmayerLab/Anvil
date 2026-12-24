@@ -62,7 +62,7 @@ export interface Element extends Unnamed {
 }
 
 export type PublicationStatus = NonNullable<FhirQuestionnaire["status"]>;
-/** The item types FHIR R4 defines, without the abstract `question`, which no item can have. */
+/** The item types an item can have. The published types also name the abstract `question`, which the schema refuses. */
 export type QuestionnaireItemType = Exclude<
   NonNullable<FhirItem["type"]>,
   "question"

@@ -320,10 +320,22 @@ describe("units field", () => {
 
   it("lets a UCUM unit's display follow its code until the author writes one", () => {
     const { inspector, item } = inspect(
-      weight([unitOption({ system: UCUM })]),
+      weight([
+        unitOption({ system: UCUM }),
+        unitOption({ system: "urn:units" }),
+      ]),
       "w",
     );
-    const code = within(inspector).getByLabelText("Unit 1 code");
+    const code =
+      within(inspector).getByLabelText<HTMLInputElement>("Unit 1 code");
+    expect(
+      [...(code.list?.options ?? [])].find(({ value }) => value === "mm[Hg]")
+        ?.textContent,
+    ).toBe("millimeter of mercury");
+    change(within(inspector).getByLabelText("Unit 2 code"), "bpm");
+    expect(item().extension?.[1]).toEqual(
+      unitOption({ system: "urn:units", code: "bpm" }),
+    );
     change(code, "kcal/d");
     expect(item().extension?.[0]).toEqual(
       unitOption({ system: UCUM, code: "kcal/d", display: "kcal/d" }),
@@ -349,6 +361,7 @@ describe("units field", () => {
       "w",
     );
     const code2 = within(inspector).getByLabelText("Unit 2 code");
+    change(code2, "k");
     change(code2, "kg");
     expect(item().extension?.[2]).toEqual(
       unitOption({ code: "kg", display: "kg" }),

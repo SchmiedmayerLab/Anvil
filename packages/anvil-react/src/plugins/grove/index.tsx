@@ -10,10 +10,12 @@ import {
   type Coding,
   type CodeableConcept,
   type EditorDocument,
+  type Element,
   type Extension,
   type ItemData,
   type QuestionnaireItem,
   type RootData,
+  translationExtensionUrl,
   UCUM_SYSTEM,
   UNIT_URL,
   UNIT_VALUE_SET_URL,
@@ -92,6 +94,14 @@ const quantityCoding = (
     code: quantity.code,
     ...(display === undefined ? {} : { display }),
   };
+};
+/** Gives a UCUM unit the measurement's display. A display that is the UCUM code has no translations. */
+const correctDisplay = (coding: Coding, { display }: Coding) => {
+  if (coding.system !== UCUM_SYSTEM) return;
+  coding.display = display;
+  if (display !== coding.code || !isObject<Element>(coding._display)) return;
+  removeExtension(coding._display, translationExtensionUrl);
+  if (Object.keys(coding._display).length === 0) delete coding._display;
 };
 const labelFor = (entry: CatalogEntry) => {
   const words = entry.id.replaceAll("-", " ");
@@ -240,7 +250,7 @@ export const createGroveQuestionnairePlugin = (
     // Units compare by system and code, so an existing option can carry another display, such as mmHg.
     for (const { ext } of unitOptions(item))
       if (ext.valueCoding && sameCoding(ext.valueCoding, expected))
-        ext.valueCoding.display = expected.display;
+        correctDisplay(ext.valueCoding, expected);
   };
   const createComponent = (entry: CatalogEntry): QuestionnaireItem => {
     const item: QuestionnaireItem = {

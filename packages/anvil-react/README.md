@@ -296,7 +296,7 @@ The extraction inspector lets authors set the role, apply a catalog measurement,
 When a catalog choice replaces the primary extraction code, the previous Coding stays on the item as an additional code.
 A catalog quantity requires its exact unit system and code.
 Its unit option shows the guide's authoring display; without one, a UCUM unit displays its code, and a unit of another system the Observation unit.
-Applying a measurement also corrects the display of a unit option that already has its system and code.
+Applying a measurement also gives a UCUM unit option that already has its system and code this display, and removes translations when the display is the UCUM code.
 If an item has conflicting or unsupported unit declarations, the editor asks the author to replace them before applying the measurement.
 The profile field and the extraction inspector follow `uiLocale`.
 Once the profile is applied, the plugin checks the guide's static Questionnaire rules (`validateGroveQuestionnaire`), and the editor stops offering Reference items and Reference answer options.
