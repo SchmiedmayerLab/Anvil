@@ -8,20 +8,11 @@
 
 import {
   enableExpression,
-  isObject,
-  type FlowCondition,
-  type FlowConditionStatus,
-  type FlowEdge,
-  type FlowLayout,
   type FlowRow,
+  isObject,
   issueIsAt,
-  ITEM_TYPE_LABELS,
   layoutFlow,
-  type Severity,
-  type ValidationIssue,
 } from "@schmiedmayerlab/anvil-core";
-import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
-import { CircleAlert, EyeOff, FileText, TriangleAlert } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -30,160 +21,21 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import { ITEM_TYPE_ICONS } from "../plugins/core/templates";
+import { previewLocale } from "../preview/language";
 import {
   useDocument,
   useEditor,
   useSelection,
   useValidationState,
 } from "../store/context";
-import { useUi, type UiText } from "./locale";
-
-// Every row has a fixed height, so the edges can be drawn next to the rows without measuring them.
-const ITEM_HEIGHT = 34;
-const CONDITION_HEIGHT = 26;
-const INDENT = 16;
-const LANE_WIDTH = 10;
-const MAX_GUTTER = 120;
-
-// Imported items can carry a type these tables do not list.
-const typeIcons: Partial<
-  Record<string, (typeof ITEM_TYPE_ICONS)[keyof typeof ITEM_TYPE_ICONS]>
-> = ITEM_TYPE_ICONS;
-const typeLabels: Partial<Record<string, string>> = ITEM_TYPE_LABELS;
-
-const OPERATOR_TEXT: Record<string, string> = {
-  "=": "=",
-  "!=": "≠",
-  ">": ">",
-  "<": "<",
-  ">=": "≥",
-  "<=": "≤",
-};
-
-/** What a condition's status means, for statuses that need the author's attention. */
-const STATUS_TEXT = {
-  missing: "missing",
-  ambiguous: "ambiguous",
-  "not-a-question": "unanswerable",
-  self: "self",
-  later: "later",
-} as const satisfies Partial<Record<FlowConditionStatus, string>>;
-
-/** A stable key for a row: an item's uid, or `uid#index` for one of its conditions. */
-const keyOf = (row: FlowRow): string =>
-  row.kind === "item" ? row.item.uid : `${row.uid}#${row.condition.index}`;
-
-const ownerOf = (row: FlowRow): string =>
-  row.kind === "item" ? row.item.uid : row.uid;
-
-/** A string element of an item, or undefined when it is empty or, in imported JSON, not a string. */
-const textOf = (value: unknown): string | undefined =>
-  typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
-
-/** Findings that repeat what a condition's status already says. */
-const STATUS_CODES = new Set([
-  "anvil.enableWhen.unknown-question",
-  "anvil.enableWhen.not-a-question",
-  "anvil.enableWhen.self",
-]);
-
-/** How a condition reads after its question: `= Yes (y)` or `is answered`. */
-const comparisonText = (condition: FlowCondition, t: UiText): string => {
-  if (condition.operator === "exists")
-    return t(condition.answered === false ? "unanswered" : "answered");
-  const operator =
-    condition.operator ? OPERATOR_TEXT[condition.operator] : t("noOperator");
-  return `${operator} ${condition.answer ?? t("noAnswer")}`;
-};
-
-/** The condition status, followed by the findings it does not cover in their supplied text. */
-const notesOf = (
-  status: FlowConditionStatus,
-  issues: readonly ValidationIssue[],
-  coreIssues: ReadonlySet<ValidationIssue>,
-  t: UiText,
-): string[] => {
-  const text = status === "ok" ? undefined : t(STATUS_TEXT[status]);
-  return [
-    ...(text ? [text] : []),
-    ...issues
-      .filter(
-        (issue) =>
-          !(text && coreIssues.has(issue) && STATUS_CODES.has(issue.code)),
-      )
-      .map((issue) => issue.message),
-  ];
-};
-
-/** The most severe of some issues. */
-const severityOf = (
-  issues: readonly ValidationIssue[],
-): Severity | undefined => {
-  if (issues.some((i) => i.severity === "error")) return "error";
-  if (issues.some((i) => i.severity === "warning")) return "warning";
-  return undefined;
-};
-
-/** One sentence per finding, such as "1 item is never shown". */
-const summaryOf = (flow: FlowLayout, t: UiText): string[] => {
-  const items = flow.rows.filter((row) => row.kind === "item");
-  const conditions = flow.rows.filter((row) => row.kind === "condition");
-  const counts = [
-    [
-      "neverCount",
-      items.filter((row) => !row.reachable && !row.cyclic && !row.unresolved)
-        .length,
-    ],
-    ["cycleCount", items.filter((row) => row.cyclic).length],
-    ["expressionCount", items.filter((row) => row.expression).length],
-    ["unresolvedCount", items.filter((row) => row.ancestorExpression).length],
-    [
-      "invalidCount",
-      items.filter(
-        (row) => row.unresolved && !row.ancestorExpression && !row.expression,
-      ).length,
-    ],
-    [
-      "missingCount",
-      conditions.filter((row) => row.condition.status === "missing").length,
-    ],
-    [
-      "laterCount",
-      conditions.filter((row) => row.condition.status === "later").length,
-    ],
-  ] as const;
-  return [
-    t("counts", { items: items.length, conditions: conditions.length }),
-    ...counts.flatMap(([key, count]) => (count > 0 ? [t(key, { count })] : [])),
-  ];
-};
-
-/** An edge as an SVG path from the source row's left edge, out to its lane, and in to the condition. */
-const edgePath = (
-  edge: FlowEdge,
-  geometry: {
-    x: (row: number) => number;
-    y: (row: number) => number;
-    lane: (lane: number) => number;
-  },
-): string => {
-  const sx = geometry.x(edge.from);
-  const sy = geometry.y(edge.from);
-  const tx = geometry.x(edge.to);
-  const ty = geometry.y(edge.to);
-  const lx = geometry.lane(edge.lane);
-  const r = Math.min(5, Math.abs(ty - sy) / 2, Math.max(0, sx - lx));
-  const dir = ty > sy ? 1 : -1;
-  return [
-    `M ${sx} ${sy}`,
-    `H ${lx + r}`,
-    `Q ${lx} ${sy} ${lx} ${sy + dir * r}`,
-    `V ${ty - dir * r}`,
-    `Q ${lx} ${ty} ${lx + r} ${ty}`,
-    `H ${tx - 1}`,
-  ].join(" ");
-};
+import {
+  flowGeometry,
+  flowRowViews,
+  keyOf,
+  ownerOf,
+  summaryOf,
+} from "./FlowRows";
+import { useUi } from "./locale";
 
 /**
  * The flow of the questionnaire: every item in document order with its enableWhen
@@ -202,28 +54,8 @@ export const FlowPanel = () => {
   const summaryId = useId();
   const rowElementsRef = useRef(new Map<string, HTMLDivElement>());
 
-  const { rows, edges, lanes } = flow;
-  const tops = useMemo(() => {
-    const out: number[] = [];
-    let top = 0;
-    for (const row of rows) {
-      out.push(top);
-      top += row.kind === "item" ? ITEM_HEIGHT : CONDITION_HEIGHT;
-    }
-    out.push(top);
-    return out;
-  }, [rows]);
-  const maxDepth = rows.reduce((n, row) => Math.max(n, row.depth), 0);
-  const laneWidth =
-    lanes > 0 ? Math.max(3, Math.min(LANE_WIDTH, MAX_GUTTER / lanes)) : 0;
-  const gutter = 8 + lanes * laneWidth;
-  const geometry = {
-    x: (row: number) => gutter + (rows[row]?.depth ?? 0) * INDENT,
-    y: (row: number) =>
-      (tops[row] ?? 0) +
-      (rows[row]?.kind === "item" ? ITEM_HEIGHT : CONDITION_HEIGHT) / 2,
-    lane: (lane: number) => gutter - 4 - lane * laneWidth,
-  };
+  const geometry = useMemo(() => flowGeometry(flow), [flow]);
+  const { rows } = flow;
 
   // The row that takes focus: the one last focused while its item stays selected,
   // else the selected item, else the first row.
@@ -314,6 +146,16 @@ export const FlowPanel = () => {
   if (rows.length === 0) return <p className="anvil-empty">{t("noItems")}</p>;
 
   const summary = summaryOf(flow, t);
+  const views = flowRowViews({
+    flow,
+    geometry,
+    t,
+    locale,
+    reader: { source: previewLocale(doc.root.language) },
+    selection,
+    issuesOf,
+    coreIssues,
+  });
   const activeItem = selection && itemRows.get(selection);
   const activeExpression =
     activeItem && enableExpression(activeItem.item.data)?.valueExpression;
@@ -323,68 +165,6 @@ export const FlowPanel = () => {
         {summary.join(" ")}
       </div>
       <div className="anvil-flow-graph">
-        <svg
-          className="anvil-flow-edges"
-          width={gutter + (maxDepth + 1) * INDENT}
-          height={tops.at(-1)}
-          aria-hidden="true"
-          focusable="false"
-        >
-          {edges.map((edge) => {
-            const tone =
-              severityOf(issuesOf(edge.targetUid, edge.index)) ??
-              (edge.status === "later" ? "warning" : undefined);
-            const selected =
-              selection !== null &&
-              (edge.sourceUid === selection || edge.targetUid === selection);
-            const tx = geometry.x(edge.to);
-            const ty = geometry.y(edge.to);
-            return (
-              <g
-                key={`${edge.targetUid}#${edge.index}`}
-                className={cn(
-                  "anvil-flow-edge",
-                  tone && `anvil-flow-edge-${tone}`,
-                  edge.status === "later" && "anvil-flow-edge-later",
-                  selected && "anvil-flow-edge-selected",
-                )}
-                data-edge={`${edge.targetUid}#${edge.index}`}
-              >
-                <path d={edgePath(edge, geometry)} />
-                <circle
-                  cx={geometry.x(edge.from)}
-                  cy={geometry.y(edge.from)}
-                  r={2.5}
-                />
-                <path
-                  className="anvil-flow-arrow"
-                  d={`M ${tx - 6} ${ty - 3.5} L ${tx} ${ty} L ${tx - 6} ${ty + 3.5} Z`}
-                />
-              </g>
-            );
-          })}
-          {rows.map((row, i) => {
-            // A condition on a missing item has nothing to start from: a short stub marks it.
-            if (row.kind !== "condition" || row.condition.sourceUid)
-              return null;
-            const tx = geometry.x(i);
-            const ty = geometry.y(i);
-            const key = keyOf(row);
-            return (
-              <g
-                key={key}
-                className="anvil-flow-edge anvil-flow-edge-error anvil-flow-edge-missing"
-                data-edge={key}
-              >
-                <path d={`M ${tx - INDENT} ${ty} H ${tx - 1}`} />
-                <path
-                  className="anvil-flow-arrow"
-                  d={`M ${tx - 6} ${ty - 3.5} L ${tx} ${ty} L ${tx - 6} ${ty + 3.5} Z`}
-                />
-              </g>
-            );
-          })}
-        </svg>
         <div
           ref={treeRef}
           className="anvil-flow-rows"
@@ -393,47 +173,31 @@ export const FlowPanel = () => {
           aria-describedby={summaryId}
           onKeyDown={onKeyDown}
         >
-          {rows.map((row, i) => {
-            const key = keyOf(row);
-            const props = {
-              ref: (el: HTMLDivElement | null) => {
+          {views.map(({ row, key, label, className, style, content }) => (
+            <div
+              key={key}
+              ref={(el) => {
                 if (el) rowElementsRef.current.set(key, el);
                 else rowElementsRef.current.delete(key);
-              },
-              role: "treeitem",
-              tabIndex: key === activeKey ? 0 : -1,
-              style: { marginLeft: geometry.x(i) },
-              onClick: () => activate(row),
-            } as const;
-            if (row.kind === "item")
-              return (
-                <ItemRow
-                  key={key}
-                  {...props}
-                  row={row}
-                  selected={row.item.uid === selection}
-                />
-              );
-            const previous = rows[i - 1];
-            const first =
-              previous?.kind !== "condition" || previous.uid !== row.uid;
-            let joiner: "when" | "or" | "and" = "when";
-            if (!first)
-              joiner = itemRows.get(row.uid)?.behavior === "any" ? "or" : "and";
-            const issues = issuesOf(row.uid, row.condition.index);
-            return (
-              <ConditionRow
-                key={key}
-                {...props}
-                condition={row.condition}
-                level={row.depth + 1}
-                joiner={t(joiner)}
-                issues={issues}
-                notes={notesOf(row.condition.status, issues, coreIssues, t)}
-                onSource={() => goToSource(row)}
-              />
-            );
-          })}
+              }}
+              role="treeitem"
+              tabIndex={key === activeKey ? 0 : -1}
+              aria-label={label}
+              aria-level={row.depth + 1}
+              aria-selected={row.kind === "item" && row.item.uid === selection}
+              data-uid={row.kind === "item" ? row.item.uid : undefined}
+              className={className}
+              style={style}
+              onClick={(event) => {
+                const onQuestion =
+                  event.target instanceof Element &&
+                  event.target.closest(".anvil-flow-source-link");
+                if (!onQuestion || !goToSource(row)) activate(row);
+              }}
+            >
+              {content}
+            </div>
+          ))}
         </div>
       </div>
       {activeItem && (activeItem.cyclic || activeItem.unresolved) && (
@@ -462,161 +226,6 @@ export const FlowPanel = () => {
         </div>
       )}
       <div className="anvil-outline-help">{t("flowHelp")}</div>
-    </div>
-  );
-};
-
-interface RowProps {
-  ref: (el: HTMLDivElement | null) => void;
-  role: "treeitem";
-  tabIndex: number;
-  style: { marginLeft: number };
-  onClick: () => void;
-}
-
-const ItemRow = ({
-  row,
-  selected,
-  ...props
-}: RowProps & {
-  row: Extract<FlowRow, { kind: "item" }>;
-  selected: boolean;
-}) => {
-  const { t } = useUi();
-  const { item } = row;
-  const Icon = typeIcons[item.data.type] ?? FileText;
-  const typeLabel =
-    typeLabels[item.data.type] ?? textOf(item.data.type) ?? t("item");
-  const title = textOf(item.data.text);
-  const prefix = textOf(item.data.prefix);
-  const linkId = textOf(item.data.linkId);
-  const dependents = row.dependents.length;
-  const label = [
-    typeLabel,
-    [prefix, title].filter(Boolean).join(" ") || undefined,
-    linkId && `linkId ${linkId}`,
-    row.cyclic && t("dependencyCycle"),
-    row.expression && "enableWhenExpression",
-    row.unresolved && t("unresolved"),
-    !row.reachable && !row.cyclic && !row.unresolved && t("neverSpoken"),
-    dependents > 0 && t("dependents", { count: dependents }),
-  ]
-    .filter(Boolean)
-    .join(", ");
-  return (
-    <div
-      {...props}
-      aria-label={label}
-      aria-level={row.depth + 1}
-      aria-selected={selected}
-      data-uid={item.uid}
-      className={cn(
-        "anvil-flow-row",
-        "anvil-flow-item",
-        selected && "anvil-selected",
-        !row.reachable && "anvil-flow-never",
-      )}
-    >
-      <span className="anvil-row-icon">
-        <Icon size={15} />
-      </span>
-      <span className="anvil-flow-text" title={title}>
-        {prefix && <span className="anvil-row-prefix">{prefix} </span>}
-        {title ?? <span className="anvil-muted">{typeLabel}</span>}
-      </span>
-      {row.cyclic && (
-        <span
-          className="anvil-flow-diagnostic anvil-sev-error"
-          title={t("cycleDetail")}
-        >
-          {t("cycle")}
-        </span>
-      )}
-      {row.expression && (
-        <span className="anvil-flow-diagnostic" title={t("expressionHelp")}>
-          {t("expression")}
-        </span>
-      )}
-      {row.unresolved && !row.expression && (
-        <span
-          className="anvil-flow-diagnostic"
-          title={t(
-            row.ancestorExpression ? "ancestorExpression" : (
-              "conditionUnresolved"
-            ),
-          )}
-        >
-          {t("unresolved")}
-        </span>
-      )}
-      {!row.reachable && !row.cyclic && !row.unresolved && (
-        <span className="anvil-flow-note anvil-sev-warning">
-          <EyeOff size={13} aria-hidden="true" />
-          <span className="anvil-flow-note-text">{t("never")}</span>
-        </span>
-      )}
-      {linkId && <code className="anvil-flow-link">{linkId}</code>}
-    </div>
-  );
-};
-
-const ConditionRow = ({
-  condition,
-  level,
-  joiner,
-  issues,
-  notes,
-  onSource,
-  ...props
-}: RowProps & {
-  condition: FlowCondition;
-  level: number;
-  joiner: string;
-  issues: ValidationIssue[];
-  notes: string[];
-  /** Selects the question the condition refers to; false when there is none. */
-  onSource: () => boolean;
-}) => {
-  const { t } = useUi();
-  const tone =
-    severityOf(issues) ??
-    (condition.status === "later" ? "warning" : undefined);
-  const Icon = tone === "error" ? CircleAlert : TriangleAlert;
-  const question = condition.question || t("noQuestion");
-  const comparison = comparisonText(condition, t);
-  const text = `${joiner} ${question} ${comparison}`;
-  return (
-    <div
-      {...props}
-      aria-label={[text, ...notes].join(", ")}
-      aria-level={level}
-      aria-selected={false}
-      className={cn("anvil-flow-row", "anvil-flow-condition")}
-    >
-      <span className="anvil-flow-joiner">{joiner}</span>
-      <span className="anvil-flow-text" title={`${question} ${comparison}`}>
-        <code
-          className={cn(
-            "anvil-flow-source",
-            condition.sourceUid && "anvil-flow-source-link",
-          )}
-          onClick={(event) => {
-            if (onSource()) event.stopPropagation();
-          }}
-        >
-          {question}
-        </code>{" "}
-        {comparison}
-      </span>
-      {notes.length > 0 && (
-        <span
-          className={cn("anvil-flow-note", tone && `anvil-sev-${tone}`)}
-          title={notes.join("\n")}
-        >
-          {tone && <Icon size={13} aria-hidden="true" />}
-          <span className="anvil-flow-note-text">{notes.join("; ")}</span>
-        </span>
-      )}
     </div>
   );
 };

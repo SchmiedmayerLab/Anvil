@@ -8,6 +8,8 @@
 
 import {
   type Coding,
+  documentTexts,
+  type EditorDocument,
   textTranslations,
   UCUM_SYSTEM,
 } from "@schmiedmayerlab/anvil-core";
@@ -82,3 +84,62 @@ export const codingText = (
   locale?: Intl.Locale,
 ): string | undefined =>
   previewText(display, system === UCUM_SYSTEM ? undefined : _display, locale);
+
+/** The language a reader asked for and the one the questionnaire is written in. */
+export interface ReaderLanguage {
+  language?: Intl.Locale;
+  source?: Intl.Locale;
+}
+
+export interface ReaderText {
+  text: string | undefined;
+  /** The language tag of `text`, when it is known. */
+  lang: string | undefined;
+  /** False when `text` is the source text because it has no translation for the reader. */
+  translated: boolean;
+}
+
+/** Source text in German serves a reader of Austrian German, and the other way around. */
+const readsSource = ({ language, source }: ReaderLanguage): boolean => {
+  if (!language) return true;
+  const requested = `${language.baseName}-`;
+  const written = `${source?.baseName ?? ""}-`;
+  return requested.startsWith(written) || written.startsWith(requested);
+};
+
+/** A FHIR primitive in the reader's language, or its source text marked as untranslated. */
+export const readerText = (
+  value: unknown,
+  metadata: unknown,
+  { language, source }: ReaderLanguage,
+): ReaderText => {
+  const text =
+    typeof value === "string" && value.trim() ? value.trim() : undefined;
+  const own = { text, lang: source?.baseName, translated: true };
+  if (!text || !language) return own;
+  const translation = translationFor(metadata, language)?.trim();
+  if (translation)
+    return { text: translation, lang: language.baseName, translated: true };
+  return { ...own, translated: readsSource({ language, source }) };
+};
+
+/** How many texts of each item, by uid, a participant sees without a translation for the reader. */
+export const untranslatedTexts = (
+  document: EditorDocument,
+  reader: ReaderLanguage,
+): ReadonlyMap<string, number> => {
+  const counts = new Map<string, number>();
+  if (readsSource(reader)) return counts;
+  const { language } = reader;
+  const read = language ? [language.baseName, language.language] : [];
+  for (const { itemUid, translations } of documentTexts(document)) {
+    const translated = read.some((name) =>
+      [...translations]
+        .find(([tag]) => previewLocale(tag)?.baseName === name)?.[1]
+        ?.trim(),
+    );
+    if (itemUid && !translated)
+      counts.set(itemUid, (counts.get(itemUid) ?? 0) + 1);
+  }
+  return counts;
+};

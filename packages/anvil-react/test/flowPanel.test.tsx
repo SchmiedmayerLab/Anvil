@@ -26,8 +26,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const yes = { valueCoding: { code: "y", display: "Yes" } };
-const no = { valueCoding: { code: "n", display: "No" } };
+const system = "http://example.org/answers";
+const yes = { valueCoding: { system, code: "y", display: "Yes" } };
+const no = { valueCoding: { system, code: "n", display: "No" } };
 
 const q: Questionnaire = {
   resourceType: "Questionnaire",
@@ -45,7 +46,11 @@ const q: Questionnaire = {
       type: "group",
       text: "Smoking details",
       enableWhen: [
-        { question: "smoke", operator: "=", answerCoding: { code: "y" } },
+        {
+          question: "smoke",
+          operator: "=",
+          answerCoding: { system, code: "y" },
+        },
       ],
       item: [
         { linkId: "packs", type: "integer", text: "Packs per day" },
@@ -292,14 +297,14 @@ describe("flow panel", () => {
       flowTree.getAttribute("aria-describedby") ?? "",
     );
     expect(summary?.textContent).toBe(
-      "6 items, 4 conditions. 1 item with unresolved conditions. 1 condition refers to no item. 1 condition refers to a later item.",
+      "6 items, 4 conditions. 1 item with unresolved conditions. 1 condition cannot be evaluated. 1 condition refers to no item. 1 condition refers to a later item.",
     );
     expect(errors).not.toHaveBeenCalled();
   });
 
   it("draws an edge per condition and marks findings on it", () => {
     const { container, uidOf } = setup();
-    const edges = [...container.querySelectorAll(".anvil-flow-edge")];
+    const edges = [...container.querySelectorAll("[data-edge]")];
     const ghost = `${uidOf("ghost")}#0`;
     expect(edges.map((edge) => edge.getAttribute("data-edge"))).toEqual([
       `${uidOf("details")}#0`,
@@ -307,7 +312,9 @@ describe("flow panel", () => {
       `${uidOf("quit")}#1`,
       ghost,
     ]);
-    expect(edges[0]?.getAttribute("class")).toBe("anvil-flow-edge");
+    expect(edges[0]?.getAttribute("class")).not.toMatch(
+      /anvil-flow-edge-(later|warning|error|missing)/,
+    );
     // A later item: dashed, and the validation warning gives the color.
     expect(edges[2]?.getAttribute("class")).toContain("anvil-flow-edge-later");
     expect(edges[2]?.getAttribute("class")).toContain(
@@ -361,7 +368,7 @@ describe("flow panel", () => {
     expect(row(/Packs per day/).tabIndex).toBe(0);
     // Edges of the selected item stand out.
     const selected = [
-      ...container.querySelectorAll(".anvil-flow-edge-selected"),
+      ...container.querySelectorAll("[data-edge].anvil-flow-edge-selected"),
     ].map((edge) => edge.getAttribute("data-edge"));
     expect(selected).toEqual([`${uidOf("quit")}#0`]);
 
@@ -515,4 +522,38 @@ it("uses the independent UI locale for Preview controls and Flow diagnostics for
     getByText("Ein übergeordnetes Element verwendet enableWhenExpression."),
   ).toBeTruthy();
   expect(store.text()).toBe(source);
+});
+
+it("marks conditions that read another repeat instance or compare with a coding without a system", () => {
+  const store = createEditorStore({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      {
+        linkId: "medication",
+        type: "group",
+        repeats: true,
+        item: [{ linkId: "taking", type: "choice", answerOption: [yes, no] }],
+      },
+      {
+        linkId: "outside",
+        type: "display",
+        enableWhen: [
+          { question: "taking", operator: "=", answerCoding: { code: "y" } },
+        ],
+      },
+    ],
+  });
+  const { getByRole, getByText } = render(<AnvilEditor store={store} />);
+  fireEvent.click(getByRole("button", { name: "Flow" }));
+  expect(
+    getByRole("treeitem", {
+      name: /^when taking = y, Can read another instance of a repeating item, Matches only a coding without a system/,
+    }).querySelector(".anvil-sev-warning"),
+  ).toBeTruthy();
+  expect(
+    getByText(
+      /1 condition can read another instance of a repeating item\. 1 condition compares with a coding without a system\./,
+    ),
+  ).toBeTruthy();
 });

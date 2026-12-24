@@ -985,9 +985,11 @@ it("is incomplete when any condition cannot be evaluated, also one that another 
   expect(layout(items({ answerBoolean: false })).complete).toBe(true);
 });
 
-it("gives the texts of an answer with their FHIR elements", () => {
+it.each([
+  ["with their FHIR elements", "http://example.org/answers", 1],
+  ["unless they are UCUM displays", "http://unitsofmeasure.org", 0],
+])("gives the texts of an answer %s", (_name, system, count) => {
   const element = { extension: [{ url: "http://example.org/x" }] };
-  const system = "http://example.org/answers";
   const flow = layout([
     {
       linkId: "a",
@@ -1014,7 +1016,7 @@ it("gives the texts of an answer with their FHIR elements", () => {
   expect(conditionRows(flow)[0]?.condition).toMatchObject({
     answer: "Yes (y)",
     answerCode: "y",
-    answerTexts: [{ text: "Yes", element }],
+    answerTexts: [{ text: "Yes", element }].slice(0, count),
   });
 });
 

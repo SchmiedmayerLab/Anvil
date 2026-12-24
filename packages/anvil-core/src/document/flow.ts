@@ -33,6 +33,7 @@ import {
   invalidBehavior,
   isQuestionHelp,
 } from "../preview/logic";
+import { UCUM_SYSTEM } from "../standard/units";
 import type { EditorDocument, EditorItem } from "./model";
 import { walkItems } from "./tree";
 
@@ -71,6 +72,7 @@ export interface FlowCondition {
   /**
    * The strings a reader sees for a coded answer, or for the answer option it matches, each
    * with its FHIR JSON element (`_display` or `_valueString`), which holds its translations.
+   * Empty for a UCUM code, whose display is the same in every language.
    */
   answerTexts: Array<{ text: string; element: unknown }>;
   /** Expected code of a coded answer. */
@@ -203,7 +205,7 @@ const answerOf = (
     return {
       answer: formatValue("Coding", { code, display: answerTexts[0]?.text }),
       answerCode: code,
-      answerTexts,
+      answerTexts: answer.value.system === UCUM_SYSTEM ? [] : answerTexts,
     };
   }
   const text = formatValue(answer.type, answer.value);

@@ -34,6 +34,11 @@ export {
   type ValidationResult,
 } from "./store/context";
 
+export {
+  QuestionnaireOverview,
+  type QuestionnaireOverviewProps,
+} from "./ui/QuestionnaireOverview";
+
 // Plugin API
 export * from "./plugins/types";
 export {
