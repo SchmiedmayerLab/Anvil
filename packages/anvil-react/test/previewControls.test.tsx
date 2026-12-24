@@ -35,6 +35,7 @@ import {
   type Plugin,
 } from "../src";
 import { defined } from "../src/assert";
+import { uiText } from "../src/ui/locale";
 import { at, query } from "./helpers";
 
 afterEach(cleanup);
@@ -48,10 +49,12 @@ const preview = (
     standard = false,
     plugins = CORE_ONLY,
     extra = {},
+    uiLocale = "en",
   }: {
     standard?: boolean;
     plugins?: readonly Plugin[];
     extra?: Partial<Questionnaire>;
+    uiLocale?: string;
   } = {},
 ) => {
   const store = createEditorStore({
@@ -62,10 +65,12 @@ const preview = (
   } satisfies Questionnaire);
   const utils = render(
     standard ?
-      <AnvilEditor store={store} />
-    : <AnvilEditor store={store} plugins={plugins} />,
+      <AnvilEditor store={store} uiLocale={uiLocale} />
+    : <AnvilEditor store={store} plugins={plugins} uiLocale={uiLocale} />,
   );
-  fireEvent.click(utils.getByRole("button", { name: "Preview" }));
+  fireEvent.click(
+    utils.getByRole("button", { name: uiText(uiLocale).t("preview") }),
+  );
   const root = () =>
     defined(
       utils.container.querySelector<HTMLElement>(".anvil-preview"),
@@ -590,13 +595,14 @@ describe("preview inputs", () => {
     ]);
     expect(input("integer").step).toBe("1");
     expect(input("decimal").step).toBe("any");
-    expect(input("dateTime").value).toBe("2026-01-02T03:04");
+    expect(input("date").type).toBe("date");
+    expect(input("dateTime").value).toBe("2026-01-02T03:04:05Z");
     expect(input("text", "textarea").maxLength).toBe(20);
     const cases: Array<[string, string, string?]> = [
       ["integer", "4"],
       ["decimal", "2.5"],
       ["date", "2026-03-04"],
-      ["dateTime", "2026-03-04T05:06"],
+      ["dateTime", "2026-03-04T05:06:07Z"],
       ["time", "10:11:12"],
       ["text", "long answer", "textarea"],
       ["url", "https://example.org"],
@@ -609,6 +615,154 @@ describe("preview inputs", () => {
       change(input(linkId, selector), "");
       expect(input(linkId, selector).value).toBe("");
     }
+  });
+
+  it("keeps a time's leap second and fractional precision in the control and its branches", () => {
+    const { change, getByRole, shown } = preview([
+      { linkId: "time", type: "time", text: "Observed time" },
+      shownWhen("before", {
+        question: "time",
+        operator: "<",
+        answerTime: "13:00:00",
+      }),
+      shownWhen("whole", {
+        question: "time",
+        operator: "=",
+        answerTime: "11:30:00",
+      }),
+      shownWhen("fraction", {
+        question: "time",
+        operator: "=",
+        answerTime: "11:30:00.0",
+      }),
+      shownWhen("answered", {
+        question: "time",
+        operator: "exists",
+        answerBoolean: true,
+      }),
+    ]);
+    const field = getByRole("textbox", {
+      name: "Observed time",
+      description: "Use HH:mm:ss, with optional fractional seconds.",
+    });
+    change(field, "12:59:60");
+    expect(field).toHaveProperty("value", "12:59:60");
+    // Grove rolls a leap second over, so Preview leaves the branch unevaluated.
+    expect(shown("before")).toBe(false);
+    expect(shown("answered")).toBe(true);
+    change(field, "12:59:59");
+    expect(shown("before")).toBe(true);
+    change(field, "13:00:00");
+    expect(shown("before")).toBe(false);
+    change(field, "11:30:00.0");
+    expect(field).toHaveProperty("value", "11:30:00.0");
+    // As in Grove, a fraction compares without trailing zeros.
+    expect(shown("whole")).toBe(true);
+    expect(shown("fraction")).toBe(true);
+    change(field, "12:59:60.0");
+    expect(field).toHaveProperty("value", "12:59:60.0");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(shown("before")).toBe(false);
+    expect(shown("answered")).toBe(false);
+    change(field, "");
+    expect(field.hasAttribute("aria-invalid")).toBe(false);
+    expect(shown("answered")).toBe(false);
+  });
+
+  it("keeps an authored dateTime offset and excludes incomplete edits from conditions", () => {
+    const initial = "2026-07-01T00:59:60+01:00";
+    const { change, getByRole, shown, store } = preview([
+      {
+        linkId: "observed",
+        type: "dateTime",
+        text: "Observed date and time",
+        initial: [{ valueDateTime: initial }],
+      },
+      shownWhen("before", {
+        question: "observed",
+        operator: "<",
+        answerDateTime: "2026-07-01T00:00:00Z",
+      }),
+      shownWhen("fraction", {
+        question: "observed",
+        operator: "=",
+        answerDateTime: "2026-07-01T00:00:00.000Z",
+      }),
+      shownWhen("month", {
+        question: "observed",
+        operator: "=",
+        answerDateTime: "2026-07",
+      }),
+      shownWhen("answered", {
+        question: "observed",
+        operator: "exists",
+        answerBoolean: true,
+      }),
+    ]);
+    const source = store.text();
+    const input = () =>
+      getByRole("textbox", { name: "Observed date and time" });
+    expect(input()).toHaveProperty("value", initial);
+    // Grove rolls a leap second over, so Preview leaves the branch unevaluated.
+    expect(shown("before")).toBe(false);
+    expect(shown("answered")).toBe(true);
+    change(input(), "2026-07-01T01:00");
+    expect(input()).toHaveProperty("value", "2026-07-01T01:00");
+    expect(input().getAttribute("aria-invalid")).toBe("true");
+    expect(shown("before")).toBe(false);
+    expect(shown("answered")).toBe(false);
+    change(input(), "2026-07-01T01:00:00.000+01:00");
+    expect(input()).toHaveProperty("value", "2026-07-01T01:00:00.000+01:00");
+    expect(input().hasAttribute("aria-invalid")).toBe(false);
+    expect(shown("fraction")).toBe(true);
+    expect(shown("before")).toBe(false);
+    change(input(), "2026-02-30T01:00:00Z");
+    expect(input().getAttribute("aria-invalid")).toBe("true");
+    expect(shown("answered")).toBe(false);
+    change(input(), "2026-07");
+    expect(shown("month")).toBe(true);
+    expect(shown("answered")).toBe(true);
+    fireEvent.click(getByRole("button", { name: "Reset answers" }));
+    expect(input()).toHaveProperty("value", initial);
+    // Grove rolls a leap second over, so Preview leaves the branch unevaluated.
+    expect(shown("before")).toBe(false);
+    expect(shown("answered")).toBe(true);
+    expect(store.text()).toBe(source);
+  });
+
+  it("preserves read-only temporal values and leaves incomplete repeat rows inactive", () => {
+    const { change, getByRole, shown } = preview([
+      {
+        linkId: "read-only",
+        type: "time",
+        text: "Recorded time",
+        readOnly: true,
+        initial: [{ valueTime: "12:59:60" }],
+      },
+      { linkId: "times", type: "time", repeats: true, text: "Other times" },
+      shownWhen("answered", {
+        question: "times",
+        operator: "exists",
+        answerBoolean: true,
+      }),
+    ]);
+    const recorded = getByRole("textbox", {
+      name: "Recorded time",
+    });
+    expect(recorded).toHaveProperty("disabled", true);
+    expect(recorded).toHaveProperty("value", "12:59:60");
+    const first = getByRole("textbox", {
+      name: "Other times Answer 1",
+    });
+    change(first, "11:30");
+    expect(first).toHaveProperty("value", "11:30");
+    expect(shown("answered")).toBe(false);
+    change(first, "11:30:00");
+    expect(shown("answered")).toBe(true);
+    change(getByRole("textbox", { name: "Other times Answer 2" }), "12:00");
+    expect(shown("answered")).toBe(true);
+    change(first, "");
+    expect(shown("answered")).toBe(false);
   });
 
   it("records an attached file", () => {
@@ -929,12 +1083,15 @@ describe("preview inputs", () => {
   });
 
   it("adds, edits and removes answers of a repeating question", () => {
-    const { item, change } = preview([
-      { linkId: "r", type: "string", repeats: true },
+    const { item, change, store } = preview([
+      { linkId: "r", type: "string", text: "Reason", repeats: true },
     ]);
-    const rows = () => [
-      ...item("r").querySelectorAll<HTMLInputElement>(".anvil-pv-repeat input"),
-    ];
+    const source = store.text();
+    const question = () => within(item("r"));
+    const rows = () =>
+      question().getAllByRole<HTMLInputElement>("textbox", {
+        name: /^Reason Answer \d+$/,
+      });
     expect(rows().map((r) => r.value)).toEqual([""]);
     change(at(rows(), 0), "one");
     change(at(rows(), 1), "two");
@@ -943,12 +1100,166 @@ describe("preview inputs", () => {
     change(at(rows(), 1), "");
     expect(rows().map((r) => r.value)).toEqual(["one", "three", ""]);
     fireEvent.click(
-      at(
-        within(item("r")).getAllByRole("button", { name: "Remove answer" }),
-        0,
-      ),
+      question().getByRole("button", { name: "Remove answer Reason Answer 2" }),
     );
-    expect(rows().map((r) => r.value)).toEqual(["three", ""]);
+    expect(rows().map((r) => r.value)).toEqual(["one", ""]);
+    expect(
+      question().getByRole<HTMLInputElement>("textbox", {
+        name: "Reason Answer 1",
+      }).value,
+    ).toBe("one");
+    expect(
+      question().getByRole<HTMLInputElement>("textbox", {
+        name: "Reason Answer 2",
+      }).value,
+    ).toBe("");
+    expect(store.text()).toBe(source);
+  });
+
+  it("keeps initialized read-only repeat answers when removal is attempted", () => {
+    const { item, store } = preview([
+      {
+        linkId: "r",
+        type: "string",
+        text: "Reason",
+        repeats: true,
+        readOnly: true,
+        initial: [{ valueString: "First" }, { valueString: "Second" }],
+      },
+    ]);
+    const source = store.text();
+    const question = within(item("r"));
+    const remove = question.getByRole<HTMLButtonElement>("button", {
+      name: "Remove answer Reason Answer 2",
+    });
+    expect(remove.disabled).toBe(true);
+    fireEvent.click(remove);
+    expect(
+      question
+        .getAllByRole<HTMLInputElement>("textbox")
+        .map((input) => input.value),
+    ).toEqual(["First", "Second", ""]);
+    expect(store.text()).toBe(source);
+  });
+
+  it("names Preview choice groups and keeps their option labels", () => {
+    const { root } = preview([
+      { linkId: "b", type: "boolean", text: "Continue?" },
+      {
+        linkId: "r",
+        type: "choice",
+        text: "Preferred color",
+        answerOption: [{ valueString: "Red" }, { valueString: "Blue" }],
+      },
+      {
+        linkId: "c",
+        type: "choice",
+        text: "Available colors",
+        repeats: true,
+        answerOption: [{ valueString: "Red" }, { valueString: "Blue" }],
+      },
+    ]);
+    const view = within(root());
+    const boolean = view.getByRole("radiogroup", { name: "Continue?" });
+    const radio = view.getByRole("radiogroup", { name: "Preferred color" });
+    const checkboxes = view.getByRole("group", { name: "Available colors" });
+    expect(within(boolean).getByRole("radio", { name: "Yes" })).toBeTruthy();
+    expect(within(radio).getByRole("radio", { name: "Red" })).toBeTruthy();
+    expect(
+      within(checkboxes).getByRole("checkbox", { name: "Blue" }),
+    ).toBeTruthy();
+  });
+
+  it("names the open-choice Other input and marks required controls", () => {
+    const { root } = preview(
+      [
+        {
+          linkId: "c",
+          type: "open-choice",
+          text: "Color",
+          answerOption: [{ valueString: "Red" }],
+        },
+        { linkId: "b", type: "boolean", text: "Agree?", required: true },
+        { linkId: "n", type: "string", text: "Name", required: true },
+        { linkId: "q", type: "quantity", text: "Weight", required: true },
+        {
+          linkId: "r",
+          type: "string",
+          text: "Aliases",
+          required: true,
+          repeats: true,
+        },
+      ],
+      { uiLocale: "de" },
+    );
+    const view = within(root());
+    const other = view.getByRole("textbox", { name: "Color Andere" });
+    expect(other.getAttribute("aria-required")).toBe(null);
+    expect(
+      view
+        .getByRole("radiogroup", { name: /Color/ })
+        .getAttribute("aria-required"),
+    ).toBe(null);
+    expect(
+      view
+        .getByRole("radiogroup", { name: /Agree\?/ })
+        .getAttribute("aria-required"),
+    ).toBe("true");
+    expect(
+      view.getByRole("textbox", { name: /Name/ }).getAttribute("aria-required"),
+    ).toBe("true");
+    expect(
+      view
+        .getByRole("spinbutton", { name: /Weight/ })
+        .getAttribute("aria-required"),
+    ).toBe("true");
+    expect(
+      view
+        .getByRole("textbox", { name: /Aliases.*Antwort 1/ })
+        .getAttribute("aria-required"),
+    ).toBe("true");
+  });
+
+  it("localizes repeat ordinals and keeps each Boolean answer in its own radio group", () => {
+    const { root, change } = preview(
+      [
+        { linkId: "b", type: "boolean", text: "Einverstanden?", repeats: true },
+        { linkId: "q", type: "quantity", text: "Gewicht", repeats: true },
+      ],
+      { uiLocale: "de" },
+    );
+    const view = within(root());
+    const first = view.getByRole("radiogroup", {
+      name: "Einverstanden? Antwort 1",
+    });
+    const yes = within(first).getByRole<HTMLInputElement>("radio", {
+      name: "Ja",
+    });
+    fireEvent.click(yes);
+    const second = view.getByRole("radiogroup", {
+      name: "Einverstanden? Antwort 2",
+    });
+    const no = within(second).getByRole<HTMLInputElement>("radio", {
+      name: "Nein",
+    });
+    fireEvent.click(no);
+    expect(yes.name).not.toBe(no.name);
+    expect(yes.checked).toBe(true);
+    expect(no.checked).toBe(true);
+    change(view.getByRole("spinbutton", { name: "Gewicht Antwort 1" }), "73");
+    expect(
+      view.getByRole("spinbutton", { name: "Gewicht Antwort 2" }),
+    ).toBeTruthy();
+    const secondUnit = view.getByRole<HTMLInputElement>("textbox", {
+      name: "Gewicht Antwort 2 Einheit",
+    });
+    change(secondUnit, "g");
+    expect(secondUnit.value).toBe("g");
+    expect(
+      view.getByRole<HTMLInputElement>("textbox", {
+        name: "Gewicht Antwort 1 Einheit",
+      }).value,
+    ).toBe("");
   });
 });
 
