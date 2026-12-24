@@ -26,6 +26,9 @@ export interface GuidePin {
 
 export const pin: GuidePin = pinned;
 
+/** Whether the pin names a release asset, not only a revision. */
+export const pinsRelease = Boolean(pin.tag && pin.asset);
+
 /** The archive the pin names, and where to download it. */
 export const archive = (): { name: string; url: string } =>
   pin.tag && pin.asset ?
@@ -39,8 +42,8 @@ export const archive = (): { name: string; url: string } =>
     };
 
 /**
- * A local copy of the pinned release for offline runs: its archive, the unpacked archive, or a
- * grove-fhir checkout at the pinned revision.
+ * A local copy of the pinned guide for offline runs: its archive, an unpacked release archive, or
+ * a grove-fhir checkout at the pinned revision.
  */
 export const LOCAL_GUIDE = "ANVIL_GROVE_FHIR";
 

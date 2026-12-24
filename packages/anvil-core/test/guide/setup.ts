@@ -21,7 +21,14 @@ import {
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
-import { archive, cacheDirectory, LOCAL_GUIDE, localGuide, pin } from "./files";
+import {
+  archive,
+  cacheDirectory,
+  LOCAL_GUIDE,
+  localGuide,
+  pin,
+  pinsRelease,
+} from "./files";
 
 const text = (block: Buffer) => {
   const end = block.indexOf(0);
@@ -118,7 +125,15 @@ const directoryRevision = (directory: string): string | undefined => {
     : undefined;
 };
 
-/** Downloads the pinned release asset, trying three times before it gives up. */
+/** The local copies the setup accepts. An unpacked source archive does not name its revision. */
+const localCopies = () =>
+  [
+    archive().name,
+    ...(pinsRelease ? ["the unpacked archive"] : []),
+    `a grove-fhir checkout at ${pin.revision}`,
+  ].join(" or ");
+
+/** Downloads the pinned archive, trying three times before it gives up. */
 const download = async (url: string): Promise<Buffer> => {
   let failure: unknown;
   for (const delay of [0, 2_000, 5_000]) {
@@ -135,8 +150,7 @@ const download = async (url: string): Promise<Buffer> => {
   }
   throw new Error(
     `Downloading ${url} into ${cacheDirectory()} failed: ${String(failure)}. ` +
-      `For an offline run, set ${LOCAL_GUIDE} to the downloaded archive, the unpacked archive, ` +
-      `or a grove-fhir checkout at ${pin.revision}.`,
+      `For an offline run, set ${LOCAL_GUIDE} to ${localCopies()}.`,
   );
 };
 
@@ -148,8 +162,7 @@ const unpack = (data: Buffer) => {
   const partial = mkdtempSync(`${directory}.`);
   try {
     const { entries, commit } = files(gunzipSync(data));
-    const release = pin.tag !== undefined && pin.asset !== undefined;
-    for (const [path, content] of release ? entries : (
+    for (const [path, content] of pinsRelease ? entries : (
       withoutTopDirectory(entries)
     )) {
       const target = join(partial, path);
@@ -160,7 +173,7 @@ const unpack = (data: Buffer) => {
       writeFileSync(target, content);
     }
     // A release names its revision in its index, a source archive in its git header.
-    const revision = release ? directoryRevision(partial) : commit;
+    const revision = pinsRelease ? directoryRevision(partial) : commit;
     if (revision !== pin.revision)
       throw new Error(
         `${name} is from revision ${String(revision)}, the pin names ${pin.revision}`,
@@ -181,7 +194,7 @@ export const setup = async () => {
   const local = localGuide();
   if (local && !existsSync(local))
     throw new Error(
-      `${LOCAL_GUIDE} names ${local}, which does not exist. Name ${archive().name}, the unpacked archive, or a grove-fhir checkout at ${pin.revision}.`,
+      `${LOCAL_GUIDE} names ${local}, which does not exist. Name ${localCopies()}.`,
     );
   if (local && statSync(local).isDirectory()) {
     const revision = directoryRevision(local);

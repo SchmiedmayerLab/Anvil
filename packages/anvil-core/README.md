@@ -113,7 +113,7 @@ Use `previewOccurrences` to evaluate conditions that require instance-specific a
 ### Enablement Rules
 
 Preview follows the comparison semantics of the [Grove FHIR Questionnaire guide](https://github.com/SchmiedmayerLab/grove-fhir) and Grove's rules for nested items, in dependency order.
-Several conditions without an `enableBehavior` are not evaluated, because FHIR R4 requires one.
+Several conditions without an `enableBehavior` are not evaluated, because FHIR R4 requires one; the guide's validator and Grove read a missing one as `all`.
 An item beneath a question is shown only once that question has an answer.
 A `display` item whose first `itemControl` code is `help` or `help-button`, directly beneath a question, is that question's help text: it follows the question's state, and its own conditions are not evaluated.
 A disabled question contributes no answers to a condition.

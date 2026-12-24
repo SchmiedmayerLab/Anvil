@@ -11,7 +11,6 @@ import {
   previewEnablement,
   type PreviewAnswer,
   type Questionnaire,
-  UNIT_OPTION_URL,
 } from "../src";
 import { guideJSON } from "./guide/files";
 import { at } from "./helpers";
@@ -55,20 +54,6 @@ const choiceOf = (
   return { type: key.slice(prefix.length), value };
 };
 
-/** A unit option for each coded unit of the answers. */
-const unitOptions = (answers: readonly PreviewAnswer[]) =>
-  [
-    ...new Map(
-      answers.map(({ value }) => {
-        const { system, code, unit } = value as Record<string, unknown>;
-        return [
-          `${String(system)}|${String(code)}`,
-          { system, code, display: unit },
-        ];
-      }),
-    ).values(),
-  ].map((valueCoding) => ({ url: UNIT_OPTION_URL, valueCoding }));
-
 /** The enablement Preview gives an item whose only condition is the guide case's comparison. */
 const enablement = ({
   sourceAnswer,
@@ -90,8 +75,6 @@ const enablement = ({
         valueCoding: value,
       })),
     }),
-    // A form records a coded unit only where the question offers it.
-    ...(expected.type === "Quantity" && { extension: unitOptions(answers) }),
   };
   const { items } = fromQuestionnaire({
     resourceType: "Questionnaire",
