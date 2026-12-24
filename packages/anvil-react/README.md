@@ -222,6 +222,33 @@ Plugins can supply labels and highlight targets.
 
 The standalone app adds its own plugins in [`packages/anvil/src/plugins`](../anvil/src/plugins/index.ts).
 
+### Grove FHIR authoring
+
+Supply the authoring data from the Grove FHIR SDK to opt in.
+
+```tsx
+import { questionnaireAuthoringData } from "@schmiedmayerlab/grove-fhir/questionnaire-authoring";
+import {
+  AnvilEditor,
+  createGroveQuestionnairePlugin,
+  defaultPlugins,
+} from "@schmiedmayerlab/anvil-react";
+
+const grove = createGroveQuestionnairePlugin(questionnaireAuthoringData);
+
+<AnvilEditor store={store} plugins={[...defaultPlugins, grove]} />;
+```
+
+The questionnaire inspector shows the guide revision and offers an explicit action to apply the Grove profile and its required version algorithm.
+The Add item menu offers a template for each catalog measurement with a quantity value or quantity components, labeled with the measurement's catalog title.
+The extraction inspector lets authors set the role, apply a catalog measurement, and edit its primary code and coded unit.
+When a catalog choice replaces the primary extraction code, the previous Coding stays on the item as an additional code.
+A catalog quantity requires its exact unit system and code.
+Its unit option shows the guide's authoring display, or the Observation unit when the guide has none.
+If an item has conflicting or unsupported unit declarations, the editor asks the author to replace them before applying the measurement.
+The extraction inspector follows `uiLocale`.
+The host supplies guide validation through the editor's external findings API.
+
 ## License
 
 This project is licensed under the MIT License.
