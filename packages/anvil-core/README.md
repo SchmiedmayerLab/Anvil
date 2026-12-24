@@ -111,7 +111,7 @@ Use `previewOccurrences` to evaluate conditions that require instance-specific a
 ### Grove Enablement
 
 Preview follows these rules of Grove's evaluator, in dependency order.
-A missing `enableBehavior` means `all`.
+Several conditions without an `enableBehavior` are not evaluated, because FHIR R4 requires one; Grove reads a missing one as `all`.
 An item beneath a question is shown only once that question has an answer.
 A `display` item whose first `itemControl` code is `help` or `help-button`, directly beneath a question, is that question's help text: it follows the question's state, and its own conditions are not evaluated.
 A condition reads a source that is not enabled as absent, so a disabled source contributes no answers.
