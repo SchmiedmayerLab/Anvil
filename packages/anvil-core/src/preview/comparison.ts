@@ -45,6 +45,12 @@ const numeric = (type: string) => type === "Integer" || type === "Decimal";
 const finite = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
+export const isValidPreviewIntegerValue = (value: unknown): value is number =>
+  finite(value) &&
+  Number.isInteger(value) &&
+  value >= -2147483648 &&
+  value <= 2147483647;
+
 interface Clock {
   seconds: number;
   fraction: string;
@@ -131,7 +137,7 @@ const temporal = (type: string, value: unknown): Temporal | undefined => {
 export const isValidPreviewTemporalValue = (
   type: "Date" | "DateTime" | "Time",
   value: unknown,
-): boolean => temporal(type, value) !== undefined;
+): value is string => temporal(type, value) !== undefined;
 
 const temporalOrder = (a: Temporal, b: Temporal): number | undefined => {
   if ("date" in a || "date" in b) {
@@ -160,13 +166,7 @@ const optionalStrings = (value: Record<string, unknown>, keys: string[]) =>
 const validValue = ({ type, value }: PreviewAnswer): boolean => {
   if (type === "Boolean") return typeof value === "boolean";
   if (type === "String") return typeof value === "string";
-  if (type === "Integer")
-    return (
-      finite(value) &&
-      Number.isInteger(value) &&
-      value >= -2147483648 &&
-      value <= 2147483647
-    );
+  if (type === "Integer") return isValidPreviewIntegerValue(value);
   if (type === "Decimal") return finite(value);
   if (temporalPatterns.has(type)) return temporal(type, value) !== undefined;
   if (!isObject(value)) return false;

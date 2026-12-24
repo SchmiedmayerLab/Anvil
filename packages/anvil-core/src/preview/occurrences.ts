@@ -59,6 +59,8 @@ export interface PreviewOccurrence extends PreviewOccurrenceLocation {
   /** The parent question's answer index, when this item is directly beneath an answer. */
   answerIndex?: number;
   answers: PreviewOccurrenceAnswer[];
+  /** Original indexes in answers admitted for branch evaluation and child scopes. */
+  readonly activeAnswerIndexes: readonly number[];
   children: PreviewOccurrence[];
   conditions: PreviewOccurrenceCondition[];
   state: PreviewEnablement;
@@ -126,20 +128,21 @@ export const expandOccurrences = (
       ...answer,
       key: answer.key ?? String(index),
     }));
-    const occurrence: PreviewOccurrence = {
-      ...location,
-      answerIndex: container.answerIndex,
-      answers,
-      children: [],
-      conditions: [],
-      state: "notEvaluated",
-    };
-    const index = entries.length;
     const contexts = answers
       .map((answer, answerIndex) => ({ answer, answerIndex }))
       .filter(
         ({ answer }) => input.isAnswerActive?.(location, answer) !== false,
       );
+    const occurrence: PreviewOccurrence = {
+      ...location,
+      answerIndex: container.answerIndex,
+      answers,
+      activeAnswerIndexes: contexts.map(({ answerIndex }) => answerIndex),
+      children: [],
+      conditions: [],
+      state: "notEvaluated",
+    };
+    const index = entries.length;
     const entry = {
       occurrence,
       parent: container.parent,
