@@ -387,7 +387,7 @@
       }
     },
     {
-      "name": "Codes that are canonically equivalent Unicode text match",
+      "name": "Codes compare character for character, without Unicode normalization",
       "questionnaire": {
         "resourceType": "Questionnaire",
         "status": "draft",
@@ -434,11 +434,11 @@
         ]
       },
       "expected": {
-        "same": "enabled"
+        "same": "disabled"
       }
     },
     {
-      "name": "A Coding system that Grove may rewrite stays unevaluated",
+      "name": "A percent-encoded Coding system differs from the system it encodes",
       "questionnaire": {
         "resourceType": "Questionnaire",
         "status": "draft",
@@ -485,11 +485,11 @@
         ]
       },
       "expected": {
-        "same": "notEvaluated"
+        "same": "disabled"
       }
     },
     {
-      "name": "A second's fraction compares without trailing zeros",
+      "name": "A second's fraction keeps the precision it is written with",
       "questionnaire": {
         "resourceType": "Questionnaire",
         "status": "draft",
@@ -531,12 +531,12 @@
         ]
       },
       "expected": {
-        "same": "enabled",
+        "same": "notEvaluated",
         "later": "notEvaluated"
       }
     },
     {
-      "name": "A leap second stays unevaluated",
+      "name": "A leap second precedes the next second",
       "questionnaire": {
         "resourceType": "Questionnaire",
         "status": "draft",
@@ -567,11 +567,11 @@
         ]
       },
       "expected": {
-        "before": "notEvaluated"
+        "before": "enabled"
       }
     },
     {
-      "name": "A cycle through a condition Preview cannot compare stays unevaluated",
+      "name": "A condition without an outcome closes no cycle",
       "questionnaire": {
         "resourceType": "Questionnaire",
         "status": "draft",
@@ -612,12 +612,12 @@
       },
       "answers": {},
       "expected": {
-        "a": "notEvaluated",
-        "b": "notEvaluated"
+        "a": "disabled",
+        "b": "enabled"
       }
     },
     {
-      "name": "A Coding with a bar in its code or system stays unevaluated",
+      "name": "A bar in a Coding's system or code is an ordinary character",
       "questionnaire": {
         "resourceType": "Questionnaire",
         "status": "draft",
@@ -654,7 +654,7 @@
         ]
       },
       "expected": {
-        "same": "notEvaluated"
+        "same": "disabled"
       }
     },
     {

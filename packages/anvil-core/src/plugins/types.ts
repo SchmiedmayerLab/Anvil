@@ -14,6 +14,7 @@ import {
 import {
   type QuestionnaireItem,
   type QuestionnaireItemType,
+  type ValueType,
 } from "../fhir/types";
 import { type Validator } from "../validation/types";
 
@@ -121,6 +122,11 @@ export interface PreviewAnswer {
   /** The `value[x]` suffix, e.g. "Coding" or "Integer". */
   type: string;
   value: unknown;
+  /**
+   * The JSON spelling of a decimal, or of a Quantity's value, where the source holds digits a
+   * JavaScript number cannot, such as `80.00000000000000001`.
+   */
+  text?: string;
 }
 
 /**
@@ -152,5 +158,15 @@ export interface Plugin<V extends Views = Views> {
   itemControls?: ItemControlDefinition[];
   extensions?: ExtensionDefinition[];
   validators?: Validator[];
+  /**
+   * Item types the plugin does not let a questionnaire use, decided by its root data, such as its
+   * profile; the editor stops offering them.
+   */
+  refusesItemType?: (type: QuestionnaireItemType, root: RootData) => boolean;
+  /**
+   * `value[x]` types, such as `Reference`, the plugin does not let a questionnaire use for answer
+   * options and initial values; the editor stops offering them.
+   */
+  refusesValueType?: (type: ValueType, root: RootData) => boolean;
   previewRenderers?: Array<PreviewRenderer<V>>;
 }

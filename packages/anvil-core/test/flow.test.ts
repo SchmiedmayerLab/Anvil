@@ -283,7 +283,7 @@ describe("flow layout", () => {
     });
   });
 
-  it("gives an ordered condition's unit code the system its question declares", () => {
+  it("never reaches a condition whose Quantity has a unit code but no system", () => {
     const flow = layout([
       {
         linkId: "weight",
@@ -317,11 +317,23 @@ describe("flow layout", () => {
           },
         ],
       },
+      {
+        linkId: "exact",
+        type: "display",
+        enableWhen: [
+          {
+            question: "weight",
+            operator: "=",
+            answerQuantity: { value: 100, code: "kg" },
+          },
+        ],
+      },
     ]);
     expect(reachable(flow)).toEqual({
       weight: true,
-      heavy: true,
+      heavy: false,
       uncoded: false,
+      exact: false,
     });
   });
 
@@ -727,7 +739,11 @@ it("gives help text beneath a question the question's state", () => {
     linkId,
     type: "display",
     enableWhen: [
-      { question: "options", operator: "=", answerString: "unlisted" },
+      {
+        question: "options",
+        operator: "=",
+        answerCoding: { code: "unlisted" },
+      },
     ],
     extension: [
       {
@@ -741,14 +757,18 @@ it("gives help text beneath a question the question's state", () => {
     {
       linkId: "options",
       type: "choice",
-      answerOption: [{ valueString: "listed" }],
+      answerOption: [{ valueCoding: { code: "listed" } }],
       item: [help("shown"), help("flyover", "flyover")],
     },
     {
       linkId: "never",
       type: "string",
       enableWhen: [
-        { question: "options", operator: "=", answerString: "unlisted" },
+        {
+          question: "options",
+          operator: "=",
+          answerCoding: { code: "unlisted" },
+        },
       ],
       item: [help("hidden", "help-button")],
     },
@@ -812,14 +832,18 @@ it("propagates unresolved gates in either document direction and keeps decisive 
       "decisiveAll",
       [
         gate("transitive"),
-        { question: "options", operator: "=", answerString: "unlisted" },
+        {
+          question: "options",
+          operator: "=",
+          answerCoding: { code: "unlisted" },
+        },
       ],
       "all",
     ),
     {
       linkId: "options",
       type: "choice",
-      answerOption: [{ valueString: "listed" }],
+      answerOption: [{ valueCoding: { code: "listed" } }],
     },
     {
       linkId: "expression",

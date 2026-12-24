@@ -479,7 +479,7 @@ const checkCondition = (
         v,
         "warning",
         "anvil.enableWhen.answer-type",
-        `"${ew.question}" is a ${target.type} question; comparing it with a ${answerType} never matches`,
+        `"${ew.question}" is a ${target.type} question, so a condition comparing it with ${answerType} has no outcome`,
         `${sub}.${answerKey}`,
       ),
     );
@@ -535,7 +535,7 @@ const enablementCycles = (ctx: ValidationContext): Set<string> => {
     const parent = byPath.get(visit.itemPath.slice(0, -1).join("."));
     (parent?.children ?? roots).push(item);
   }
-  const cycles = cyclicEnablement(roots, ctx.questionnaire);
+  const cycles = cyclicEnablement(roots);
   cyclesByContext.set(ctx, cycles);
   return cycles;
 };

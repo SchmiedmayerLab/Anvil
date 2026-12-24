@@ -9,7 +9,11 @@
 import { type EditorDocument, type ItemData } from "../document/model";
 import { getExtension, getExtensions } from "../fhir/extensions";
 import { type Coding, type Extension, type Quantity } from "../fhir/types";
-import { hasCodedQuantityUnit, valuesEqual } from "../fhir/values";
+import {
+  hasCodedQuantityUnit,
+  hasPartialQuantityUnit,
+  valuesEqual,
+} from "../fhir/values";
 import {
   resolveValueSet,
   type ValueSet,
@@ -32,33 +36,37 @@ export const UNIT_OPTION_URL = `${SD}/questionnaire-unitOption`;
 export const UNIT_VALUE_SET_URL = `${SD}/questionnaire-unitValueSet`;
 export const UCUM_SYSTEM = "http://unitsofmeasure.org";
 
-/** Common UCUM units, suggested while typing a unit code. */
+/**
+ * Common UCUM units, suggested while typing a unit code. `label` describes a unit in the
+ * suggestion list; a unit Coding displays its code, the one display UCUM publishes, so
+ * `mm[Hg]` displays as `mm[Hg]`, not `mmHg`.
+ */
 export const COMMON_UCUM_UNITS: ReadonlyArray<{
   code: string;
-  display: string;
+  label: string;
 }> = [
-  { code: "kg", display: "kg" },
-  { code: "g", display: "g" },
-  { code: "[lb_av]", display: "lb" },
-  { code: "cm", display: "cm" },
-  { code: "m", display: "m" },
-  { code: "[in_i]", display: "in" },
-  { code: "[ft_i]", display: "ft" },
-  { code: "Cel", display: "°C" },
-  { code: "[degF]", display: "°F" },
-  { code: "mm[Hg]", display: "mmHg" },
-  { code: "/min", display: "per minute" },
-  { code: "%", display: "%" },
-  { code: "L", display: "L" },
-  { code: "mL", display: "mL" },
-  { code: "mg", display: "mg" },
-  { code: "mg/dL", display: "mg/dL" },
-  { code: "mmol/L", display: "mmol/L" },
-  { code: "kcal", display: "kcal" },
-  { code: "min", display: "minutes" },
-  { code: "h", display: "hours" },
-  { code: "d", display: "days" },
-  { code: "wk", display: "weeks" },
+  { code: "kg", label: "kilogram" },
+  { code: "g", label: "gram" },
+  { code: "[lb_av]", label: "pound" },
+  { code: "cm", label: "centimeter" },
+  { code: "m", label: "meter" },
+  { code: "[in_i]", label: "inch" },
+  { code: "[ft_i]", label: "foot" },
+  { code: "Cel", label: "degree Celsius" },
+  { code: "[degF]", label: "degree Fahrenheit" },
+  { code: "mm[Hg]", label: "millimeter of mercury" },
+  { code: "/min", label: "per minute" },
+  { code: "%", label: "percent" },
+  { code: "L", label: "liter" },
+  { code: "mL", label: "milliliter" },
+  { code: "mg", label: "milligram" },
+  { code: "mg/dL", label: "milligram per deciliter" },
+  { code: "mmol/L", label: "millimole per liter" },
+  { code: "kcal", label: "kilocalorie" },
+  { code: "min", label: "minute" },
+  { code: "h", label: "hour" },
+  { code: "d", label: "day" },
+  { code: "wk", label: "week" },
 ];
 
 /** The entries of an item's extension list; an imported list may hold anything. */
@@ -164,7 +172,8 @@ const questionUnits = (item: ItemData, root?: { contained?: unknown }) => {
   const options = [
     ...unitOptions(item).flatMap(({ ext }) => {
       const coding = unitCoding(ext);
-      return typeof coding?.code === "string" ?
+      // An empty system or code counts as absent.
+      return typeof coding?.code === "string" && coding.code !== "" ?
           [
             {
               code: coding.code,
@@ -177,7 +186,7 @@ const questionUnits = (item: ItemData, root?: { contained?: unknown }) => {
     ...objectsOf<ValueSetInclude>(valueSet?.compose?.include).flatMap(
       (include) =>
         objectsOf<ValueSetConcept>(include.concept).flatMap((concept) =>
-          typeof concept.code === "string" ?
+          typeof concept.code === "string" && concept.code !== "" ?
             [
               {
                 code: concept.code,
@@ -193,7 +202,7 @@ const questionUnits = (item: ItemData, root?: { contained?: unknown }) => {
   const fixed = extension && unitCoding(extension);
   const only =
     item.type === "quantity" && options.length === 1 ? options[0] : undefined;
-  const fixedCode = typeof fixed?.code === "string" ? fixed.code : undefined;
+  const fixedCode = textOf(fixed?.code);
   return {
     options,
     system: unitSystemOf(fixed?.system) ?? only?.system,
@@ -207,21 +216,6 @@ const questionUnits = (item: ItemData, root?: { contained?: unknown }) => {
 };
 
 /**
- * The unit system Grove gives a unit code of a question, for a condition's code without a
- * system: the system of the first unit option with that code, or else the question's own system.
- */
-export const questionUnitSystem = (
-  item: ItemData,
-  code: string,
-  root?: { contained?: unknown },
-): string | undefined => {
-  const units = questionUnits(item, root);
-  return (
-    units.options.find((option) => option.code === code)?.system ?? units.system
-  );
-};
-
-/**
  * The unit Grove records for an answer in the unit with `code`, or in the question's own unit
  * without one: the system of the first unit option with that code or else the question's own
  * system, and that option's display, the question's unit text, or the code as unit text. A code
@@ -229,9 +223,11 @@ export const questionUnitSystem = (
  */
 export const answerQuantityUnit = (
   item: ItemData,
-  code: string | undefined,
+  chosen: string | undefined,
   root?: { contained?: unknown },
 ): Pick<Quantity, "system" | "code" | "unit"> => {
+  // An empty code counts as none.
+  const code = textOf(chosen);
   const units = questionUnits(item, root);
   const option =
     code === undefined ? undefined : (
@@ -286,18 +282,6 @@ const hasCodedUnits = (item: ItemData, root?: { contained?: unknown }) => {
     units.options.some(({ system }) => system !== undefined) ||
     (units.system !== undefined && units.code !== undefined)
   );
-};
-
-/** A condition's Quantity with the system Grove fills in for a unit code without one. */
-export const conditionQuantity = (
-  bound: Record<string, unknown>,
-  item: ItemData,
-  root?: { contained?: unknown },
-): Record<string, unknown> => {
-  if (unitSystemOf(bound.system) || typeof bound.code !== "string")
-    return bound;
-  const system = questionUnitSystem(item, bound.code, root);
-  return system === undefined ? bound : { ...bound, system };
 };
 
 /** Resolve a single unit declaration. Unsupported or conflicting declarations have no choices. */
@@ -449,20 +433,25 @@ const conditionUnitIssues = (ctx: ValidationContext): ValidationIssue[] => {
           typeof question === "string" && declared.has(question) ?
             ctx.itemsByLinkId.get(question)?.[0]?.item
           : undefined;
-        if (
-          !isObject(bound) ||
-          !source ||
-          hasCodedQuantityUnit(
-            conditionQuantity(bound, source, ctx.questionnaire),
-          )
-        )
-          return [];
+        if (!isObject(bound)) return [];
+        // A Quantity with only one of system and code equals no answer, whatever the question.
+        if (hasPartialQuantityUnit(bound))
+          return [
+            itemIssue(
+              v,
+              "warning",
+              "std.unit.condition",
+              "The quantity has only one of a unit system and code, so it equals no answer",
+              `enableWhen[${i}].answerQuantity`,
+            ),
+          ];
+        if (!source || hasCodedQuantityUnit(bound)) return [];
         return [
           itemIssue(
             v,
             "warning",
             "std.unit.condition",
-            `"${String(question)}" offers coded units, so the quantity needs a unit system and code, or a code from its unit options, to match or order its answers`,
+            `"${String(question)}" offers coded units, so the quantity needs a unit system and code to match or order its answers`,
             `enableWhen[${i}].answerQuantity`,
           ),
         ];

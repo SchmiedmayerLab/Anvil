@@ -648,14 +648,17 @@ describe("preview choice controls", () => {
           type: "choice",
           extension: [itemControl("autocomplete")],
           answerOption: [
-            { valueString: "apple", initialSelected: true },
-            { valueString: "pear" },
+            {
+              valueCoding: { code: "apple", display: "apple" },
+              initialSelected: true,
+            },
+            { valueCoding: { code: "pear", display: "pear" } },
           ],
         },
         shownWhen("pear", {
           question: "c",
           operator: "=",
-          answerString: "pear",
+          answerCoding: { code: "pear" },
         }),
       ],
       { standard: true },
@@ -745,8 +748,8 @@ describe("preview inputs", () => {
     });
     change(field, "12:59:60");
     expect(field).toHaveProperty("value", "12:59:60");
-    // Grove rolls a leap second over, so Preview leaves the branch unevaluated.
-    expect(shown("before")).toBe(false);
+    // A leap second precedes the next second.
+    expect(shown("before")).toBe(true);
     expect(shown("answered")).toBe(true);
     change(field, "12:59:59");
     expect(shown("before")).toBe(true);
@@ -754,8 +757,8 @@ describe("preview inputs", () => {
     expect(shown("before")).toBe(false);
     change(field, "11:30:00.0");
     expect(field).toHaveProperty("value", "11:30:00.0");
-    // As in Grove, a fraction compares without trailing zeros.
-    expect(shown("whole")).toBe(true);
+    // A fraction keeps its written precision, so its order against a whole second is unknown.
+    expect(shown("whole")).toBe(false);
     expect(shown("fraction")).toBe(true);
     change(field, "12:59:60.0");
     expect(field).toHaveProperty("value", "12:59:60.0");
@@ -801,8 +804,8 @@ describe("preview inputs", () => {
     const input = () =>
       getByRole("textbox", { name: "Observed date and time" });
     expect(input()).toHaveProperty("value", initial);
-    // Grove rolls a leap second over, so Preview leaves the branch unevaluated.
-    expect(shown("before")).toBe(false);
+    // A leap second precedes the next second.
+    expect(shown("before")).toBe(true);
     expect(shown("answered")).toBe(true);
     change(input(), "2026-07-01T01:00");
     expect(input()).toHaveProperty("value", "2026-07-01T01:00");
@@ -822,8 +825,8 @@ describe("preview inputs", () => {
     expect(shown("answered")).toBe(true);
     fireEvent.click(getByRole("button", { name: "Reset answers" }));
     expect(input()).toHaveProperty("value", initial);
-    // Grove rolls a leap second over, so Preview leaves the branch unevaluated.
-    expect(shown("before")).toBe(false);
+    // A leap second precedes the next second.
+    expect(shown("before")).toBe(true);
     expect(shown("answered")).toBe(true);
     expect(store.text()).toBe(source);
   });

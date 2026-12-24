@@ -7,6 +7,7 @@
 //
 
 import {
+  answerQuantityUnit,
   answerUnitIndex,
   extensionIndex,
   fromQuestionnaire,
@@ -14,7 +15,6 @@ import {
   hasItemControl,
   hasUnits,
   ITEM_CONTROL_SYSTEM,
-  questionUnitSystem,
   sharedSystem,
   STANDARD_EXTENSIONS,
   UCUM_SYSTEM,
@@ -357,6 +357,12 @@ it("warns when a condition compares coded units with a quantity the question can
     },
     { linkId: "free", type: "quantity" },
     {
+      linkId: "plain",
+      type: "display",
+      // Only one of system and code equals no answer, also on a question without coded units.
+      enableWhen: [condition({ value: 80, code: "kg" }, "free")],
+    },
+    {
       linkId: "target",
       type: "display",
       enableBehavior: "any",
@@ -364,10 +370,9 @@ it("warns when a condition compares coded units with a quantity the question can
         condition({ value: 80, unit: "kg" }),
         condition({ value: 80, ...unit }),
         condition({ value: 80 }, "free"),
-        // The only unit option gives its system to any code.
+        // A code without a system is not a coded unit, also where the question offers it.
         condition({ value: 80, code: "kg" }),
         condition({ value: 80, system: UCUM_SYSTEM }),
-        // With several options, a code takes the system of the option with that code.
         condition({ value: 12, code: "stone" }, "mass"),
         condition({ value: 12, code: "lb" }, "mass"),
       ],
@@ -375,9 +380,31 @@ it("warns when a condition compares coded units with a quantity the question can
   );
   expect(found(issues, "std.unit.condition")).toEqual([
     "std.unit.condition Questionnaire.item[3].enableWhen[0].answerQuantity",
-    "std.unit.condition Questionnaire.item[3].enableWhen[4].answerQuantity",
-    "std.unit.condition Questionnaire.item[3].enableWhen[6].answerQuantity",
+    "std.unit.condition Questionnaire.item[4].enableWhen[0].answerQuantity",
+    "std.unit.condition Questionnaire.item[4].enableWhen[3].answerQuantity",
+    "std.unit.condition Questionnaire.item[4].enableWhen[4].answerQuantity",
+    "std.unit.condition Questionnaire.item[4].enableWhen[5].answerQuantity",
+    "std.unit.condition Questionnaire.item[4].enableWhen[6].answerQuantity",
   ]);
+});
+
+it("reads an empty unit code as no code", () => {
+  const empty = unitOption({ system: UCUM_SYSTEM, code: "" });
+  const item: QuestionnaireItem = {
+    linkId: "q",
+    type: "quantity",
+    extension: [empty, unitOption({ system: UCUM_SYSTEM, code: "kg" })],
+  };
+  // The empty option offers no unit, so kg is the question's only unit.
+  const kg = { system: UCUM_SYSTEM, code: "kg", unit: "kg" };
+  expect(answerQuantityUnit(item, undefined)).toEqual(kg);
+  expect(answerQuantityUnit(item, "")).toEqual(kg);
+  expect(
+    answerQuantityUnit(
+      { linkId: "e", type: "quantity", extension: [empty] },
+      "",
+    ),
+  ).toEqual({});
 });
 
 it("records a chosen unit with the system of the first option with its code", () => {
@@ -393,7 +420,6 @@ it("records a chosen unit with the system of the first option with its code", ()
     { system: UCUM_SYSTEM, code: "kg" },
     { system: "urn:local", code: "kg" },
   ];
-  expect(questionUnitSystem(item, "kg")).toBe(UCUM_SYSTEM);
   expect(answerUnitIndex(choices, item, choices[0])).toBe(0);
   expect(answerUnitIndex(choices, item, choices[1])).toBe(-1);
   expect(answerUnitIndex(choices, item, { code: "g" })).toBe(-1);

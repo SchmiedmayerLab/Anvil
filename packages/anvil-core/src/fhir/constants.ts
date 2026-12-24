@@ -185,7 +185,11 @@ export const allowedInitialTypes = (
   }
 };
 
-/** The `enableWhen.answer[x]` types that make sense for a question of the given type. */
+/**
+ * The `enableWhen.answer[x]` types a condition on a question of the given type compares with, as
+ * the Grove FHIR guide compares them: those of the question's answers, with integers and decimals
+ * together. A condition of another type has no outcome.
+ */
 export const allowedEnableWhenAnswerTypes = (
   type: QuestionnaireItemType,
 ): ValueType[] => {
@@ -206,13 +210,11 @@ export const allowedEnableWhenAnswerTypes = (
     case "text":
       return ["String"];
     case "choice":
-      return ["Coding", "String", "Integer", "Date", "Time", "Reference"];
+      return ["Coding"];
     case "open-choice":
-      return ["Coding", "String", "Integer", "Date", "Time", "Reference"];
+      return ["Coding", "String"];
     case "quantity":
       return ["Quantity"];
-    case "reference":
-      return ["Reference"];
     default:
       return [];
   }

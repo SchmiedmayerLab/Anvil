@@ -176,9 +176,11 @@ describe("convertStringOptionsToCodes", () => {
       { valueString: "Maybe" },
     ]);
     delete at(out.item, 0).initial;
+    // The string conditions had no outcome on a choice question; as codes they have one.
     expect(
       validateQuestionnaire(out).filter((i) => i.severity !== "info"),
-    ).toEqual(before);
+    ).toEqual(before.filter((i) => i.code !== "anvil.enableWhen.answer-type"));
+    expect(before.map((i) => i.code)).toContain("anvil.enableWhen.answer-type");
   });
 });
 

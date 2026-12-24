@@ -481,7 +481,7 @@ export const standardExtensionsPlugin = definePlugin({
       label: "Rendering: CSS style",
       valueType: "String",
     },
-    { url: `${SD}/ordinalValue`, label: "Ordinal value", valueType: "Decimal" },
+    { url: `${SD}/itemWeight`, label: "Item weight", valueType: "Decimal" },
   ],
   validators: [validateStandardExtensions, validateUnits],
   // Later renderers take precedence, so the generic choice renderer comes first.

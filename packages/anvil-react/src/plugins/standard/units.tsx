@@ -72,14 +72,20 @@ const UnitOptionsField = ({ item, uid, update }: ItemFieldProps) => {
       ext.valueCoding ??= {};
       fn(ext.valueCoding);
     }, coalesce);
-  /** Set the code of a unit; picking a suggestion fills in its display text. */
+  /**
+   * Set the code of a unit. A UCUM unit displays its code, the one display UCUM publishes, so its
+   * display follows the code until the author writes another one.
+   */
   const setUnitCode = (n: number, v: string | undefined) =>
     editUnit(n, (c) => {
+      const follows =
+        (c.system ?? UCUM_SYSTEM) === UCUM_SYSTEM &&
+        (c.display === undefined || c.display === c.code);
       if (v === undefined) delete c.code;
       else c.code = v;
-      const known = COMMON_UCUM_UNITS.find((u) => u.code === v);
-      if (known && !c.display && (c.system ?? UCUM_SYSTEM) === UCUM_SYSTEM)
-        c.display = known.display;
+      if (!follows) return;
+      if (v === undefined) delete c.display;
+      else c.display = v;
     });
   const add = () =>
     update((d) => {
@@ -121,7 +127,7 @@ const UnitOptionsField = ({ item, uid, update }: ItemFieldProps) => {
       <datalist id={listId}>
         {COMMON_UCUM_UNITS.map((u) => (
           <option key={u.code} value={u.code}>
-            {u.display}
+            {u.label}
           </option>
         ))}
       </datalist>
