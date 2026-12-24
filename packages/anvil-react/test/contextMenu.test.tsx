@@ -20,7 +20,8 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { AnvilEditor } from "../src";
+import { useState } from "react";
+import { AnvilEditor, useEditor } from "../src";
 import { defined } from "../src/assert";
 import { at, query } from "./helpers";
 
@@ -64,6 +65,97 @@ const setup = () => {
     );
   return { ...utils, store, uids, uid, row, linkIds };
 };
+
+const settle = () =>
+  act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+
+/** Presses a button of an open dialog and waits until the dialog is gone. */
+const settleDialog = async (name: string | RegExp, button: string | RegExp) => {
+  const dialog = await screen.findByRole("dialog", { name });
+  fireEvent.click(within(dialog).getByRole("button", { name: button }));
+  await settle();
+  expect(screen.queryByRole("dialog")).toBeNull();
+};
+
+describe("focus after a dialog", () => {
+  /** A host button that asks for a confirmation, and can disable itself while it is open. */
+  const AskButton = ({ disables }: { disables?: boolean }) => {
+    const { confirm } = useEditor();
+    const [disabled, setDisabled] = useState(false);
+    return (
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => {
+          setDisabled(disables === true);
+          void confirm({ title: "Go ahead?" });
+        }}
+      >
+        Ask
+      </button>
+    );
+  };
+
+  it("returns to the button that opened the dialog", async () => {
+    const store = createEditorStore(q);
+    render(<AnvilEditor store={store} toolbar={{ end: <AskButton /> }} />);
+    const ask = screen.getByRole("button", { name: "Ask" });
+    ask.focus();
+    fireEvent.click(ask);
+    await settleDialog("Go ahead?", "Cancel");
+    expect(document.activeElement).toBe(ask);
+  });
+
+  it("goes to the selected row when the opener is disabled or nothing had the focus", async () => {
+    const store = createEditorStore(q);
+    render(
+      <AnvilEditor store={store} toolbar={{ end: <AskButton disables /> }} />,
+    );
+    const ask = screen.getByRole("button", { name: "Ask" });
+    ask.focus();
+    fireEvent.click(ask);
+    await settleDialog("Go ahead?", "Cancel");
+    const selected = screen.getByRole("treeitem", { selected: true });
+    expect(document.activeElement).toBe(selected);
+
+    cleanup();
+    render(<AnvilEditor store={store} toolbar={{ end: <AskButton /> }} />);
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    await settleDialog("Go ahead?", "Cancel");
+    expect(document.activeElement).toBe(
+      screen.getByRole("treeitem", { selected: true }),
+    );
+  });
+
+  it("stays in its own editor when a page holds two", async () => {
+    render(
+      <>
+        <section aria-label="first">
+          <AnvilEditor store={createEditorStore(q)} />
+        </section>
+        <AnvilEditor store={createEditorStore(q)} />
+        <AnvilEditor store={createEditorStore(q)} />
+      </>,
+    );
+    const outline = at(
+      screen.getAllByRole("navigation", { name: "Questionnaire outline" }),
+      2,
+    );
+    fireEvent.contextMenu(
+      within(outline).getByRole("treeitem", { name: /Mood\?/ }),
+    );
+    fireEvent.click(
+      within(screen.getByRole("menu")).getByRole("menuitem", {
+        name: /Delete/,
+      }),
+    );
+    await settleDialog("Delete “Mood?”?", "Delete");
+    expect(document.activeElement).toBe(
+      within(outline).getByRole("treeitem", { selected: true }),
+    );
+  });
+});
 
 describe("outline context menu", () => {
   it("opens on right-click, selects the item and runs an action", () => {
@@ -228,10 +320,28 @@ describe("outline context menu", () => {
       name: "Delete “Mood?”?",
     });
     fireEvent.keyDown(dialog, { key: "Escape" });
-    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    await settle();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(linkIds()).toEqual(["mood", "sleep"]);
     expect(document.activeElement).toBe(row("mood"));
+  });
+
+  it("moves the focus to the newly selected row after a confirmed delete", async () => {
+    const { getByRole, row, linkIds, store } = setup();
+    fireEvent.contextMenu(row("mood"));
+    fireEvent.click(
+      within(getByRole("menu")).getByRole("menuitem", { name: /Delete/ }),
+    );
+    await settleDialog("Delete “Mood?”?", "Delete");
+    expect(linkIds()).toEqual(["sleep"]);
+    expect(document.activeElement).toBe(row("sleep"));
+
+    fireEvent.keyDown(row("sleep"), { key: "Delete" });
+    await settleDialog(/^Delete “Sleep”/, "Delete");
+    expect(store.getState().document.items).toEqual([]);
+    expect(document.activeElement).toBe(
+      getByRole("treeitem", { selected: true }),
+    );
   });
 
   it("closes on a click outside", async () => {

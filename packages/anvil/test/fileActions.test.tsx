@@ -379,6 +379,25 @@ describe("importing", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("gives the focus back to the toolbar after a second dialog replaced the first", async () => {
+    const { button } = setup();
+    const trigger = button("Paste");
+    trigger.focus();
+    fireEvent.click(trigger);
+    const pasteDialog = await dialogNamed("Paste Questionnaire JSON");
+    fireEvent.change(within(pasteDialog).getByRole("textbox"), {
+      target: { value: JSON.stringify(bundle) },
+    });
+    const importButton = buttonIn(pasteDialog, "Import");
+    importButton.focus();
+    fireEvent.click(importButton);
+    const chooseDialog = await dialogNamed("Choose a Questionnaire");
+    fireEvent.click(buttonIn(chooseDialog, "Close"));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it("opens a chosen file, keeps the questionnaire when the file is not one, and accepts the same name again", async () => {
     const { container, doc, button, notices } = setup();
     const input = container.querySelector<HTMLInputElement>("input[type=file]");

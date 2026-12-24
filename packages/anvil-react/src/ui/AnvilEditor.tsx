@@ -32,6 +32,7 @@ import {
 import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import { Braces, PanelRight, Play, Redo2, Undo2, Workflow } from "lucide-react";
 import {
+  use,
   useCallback,
   useEffect,
   useMemo,
@@ -41,6 +42,7 @@ import {
   type ComponentType,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import {
   type ExternalIssues,
@@ -65,7 +67,7 @@ import { FlashContext, type Flash } from "./flash";
 import { Inspector } from "./Inspector";
 import { UiLocaleContext, uiText, useUi } from "./locale";
 import { Outline } from "./Outline";
-import { PortalContext, usePortal } from "./portal";
+import { EditorRootContext, PortalContext, usePortal } from "./portal";
 import { SidePanel } from "./SidePanel";
 
 /** The plugins every editor starts from: the FHIR elements and the common FHIR and SDC extensions. */
@@ -252,25 +254,29 @@ export const AnvilEditor = ({
     (element: HTMLDivElement | null) => setPortal(element ?? undefined),
     [],
   );
+  const rootRef = useRef<HTMLDivElement>(null);
   return (
     <UiLocaleContext value={ui}>
       <EditorProvider value={context}>
-        <PortalContext value={portal}>
-          <FlashContext value={flash}>
-            <EditorLayout
-              toolbar={toolbar}
-              showJsonPanel={showJsonPanel}
-              sidePanels={sidePanels}
-              renderPreviewResult={renderPreviewResult}
-              className={className}
-            />
-          </FlashContext>
-          <Toaster id={toasterId} position="bottom-right" closeButton />
-          {confirmation && (
-            <ConfirmDialog options={confirmation} onSettle={settleConfirm} />
-          )}
-          <div ref={setPortalElement} data-anvil-portals="" />
-        </PortalContext>
+        <EditorRootContext value={rootRef}>
+          <PortalContext value={portal}>
+            <FlashContext value={flash}>
+              <EditorLayout
+                rootRef={rootRef}
+                toolbar={toolbar}
+                showJsonPanel={showJsonPanel}
+                sidePanels={sidePanels}
+                renderPreviewResult={renderPreviewResult}
+                className={className}
+              />
+            </FlashContext>
+            <Toaster id={toasterId} position="bottom-right" closeButton />
+            {confirmation && (
+              <ConfirmDialog options={confirmation} onSettle={settleConfirm} />
+            )}
+            <div ref={setPortalElement} data-anvil-portals="" />
+          </PortalContext>
+        </EditorRootContext>
       </EditorProvider>
     </UiLocaleContext>
   );
@@ -282,12 +288,14 @@ interface SideState {
 }
 
 const EditorLayout = ({
+  rootRef,
   toolbar,
   showJsonPanel,
   sidePanels,
   renderPreviewResult,
   className,
 }: Pick<AnvilEditorProps, "toolbar" | "className" | "renderPreviewResult"> & {
+  rootRef: RefObject<HTMLDivElement | null>;
   showJsonPanel: boolean;
   sidePanels: readonly SidePanelDefinition[];
 }) => {
@@ -304,7 +312,6 @@ const EditorLayout = ({
 
   // Undo / redo shortcuts for the document. They apply when focus is in the editor (or
   // nowhere), but not in a text field, which keeps the browser's own undo for its text.
-  const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
@@ -323,7 +330,7 @@ const EditorLayout = ({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [store]);
+  }, [store, rootRef]);
 
   return (
     <div ref={rootRef} className={cn("anvil-editor", className)}>
@@ -648,6 +655,28 @@ const HistoryButton = ({
   );
 };
 
+/** The controls each open dialog gives the focus back to, by its content element. */
+const dialogOpeners = new WeakMap<Element, readonly HTMLElement[]>();
+
+/**
+ * The control that has the focus while a dialog opens, such as the button that opens it. When that
+ * control is in another dialog, which can close in between, that dialog's openers follow it.
+ */
+const currentOpeners = (): readonly HTMLElement[] => {
+  if (typeof globalThis.document === "undefined") return [];
+  const { activeElement, body } = globalThis.document;
+  if (!(activeElement instanceof HTMLElement) || activeElement === body)
+    return [];
+  const dialog = activeElement.closest('[role="dialog"]');
+  return [activeElement, ...((dialog && dialogOpeners.get(dialog)) ?? [])];
+};
+
+/** Focuses `element`; false when it cannot take the focus, for example because it is gone, hidden or disabled. */
+const takesFocus = (element: HTMLElement | null | undefined): boolean => {
+  element?.focus();
+  return !!element && globalThis.document.activeElement === element;
+};
+
 /** A modal dialog with a title and a close button, in the design system's style. */
 export const Dialog = ({
   title,
@@ -664,12 +693,15 @@ export const Dialog = ({
   /** Whether a click outside the dialog closes it. Escape and the close button always do. */
   closeOnOutsideClick?: boolean;
 }) => {
-  // The control that had the focus when the dialog opened, such as the button that opened it.
-  const [opener] = useState(() =>
-    typeof globalThis.document === "undefined" ?
-      null
-    : globalThis.document.activeElement,
+  const [openers] = useState(currentOpeners);
+  // Through the ref, because no focus event reports a dialog whose own field takes the focus first.
+  const rememberOpeners = useCallback(
+    (content: HTMLElement | null) => {
+      if (content) dialogOpeners.set(content, openers);
+    },
+    [openers],
   );
+  const editorRoot = use(EditorRootContext);
   const portal = usePortal();
   return (
     <GroveDialog
@@ -681,6 +713,7 @@ export const Dialog = ({
       <DialogPortal container={portal}>
         <DialogOverlay />
         <DialogContentElement
+          ref={rememberOpeners}
           size={size}
           className="grid-cols-[minmax(0,1fr)] gap-3 p-5"
           aria-describedby={undefined}
@@ -689,16 +722,17 @@ export const Dialog = ({
           }}
           onCloseAutoFocus={(event) => {
             // Back to the control that opened the dialog, also when the dialog unmounts. When that
-            // control is gone, such as an entry of a closed menu, to the selected outline row.
-            const target =
-              opener instanceof HTMLElement && opener.isConnected ?
-                opener
-              : portal?.parentElement?.querySelector<HTMLElement>(
+            // control cannot take the focus, such as an entry of a closed menu, to the selected row
+            // of this editor's outline.
+            if (
+              openers.some(takesFocus) ||
+              takesFocus(
+                editorRoot?.current?.querySelector<HTMLElement>(
                   '.anvil-outline [role="treeitem"][aria-selected="true"]',
-                );
-            if (!target) return;
-            event.preventDefault();
-            target.focus();
+                ),
+              )
+            )
+              event.preventDefault();
           }}
           onOpenAutoFocus={(event) => {
             // Prefer the control marked for it over the first one.

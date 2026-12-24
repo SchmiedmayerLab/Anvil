@@ -6,7 +6,7 @@
 // SPDX-License-Identifier: MIT
 //
 
-import { createContext, use } from "react";
+import { createContext, use, type RefObject } from "react";
 
 /**
  * The element inside the editor that its menus and dialogs portal into. It sits inside the
@@ -17,3 +17,8 @@ import { createContext, use } from "react";
 export const PortalContext = createContext<HTMLElement | undefined>(undefined);
 
 export const usePortal = (): HTMLElement | undefined => use(PortalContext);
+
+/** The root element of the editor a component belongs to; a page can hold several editors. */
+export const EditorRootContext = createContext<
+  RefObject<HTMLDivElement | null> | undefined
+>(undefined);
