@@ -114,8 +114,8 @@ Use `previewOccurrences` to evaluate conditions that require instance-specific a
 
 Preview follows the comparison semantics of the [Grove FHIR Questionnaire guide](https://github.com/SchmiedmayerLab/grove-fhir) and Grove's rules for nested items, in dependency order.
 A missing `enableBehavior` means `all`.
-An item beneath a question is shown only once that question has an answer.
-A `display` item whose first `itemControl` code is `help` or `help-button`, directly beneath a question, is that question's help text: it follows the question's state, and its own conditions are not evaluated.
+A question or group beneath a question is shown only once that question has an answer, also one without a value.
+A `display` item beneath a question, such as help text or slider labels, annotates the question itself: it is shown whenever its question is shown and its own conditions hold, also before the question is answered.
 A disabled question contributes no answers to a condition.
 A condition on a question whose enablement is unknown decides only where the question's answers make no difference to its outcome.
 A condition compares with the answer types of its question: Coding for `choice`, Coding and string for `open-choice`, integer and decimal together for numbers, and the question's own type otherwise.
@@ -128,7 +128,8 @@ A fraction of a second keeps the precision it is written with, so the order of `
 A leap second follows the second before it and precedes the next one.
 A `dateTime` without a time compares with the calendar day the other value states in its own offset.
 A Coding equals another when both have a code and their systems and codes are the same, character for character.
-A comparator on a Quantity is ignored, and a Quantity answer without a value counts as no answer.
+A Quantity with a `comparator` states a bound, not a value: a comparison with such an answer has no outcome, and a condition whose Quantity has one cannot be evaluated.
+A Quantity answer without a value counts as no answer for a condition.
 An item whose enablement depends on itself, through conditions with an outcome or through its enclosing items, cannot be evaluated.
 
 ### Preview Limits
@@ -162,9 +163,10 @@ A unit with a system but no code, such as a `questionnaire-unit` coding without 
 A Preview answer keeps the chosen unit code also without a system, and its response exports only the unit text, or the code as unit text, as Grove records it.
 `answerQuantityUnit` returns that unit, and `answerUnitIndex` finds the unit choice an answer uses, so options with the same code under different systems record the first one.
 A question without units records an answer without a unit, so a unit typed in Preview does not count.
-A condition's Quantity with only one of a system and a code is neither coded nor uncoded, as the guide compares them: it equals no answer and orders none.
+A condition whose Quantity has a unit code without a system cannot be evaluated, and one with a system but no code equals no answer and orders none.
 Ordered conditions match only answers in the same coded unit, and an ordered condition without a coded unit is false while the question has no answer and unevaluated otherwise.
 With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit while its question offers a unit with both a system and a code.
+It also warns about a condition whose Quantity has a comparator or a unit code without a system, which cannot be evaluated.
 
 Preview reads a contained unit value set only when the caller passes the questionnaire root.
 

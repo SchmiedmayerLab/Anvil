@@ -45,7 +45,7 @@
       }
     },
     {
-      "name": "Help text beneath a question follows the question, whatever its own conditions",
+      "name": "A display item beneath a question is shown before an answer while its own conditions hold",
       "questionnaire": {
         "resourceType": "Questionnaire",
         "status": "draft",
@@ -256,13 +256,13 @@
       "expected": {
         "q": "enabled",
         "help": "enabled",
-        "helpButton": "enabled",
+        "helpButton": "disabled",
         "otherSystem": "enabled",
-        "expression": "enabled",
-        "flyover": "disabled",
-        "secondCoding": "disabled",
-        "secondControl": "disabled",
-        "plain": "disabled",
+        "expression": "notEvaluated",
+        "flyover": "enabled",
+        "secondCoding": "enabled",
+        "secondControl": "enabled",
+        "plain": "enabled",
         "inGroup": "disabled"
       }
     },

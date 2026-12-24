@@ -601,7 +601,7 @@ it("compares a dateTime without a time with the other value's day", () => {
   expect(state("2024-05-01T23:30:00-05:00", "2024-05-01")).toBe("enabled");
 });
 
-it("ignores a comparator on a condition's Quantity", () => {
+it("cannot evaluate a condition whose Quantity has a comparator", () => {
   expect(
     conditionState(
       "quantity",
@@ -619,7 +619,7 @@ it("ignores a comparator on a condition's Quantity", () => {
         value: { value: 60, system: UCUM_SYSTEM, code: "kg" },
       },
     ),
-  ).toBe("enabled");
+  ).toBe("notEvaluated");
 });
 
 it("keeps a dependent unevaluated when Grove might decide its source differently", () => {
@@ -872,20 +872,20 @@ const uncoded = [{ url: UNIT_OPTION_URL, valueCoding: { code: "kg" } }];
 // decide whether the answer is coded.
 it.each([
   [
-    "ignores a comparator on an answer, as the guide does",
+    "leaves a comparison with an answer that has a comparator without an outcome",
     coded,
     { value: 80, comparator: ">", code: "kg" },
     ">",
     { value: 60, system: "urn:units", code: "kg" },
-    "enabled",
+    "notEvaluated",
   ],
   [
-    "ignores a comparator on the bound",
+    "cannot evaluate a bound with a comparator",
     coded,
     { value: 80, code: "kg" },
     "=",
     { value: 80, comparator: ">", system: "urn:units", code: "kg" },
-    "enabled",
+    "notEvaluated",
   ],
   [
     "counts an observation without a magnitude as no answer",
@@ -912,12 +912,12 @@ it.each([
     "enabled",
   ],
   [
-    "does not equal a condition with a code but no system",
+    "cannot evaluate a condition with a code but no system",
     uncoded,
     { value: 80, code: "kg" },
     "=",
     { value: 80, code: "kg" },
-    "disabled",
+    "notEvaluated",
   ],
   [
     "does not treat a system without a code as an uncoded match",
@@ -975,7 +975,7 @@ it.each([
   },
 );
 
-it("never equals or orders a condition's Quantity with only one of unit system and code", () => {
+it("evaluates no condition Quantity with a unit code but no system, and equals none with a system but no code", () => {
   const kg = { value: 80, system: UCUM_SYSTEM, code: "kg" };
   const state = (
     bound: Record<string, unknown>,
@@ -1012,13 +1012,14 @@ it("never equals or orders a condition's Quantity with only one of unit system a
     );
   };
   expect(state(kg, "=")).toBe("enabled");
-  // A coded and a partly coded Quantity are not equal, also where the question offers the code.
-  expect(state({ value: 80, code: "kg" }, "=")).toBe("disabled");
-  expect(state({ value: 80, code: "kg" }, "!=")).toBe("enabled");
+  // A unit code without its system names no unit, so the condition cannot be evaluated,
+  // also where the question offers the code and while it has no answer.
+  expect(state({ value: 80, code: "kg" }, "=")).toBe("notEvaluated");
+  expect(state({ value: 80, code: "kg" }, "!=")).toBe("notEvaluated");
+  expect(state({ value: 60, code: "kg" }, ">", [])).toBe("notEvaluated");
+  // A system without a code is not equal to a coded unit, and has no order.
   expect(state({ value: 80, system: UCUM_SYSTEM }, "=")).toBe("disabled");
-  // They have no order, and an ordered condition is false without an answer.
-  expect(state({ value: 60, code: "kg" }, ">")).toBe("notEvaluated");
-  expect(state({ value: 60, code: "kg" }, ">", [])).toBe("disabled");
+  expect(state({ value: 60, system: UCUM_SYSTEM }, ">")).toBe("notEvaluated");
 });
 it("decides an ordered condition without a coded unit only while its question has no answer", () => {
   const items = fromQuestionnaire({

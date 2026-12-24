@@ -20,7 +20,6 @@ import {
   conditionTypes,
   combine,
   compareAnswers,
-  hasValue,
   expectedAnswer,
   matchesQuestion,
 } from "./comparison";
@@ -80,44 +79,8 @@ const ENABLE_EXPRESSION =
 export const enableExpression = (item: ItemData) =>
   getExtension(item, ENABLE_EXPRESSION);
 
-const ITEM_CONTROL =
-  "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl";
-
-/**
- * Whether an item is the help text of the question directly above it. Grove shows a display item
- * whose first itemControl code is `help` or `help-button`, in any code system, as the footer of
- * that question: it follows the question's state, and its own conditions are never evaluated.
- */
-export const isQuestionHelp = (
-  item: ItemData,
-  parent: ItemData | undefined,
-): boolean => {
-  if (
-    item.type !== "display" ||
-    !parent ||
-    parent.type === "group" ||
-    parent.type === "display"
-  )
-    return false;
-  const control = getExtension(item, ITEM_CONTROL)?.valueCodeableConcept;
-  const codings =
-    isObject(control) && Array.isArray(control.coding) ?
-      (control.coding as unknown[])
-    : [];
-  const [coding] = codings;
-  return (
-    isObject(coding) &&
-    (coding.code === "help" || coding.code === "help-button")
-  );
-};
-
-const conditionsOf = (
-  item: ItemData,
-  parent: ItemData | undefined,
-): unknown[] =>
-  Array.isArray(item.enableWhen) && !isQuestionHelp(item, parent) ?
-    item.enableWhen
-  : [];
+const conditionsOf = (item: ItemData): unknown[] =>
+  Array.isArray(item.enableWhen) ? item.enableWhen : [];
 
 /** An enableBehavior other than `all` or `any`. A missing one means `all`, as in Grove. */
 export const invalidBehavior = (behavior: unknown): boolean =>
@@ -211,7 +174,7 @@ export const cyclicEnablement = (items: readonly EditorItem[]): Set<string> => {
   walkItems(items, (item, parent) => {
     const sources = parent ? [parent.uid] : [];
     // As in the guide, only a condition with an outcome for its question creates a dependency.
-    for (const condition of conditionsOf(item.data, parent?.data)) {
+    for (const condition of conditionsOf(item.data)) {
       const valid =
         isObject<QuestionnaireEnableWhen>(condition) &&
         conditionSource(condition, byLinkId);
@@ -310,11 +273,8 @@ const evaluateOccurrences = (
   const spelling = decimalSpelling(input.source);
   // `undefined` marks a condition that cannot be evaluated, as in Grove; `{ open: true }` marks
   // one that Grove can evaluate but the flat answer map cannot.
-  const rules = entries.map(({ occurrence, parent }, index) =>
-    conditionsOf(
-      occurrence.item.data,
-      parent === undefined ? undefined : entries[parent]?.occurrence.item.data,
-    ).map((condition) => {
+  const rules = entries.map(({ occurrence }, index) =>
+    conditionsOf(occurrence.item.data).map((condition) => {
       if (!isObject<QuestionnaireEnableWhen>(condition)) return undefined;
       const found = conditionSource(condition, byLinkId);
       if (!found) return undefined;
@@ -406,13 +366,14 @@ const evaluateOccurrences = (
     const parentState = parent === undefined ? "enabled" : stateAt(parent);
     if (parentState === "disabled") return "disabled";
     const container = parent === undefined ? undefined : entries[parent];
-    if (isQuestionHelp(occurrence.item.data, container?.occurrence.item.data))
-      return parentState;
-    // An item beneath a question is shown only once that question has an answer.
+    // A question or group beneath a question belongs to one of its answers, so it is shown
+    // only once that question has an answer, also one without a value. A display item
+    // annotates the question itself, such as help text, and needs no answer.
     if (
       container &&
       container.occurrence.item.data.type !== "group" &&
-      !container.activeAnswers.some(hasValue)
+      occurrence.item.data.type !== "display" &&
+      container.activeAnswers.length === 0
     )
       return "disabled";
     const { item } = occurrence;

@@ -121,6 +121,16 @@ const localCases: InvalidCase[] = [
     mutation: { op: "copy", from: "/extension/2", path: "/extension/-" },
   },
   {
+    id: "questionnaire-quantity-bound-with-comparator",
+    base: "valid/questionnaire-typed-constraints.json",
+    expectedRule: "qg-quantity-bounds-order",
+    mutation: {
+      op: "add",
+      path: "/item/1/extension/1/valueQuantity/comparator",
+      value: "<",
+    },
+  },
+  {
     id: "questionnaire-quantity-bound-unit",
     base: "valid/questionnaire-typed-constraints.json",
     expectedRule: "qg-quantity-bound-unit",

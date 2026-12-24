@@ -52,6 +52,11 @@ const URLS = {
   mimeType: `${SD}/mimeType`,
   maxSize: `${SD}/maxSize`,
   styleSensitive: `${SD}/rendering-styleSensitive`,
+  regex: `${SD}/regex`,
+  itemWeight: `${SD}/itemWeight`,
+  sliderStep: `${SD}/questionnaire-sliderStepValue`,
+  choiceOrientation: `${SD}/questionnaire-choiceOrientation`,
+  openLabel: `${SDC}/sdc-questionnaire-openLabel`,
   translation: `${SD}/translation`,
 };
 const UCUM = UCUM_SYSTEM;
@@ -201,6 +206,9 @@ const ordered = (type: string, minimum: unknown, maximum: unknown): boolean => {
     Number.isFinite(maximum)
   )
     return minimum <= maximum;
+  // A comparator makes a Quantity a bound, so whether it lies within another bound is unknown.
+  if ([minimum, maximum].some((side) => isObject(side) && "comparator" in side))
+    return false;
   const low = codedQuantity(minimum);
   const high = codedQuantity(maximum);
   return (
@@ -565,6 +573,43 @@ const checkAttachment = (item: Element, report: Report) => {
     report("qg-attachment-size", "maxSize must be positive.");
 };
 
+const checkPresentation = (item: Element, report: Report) => {
+  const type = String(item.type);
+  if (
+    has(item, URLS.regex) &&
+    !["string", "text", "url", "open-choice"].includes(type)
+  )
+    report(
+      "qg-regex-1",
+      "A regex pattern applies only to string, text, url and open-choice items.",
+    );
+  if (has(item, URLS.sliderStep) && type !== "integer")
+    report("qg-presentation-1", "A slider step applies only to integer items.");
+  if (
+    has(item, URLS.choiceOrientation) &&
+    !["boolean", "choice", "open-choice"].includes(type)
+  )
+    report(
+      "qg-presentation-1",
+      "A choice orientation applies only to boolean, choice and open-choice items.",
+    );
+  if (has(item, URLS.openLabel) && type !== "open-choice")
+    report(
+      "qg-presentation-1",
+      "An open label applies only to open-choice items.",
+    );
+};
+
+/** Whether any element of a resource carries an extension with `url`. */
+const carries = (node: unknown, url: string): boolean => {
+  if (Array.isArray(node)) return node.some((child) => carries(child, url));
+  if (!isObject(node)) return false;
+  return (
+    extensionsOf(node, url).length > 0 ||
+    Object.values(node).some((child) => carries(child, url))
+  );
+};
+
 const checkOccurrences = (item: Element, report: Report) => {
   const minimum = firstValue(item, URLS.minOccurs)?.[1];
   const maximum = firstValue(item, URLS.maxOccurs)?.[1];
@@ -597,6 +642,20 @@ export const validateGroveQuestionnaire: Validator = ({
   const rootReport: Report = (code, message, path = "Questionnaire") =>
     issues.push({ severity: "error", code, message, path });
   checkRoot(root, rootReport);
+  (Array.isArray(root.contained) ? root.contained : []).forEach(
+    (resource: unknown, index) => {
+      if (
+        isObject(resource) &&
+        resource.resourceType === "ValueSet" &&
+        carries(resource, URLS.itemWeight)
+      )
+        rootReport(
+          "qg-weight-1",
+          "Item weights belong on inline answer options, not in a contained ValueSet.",
+          `Questionnaire.contained[${String(index)}]`,
+        );
+    },
+  );
   checkExpressions(root, "Questionnaire", keys, rootReport);
   for (const visit of items) {
     const item = visit.item as unknown as Element;
@@ -617,6 +676,7 @@ export const validateGroveQuestionnaire: Validator = ({
     checkUnits(item, report);
     checkAttachment(item, report);
     checkOccurrences(item, report);
+    checkPresentation(item, report);
   }
   return issues;
 };

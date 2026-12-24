@@ -434,17 +434,29 @@ const conditionUnitIssues = (ctx: ValidationContext): ValidationIssue[] => {
             ctx.itemsByLinkId.get(question)?.[0]?.item
           : undefined;
         if (!isObject(bound)) return [];
-        // A Quantity with only one of system and code equals no answer, whatever the question.
+        const issue = (message: string) => [
+          itemIssue(
+            v,
+            "warning",
+            "std.unit.condition",
+            message,
+            `enableWhen[${i}].answerQuantity`,
+          ),
+        ];
+        // A comparator states a bound, and a code without a system names no unit, so neither
+        // condition can be evaluated, whatever the question.
+        if (bound.comparator !== undefined)
+          return issue(
+            "The quantity has a comparator, so the condition cannot be evaluated",
+          );
+        if (bound.code !== undefined && !hasCodedQuantityUnit(bound))
+          return issue(
+            "The quantity has a unit code without a system, so the condition cannot be evaluated",
+          );
         if (hasPartialQuantityUnit(bound))
-          return [
-            itemIssue(
-              v,
-              "warning",
-              "std.unit.condition",
-              "The quantity has only one of a unit system and code, so it equals no answer",
-              `enableWhen[${i}].answerQuantity`,
-            ),
-          ];
+          return issue(
+            "The quantity has a unit system without a code, so it equals no answer",
+          );
         if (!source || hasCodedQuantityUnit(bound)) return [];
         return [
           itemIssue(

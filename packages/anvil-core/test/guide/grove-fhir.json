@@ -1,7 +1,5 @@
 {
   "repository": "SchmiedmayerLab/grove-fhir",
-  "tag": "0.10.0",
-  "revision": "9c640937afaae15933bd40e08262b739cd663ceb",
-  "asset": "grove-fhir-machine-contracts-0.10.0.tar.gz",
-  "sha256": "c44525ce609c7622d57c3eed623d6a1e4cadad054a55fb9c9006fe002a9cafa3"
+  "revision": "ea2152d51b9b13a668a07fd8be07e5121fe59a4c",
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
 }

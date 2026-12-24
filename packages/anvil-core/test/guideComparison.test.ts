@@ -11,7 +11,9 @@ import {
   previewEnablement,
   type PreviewAnswer,
   type Questionnaire,
+  type QuestionnaireItem,
   UNIT_OPTION_URL,
+  UNIT_URL,
 } from "../src";
 import { guideJSON } from "./guide/files";
 import { at } from "./helpers";
@@ -55,19 +57,28 @@ const choiceOf = (
   return { type: key.slice(prefix.length), value };
 };
 
-/** A unit option for each coded unit of the answers. */
-const unitOptions = (answers: readonly PreviewAnswer[]) =>
-  [
+/**
+ * The unit declarations a question needs for a form to record the answers: a unit option for
+ * each coded unit, or the question's own unit text for uncoded answers.
+ */
+const unitOptions = (answers: readonly PreviewAnswer[]) => {
+  const units = answers.map(({ value }) => value as Record<string, unknown>);
+  const coded = units.filter(({ system, code }) => system && code);
+  if (coded.length === 0) {
+    const text = units.find(({ unit }) => typeof unit === "string")?.unit;
+    return text === undefined ?
+        []
+      : [{ url: UNIT_URL, valueCoding: { display: text } }];
+  }
+  return [
     ...new Map(
-      answers.map(({ value }) => {
-        const { system, code, unit } = value as Record<string, unknown>;
-        return [
-          `${String(system)}|${String(code)}`,
-          { system, code, display: unit },
-        ];
-      }),
+      coded.map(({ system, code, unit }) => [
+        `${String(system)}|${String(code)}`,
+        { system, code, display: unit },
+      ]),
     ).values(),
   ].map((valueCoding) => ({ url: UNIT_OPTION_URL, valueCoding }));
+};
 
 /** The enablement Preview gives an item whose only condition is the guide case's comparison. */
 const enablement = ({
@@ -127,4 +138,77 @@ describe("grove-fhir enableWhen comparison cases", () => {
       STATES[String(testCase.expected) as keyof typeof STATES],
     );
   });
+});
+
+interface ResponseItem {
+  linkId: string;
+  answer?: Array<Record<string, unknown> & { item?: ResponseItem[] }>;
+  item?: ResponseItem[];
+}
+
+interface EnablementCase {
+  id: string;
+  items: QuestionnaireItem[];
+  responseItems: ResponseItem[];
+  enabled: Record<string, boolean | null>;
+}
+
+const { enablementCases } = guideJSON(
+  "questionnaire/fixtures/pairs/cases.json",
+) as { enablementCases: EnablementCase[] };
+
+/** The answers of a response by linkId; every linkId of a case has one occurrence. */
+const responseAnswers = (
+  items: readonly ResponseItem[],
+  answers = new Map<string, PreviewAnswer[]>(),
+) => {
+  for (const { linkId, answer = [], item = [] } of items) {
+    answers.set(linkId, [
+      ...(answers.get(linkId) ?? []),
+      // An answer without a value still counts as an answer.
+      ...answer.map((element) =>
+        Object.keys(element).some((key) => key.startsWith("value")) ?
+          choiceOf(element, "value")
+        : { type: "", value: undefined },
+      ),
+    ]);
+    responseAnswers(item, answers);
+    for (const { item: nested = [] } of answer)
+      responseAnswers(nested, answers);
+  }
+  return answers;
+};
+
+describe("grove-fhir enablement cases", () => {
+  it("reads the cases from the pinned revision", () => {
+    expect(enablementCases.length).toBeGreaterThan(0);
+  });
+
+  it.each(enablementCases)(
+    "$id",
+    ({ items: definition, responseItems, enabled }) => {
+      const { items } = fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        item: definition,
+      });
+      const states = previewEnablement(items, responseAnswers(responseItems));
+      const byLinkId: Record<string, string | undefined> = {};
+      const visit = (list: typeof items) => {
+        for (const item of list) {
+          byLinkId[item.data.linkId] = states.get(item.uid);
+          visit(item.children);
+        }
+      };
+      visit(items);
+      expect(byLinkId).toEqual(
+        Object.fromEntries(
+          Object.entries(enabled).map(([linkId, state]) => [
+            linkId,
+            STATES[String(state) as keyof typeof STATES],
+          ]),
+        ),
+      );
+    },
+  );
 });

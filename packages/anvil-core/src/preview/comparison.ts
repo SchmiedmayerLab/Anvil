@@ -197,12 +197,17 @@ export const expectedAnswer = (
     if (answer.type === "Reference" && answer.value.reference === undefined)
       return;
     if (answer.type === "Quantity") {
-      if (!finite(answer.value.value)) return;
-      // Grove ignores a comparator on the condition's Quantity. An ordered bound without a
-      // coded unit compares with no answer, but still decides while the question has none.
-      const value = { ...answer.value };
-      delete value.comparator;
-      return { type: answer.type, value };
+      // A comparator states a bound, not a value, and a unit code needs its system, so the
+      // guide cannot evaluate such a condition.
+      const { system } = answer.value;
+      if (
+        !finite(answer.value.value) ||
+        answer.value.comparator !== undefined ||
+        (answer.value.code !== undefined &&
+          (typeof system !== "string" || system === ""))
+      )
+        return;
+      return answer;
     }
   }
   return answer;
@@ -228,6 +233,8 @@ const compareQuantities = (
   expected: Record<string, unknown>,
   text?: string,
 ): Truth => {
+  // An answer with a comparator states a bound, so no comparison with it has an outcome.
+  if (answer.comparator !== undefined) return undefined;
   const equality = operator === "=" || operator === "!=";
   // An answer's code without a system is exported as unit text, so only a system without a
   // code leaves an answer partly coded.
@@ -357,7 +364,7 @@ export const combine = (values: readonly Truth[], any: boolean): Truth => {
 };
 
 /** Whether an answer counts as a response: a Quantity needs a value, as in Grove. */
-export const hasValue = (answer: PreviewAnswer): boolean =>
+const hasValue = (answer: PreviewAnswer): boolean =>
   answer.type !== "Quantity" ||
   !isObject(answer.value) ||
   finite(answer.value.value);
