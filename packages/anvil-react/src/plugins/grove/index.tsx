@@ -235,8 +235,12 @@ export const createGroveQuestionnairePlugin = (
       removeExtension(item, UNIT_VALUE_SET_URL);
       removeExtension(item, unit);
     }
-    if (!hasUnits(item))
-      setExtensionValue(item, unit, "Coding", quantityCoding(entry.quantity));
+    const expected = quantityCoding(entry.quantity);
+    if (!hasUnits(item)) setExtensionValue(item, unit, "Coding", expected);
+    // Units compare by system and code, so an existing option can carry another display, such as mmHg.
+    for (const { ext } of unitOptions(item))
+      if (ext.valueCoding && sameCoding(ext.valueCoding, expected))
+        ext.valueCoding.display = expected.display;
   };
   const createComponent = (entry: CatalogEntry): QuestionnaireItem => {
     const item: QuestionnaireItem = {

@@ -758,6 +758,51 @@ it("promotes the matching authored Coding without editing it or trusting a nonpr
   ).toBeTruthy();
 });
 
+it("corrects the display of an existing unit option when a measurement is applied", () => {
+  const unitOption = (display: string) => ({
+    id: "unit",
+    url: UNIT_OPTION_URL,
+    valueCoding: {
+      system: pressureUnit.system,
+      code: "mm[Hg]",
+      version: "2.1",
+      display,
+    },
+  });
+  const { store, exported, select } = setup({
+    ...questionnaire,
+    item: [
+      {
+        linkId: "panel",
+        type: "group",
+        code: [loinc("85354-9")],
+        item: [
+          {
+            linkId: "q",
+            type: "quantity",
+            text: "Systolic",
+            extension: [unrelated, unitOption("mmHg")],
+          },
+        ],
+      },
+    ],
+  });
+  applyProfile();
+  select(0, 0);
+  const unitOptions = () =>
+    at(at(exported().item, 0).item, 0).extension?.filter(
+      ({ url }) => url === UNIT_OPTION_URL,
+    );
+  choose("Apply catalog measurement", "component:systolic");
+  expect(unitOptions()).toEqual([unitOption("mmHg")]);
+  fireEvent.click(screen.getByRole("button", { name: "Apply measurement" }));
+  expect(unitOptions()).toEqual([unitOption("mm[Hg]")]);
+  act(() => {
+    store.undo();
+  });
+  expect(unitOptions()).toEqual([unitOption("mmHg")]);
+});
+
 it.each([
   {
     label: "weight in grams",
