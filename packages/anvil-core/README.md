@@ -112,7 +112,7 @@ Use `previewOccurrences` to evaluate conditions that require instance-specific a
 ### Grove Enablement
 
 Preview follows these rules of Grove's evaluator, in dependency order.
-A missing `enableBehavior` means `all`.
+Several conditions without an `enableBehavior` cannot be evaluated, because FHIR R4 requires one.
 An item beneath a question is shown only once that question has an answer.
 A `display` item whose first `itemControl` code is `help` or `help-button`, directly beneath a question, is that question's help text: it follows the question's state, and its own conditions are not evaluated.
 A condition reads a source that is not enabled as absent, so a disabled source contributes no answers.
@@ -164,7 +164,7 @@ An answer is compared in the unit Grove records for it: the system of the first 
 A unit with a system but no code, such as a `questionnaire-unit` coding without a code, matches no unit.
 A Preview answer keeps the chosen unit code also without a system, and its response exports only the unit text, or the code as unit text, as Grove records it.
 `answerQuantityUnit` returns that unit, and `answerUnitIndex` finds the unit choice an answer uses, so options with the same code under different systems record the first one.
-A question without units records an answer without a unit, so a unit typed in Preview does not count.
+An answer to a question that declares no unit keeps the unit it states, as the guide evaluates conditions against the response.
 A condition's unit code without a system takes the system of the first unit option with that code, or else the question's own system, and `questionUnitSystem` returns it.
 Ordered conditions match only answers in the same coded unit, and an ordered condition without a coded unit is false while the question has no answer and unevaluated otherwise.
 With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit, after its question supplies a system, while its question offers a unit with both a system and a code.

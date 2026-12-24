@@ -702,11 +702,11 @@ it("preserves uncertainty in broken conditions and resolves decisive all and any
   const states = (answers: Map<string, PreviewAnswer[]>) => [
     ...previewEnablement(items, answers).values(),
   ];
-  // A missing enableBehavior means all, as in Grove.
+  // FHIR R4 requires an enableBehavior for several conditions, so noMode has no outcome.
   expect(states(new Map())).toEqual([
     "enabled",
     "notEvaluated",
-    "disabled",
+    "notEvaluated",
     "notEvaluated",
     "disabled",
     "enabled",
@@ -716,7 +716,7 @@ it("preserves uncertainty in broken conditions and resolves decisive all and any
   ).toEqual([
     "enabled",
     "notEvaluated",
-    "enabled",
+    "notEvaluated",
     "enabled",
     "notEvaluated",
     "disabled",
@@ -726,7 +726,7 @@ it("preserves uncertainty in broken conditions and resolves decisive all and any
   ).toEqual([
     "enabled",
     "notEvaluated",
-    "disabled",
+    "notEvaluated",
     "notEvaluated",
     "disabled",
     "enabled",
@@ -959,6 +959,10 @@ it("gives a condition's unit code without a system the system its question decla
     ).get(at(items, 1).uid);
   };
   const several = [option(UCUM_SYSTEM, "kg"), option("urn:local", "stone")];
+  // A question that declares no unit leaves the answer in the unit it states.
+  const coded = { value: 60, system: UCUM_SYSTEM, code: "kg" };
+  expect(state([], coded, ">")).toBe("enabled");
+  expect(state([], { ...coded, code: "[lb_av]" }, ">")).toBe("notEvaluated");
   // The unit option with the code gives its system.
   expect(state(several, { value: 80, code: "kg" })).toBe("enabled");
   // Without such an option or a system of its own, the code is unit text.

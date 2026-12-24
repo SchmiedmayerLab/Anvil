@@ -117,9 +117,16 @@ const conditionsOf = (
     item.enableWhen
   : [];
 
-/** An enableBehavior other than `all` or `any`. A missing one means `all`, as in Grove. */
-export const invalidBehavior = (behavior: unknown): boolean =>
-  behavior !== undefined && behavior !== "any" && behavior !== "all";
+/**
+ * Whether an item's enableBehavior leaves its enablement undefined: FHIR R4 requires `all` or
+ * `any` for several conditions and gives a missing one no meaning.
+ */
+export const invalidBehavior = (item: ItemData): boolean => {
+  const behavior: unknown = item.enableBehavior;
+  return behavior === undefined ?
+      Array.isArray(item.enableWhen) && item.enableWhen.length > 1
+    : behavior !== "any" && behavior !== "all";
+};
 
 /** The questionnaire that holds the items, for the unit value sets it contains. */
 type Container = { contained?: unknown } | undefined;
@@ -397,7 +404,7 @@ const evaluateOccurrences = (
     const { enableWhen, enableBehavior } = item.data;
     if (
       enableExpression(item.data) ||
-      invalidBehavior(enableBehavior) ||
+      invalidBehavior(item.data) ||
       (enableWhen !== undefined && !Array.isArray(enableWhen))
     )
       return { state: "notEvaluated", open: possible };
