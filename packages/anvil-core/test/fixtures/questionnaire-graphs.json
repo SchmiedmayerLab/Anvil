@@ -1,0 +1,1829 @@
+[
+  {
+    "name": "answer-findings",
+    "questionnaire": {
+      "resourceType": "Questionnaire",
+      "url": "https://example.org/fhir/Questionnaire/scenario-answers",
+      "version": "1.0.0",
+      "status": "active",
+      "language": "en-US",
+      "item": [
+        {
+          "linkId": "name",
+          "type": "string",
+          "text": "Name"
+        },
+        {
+          "linkId": "age",
+          "type": "integer",
+          "text": "Age"
+        },
+        {
+          "linkId": "visits",
+          "type": "group",
+          "text": "Visits",
+          "item": [
+            {
+              "linkId": "when",
+              "type": "date",
+              "text": "When"
+            }
+          ]
+        },
+        {
+          "linkId": "colors",
+          "type": "choice",
+          "text": "Color",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "http://example.org/colors",
+                "code": "red"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "http://example.org/colors",
+                "code": "blue"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "info",
+          "type": "display",
+          "text": "Information"
+        },
+        {
+          "linkId": "smoker",
+          "type": "boolean",
+          "text": "Smoker",
+          "item": [
+            {
+              "linkId": "packs",
+              "type": "integer",
+              "text": "Packs"
+            }
+          ]
+        }
+      ]
+    },
+    "graph": {
+      "complete": true,
+      "diagnostics": []
+    }
+  },
+  {
+    "name": "broken-conditions",
+    "questionnaire": {
+      "resourceType": "Questionnaire",
+      "url": "https://example.org/fhir/Questionnaire/scenario-broken",
+      "version": "1.0.0",
+      "status": "active",
+      "language": "en-US",
+      "item": [
+        {
+          "linkId": "q1",
+          "type": "boolean",
+          "text": "First question"
+        },
+        {
+          "linkId": "dangling",
+          "type": "display",
+          "text": "Dangling",
+          "enableWhen": [
+            {
+              "question": "missing",
+              "operator": "=",
+              "answerBoolean": true
+            }
+          ]
+        },
+        {
+          "linkId": "group-target",
+          "type": "display",
+          "text": "Group target",
+          "enableWhen": [
+            {
+              "question": "section",
+              "operator": "exists",
+              "answerBoolean": true
+            }
+          ]
+        },
+        {
+          "linkId": "mismatch",
+          "type": "display",
+          "text": "Mismatch",
+          "enableWhen": [
+            {
+              "question": "q1",
+              "operator": "=",
+              "answerInteger": 1
+            }
+          ]
+        },
+        {
+          "linkId": "ordered-bool",
+          "type": "display",
+          "text": "Ordered boolean",
+          "enableWhen": [
+            {
+              "question": "q1",
+              "operator": ">",
+              "answerBoolean": true
+            }
+          ]
+        },
+        {
+          "linkId": "no-behavior",
+          "type": "display",
+          "text": "No behavior",
+          "enableWhen": [
+            {
+              "question": "q1",
+              "operator": "=",
+              "answerBoolean": true
+            },
+            {
+              "question": "q1",
+              "operator": "exists",
+              "answerBoolean": true
+            }
+          ]
+        },
+        {
+          "linkId": "bad-operator",
+          "type": "display",
+          "text": "Bad operator",
+          "enableWhen": [
+            {
+              "question": "q1",
+              "operator": "~",
+              "answerBoolean": true
+            }
+          ]
+        },
+        {
+          "linkId": "two-answers",
+          "type": "display",
+          "text": "Two answers",
+          "enableWhen": [
+            {
+              "question": "q1",
+              "operator": "=",
+              "answerBoolean": true,
+              "answerString": "yes"
+            }
+          ]
+        },
+        {
+          "linkId": "section",
+          "type": "group",
+          "text": "Section",
+          "item": [
+            {
+              "linkId": "dup",
+              "type": "string",
+              "text": "First use"
+            }
+          ]
+        },
+        {
+          "linkId": "dup",
+          "type": "string",
+          "text": "Second use"
+        },
+        {
+          "linkId": "dup-ref",
+          "type": "display",
+          "text": "Ambiguous",
+          "enableWhen": [
+            {
+              "question": "dup",
+              "operator": "exists",
+              "answerBoolean": true
+            }
+          ]
+        },
+        {
+          "linkId": "untyped",
+          "text": "No type"
+        },
+        {
+          "type": "display",
+          "text": "No linkId"
+        },
+        {
+          "linkId": "any-dangling",
+          "type": "display",
+          "text": "Any with a dangling condition",
+          "enableBehavior": "any",
+          "enableWhen": [
+            {
+              "question": "q1",
+              "operator": "=",
+              "answerBoolean": true
+            },
+            {
+              "question": "missing",
+              "operator": "=",
+              "answerBoolean": true
+            }
+          ]
+        },
+        {
+          "linkId": "all-dangling",
+          "type": "display",
+          "text": "All with a dangling condition",
+          "enableBehavior": "all",
+          "enableWhen": [
+            {
+              "question": "q1",
+              "operator": "=",
+              "answerBoolean": true
+            },
+            {
+              "question": "missing",
+              "operator": "=",
+              "answerBoolean": true
+            }
+          ]
+        }
+      ]
+    },
+    "graph": {
+      "complete": false,
+      "diagnostics": [
+        {
+          "severity": "error",
+          "source": "trove",
+          "rule": "enable-when-question",
+          "path": "Questionnaire.item[1].enableWhen[0].question"
+        },
+        {
+          "severity": "error",
+          "source": "trove",
+          "rule": "enable-when-not-answerable",
+          "path": "Questionnaire.item[2].enableWhen[0].question"
+        },
+        {
+          "severity": "error",
+          "source": "trove",
+          "rule": "enable-when-type",
+          "path": "Questionnaire.item[3].enableWhen[0]"
+        },
+        {
+          "severity": "error",
+          "source": "trove",
+          "rule": "enable-when-operator-type",
+          "path": "Questionnaire.item[4].enableWhen[0].operator"
+        },
+        {
+          "severity": "error",
+          "source": "trove",
+          "rule": "enable-behavior-required",
+          "path": "Questionnaire.item[5].enableBehavior"
+        },
+        {
+          "severity": "error",
+          "source": "trove",
+          "rule": "enable-when-operator",
+          "path": "Questionnaire.item[6].enableWhen[0].operator"
+        },
+        {
+          "severity": "error",
+          "source": "trove",
+          "rule": "enable-when-answer",
+          "path": "Questionnaire.item[7].enableWhen[0]"
+        },
+        {
+          "severity": "error",
+          "source": "trove",
+          "rule": "link-id-unique",
+          "path": "Questionnaire.item[9].linkId"
+        },
+        {
+          "severity": "error",
+          "source": "trove",
+          "rule": "enable-when-question",
+          "path": "Questionnaire.item[10].enableWhen[0].question"
+        },
+        {
+          "severity": "error",
+          "source": "trove",
+          "rule": "item-type",
+          "path": "Questionnaire.item[11].type"
+        },
+        {
+          "severity": "error",
+          "source": "trove",
+          "rule": "link-id-missing",
+          "path": "Questionnaire.item[12].linkId"
+        },
+        {
+          "severity": "error",
+          "source": "trove",
+          "rule": "enable-when-question",
+          "path": "Questionnaire.item[13].enableWhen[1].question"
+        },
+        {
+          "severity": "error",
+          "source": "trove",
+          "rule": "enable-when-question",
+          "path": "Questionnaire.item[14].enableWhen[1].question"
+        }
+      ]
+    }
+  },
+  {
+    "name": "coding-systems",
+    "questionnaire": {
+      "resourceType": "Questionnaire",
+      "url": "https://example.org/fhir/Questionnaire/scenario-coding-systems",
+      "version": "1.0.0",
+      "status": "active",
+      "language": "en-US",
+      "item": [
+        {
+          "linkId": "color",
+          "type": "choice",
+          "repeats": true,
+          "text": "Colors",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "http://example.org/colors",
+                "code": "red"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "http://example.org/colors",
+                "code": "blue"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "red"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "with-system",
+          "type": "display",
+          "text": "Red in the color system",
+          "enableWhen": [
+            {
+              "question": "color",
+              "operator": "=",
+              "answerCoding": {
+                "system": "http://example.org/colors",
+                "code": "red"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "without-system",
+          "type": "display",
+          "text": "Red without a system",
+          "enableWhen": [
+            {
+              "question": "color",
+              "operator": "=",
+              "answerCoding": {
+                "code": "red"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "other-system",
+          "type": "display",
+          "text": "Red in another system",
+          "enableWhen": [
+            {
+              "question": "color",
+              "operator": "=",
+              "answerCoding": {
+                "system": "http://other.example/colors",
+                "code": "red"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "not-blue",
+          "type": "display",
+          "text": "No answer is blue",
+          "enableWhen": [
+            {
+              "question": "color",
+              "operator": "!=",
+              "answerCoding": {
+                "system": "http://example.org/colors",
+                "code": "blue"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "not-red-without-system",
+          "type": "display",
+          "text": "No answer is red without a system",
+          "enableWhen": [
+            {
+              "question": "color",
+              "operator": "!=",
+              "answerCoding": {
+                "code": "red"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "graph": {
+      "complete": false,
+      "diagnostics": [
+        {
+          "severity": "warning",
+          "source": "trove",
+          "rule": "coding-system",
+          "path": "Questionnaire.item[0].answerOption[2].valueCoding"
+        },
+        {
+          "severity": "warning",
+          "source": "trove",
+          "rule": "coding-system",
+          "path": "Questionnaire.item[2].enableWhen[0].answerCoding"
+        },
+        {
+          "severity": "warning",
+          "source": "trove",
+          "rule": "coding-system",
+          "path": "Questionnaire.item[5].enableWhen[0].answerCoding"
+        }
+      ]
+    }
+  },
+  {
+    "name": "dependency-cycles",
+    "questionnaire": {
+      "resourceType": "Questionnaire",
+      "url": "https://example.org/fhir/Questionnaire/scenario-cycles",
+      "version": "1.0.0",
+      "status": "active",
+      "language": "en-US",
+      "item": [
+        {
+          "linkId": "a",
+          "type": "boolean",
+          "text": "A",
+          "enableWhen": [
+            {
+              "question": "b",
+              "operator": "exists",
+              "answerBoolean": true
+            }
+          ]
+        },
+        {
+          "linkId": "b",
+          "type": "boolean",
+          "text": "B",
+          "enableWhen": [
+            {
+              "question": "a",
+              "operator": "exists",
+              "answerBoolean": true
+            }
+          ]
+        },
+        {
+          "linkId": "self",
+          "type": "boolean",
+          "text": "Self",
+          "enableWhen": [
+            {
+              "question": "self",
+              "operator": "=",
+              "answerBoolean": true
+            }
+          ]
+        },
+        {
+          "linkId": "outer",
+          "type": "group",
+          "text": "Outer",
+          "enableWhen": [
+            {
+              "question": "inner",
+              "operator": "=",
+              "answerBoolean": true
+            }
+          ],
+          "item": [
+            {
+              "linkId": "inner",
+              "type": "boolean",
+              "text": "Inner"
+            }
+          ]
+        },
+        {
+          "linkId": "after-a",
+          "type": "display",
+          "text": "A was answered",
+          "enableWhen": [
+            {
+              "question": "a",
+              "operator": "exists",
+              "answerBoolean": true
+            }
+          ]
+        },
+        {
+          "linkId": "after-a-false",
+          "type": "display",
+          "text": "A was not answered",
+          "enableWhen": [
+            {
+              "question": "a",
+              "operator": "exists",
+              "answerBoolean": false
+            }
+          ]
+        }
+      ]
+    },
+    "graph": {
+      "complete": false,
+      "diagnostics": [
+        {
+          "severity": "error",
+          "source": "trove",
+          "rule": "dependency-cycle",
+          "path": "Questionnaire.item[0]"
+        },
+        {
+          "severity": "error",
+          "source": "trove",
+          "rule": "dependency-cycle",
+          "path": "Questionnaire.item[2]"
+        },
+        {
+          "severity": "error",
+          "source": "trove",
+          "rule": "dependency-cycle",
+          "path": "Questionnaire.item[3]"
+        }
+      ]
+    }
+  },
+  {
+    "name": "exists-and-equality",
+    "questionnaire": {
+      "resourceType": "Questionnaire",
+      "url": "https://example.org/fhir/Questionnaire/scenario-exists",
+      "version": "1.0.0",
+      "status": "active",
+      "language": "en-US",
+      "item": [
+        {
+          "linkId": "smoker",
+          "type": "boolean",
+          "text": "Do you smoke?"
+        },
+        {
+          "linkId": "packs",
+          "type": "integer",
+          "text": "Packs per day",
+          "enableWhen": [
+            {
+              "question": "smoker",
+              "operator": "=",
+              "answerBoolean": true
+            }
+          ]
+        },
+        {
+          "linkId": "answered",
+          "type": "display",
+          "text": "Thank you for answering.",
+          "enableWhen": [
+            {
+              "question": "smoker",
+              "operator": "exists",
+              "answerBoolean": true
+            }
+          ]
+        },
+        {
+          "linkId": "unanswered",
+          "type": "display",
+          "text": "Please answer the first question.",
+          "enableWhen": [
+            {
+              "question": "smoker",
+              "operator": "exists",
+              "answerBoolean": false
+            }
+          ]
+        },
+        {
+          "linkId": "not-smoker",
+          "type": "string",
+          "text": "Why not?",
+          "enableWhen": [
+            {
+              "question": "smoker",
+              "operator": "!=",
+              "answerBoolean": true
+            }
+          ]
+        },
+        {
+          "linkId": "not-one-pack",
+          "type": "display",
+          "text": "Not one pack",
+          "enableWhen": [
+            {
+              "question": "packs",
+              "operator": "!=",
+              "answerInteger": 1
+            }
+          ]
+        }
+      ]
+    },
+    "graph": {
+      "complete": true,
+      "nodes": [
+        {
+          "path": "Questionnaire.item[0]",
+          "linkId": "smoker",
+          "type": "boolean",
+          "text": "Do you smoke?",
+          "repeats": false,
+          "required": false
+        },
+        {
+          "path": "Questionnaire.item[1]",
+          "linkId": "packs",
+          "type": "integer",
+          "text": "Packs per day",
+          "repeats": false,
+          "required": false
+        },
+        {
+          "path": "Questionnaire.item[2]",
+          "linkId": "answered",
+          "type": "display",
+          "text": "Thank you for answering.",
+          "repeats": false,
+          "required": false
+        },
+        {
+          "path": "Questionnaire.item[3]",
+          "linkId": "unanswered",
+          "type": "display",
+          "text": "Please answer the first question.",
+          "repeats": false,
+          "required": false
+        },
+        {
+          "path": "Questionnaire.item[4]",
+          "linkId": "not-smoker",
+          "type": "string",
+          "text": "Why not?",
+          "repeats": false,
+          "required": false
+        },
+        {
+          "path": "Questionnaire.item[5]",
+          "linkId": "not-one-pack",
+          "type": "display",
+          "text": "Not one pack",
+          "repeats": false,
+          "required": false
+        }
+      ],
+      "edges": [
+        {
+          "kind": "order",
+          "from": "Questionnaire.item[0]",
+          "to": "Questionnaire.item[1]"
+        },
+        {
+          "kind": "order",
+          "from": "Questionnaire.item[1]",
+          "to": "Questionnaire.item[2]"
+        },
+        {
+          "kind": "order",
+          "from": "Questionnaire.item[2]",
+          "to": "Questionnaire.item[3]"
+        },
+        {
+          "kind": "order",
+          "from": "Questionnaire.item[3]",
+          "to": "Questionnaire.item[4]"
+        },
+        {
+          "kind": "order",
+          "from": "Questionnaire.item[4]",
+          "to": "Questionnaire.item[5]"
+        },
+        {
+          "kind": "dependency",
+          "from": "Questionnaire.item[0]",
+          "to": "Questionnaire.item[1]",
+          "condition": {
+            "index": 0,
+            "question": "smoker",
+            "operator": "=",
+            "answer": {
+              "valueBoolean": true
+            }
+          }
+        },
+        {
+          "kind": "dependency",
+          "from": "Questionnaire.item[0]",
+          "to": "Questionnaire.item[2]",
+          "condition": {
+            "index": 0,
+            "question": "smoker",
+            "operator": "exists",
+            "answer": {
+              "valueBoolean": true
+            }
+          }
+        },
+        {
+          "kind": "dependency",
+          "from": "Questionnaire.item[0]",
+          "to": "Questionnaire.item[3]",
+          "condition": {
+            "index": 0,
+            "question": "smoker",
+            "operator": "exists",
+            "answer": {
+              "valueBoolean": false
+            }
+          }
+        },
+        {
+          "kind": "dependency",
+          "from": "Questionnaire.item[0]",
+          "to": "Questionnaire.item[4]",
+          "condition": {
+            "index": 0,
+            "question": "smoker",
+            "operator": "!=",
+            "answer": {
+              "valueBoolean": true
+            }
+          }
+        },
+        {
+          "kind": "dependency",
+          "from": "Questionnaire.item[1]",
+          "to": "Questionnaire.item[5]",
+          "condition": {
+            "index": 0,
+            "question": "packs",
+            "operator": "!=",
+            "answer": {
+              "valueInteger": 1
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    }
+  },
+  {
+    "name": "expressions",
+    "questionnaire": {
+      "resourceType": "Questionnaire",
+      "url": "https://example.org/fhir/Questionnaire/scenario-expressions",
+      "version": "1.0.0",
+      "status": "active",
+      "language": "en-US",
+      "extension": [
+        {
+          "url": "http://hl7.org/fhir/StructureDefinition/variable",
+          "valueExpression": {
+            "name": "total",
+            "language": "text/fhirpath",
+            "expression": "%resource.item.answer.value.sum()"
+          }
+        }
+      ],
+      "item": [
+        {
+          "linkId": "score",
+          "type": "integer",
+          "text": "Score",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%total"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "high-score",
+          "type": "display",
+          "text": "High score",
+          "enableWhen": [
+            {
+              "question": "score",
+              "operator": ">",
+              "answerInteger": 10
+            }
+          ]
+        },
+        {
+          "linkId": "gated",
+          "type": "group",
+          "text": "Gated by an expression",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%total > 3"
+              }
+            }
+          ],
+          "item": [
+            {
+              "linkId": "child",
+              "type": "string",
+              "text": "Child"
+            },
+            {
+              "linkId": "child-off",
+              "type": "display",
+              "text": "Flagged",
+              "enableWhen": [
+                {
+                  "question": "flag",
+                  "operator": "=",
+                  "answerBoolean": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "linkId": "flag",
+          "type": "boolean",
+          "text": "Flag"
+        },
+        {
+          "linkId": "both",
+          "type": "display",
+          "text": "Both kinds of condition",
+          "enableWhen": [
+            {
+              "question": "flag",
+              "operator": "=",
+              "answerBoolean": true
+            }
+          ],
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "true"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "dynamic-text",
+          "type": "display",
+          "text": "Your score",
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/cqf-expression",
+                "valueExpression": {
+                  "language": "text/fhirpath",
+                  "expression": "'Score: ' + %total"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "graph": {
+      "complete": false,
+      "edges": [
+        {
+          "kind": "containment",
+          "from": "Questionnaire.item[2]",
+          "to": "Questionnaire.item[2].item[0]"
+        },
+        {
+          "kind": "containment",
+          "from": "Questionnaire.item[2]",
+          "to": "Questionnaire.item[2].item[1]"
+        },
+        {
+          "kind": "order",
+          "from": "Questionnaire.item[0]",
+          "to": "Questionnaire.item[1]"
+        },
+        {
+          "kind": "order",
+          "from": "Questionnaire.item[1]",
+          "to": "Questionnaire.item[2]"
+        },
+        {
+          "kind": "order",
+          "from": "Questionnaire.item[2]",
+          "to": "Questionnaire.item[3]"
+        },
+        {
+          "kind": "order",
+          "from": "Questionnaire.item[3]",
+          "to": "Questionnaire.item[4]"
+        },
+        {
+          "kind": "order",
+          "from": "Questionnaire.item[4]",
+          "to": "Questionnaire.item[5]"
+        },
+        {
+          "kind": "order",
+          "from": "Questionnaire.item[2].item[0]",
+          "to": "Questionnaire.item[2].item[1]"
+        },
+        {
+          "kind": "dependency",
+          "from": "Questionnaire.item[0]",
+          "to": "Questionnaire.item[1]"
+        },
+        {
+          "kind": "dependency",
+          "from": "Questionnaire.item[3]",
+          "to": "Questionnaire.item[2].item[1]"
+        },
+        {
+          "kind": "dependency",
+          "from": "Questionnaire.item[3]",
+          "to": "Questionnaire.item[4]"
+        }
+      ],
+      "diagnostics": [
+        {
+          "severity": "error",
+          "source": "trove",
+          "rule": "enable-when-expression-conflict",
+          "path": "Questionnaire.item[4]"
+        },
+        {
+          "severity": "warning",
+          "source": "trove",
+          "rule": "expression-not-evaluated",
+          "path": "Questionnaire.extension[0]"
+        },
+        {
+          "severity": "warning",
+          "source": "trove",
+          "rule": "expression-not-evaluated",
+          "path": "Questionnaire.item[0].extension[0]"
+        },
+        {
+          "severity": "warning",
+          "source": "trove",
+          "rule": "expression-not-evaluated",
+          "path": "Questionnaire.item[2].extension[0]"
+        },
+        {
+          "severity": "warning",
+          "source": "trove",
+          "rule": "expression-not-evaluated",
+          "path": "Questionnaire.item[4].extension[0]"
+        },
+        {
+          "severity": "warning",
+          "source": "trove",
+          "rule": "expression-not-evaluated",
+          "path": "Questionnaire.item[5].text.extension[0]"
+        }
+      ]
+    }
+  },
+  {
+    "name": "nested-all-any",
+    "questionnaire": {
+      "resourceType": "Questionnaire",
+      "url": "https://example.org/fhir/Questionnaire/scenario-nested",
+      "version": "1.0.0",
+      "status": "active",
+      "language": "en-US",
+      "item": [
+        {
+          "linkId": "symptoms",
+          "type": "choice",
+          "repeats": true,
+          "text": "Symptoms",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "http://example.org/symptoms",
+                "code": "cough"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "http://example.org/symptoms",
+                "code": "fever"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "http://example.org/symptoms",
+                "code": "rash"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "cough-detail",
+          "type": "string",
+          "text": "Describe the cough",
+          "enableWhen": [
+            {
+              "question": "symptoms",
+              "operator": "=",
+              "answerCoding": {
+                "system": "http://example.org/symptoms",
+                "code": "cough"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "other-symptom",
+          "type": "display",
+          "text": "Another symptom than a cough",
+          "enableWhen": [
+            {
+              "question": "symptoms",
+              "operator": "!=",
+              "answerCoding": {
+                "system": "http://example.org/symptoms",
+                "code": "cough"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "severity",
+          "type": "integer",
+          "text": "Severity from 0 to 10"
+        },
+        {
+          "linkId": "followup",
+          "type": "group",
+          "text": "Follow-up",
+          "enableBehavior": "any",
+          "enableWhen": [
+            {
+              "question": "symptoms",
+              "operator": "=",
+              "answerCoding": {
+                "system": "http://example.org/symptoms",
+                "code": "fever"
+              }
+            },
+            {
+              "question": "severity",
+              "operator": ">=",
+              "answerInteger": 7
+            }
+          ],
+          "item": [
+            {
+              "linkId": "days",
+              "type": "integer",
+              "text": "Days with symptoms"
+            },
+            {
+              "linkId": "detail",
+              "type": "group",
+              "text": "Details",
+              "enableBehavior": "all",
+              "enableWhen": [
+                {
+                  "question": "severity",
+                  "operator": ">=",
+                  "answerInteger": 5
+                },
+                {
+                  "question": "symptoms",
+                  "operator": "exists",
+                  "answerBoolean": true
+                }
+              ],
+              "item": [
+                {
+                  "linkId": "notes",
+                  "type": "string",
+                  "text": "Notes"
+                },
+                {
+                  "linkId": "rash-photo",
+                  "type": "display",
+                  "text": "Please photograph the rash",
+                  "enableWhen": [
+                    {
+                      "question": "symptoms",
+                      "operator": "=",
+                      "answerCoding": {
+                        "system": "http://example.org/symptoms",
+                        "code": "rash"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "graph": {
+      "complete": true,
+      "edges": [
+        {
+          "kind": "containment",
+          "from": "Questionnaire.item[4]",
+          "to": "Questionnaire.item[4].item[0]"
+        },
+        {
+          "kind": "containment",
+          "from": "Questionnaire.item[4]",
+          "to": "Questionnaire.item[4].item[1]"
+        },
+        {
+          "kind": "containment",
+          "from": "Questionnaire.item[4].item[1]",
+          "to": "Questionnaire.item[4].item[1].item[0]"
+        },
+        {
+          "kind": "containment",
+          "from": "Questionnaire.item[4].item[1]",
+          "to": "Questionnaire.item[4].item[1].item[1]"
+        },
+        {
+          "kind": "order",
+          "from": "Questionnaire.item[0]",
+          "to": "Questionnaire.item[1]"
+        },
+        {
+          "kind": "order",
+          "from": "Questionnaire.item[1]",
+          "to": "Questionnaire.item[2]"
+        },
+        {
+          "kind": "order",
+          "from": "Questionnaire.item[2]",
+          "to": "Questionnaire.item[3]"
+        },
+        {
+          "kind": "order",
+          "from": "Questionnaire.item[3]",
+          "to": "Questionnaire.item[4]"
+        },
+        {
+          "kind": "order",
+          "from": "Questionnaire.item[4].item[0]",
+          "to": "Questionnaire.item[4].item[1]"
+        },
+        {
+          "kind": "order",
+          "from": "Questionnaire.item[4].item[1].item[0]",
+          "to": "Questionnaire.item[4].item[1].item[1]"
+        },
+        {
+          "kind": "dependency",
+          "from": "Questionnaire.item[0]",
+          "to": "Questionnaire.item[1]"
+        },
+        {
+          "kind": "dependency",
+          "from": "Questionnaire.item[0]",
+          "to": "Questionnaire.item[2]"
+        },
+        {
+          "kind": "dependency",
+          "from": "Questionnaire.item[0]",
+          "to": "Questionnaire.item[4]",
+          "condition": {
+            "index": 0,
+            "question": "symptoms"
+          }
+        },
+        {
+          "kind": "dependency",
+          "from": "Questionnaire.item[3]",
+          "to": "Questionnaire.item[4]",
+          "condition": {
+            "index": 1,
+            "question": "severity",
+            "operator": ">=",
+            "answer": {
+              "valueInteger": 7
+            }
+          }
+        },
+        {
+          "kind": "dependency",
+          "from": "Questionnaire.item[3]",
+          "to": "Questionnaire.item[4].item[1]",
+          "condition": {
+            "index": 0
+          }
+        },
+        {
+          "kind": "dependency",
+          "from": "Questionnaire.item[0]",
+          "to": "Questionnaire.item[4].item[1]",
+          "condition": {
+            "index": 1,
+            "operator": "exists"
+          }
+        },
+        {
+          "kind": "dependency",
+          "from": "Questionnaire.item[0]",
+          "to": "Questionnaire.item[4].item[1].item[1]"
+        }
+      ],
+      "diagnostics": []
+    }
+  },
+  {
+    "name": "repeat-axes",
+    "questionnaire": {
+      "resourceType": "Questionnaire",
+      "url": "https://example.org/fhir/Questionnaire/scenario-repeat-axes",
+      "version": "1.0.0",
+      "status": "active",
+      "language": "en-US",
+      "item": [
+        {
+          "linkId": "preview",
+          "type": "display",
+          "text": "A high first score",
+          "enableWhen": [
+            {
+              "question": "score",
+              "operator": ">",
+              "answerInteger": 5
+            }
+          ]
+        },
+        {
+          "linkId": "round",
+          "type": "group",
+          "repeats": true,
+          "text": "Round",
+          "item": [
+            {
+              "linkId": "played",
+              "type": "boolean",
+              "text": "Played"
+            },
+            {
+              "linkId": "score",
+              "type": "integer",
+              "text": "Score",
+              "enableWhen": [
+                {
+                  "question": "played",
+                  "operator": "=",
+                  "answerBoolean": true
+                }
+              ]
+            },
+            {
+              "linkId": "bonus",
+              "type": "display",
+              "text": "Bonus",
+              "enableWhen": [
+                {
+                  "question": "next",
+                  "operator": "=",
+                  "answerBoolean": true
+                }
+              ]
+            },
+            {
+              "linkId": "next",
+              "type": "boolean",
+              "text": "Another round"
+            },
+            {
+              "linkId": "detail",
+              "type": "group",
+              "repeats": true,
+              "text": "Detail",
+              "item": [
+                {
+                  "linkId": "inner-note",
+                  "type": "display",
+                  "text": "Played this round",
+                  "enableWhen": [
+                    {
+                      "question": "played",
+                      "operator": "=",
+                      "answerBoolean": true
+                    }
+                  ]
+                },
+                {
+                  "linkId": "inner-late",
+                  "type": "display",
+                  "text": "Late",
+                  "enableWhen": [
+                    {
+                      "question": "late",
+                      "operator": "=",
+                      "answerBoolean": true
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "linkId": "late",
+              "type": "boolean",
+              "text": "Late"
+            }
+          ]
+        },
+        {
+          "linkId": "summary",
+          "type": "display",
+          "text": "The last round has a score",
+          "enableWhen": [
+            {
+              "question": "score",
+              "operator": "exists",
+              "answerBoolean": true
+            }
+          ]
+        }
+      ]
+    },
+    "graph": {
+      "complete": false,
+      "diagnostics": [
+        {
+          "severity": "warning",
+          "source": "trove",
+          "rule": "repeat-context",
+          "path": "Questionnaire.item[0].enableWhen[0].question"
+        },
+        {
+          "severity": "warning",
+          "source": "trove",
+          "rule": "repeat-context",
+          "path": "Questionnaire.item[1].item[2].enableWhen[0].question"
+        },
+        {
+          "severity": "warning",
+          "source": "trove",
+          "rule": "repeat-context",
+          "path": "Questionnaire.item[1].item[4].item[1].enableWhen[0].question"
+        },
+        {
+          "severity": "warning",
+          "source": "trove",
+          "rule": "repeat-context",
+          "path": "Questionnaire.item[2].enableWhen[0].question"
+        }
+      ]
+    }
+  },
+  {
+    "name": "repeat-context",
+    "questionnaire": {
+      "resourceType": "Questionnaire",
+      "url": "https://example.org/fhir/Questionnaire/scenario-repeats",
+      "version": "1.0.0",
+      "status": "active",
+      "language": "en-US",
+      "item": [
+        {
+          "linkId": "medication",
+          "type": "group",
+          "repeats": true,
+          "text": "Medication",
+          "item": [
+            {
+              "linkId": "taking",
+              "type": "boolean",
+              "text": "Currently taking"
+            },
+            {
+              "linkId": "dose",
+              "type": "decimal",
+              "text": "Dose",
+              "enableWhen": [
+                {
+                  "question": "taking",
+                  "operator": "=",
+                  "answerBoolean": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "linkId": "any-taking",
+          "type": "display",
+          "text": "Last medication is taken",
+          "enableWhen": [
+            {
+              "question": "taking",
+              "operator": "=",
+              "answerBoolean": true
+            }
+          ]
+        },
+        {
+          "linkId": "pain",
+          "type": "boolean",
+          "repeats": true,
+          "text": "Pain",
+          "item": [
+            {
+              "linkId": "pain-site",
+              "type": "string",
+              "text": "Where?",
+              "enableWhen": [
+                {
+                  "question": "pain",
+                  "operator": "=",
+                  "answerBoolean": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "linkId": "intro",
+          "type": "display",
+          "text": "You will be asked a final question",
+          "enableWhen": [
+            {
+              "question": "later",
+              "operator": "exists",
+              "answerBoolean": true
+            }
+          ]
+        },
+        {
+          "linkId": "later",
+          "type": "string",
+          "text": "Final question"
+        },
+        {
+          "linkId": "allergy",
+          "type": "boolean",
+          "repeats": true,
+          "text": "Allergy",
+          "item": [
+            {
+              "linkId": "severe",
+              "type": "boolean",
+              "text": "Severe"
+            },
+            {
+              "linkId": "reaction",
+              "type": "string",
+              "text": "Reaction",
+              "enableWhen": [
+                {
+                  "question": "severe",
+                  "operator": "=",
+                  "answerBoolean": true
+                }
+              ]
+            },
+            {
+              "linkId": "allergy-help",
+              "type": "display",
+              "text": "Include food and medicine",
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/questionnaire-item-control",
+                        "code": "help"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "linkId": "visit",
+          "type": "group",
+          "repeats": true,
+          "text": "Visit",
+          "item": [
+            {
+              "linkId": "note",
+              "type": "string",
+              "text": "Notes on the visit",
+              "enableWhen": [
+                {
+                  "question": "attended",
+                  "operator": "=",
+                  "answerBoolean": true
+                }
+              ]
+            },
+            {
+              "linkId": "attended",
+              "type": "boolean",
+              "text": "Attended"
+            }
+          ]
+        }
+      ]
+    },
+    "graph": {
+      "complete": false,
+      "diagnostics": [
+        {
+          "severity": "warning",
+          "source": "trove",
+          "rule": "repeat-context",
+          "path": "Questionnaire.item[1].enableWhen[0].question"
+        },
+        {
+          "severity": "warning",
+          "source": "trove",
+          "rule": "repeat-context",
+          "path": "Questionnaire.item[6].item[0].enableWhen[0].question"
+        }
+      ]
+    }
+  },
+  {
+    "name": "typed-comparisons",
+    "questionnaire": {
+      "resourceType": "Questionnaire",
+      "url": "https://example.org/fhir/Questionnaire/scenario-typed",
+      "version": "1.0.0",
+      "status": "active",
+      "language": "en-US",
+      "item": [
+        {
+          "linkId": "age",
+          "type": "integer",
+          "text": "Age"
+        },
+        {
+          "linkId": "adult",
+          "type": "display",
+          "text": "Adult",
+          "enableWhen": [
+            {
+              "question": "age",
+              "operator": ">=",
+              "answerInteger": 18
+            }
+          ]
+        },
+        {
+          "linkId": "weight",
+          "type": "decimal",
+          "text": "Weight"
+        },
+        {
+          "linkId": "heavy",
+          "type": "display",
+          "text": "Above 70.5",
+          "enableWhen": [
+            {
+              "question": "weight",
+              "operator": ">",
+              "answerDecimal": 70.5
+            }
+          ]
+        },
+        {
+          "linkId": "heavy-integer",
+          "type": "display",
+          "text": "At least 80",
+          "enableWhen": [
+            {
+              "question": "weight",
+              "operator": ">=",
+              "answerInteger": 80
+            }
+          ]
+        },
+        {
+          "linkId": "onset",
+          "type": "date",
+          "text": "Onset"
+        },
+        {
+          "linkId": "early",
+          "type": "display",
+          "text": "Before 2020",
+          "enableWhen": [
+            {
+              "question": "onset",
+              "operator": "<",
+              "answerDate": "2020-01-01"
+            }
+          ]
+        },
+        {
+          "linkId": "visit",
+          "type": "dateTime",
+          "text": "Visit"
+        },
+        {
+          "linkId": "after-visit",
+          "type": "display",
+          "text": "After noon",
+          "enableWhen": [
+            {
+              "question": "visit",
+              "operator": ">",
+              "answerDateTime": "2024-03-01T12:00:00+01:00"
+            }
+          ]
+        },
+        {
+          "linkId": "wake",
+          "type": "time",
+          "text": "Wake-up time"
+        },
+        {
+          "linkId": "early-riser",
+          "type": "display",
+          "text": "Early riser",
+          "enableWhen": [
+            {
+              "question": "wake",
+              "operator": "<=",
+              "answerTime": "07:00:00"
+            }
+          ]
+        },
+        {
+          "linkId": "name",
+          "type": "string",
+          "text": "Name"
+        },
+        {
+          "linkId": "named",
+          "type": "display",
+          "text": "Alex",
+          "enableWhen": [
+            {
+              "question": "name",
+              "operator": "=",
+              "answerString": "Alex"
+            }
+          ]
+        },
+        {
+          "linkId": "color",
+          "type": "choice",
+          "text": "Color",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "http://example.org/colors",
+                "code": "red",
+                "display": "Red"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "http://example.org/colors",
+                "code": "blue",
+                "display": "Blue"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "red",
+          "type": "display",
+          "text": "Red in the color system",
+          "enableWhen": [
+            {
+              "question": "color",
+              "operator": "=",
+              "answerCoding": {
+                "system": "http://example.org/colors",
+                "code": "red"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "red-without-system",
+          "type": "display",
+          "text": "Red without a system",
+          "enableWhen": [
+            {
+              "question": "color",
+              "operator": "=",
+              "answerCoding": {
+                "code": "red"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "temperature",
+          "type": "quantity",
+          "text": "Temperature"
+        },
+        {
+          "linkId": "fever",
+          "type": "display",
+          "text": "Fever",
+          "enableWhen": [
+            {
+              "question": "temperature",
+              "operator": ">=",
+              "answerQuantity": {
+                "value": 38,
+                "system": "http://unitsofmeasure.org",
+                "code": "Cel"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "pet",
+          "type": "open-choice",
+          "text": "Pet",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "http://example.org/pets",
+                "code": "dog"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "other-pet",
+          "type": "display",
+          "text": "Ferret",
+          "enableWhen": [
+            {
+              "question": "pet",
+              "operator": "=",
+              "answerString": "ferret"
+            }
+          ]
+        }
+      ]
+    },
+    "graph": {
+      "complete": false,
+      "diagnostics": [
+        {
+          "severity": "warning",
+          "source": "trove",
+          "rule": "coding-system",
+          "path": "Questionnaire.item[15].enableWhen[0].answerCoding"
+        }
+      ]
+    }
+  }
+]

@@ -7,7 +7,7 @@
 //
 
 import { defined } from "../assert";
-import { isQuestionType } from "../fhir/constants";
+import { isItemType, isQuestionType } from "../fhir/constants";
 import type {
   EnableWhenOperator,
   QuestionnaireEnableWhen,
@@ -44,6 +44,21 @@ import { walkItems } from "./tree";
 export type FlowConditionStatus =
   "ok" | "missing" | "ambiguous" | "not-a-question" | "self" | "later";
 
+/**
+ * Why a resolved condition may not read or match what its author expects: the question can
+ * belong to another instance of a repeating item (`other-instance`), or the expected coding
+ * has no system and so matches only a coding without one (`no-system`).
+ */
+export type FlowConditionWarning = "other-instance" | "no-system";
+
+/**
+ * What an item's definition leaves open: it has no unique linkId (`link-id`) or no FHIR type
+ * (`type`), a coded answer option has no system (`option-system`), or the item has an
+ * expression, which Flow does not evaluate (`expression`).
+ */
+export type FlowItemWarning =
+  "link-id" | "type" | "option-system" | "expression";
+
 /** One enableWhen condition of an item. */
 export interface FlowCondition {
   /** Index in the item's `enableWhen`. */
@@ -53,11 +68,21 @@ export interface FlowCondition {
   operator: EnableWhenOperator | undefined;
   /** The answer it compares with, formatted for reading; undefined for `exists` or no answer. */
   answer: string | undefined;
+  /**
+   * The strings a reader sees for a coded answer, or for the answer option it matches, each
+   * with its FHIR JSON element (`_display` or `_valueString`), which holds its translations.
+   */
+  answerTexts: Array<{ text: string; element: unknown }>;
+  /** Expected code of a coded answer. */
+  answerCode: string | undefined;
   /** For `exists`: whether the question must be answered (true) or unanswered (false). */
   answered: boolean | undefined;
   /** The unique item the condition refers to. */
   sourceUid: string | undefined;
   status: FlowConditionStatus;
+  /** False when the condition is malformed or compares values that its question cannot have. */
+  evaluated: boolean;
+  warnings: FlowConditionWarning[];
 }
 
 export interface FlowItemRow {
@@ -75,6 +100,7 @@ export interface FlowItemRow {
   unresolved: boolean;
   /** This row remains unevaluated because an ancestor has an expression gate. */
   ancestorExpression: boolean;
+  warnings: FlowItemWarning[];
   /** The conditions of other items (and the item itself) that refer to this item. */
   dependents: Array<{ uid: string; index: number }>;
 }
@@ -114,6 +140,13 @@ export interface FlowLayout {
   edges: FlowEdge[];
   /** The number of lanes the edges use. */
   lanes: number;
+  /**
+   * False when Flow cannot vouch for the whole questionnaire: a cycle, a condition that cannot
+   * be evaluated, a warning on an item or condition, or an expression at the root.
+   */
+  complete: boolean;
+  /** The questionnaire itself, outside its items, has an expression, which Flow does not evaluate. */
+  rootExpression: boolean;
 }
 
 const OPERATORS: readonly string[] = [
@@ -136,12 +169,13 @@ const rawConditions = (
   );
 
 /** The answer a condition compares with, preferring the display of the source's matching option. */
-const answerText = (
+const answerOf = (
   condition: QuestionnaireEnableWhen,
   source: EditorItem | undefined,
-): string | undefined => {
+): Pick<FlowCondition, "answer" | "answerCode" | "answerTexts"> => {
+  const none = { answer: undefined, answerCode: undefined, answerTexts: [] };
   const answer = getChoice(condition, "answer");
-  if (!answer || condition.operator === "exists") return undefined;
+  if (!answer || condition.operator === "exists") return none;
   const options =
     Array.isArray(source?.data.answerOption) ? source.data.answerOption : [];
   const option = options.find((o) => {
@@ -151,20 +185,34 @@ const answerText = (
       valuesEqual(answer.type, value.value, answer.value)
     );
   });
-  if (answer.type === "Coding") {
-    if (!isObject(answer.value)) return undefined;
-    const fromOption = getChoice(option, "value")?.value;
-    const text = (value: unknown, key: string) =>
-      isObject(value) && typeof value[key] === "string" ?
-        value[key]
-      : undefined;
-    return formatValue("Coding", {
-      code: text(answer.value, "code"),
-      display: text(answer.value, "display") ?? text(fromOption, "display"),
+  const textsIn = (holders: unknown[], member: string) =>
+    holders.flatMap((holder) => {
+      const text = isObject(holder) ? holder[member] : undefined;
+      return isObject(holder) && typeof text === "string" && text ?
+          [{ text, element: holder[`_${member}`] }]
+        : [];
     });
+  if (answer.type === "Coding") {
+    if (!isObject(answer.value)) return none;
+    const answerTexts = textsIn(
+      [answer.value, getChoice(option, "value")?.value],
+      "display",
+    );
+    const code =
+      typeof answer.value.code === "string" ? answer.value.code : undefined;
+    return {
+      answer: formatValue("Coding", { code, display: answerTexts[0]?.text }),
+      answerCode: code,
+      answerTexts,
+    };
   }
   const text = formatValue(answer.type, answer.value);
-  return answer.type === "String" ? `“${text}”` : text;
+  return {
+    answer: answer.type === "String" ? `“${text}”` : text,
+    answerCode: undefined,
+    answerTexts:
+      answer.type === "String" ? textsIn([option], "valueString") : [],
+  };
 };
 
 const statusOf = (
@@ -191,6 +239,114 @@ const uncodedOrder = (
   expected.type === "Quantity" &&
   isObject(expected.value) &&
   !hasCodedQuantityUnit(expected.value);
+
+/** A condition's question can be read from another instance of a repeating group or question. */
+const readsOtherInstance = (
+  item: EditorItem,
+  source: EditorItem,
+  parents: ReadonlyMap<string, EditorItem | null>,
+  order: ReadonlyMap<string, number>,
+): boolean => {
+  const withAncestors = (start: EditorItem) => {
+    const out: EditorItem[] = [];
+    for (
+      let at: EditorItem | null | undefined = start;
+      at;
+      at = parents.get(at.uid)
+    )
+      out.push(at);
+    return out;
+  };
+  const scope = withAncestors(item);
+  const [, ...containers] = withAncestors(source);
+  if (scope.includes(source) || containers.includes(item)) return false;
+  const repeating = ({ data }: EditorItem) =>
+    data.type !== "display" && data.repeats === true;
+  const shared = containers.findIndex((ancestor) => scope.includes(ancestor));
+  const own = shared < 0 ? containers : containers.slice(0, shared);
+  // A later question in a shared instance is read from the instance before.
+  return (
+    own.some(repeating) ||
+    (shared >= 0 &&
+      (order.get(source.uid) ?? 0) > (order.get(item.uid) ?? 0) &&
+      containers.slice(shared).some(repeating))
+  );
+};
+
+const lacksSystem = (condition: QuestionnaireEnableWhen): boolean => {
+  const answer = getChoice(condition, "answer");
+  return (
+    answer?.type === "Coding" &&
+    isObject(answer.value) &&
+    answer.value.system === undefined
+  );
+};
+
+const warningsOf = (
+  condition: QuestionnaireEnableWhen,
+  item: EditorItem,
+  source: EditorItem | undefined,
+  tree: {
+    parents: ReadonlyMap<string, EditorItem | null>;
+    order: ReadonlyMap<string, number>;
+  },
+): FlowConditionWarning[] => {
+  const warnings: FlowConditionWarning[] = [];
+  if (source && readsOtherInstance(item, source, tree.parents, tree.order))
+    warnings.push("other-instance");
+  if (lacksSystem(condition)) warnings.push("no-system");
+  return warnings;
+};
+
+/** Every entry of the item's enableWhen has a row, and the item says how they combine. */
+const hasReadableConditions = (item: EditorItem): boolean => {
+  const { enableWhen } = item.data;
+  if (enableWhen === undefined) return true;
+  return (
+    Array.isArray(enableWhen) &&
+    rawConditions(item).length === enableWhen.length &&
+    !invalidBehavior(item.data)
+  );
+};
+
+const holdsExpression = (value: unknown): boolean =>
+  Array.isArray(value) ?
+    value.some(holdsExpression)
+  : isObject(value) &&
+    (value.valueExpression !== undefined ||
+      Object.values(value).some(holdsExpression));
+
+const itemWarningsOf = (
+  { data }: EditorItem,
+  hasOwnLinkId: boolean,
+): FlowItemWarning[] => {
+  const options: unknown[] =
+    Array.isArray(data.answerOption) ? data.answerOption : [];
+  const warnings: Array<[FlowItemWarning, boolean]> = [
+    ["link-id", !hasOwnLinkId],
+    ["type", !isItemType(data.type)],
+    [
+      "option-system",
+      options.some(
+        (option) =>
+          isObject(option) &&
+          isObject(option.valueCoding) &&
+          option.valueCoding.system === undefined,
+      ),
+    ],
+    ["expression", holdsExpression(data)],
+  ];
+  return warnings.flatMap(([warning, found]) => (found ? [warning] : []));
+};
+
+/** The row leaves nothing open: no cycle, warning or unreadable condition. */
+const isDecided = (row: FlowRow): boolean =>
+  row.kind === "item" ?
+    !row.cyclic &&
+    !row.unresolved &&
+    row.warnings.length === 0 &&
+    hasReadableConditions(row.item)
+  : row.condition.evaluated && row.condition.warnings.length === 0;
 
 /** A closed choice with inline options can rule out an equality independently of its answers. */
 const allowsEquality = (
@@ -401,6 +557,10 @@ export const layoutFlow = (doc: EditorDocument): FlowLayout => {
       unresolved: !reachability.has(item.uid) && !cyclic.has(item.uid),
       ancestorExpression:
         expressionGates.has(item.uid) && !gateExpression(item, parent),
+      warnings: itemWarningsOf(
+        item,
+        byLinkId.get(item.data.linkId)?.length === 1,
+      ),
       dependents: [],
     };
     rowOf.set(item.uid, rows.length);
@@ -413,12 +573,14 @@ export const layoutFlow = (doc: EditorDocument): FlowLayout => {
         index,
         question: typeof ew.question === "string" ? ew.question : "",
         operator: OPERATORS.includes(ew.operator) ? ew.operator : undefined,
-        answer: answerText(ew, source),
+        ...answerOf(ew, source),
         answered:
           ew.operator === "exists" ? ew.answerBoolean !== false : undefined,
         sourceUid: source?.uid,
         status:
           sources.length > 1 ? "ambiguous" : statusOf(item, source, order),
+        evaluated: flowRule(ew, sourcesOf) !== undefined,
+        warnings: warningsOf(ew, item, source, { parents, order }),
       };
       if (source)
         pending.push({
@@ -447,5 +609,10 @@ export const layoutFlow = (doc: EditorDocument): FlowLayout => {
     pending.map((edge) => ({ ...edge, from: rowOf.get(edge.sourceUid) ?? 0 })),
   );
   const lanes = edges.reduce((n, edge) => Math.max(n, edge.lane + 1), 0);
-  return { rows, edges, lanes };
+  const rootExpression = holdsExpression({
+    ...doc.root,
+    contained: undefined,
+  });
+  const complete = !rootExpression && rows.every(isDecided);
+  return { rows, edges, lanes, complete, rootExpression };
 };

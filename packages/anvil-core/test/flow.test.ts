@@ -542,7 +542,13 @@ describe("flow layout", () => {
     ]);
     expect(reachable(flow)).toEqual({ q: true, odd: false });
     expect(flow.edges).toEqual([]);
-    expect(layout([])).toEqual({ rows: [], edges: [], lanes: 0 });
+    expect(layout([])).toEqual({
+      rows: [],
+      edges: [],
+      lanes: 0,
+      complete: true,
+      rootExpression: false,
+    });
   });
 
   it("marks a reference to duplicate linkIds as ambiguous", () => {
@@ -955,4 +961,108 @@ it("looks up Coding displays by exact system and code", () => {
     "Red without system (red)",
     "Red from system (red)",
   ]);
+});
+
+it("is incomplete when any condition cannot be evaluated, also one that another decides", () => {
+  const items = (answer: object): QuestionnaireItem[] => [
+    { linkId: "a", type: "boolean" },
+    {
+      linkId: "b",
+      type: "display",
+      enableBehavior: "any",
+      enableWhen: [
+        { question: "a", operator: "=", answerBoolean: true },
+        { question: "a", operator: "=", ...answer },
+      ],
+    },
+  ];
+  const mismatched = layout(items({ answerInteger: 1 }));
+  expect(reachable(mismatched)).toEqual({ a: true, b: true });
+  expect(
+    conditionRows(mismatched).map((row) => row.condition.evaluated),
+  ).toEqual([true, false]);
+  expect(mismatched.complete).toBe(false);
+  expect(layout(items({ answerBoolean: false })).complete).toBe(true);
+});
+
+it("gives the texts of an answer with their FHIR elements", () => {
+  const element = { extension: [{ url: "http://example.org/x" }] };
+  const system = "http://example.org/answers";
+  const flow = layout([
+    {
+      linkId: "a",
+      type: "choice",
+      answerOption: [
+        {
+          valueCoding: {
+            system,
+            code: "y",
+            display: "Yes",
+            _display: element,
+          },
+        },
+      ],
+    },
+    {
+      linkId: "b",
+      type: "display",
+      enableWhen: [
+        { question: "a", operator: "=", answerCoding: { system, code: "y" } },
+      ],
+    },
+  ]);
+  expect(conditionRows(flow)[0]?.condition).toMatchObject({
+    answer: "Yes (y)",
+    answerCode: "y",
+    answerTexts: [{ text: "Yes", element }],
+  });
+});
+
+it.each([
+  [
+    "an expression outside enableWhen",
+    "expression",
+    { linkId: "a", type: "integer", extension: [{ valueExpression: {} }] },
+  ],
+  [
+    "a coded option without a system",
+    "option-system",
+    {
+      linkId: "a",
+      type: "choice",
+      answerOption: [{ valueCoding: { code: "y" } }],
+    },
+  ],
+  ["an item without a linkId", "link-id", { type: "string" }],
+  ["an unknown item type", "type", { linkId: "a", type: "slider" }],
+])("is incomplete with %s", (_name, warning, item) => {
+  const flow = layout([item] as unknown as QuestionnaireItem[]);
+  expect(flow.complete).toBe(false);
+  expect(itemRows(flow)[0]?.warnings).toEqual([warning]);
+});
+
+it("reports a root expression, but not one in a contained resource", () => {
+  const flow = (root: object) =>
+    layoutFlow(
+      fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        ...root,
+      }),
+    );
+  const extension = [{ url: "http://example.org/x", valueExpression: {} }];
+  expect(flow({ extension })).toMatchObject({
+    complete: false,
+    rootExpression: true,
+  });
+  expect(flow({ contained: [{ extension }] }).complete).toBe(true);
+});
+
+it("stays complete with answer options that are not codings", () => {
+  const item = {
+    linkId: "a",
+    type: "choice",
+    answerOption: [{ valueReference: { reference: "Patient/1" } }],
+  } as unknown as QuestionnaireItem;
+  expect(layout([item]).complete).toBe(true);
 });
