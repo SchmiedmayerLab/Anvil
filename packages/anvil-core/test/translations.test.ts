@@ -183,6 +183,31 @@ describe("translations in the store", () => {
     });
   });
 
+  it("edits the content that readers take from a part with two values", () => {
+    const store = createEditorStore({
+      resourceType: "Questionnaire",
+      status: "draft",
+      language: "en",
+      title: "A",
+      _title: {
+        extension: [
+          {
+            url: "http://hl7.org/fhir/StructureDefinition/translation",
+            extension: [
+              { url: "lang", valueCode: "de" },
+              { url: "content", valueString: "B", valueMarkdown: "B" },
+            ],
+          },
+        ],
+      },
+    });
+    const title = () => at(documentTexts(store.getState().document), 0);
+    store.update((document) => {
+      setTranslation(document, title().path, "de", "C");
+    });
+    expect(translationOf(title(), "de")).toBe("C");
+  });
+
   it("lets the first translation of a language decide and keeps other entries", () => {
     const url = "http://hl7.org/fhir/StructureDefinition/translation";
     const lang = { url: "lang", valueCode: "de" };

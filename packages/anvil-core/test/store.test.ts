@@ -10,6 +10,8 @@ import {
   createEditorStore,
   findItem,
   type EditorStore,
+  removeExtension,
+  setExtensionValue,
   toQuestionnaire,
   type Questionnaire,
 } from "../src";
@@ -45,6 +47,27 @@ describe("editor store", () => {
     store.redo();
     expect(store.text()).toBe(edited);
   });
+
+  it.each([undefined, [{ url: "b" }], { url: "b" }])(
+    "records nothing when a missing extension is removed from %j",
+    (extension) => {
+      const store = createEditorStore({
+        resourceType: "Questionnaire",
+        status: "draft",
+        item: [
+          { linkId: "a", type: "string", ...(extension && { extension }) },
+        ],
+      } as Questionnaire);
+      const before = store.getState();
+      const uid = at(before.document.items, 0).uid;
+      store.updateItem(uid, (item) => {
+        removeExtension(item, "a");
+        setExtensionValue(item, "a", "Integer", undefined);
+      });
+      expect(store.getState().document).toBe(before.document);
+      expect(store.getState().canUndo).toBe(before.canUndo);
+    },
+  );
 
   it("restores the correct source after undoing and redoing a load", () => {
     const first =

@@ -192,6 +192,37 @@ describe("contained value sets: validation", () => {
 });
 
 describe("contained value sets: editing helpers", () => {
+  it("offers the composed units of a set named by its canonical URL", () => {
+    const doc = fromQuestionnaire({
+      ...base,
+      contained: [
+        {
+          resourceType: "ValueSet",
+          url: "http://example.org/units",
+          version: "1",
+          status: "active",
+          compose: { include: [{ system: UCUM, concept: [{ code: "kg" }] }] },
+          expansion: { contains: [{ system: UCUM, code: "g" }] },
+        },
+      ],
+      item: [
+        {
+          linkId: "weight",
+          type: "quantity",
+          extension: [
+            {
+              url: `${SD}/questionnaire-unitValueSet`,
+              valueCanonical: "http://example.org/units|1",
+            },
+          ],
+        },
+      ],
+    });
+    expect(unitChoices(at(doc.items, 0).data, doc)).toEqual([
+      { system: UCUM, code: "kg" },
+    ]);
+  });
+
   it("renames references in answerValueSet and extensions", () => {
     const q: Questionnaire = {
       ...base,

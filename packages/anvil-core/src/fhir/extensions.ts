@@ -42,6 +42,17 @@ export const getExtensionValue = <T = unknown>(
 };
 
 /**
+ * The extension list of an element for editing in place. Imported JSON can hold an extension
+ * without its list, which then becomes the first entry.
+ */
+export const editableExtensions = (el: Element): Extension[] => {
+  const current: unknown = el.extension;
+  if (Array.isArray(current)) return current as Extension[];
+  el.extension = isObject<Extension>(current) ? [current] : [];
+  return el.extension;
+};
+
+/**
  * Set (or, when `value` is undefined, remove) a single-valued extension in place.
  * Keeps the extension's position and any other properties (e.g. `id`) it had.
  * Removes the `extension` array when it becomes empty.
@@ -52,27 +63,28 @@ export const setExtensionValue = (
   valueType: string,
   value: unknown,
 ): void => {
-  const list = el.extension ?? [];
+  const removes = value === undefined || value === null || value === "";
+  if (removes && !getExtension(el, url)) return;
+  const list = editableExtensions(el);
   const index = list.findIndex(
     (extension) => isObject(extension) && extension.url === url,
   );
   const ext = list[index];
-  if (value === undefined || value === null || value === "") {
-    if (index >= 0) list.splice(index, 1);
+  if (removes) {
+    list.splice(index, 1);
   } else if (ext) {
     for (const k of choiceKeys(ext, "value")) Reflect.deleteProperty(ext, k);
     ext[`value${valueType}`] = value;
   } else {
     list.push({ url, [`value${valueType}`]: value });
   }
-  if (list.length > 0) el.extension = list;
-  else delete el.extension;
+  if (list.length === 0) delete el.extension;
 };
 
 /** Remove every extension with the given URL, in place. */
 export const removeExtension = (el: Element, url: string): void => {
-  if (!el.extension) return;
-  el.extension = el.extension.filter(
+  if (!getExtension(el, url)) return;
+  el.extension = editableExtensions(el).filter(
     (extension) => !(isObject(extension) && extension.url === url),
   );
   if (el.extension.length === 0) delete el.extension;

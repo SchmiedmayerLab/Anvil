@@ -89,7 +89,7 @@ const checkContainedId = (
     root(
       "error",
       "dom-3",
-      `${name} is not used: FHIR requires every contained resource to be referenced`,
+      `${name} has no reference by its id: FHIR requires one, such as "#${id}", to every contained resource`,
     );
   }
 };

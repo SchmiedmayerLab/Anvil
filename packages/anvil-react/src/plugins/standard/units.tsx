@@ -17,6 +17,7 @@ import {
   type Coding,
   COMMON_UCUM_UNITS,
   type Extension,
+  editableExtensions,
   extensionIndex,
   FHIR_PATTERNS,
   findItem,
@@ -90,8 +91,7 @@ const UnitOptionsField = ({ item, uid, update }: ItemFieldProps) => {
     });
   const add = () =>
     update((d) => {
-      d.extension ??= [];
-      const list = d.extension;
+      const list = editableExtensions(d);
       const last = unitOptionIndices(d).at(-1);
       const ext: Extension = {
         url: UNIT_OPTION_URL,

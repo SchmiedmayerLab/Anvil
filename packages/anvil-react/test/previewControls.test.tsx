@@ -1641,13 +1641,15 @@ describe("translated displays", () => {
       text("zh", "zh-hant-tw"),
       text("zh"),
       text("zh-Hant"),
+      { ...text("zh"), linkId: "blank", text: " " },
     ]);
     act(() => {
       store.setLanguage("zh-Hant-TW");
     });
     const shown = root().textContent;
     expect(shown).toContain("in zh-hant-tw");
-    expect(shown).toContain("in zh");
+    // The blank source text shows no translation.
+    expect(shown.match(/in zh(?!-)/g)).toHaveLength(1);
     expect(shown).toContain("source of zh-Hant");
     expect(shown).not.toContain("in zh-Hant");
   });

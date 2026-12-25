@@ -15,6 +15,7 @@ import {
   defaultValueFor,
   describeItemShapeProblem,
   describeShapeProblem,
+  editableExtensions,
   type Element,
   type Extension,
   FHIR_PATTERNS,
@@ -163,8 +164,7 @@ const ExtensionList = ({
           onCancel={() => setAdding(false)}
           onAdd={(ext) => {
             update((d) => {
-              d.extension ??= [];
-              d.extension.push(ext);
+              editableExtensions(d).push(ext);
             });
             setAdding(false);
           }}

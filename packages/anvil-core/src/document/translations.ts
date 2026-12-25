@@ -18,6 +18,7 @@ import {
   translatableTexts,
   translationExtensionUrl,
 } from "@schmiedmayerlab/grove-fhir/questionnaire-translation";
+import { editableExtensions } from "../fhir/extensions";
 import { isObject } from "../json";
 import { itemPathOf } from "../validation/types";
 import { type EditorDocument, toQuestionnaire } from "./model";
@@ -309,8 +310,7 @@ const writeTranslation = (
   const elementKey = `_${member}`;
   const element: JsonObject =
     isObject(holder[elementKey]) ? holder[elementKey] : {};
-  const extensions: unknown[] =
-    Array.isArray(element.extension) ? element.extension : [];
+  const extensions: unknown[] = editableExtensions(element);
   const index = extensions.findIndex((extension) =>
     isTranslationInto(extension, language),
   );
@@ -329,8 +329,7 @@ const writeTranslation = (
     });
   else if (content !== "")
     setContent(extensions[index] as JsonObject, valueKey, content);
-  if (extensions.length > 0) element.extension = extensions;
-  else Reflect.deleteProperty(element, "extension");
+  if (extensions.length === 0) Reflect.deleteProperty(element, "extension");
   if (Object.keys(element).length > 0) holder[elementKey] = element;
   else Reflect.deleteProperty(holder, elementKey);
 };

@@ -19,6 +19,7 @@ import {
   operatorsForAnswerType,
   removeExtension,
   resolveContained,
+  resolveValueSet,
   setExtensionValue,
   sortIssues,
   validateQuestionnaire,
@@ -89,8 +90,8 @@ describe("contained resources", () => {
       }),
     );
     expect(messages(issues, "dom-3")).toEqual([
-      'Contained Library "lib" is not used: FHIR requires every contained resource to be referenced',
-      'Contained resource "orphan" is not used: FHIR requires every contained resource to be referenced',
+      'Contained Library "lib" has no reference by its id: FHIR requires one, such as "#lib", to every contained resource',
+      'Contained resource "orphan" has no reference by its id: FHIR requires one, such as "#orphan", to every contained resource',
     ]);
     expect(messages(issues, "anvil.contained.id")).toEqual([
       "Contained 5 #2 needs an id, so questions can refer to it",
@@ -706,6 +707,13 @@ describe("FHIR helpers", () => {
     removeExtension(other, "a");
     expect(other.extension).toEqual([{ url: "keep", valueBoolean: true }]);
 
+    const single = { extension: { url: "keep" } } as unknown as Element;
+    setExtensionValue(single, "a", "Integer", 1);
+    expect(single.extension).toEqual([
+      { url: "keep" },
+      { url: "a", valueInteger: 1 },
+    ]);
+
     // Imported JSON can hold entries that are not extensions.
     const imported = {
       extension: [null, { url: "a", valueInteger: 1 }],
@@ -727,6 +735,20 @@ describe("FHIR helpers", () => {
     expect(resolveContained(root, "#lib")?.index).toBe(0);
     expect(resolveContained(root, "#missing")).toBeUndefined();
     expect(resolveContained({}, "#vs")).toBeUndefined();
+  });
+
+  it("finds a contained value set by its canonical URL and version", () => {
+    const versioned = (version: string) => ({
+      resourceType: "ValueSet",
+      url: "http://example.org/vs",
+      version,
+    });
+    const root = { contained: [versioned("1"), versioned("2")] };
+    const version = (ref: string) => resolveValueSet(root, ref)?.version;
+    expect(version("http://example.org/vs")).toBe("1");
+    expect(version("http://example.org/vs|")).toBe("1");
+    expect(version("http://example.org/vs|2")).toBe("2");
+    expect(version("http://example.org/vs|3")).toBeUndefined();
   });
 
   it("reads codes from a value set expansion", () => {
