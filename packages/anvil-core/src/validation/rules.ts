@@ -424,7 +424,7 @@ const unevaluable = (
   reason: string,
   repair: string,
 ) =>
-  `The condition on item '${v.item.linkId}' about question '${question}' cannot be evaluated: ${reason}. ${repair}`;
+  `The condition on item '${isText(v.item.linkId) ? v.item.linkId : v.path}' about question '${question}' cannot be evaluated: ${reason}. ${repair}`;
 
 /**
  * Answers that leave a condition without an outcome. They are errors, because Grove refuses such a
