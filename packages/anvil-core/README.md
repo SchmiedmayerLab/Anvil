@@ -184,7 +184,7 @@ The host sets the response metadata.
 
 `validateQuestionnaire(input, { validators })` checks structure (element names, cardinality, primitive formats), the Questionnaire invariants, contained resources and value sets, conditions and answer types, and common authoring mistakes.
 Each `ValidationIssue` has a `severity`, a stable `code`, a `message`, a FHIRPath-style `path` and, for item issues, the item's `itemPath` and `linkId`.
-`validateGroveQuestionnaire` is a validator for the static rules of the Grove Questionnaire profile, reported as errors with the keys of the profile's invariants, such as `qg-reference-1`.
+`validateGroveQuestionnaire` is a validator for the static rules of the Grove Questionnaire profile, reported with the keys of the profile's invariants, such as `qg-reference-1`: errors, and a warning for a UCUM code with another display.
 It leaves linkIds and `enableWhen` questions to the core rules.
 
 A condition that never has an outcome is an error, as in the guide's `qg-enable-condition-1`:

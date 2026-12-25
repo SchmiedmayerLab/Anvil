@@ -15,10 +15,11 @@ import {
   UNIT_URL,
   UNIT_VALUE_SET_URL,
 } from "../standard/units";
-import type {
-  ValidationContext,
-  ValidationIssue,
-  Validator,
+import {
+  itemPathOf,
+  type ValidationContext,
+  type ValidationIssue,
+  type Validator,
 } from "../validation/types";
 
 /**
@@ -218,6 +219,38 @@ const ordered = (type: string, minimum: unknown, maximum: unknown): boolean => {
     low.code === high.code &&
     low.value <= high.value
   );
+};
+
+/** The path of every UCUM coding, expansion entry or include concept whose display is not its code. */
+const ucumDisplays = (node: unknown, path: string, member = ""): string[] => {
+  if (Array.isArray(node))
+    return node.flatMap((child, index) =>
+      ucumDisplays(child, `${path}[${String(index)}]`, member),
+    );
+  if (!isObject(node)) return [];
+  const coded: Array<[entry: unknown, path: string]> = [];
+  if (node.system === UCUM) {
+    coded.push([node, path]);
+    if (member === "include" && Array.isArray(node.concept))
+      node.concept.forEach((concept: unknown, index) =>
+        coded.push([concept, `${path}.concept[${String(index)}]`]),
+      );
+  }
+  return [
+    ...coded.flatMap(([entry, at]) =>
+      (
+        isObject(entry) &&
+        nonEmpty(entry.display) &&
+        nonEmpty(entry.code) &&
+        entry.display !== entry.code
+      ) ?
+        [at]
+      : [],
+    ),
+    ...Object.entries(node).flatMap(([key, child]) =>
+      ucumDisplays(child, `${path}.${key}`, key),
+    ),
+  ];
 };
 
 /** Every element of a resource that carries a translation, depth first. */
@@ -703,6 +736,16 @@ export const validateGroveQuestionnaire: Validator = ({
   const rootReport: Report = (code, message, path = "Questionnaire") =>
     issues.push({ severity: "error", code, message, path });
   checkRoot(root, rootReport);
+  for (const path of ucumDisplays(root, "Questionnaire")) {
+    const itemPath = itemPathOf(path);
+    issues.push({
+      severity: "warning",
+      code: "qg-ucum-display-1",
+      message: "The display of a UCUM code is the code itself.",
+      path,
+      ...(itemPath && { itemPath }),
+    });
+  }
   const contained: unknown[] =
     Array.isArray(root.contained) ? root.contained : [];
   checkContainedValueSets(contained, rootReport);

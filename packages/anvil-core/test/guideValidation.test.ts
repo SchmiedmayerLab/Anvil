@@ -29,8 +29,9 @@ interface InvalidCase {
 }
 
 const VALIDATOR = "questionnaire/fixtures/validator";
-const { valid, invalid } = guideJSON(`${VALIDATOR}/cases.json`) as {
+const { valid, warnings, invalid } = guideJSON(`${VALIDATOR}/cases.json`) as {
   valid: string[];
+  warnings: Array<InvalidCase & { expectedPath: string }>;
   invalid: InvalidCase[];
 };
 const { temporalBoundCases } = guideJSON(
@@ -104,6 +105,23 @@ describe("grove-fhir validator cases", () => {
   it.each(questionnaires)("accepts %s", (path) => {
     expect(rules(guideJSON(`${VALIDATOR}/${path}`))).toEqual([]);
   });
+
+  it.each(warnings)(
+    "warns with $expectedRule for $id",
+    ({ base, mutation, expectedRule, expectedPath }) => {
+      const document = guideJSON(`${VALIDATOR}/${base}`);
+      for (const step of Array.isArray(mutation) ? mutation : [mutation])
+        apply(document, step);
+      const issues = validateGroveQuestionnaire(
+        buildValidationContext(document as Questionnaire),
+      );
+      expect(
+        issues.map(({ severity, code, path }) => ({ severity, code, path })),
+      ).toEqual([
+        { severity: "warning", code: expectedRule, path: expectedPath },
+      ]);
+    },
+  );
 
   it.each(invalid.filter(({ base }) => isQuestionnaire(base)))(
     "reports $expectedRule for $id",
