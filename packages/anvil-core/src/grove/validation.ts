@@ -738,12 +738,16 @@ export const validateGroveQuestionnaire: Validator = ({
   checkRoot(root, rootReport);
   for (const path of ucumDisplays(root, "Questionnaire")) {
     const itemPath = itemPathOf(path);
+    const linkId = items.find(
+      (visit) => visit.itemPath.join(".") === itemPath?.join("."),
+    )?.item.linkId;
     issues.push({
       severity: "warning",
       code: "qg-ucum-display-1",
       message: "The display of a UCUM code is the code itself.",
       path,
       ...(itemPath && { itemPath }),
+      ...(nonBlank(linkId) && { linkId }),
     });
   }
   const contained: unknown[] =

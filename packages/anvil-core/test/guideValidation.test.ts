@@ -123,6 +123,25 @@ describe("grove-fhir validator cases", () => {
     },
   );
 
+  it("names the item of a UCUM display", () => {
+    const coding = {
+      system: "http://unitsofmeasure.org",
+      code: "kg",
+      display: "kilogram",
+    };
+    const item = { linkId: "weight", type: "choice", code: [coding] };
+    const issues = validateGroveQuestionnaire(
+      buildValidationContext({
+        resourceType: "Questionnaire",
+        status: "draft",
+        item: [{ linkId: "group", type: "group", item: [item] }],
+      } as Questionnaire),
+    );
+    expect(issues.find(({ code }) => code === "qg-ucum-display-1")).toEqual(
+      expect.objectContaining({ itemPath: [0, 0], linkId: "weight" }),
+    );
+  });
+
   it.each(invalid.filter(({ base }) => isQuestionnaire(base)))(
     "reports $expectedRule for $id",
     ({ base, mutation, expectedRule }) => {
