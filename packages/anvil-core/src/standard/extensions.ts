@@ -13,6 +13,7 @@ import {
   type QuestionnaireItemType,
 } from "../fhir/types";
 import { choiceKeys } from "../fhir/values";
+import { isObject } from "../json";
 import { ITEM_CONTROL_SYSTEM } from "../plugins/registry";
 import { type ItemControlDefinition } from "../plugins/types";
 import { withArticle } from "../text";
@@ -169,7 +170,9 @@ export const validateStandardExtensions = (
   for (const v of ctx.items) {
     const item = v.item;
     const extIndex = (url: string) =>
-      item.extension?.findIndex((extension) => extension.url === url) ?? -1;
+      item.extension?.findIndex(
+        (extension) => isObject(extension) && extension.url === url,
+      ) ?? -1;
     for (const problem of validateLimits(item)) {
       issues.push(
         itemIssue(

@@ -52,8 +52,7 @@ type CatalogCoding = Readonly<{
 type CatalogEntry = Readonly<{
   id: string;
   code: CatalogCoding;
-  quantity?: CatalogCoding &
-    Readonly<{ unit?: string; authoringDisplay?: string }>;
+  quantity?: CatalogCoding & Readonly<{ unit?: string }>;
 }>;
 type Measurement = CatalogEntry &
   Readonly<{
@@ -84,22 +83,21 @@ const sameCoding = (a: unknown, b: unknown) => valuesEqual("Coding", a, b);
 const quantityCoding = (
   quantity: NonNullable<CatalogEntry["quantity"]>,
 ): Coding => {
-  // The guide's authoring display wins. A UCUM Coding otherwise displays its code, the one
-  // display UCUM publishes; another system's Coding takes the Observation unit.
+  // A UCUM Coding displays its code, the one display UCUM publishes; another system's Coding
+  // takes the Observation unit.
   const display =
-    quantity.authoringDisplay ??
-    (quantity.system === UCUM_SYSTEM ? quantity.code : quantity.unit);
+    quantity.system === UCUM_SYSTEM ? quantity.code : quantity.unit;
   return {
     system: quantity.system,
     code: quantity.code,
     ...(display === undefined ? {} : { display }),
   };
 };
-/** Gives a UCUM unit the measurement's display. A display that is the UCUM code has no translations. */
-const correctDisplay = (coding: Coding, { display }: Coding) => {
+/** Gives a UCUM unit its code as display, which has no translations. */
+const correctDisplay = (coding: Coding) => {
   if (coding.system !== UCUM_SYSTEM) return;
-  coding.display = display;
-  if (display !== coding.code || !isObject<Element>(coding._display)) return;
+  coding.display = coding.code;
+  if (!isObject<Element>(coding._display)) return;
   removeExtension(coding._display, translationExtensionUrl);
   if (Object.keys(coding._display).length === 0) delete coding._display;
 };
@@ -250,7 +248,7 @@ export const createGroveQuestionnairePlugin = (
     // Units compare by system and code, so an existing option can carry another display, such as mmHg.
     for (const { ext } of unitOptions(item))
       if (ext.valueCoding && sameCoding(ext.valueCoding, expected))
-        correctDisplay(ext.valueCoding, expected);
+        correctDisplay(ext.valueCoding);
   };
   const createComponent = (entry: CatalogEntry): QuestionnaireItem => {
     const item: QuestionnaireItem = {

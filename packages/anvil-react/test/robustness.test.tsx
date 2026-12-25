@@ -34,6 +34,36 @@ describe("<AnvilEditor>", () => {
     ],
   };
 
+  it("shows and edits an item whose extension list holds null", () => {
+    const store = createEditorStore({
+      ...q,
+      item: [
+        {
+          linkId: "n",
+          type: "integer",
+          text: "N",
+          extension: [
+            null,
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/minValue",
+              valueInteger: 5,
+            },
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/maxValue",
+              valueInteger: 1,
+            },
+          ],
+        },
+      ],
+    } as unknown as Questionnaire);
+    const { container, queryByText } = render(<AnvilEditor store={store} />);
+    act(() => {
+      store.select(at(store.getState().document.items, 0).uid);
+    });
+    expect(queryByText(/failed to render/)).toBeNull();
+    expect(container.textContent).toContain("Other extensions");
+  });
+
   it('drops "after" an expanded group as its first child', () => {
     const store = createEditorStore(q);
     const { container } = render(<AnvilEditor store={store} />);

@@ -22,6 +22,7 @@ import {
   isKnownSuffix,
   isObject,
   issueIsAt,
+  objectsOf,
   type UpdateOptions,
 } from "@schmiedmayerlab/anvil-core";
 import type { Draft } from "immer";
@@ -97,8 +98,9 @@ const ExtensionList = ({
   const [adding, setAdding] = useState(false);
   const visible = all
     .map((ext, index) => ({ ext, index }))
-    .filter(({ ext }) => !managed.has(ext.url));
-  const hiddenCount = all.length - visible.length;
+    // Imported JSON can hold entries that are not extensions; they stay as they are.
+    .filter(({ ext }) => isObject(ext) && !managed.has(ext.url));
+  const hiddenCount = objectsOf(all).length - visible.length;
   const hiddenText =
     hiddenCount === 1 ?
       "1 more extension is"
@@ -157,7 +159,7 @@ const ExtensionList = ({
         <AddExtensionForm
           target={target}
           registry={registry}
-          existing={new Set(all.map((extension) => extension.url))}
+          existing={new Set(objectsOf<Extension>(all).map(({ url }) => url))}
           onCancel={() => setAdding(false)}
           onAdd={(ext) => {
             update((d) => {

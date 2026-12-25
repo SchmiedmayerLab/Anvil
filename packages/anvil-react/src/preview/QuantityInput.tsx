@@ -27,7 +27,7 @@ import { NativeSelect } from "@schmiedmayerlab/grove-design-system/components/Na
 import { useState } from "react";
 import { useUi } from "../ui/locale";
 import { suggestionsFor } from "./Autocomplete";
-import { previewText } from "./language";
+import { codingText } from "./language";
 
 export const QuantityInput = ({
   item,
@@ -66,7 +66,7 @@ export const QuantityInput = ({
     quantity.value !== undefined ? answered : Math.max(0, preferred);
   const unavailable = declared && units.length === 0;
   const label = (choice: Coding) =>
-    previewText(choice.display, choice._display, locale) ?? unitLabel(choice);
+    codingText(choice, locale) ?? unitLabel(choice);
   const write = (value: Quantity) => onChange({ type: "Quantity", value });
   // As in Grove, a chosen unit is recorded as the question gives it: the system and display
   // of the first option with its code, and only unit text without a system.

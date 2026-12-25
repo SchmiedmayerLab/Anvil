@@ -23,7 +23,7 @@ import { itemPathOf } from "../validation/types";
 import { type EditorDocument, toQuestionnaire } from "./model";
 import { itemAtPath, walkItems } from "./tree";
 
-export { sameLanguage, translationExtensionUrl };
+export { sameLanguage, textTranslations, translationExtensionUrl };
 
 /** One text a participant sees, with its translations. */
 export interface DocumentText {
@@ -280,13 +280,18 @@ const setContent = (
   valueKey: string,
   content: string,
 ): void => {
-  const list = parts(translation);
-  const part = list.find((entry) => entry.url === "content");
+  const part = parts(translation).find((entry) => entry.url === "content");
   if (part && typeof part.valueMarkdown === "string")
     part.valueMarkdown = content;
   else if (part) part.valueString = content;
-  else
-    translation.extension = [...list, { url: "content", [valueKey]: content }];
+  else {
+    const entries: unknown[] =
+      Array.isArray(translation.extension) ? translation.extension : [];
+    translation.extension = [
+      ...entries,
+      { url: "content", [valueKey]: content },
+    ];
+  }
 };
 
 const writeTranslation = (

@@ -7,11 +7,10 @@
 //
 
 import {
-  getExtensions,
-  objectsOf,
-  type Extension,
+  type Coding,
   isObject,
-  translationExtensionUrl,
+  textTranslations,
+  UCUM_SYSTEM,
 } from "@schmiedmayerlab/anvil-core";
 
 const RTL_SCRIPTS = new Set(
@@ -41,22 +40,16 @@ export const languageName = (tag: string, uiLocale: string): string => {
 export const previewDirection = (locale: Intl.Locale): "rtl" | "ltr" =>
   RTL_SCRIPTS.has(locale.maximize().script ?? "") ? "rtl" : "ltr";
 
+/** The first translation of each language decides, as in the Grove FHIR guide, also a blank one. */
 const translations = (metadata: unknown): Map<string, string> => {
-  if (!isObject(metadata)) return new Map();
   const contentByLanguage = new Map<string, string>();
-  for (const translation of getExtensions(metadata, translationExtensionUrl)) {
-    const parts = objectsOf<Extension>(translation.extension);
-    const tag = previewLocale(
-      parts.find((part) => part.url === "lang")?.valueCode,
-    );
-    const content = parts.find((part) => part.url === "content")?.valueString;
-    if (
-      tag &&
-      typeof content === "string" &&
-      content &&
-      !contentByLanguage.has(tag.baseName)
-    )
-      contentByLanguage.set(tag.baseName, content);
+  for (const { language, content } of textTranslations(
+    { _text: metadata },
+    "text",
+  )) {
+    const tag = previewLocale(language)?.baseName;
+    if (tag && !contentByLanguage.has(tag))
+      contentByLanguage.set(tag, content ?? "");
   }
   return contentByLanguage;
 };
@@ -73,8 +66,15 @@ export const previewText = (
   let tag = locale.baseName;
   while (tag) {
     const text = contentByLanguage.get(tag);
-    if (text !== undefined) return text;
+    if (text?.trim()) return text;
     tag = tag.slice(0, Math.max(0, tag.lastIndexOf("-")));
   }
   return fallback;
 };
+
+/** The display of a Coding for a reader. UCUM publishes one display per code, in every language. */
+export const codingText = (
+  { system, display, _display }: Coding,
+  locale?: Intl.Locale,
+): string | undefined =>
+  previewText(display, system === UCUM_SYSTEM ? undefined : _display, locale);

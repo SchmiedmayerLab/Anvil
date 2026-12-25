@@ -107,7 +107,8 @@ export const resolveValueSet = (
 
 /**
  * The codes a value set offers: its `compose.include` concepts (each with its
- * include's system), or, when it lists none, its `expansion`.
+ * include's system), or, when it lists none, its `expansion`. Displays keep their
+ * translations.
  */
 export const valueSetCodings = (vs: ValueSet): Coding[] => {
   const out: Coding[] = [];
@@ -122,6 +123,7 @@ export const valueSetCodings = (vs: ValueSet): Coding[] => {
         ...(typeof concept.display === "string" && concept.display ?
           { display: concept.display }
         : {}),
+        ...(isObject(concept._display) ? { _display: concept._display } : {}),
       });
     }
   }
@@ -137,6 +139,7 @@ export const valueSetCodings = (vs: ValueSet): Coding[] => {
           ...(typeof entry.display === "string" && entry.display ?
             { display: entry.display }
           : {}),
+          ...(isObject(entry._display) ? { _display: entry._display } : {}),
         });
       }
       visit(entry.contains);

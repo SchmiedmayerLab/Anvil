@@ -182,6 +182,36 @@ describe("translations in the store", () => {
       ],
     });
   });
+
+  it("lets the first translation of a language decide and keeps other entries", () => {
+    const url = "http://hl7.org/fhir/StructureDefinition/translation";
+    const lang = { url: "lang", valueCode: "de" };
+    const second = {
+      url,
+      extension: [lang, { url: "content", valueString: "B" }],
+    };
+    const store = createEditorStore({
+      resourceType: "Questionnaire",
+      status: "draft",
+      language: "en",
+      title: "A",
+      _title: { extension: [null, { url, extension: [null, lang] }, second] },
+    } as unknown as Questionnaire);
+    const [title] = documentTexts(store.getState().document);
+    if (!title) throw new Error("Expected the title");
+    expect(isTranslated(title, "de")).toBe(false);
+    expect(documentLanguages(store.getState().document)).toEqual(["en"]);
+    store.update((document) => {
+      setTranslation(document, title.path, "de", "Hallo");
+    });
+    const [first, translation] =
+      (store.questionnaire()._title?.extension as unknown[] | undefined) ?? [];
+    expect(first).toBeNull();
+    expect(translation).toEqual({
+      url,
+      extension: [null, lang, { url: "content", valueString: "Hallo" }],
+    });
+  });
 });
 
 const questionnaire = (item: Questionnaire["item"]): Questionnaire => ({

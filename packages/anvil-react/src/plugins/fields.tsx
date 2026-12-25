@@ -27,6 +27,7 @@ import {
   type Element,
   getExtension,
   getExtensionValue,
+  isObject,
   issueIsAt,
   type ItemData,
   preservesDecimal,
@@ -124,12 +125,13 @@ const ExtensionValueEditor = ({
   const id = useId();
   const [inputError, setInputError] = useState<string>();
   const raw = getExtensionValue(element, url);
-  const storedType = choiceKeys(
-    element.extension?.find((extension) => extension.url === url),
-    "value",
-  )[0]?.slice(5);
+  const storedType = choiceKeys(getExtension(element, url), "value")[0]?.slice(
+    5,
+  );
   const index =
-    element.extension?.findIndex((extension) => extension.url === url) ?? -1;
+    element.extension?.findIndex(
+      (extension) => isObject(extension) && extension.url === url,
+    ) ?? -1;
   const issues = useItemIssues(issuesFor, "extension").filter(
     (i) => index >= 0 && issueIsAt(i, `extension[${index}]`),
   );

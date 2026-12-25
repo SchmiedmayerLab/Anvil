@@ -48,13 +48,11 @@ const pressureUnit = {
   system: "http://unitsofmeasure.org",
   code: "mm[Hg]",
   unit: "mmHg",
-  authoringDisplay: "mm[Hg]",
 };
 const weightUnit = {
   system: pressureUnit.system,
   code: "kg",
   unit: "kg",
-  authoringDisplay: "kg",
 };
 const loinc = (code: string) => ({ system: "urn:test:loinc", code });
 const data = {
@@ -555,7 +553,6 @@ it("derives one template per authorable measurement from its title and value kin
         valueCoding: {
           system: weightUnit.system,
           code: "/min",
-          // A UCUM Coding without an authoring display displays its code.
           display: "/min",
         },
       },
@@ -777,7 +774,6 @@ describe("units of an applied measurement", () => {
     quantity: {
       system: string;
       code: string;
-      authoringDisplay?: string;
     } = pressureUnit,
   ) => {
     const [weight, pressure] = data.measurements;
@@ -864,22 +860,6 @@ describe("units of an applied measurement", () => {
     expect(applySystolic(onlyTranslated).units()).toEqual([
       option({ ...coding, display: "mm[Hg]" }),
     ]);
-  });
-
-  it("gives a UCUM unit the authoring display and keeps its translations", () => {
-    const { system, code } = pressureUnit;
-    const display = "mmHg (sitting)";
-    const quantity = { ...pressureUnit, authoringDisplay: display };
-    const _display = { extension: [translated("mmHg (im Sitzen)")] };
-    const applied = (current: string) =>
-      applySystolic(
-        option({ system, code, display: current, _display }),
-        quantity,
-      ).units();
-    const expected = [option({ system, code, display, _display })];
-    expect(applied("mmHg")).toEqual(expected);
-    cleanup();
-    expect(applied(display)).toEqual(expected);
   });
 
   it("keeps the display and its translations of a unit outside UCUM", () => {
@@ -979,7 +959,7 @@ it.each([
         valueCoding: {
           system: wanted.system,
           code: wanted.code,
-          display: wanted.authoringDisplay,
+          display: wanted.code,
         },
       },
     ]);

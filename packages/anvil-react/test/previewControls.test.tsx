@@ -1494,6 +1494,113 @@ it("marks a preview in the selected questionnaire language and uses translated l
   expect(store.text()).toBe(source);
 });
 
+describe("translated displays", () => {
+  const into = (...contents: object[]) => ({
+    extension: contents.map((content) => ({
+      url: "http://hl7.org/fhir/StructureDefinition/translation",
+      extension: [
+        { url: "lang", valueCode: "de" },
+        { url: "content", ...content },
+      ],
+    })),
+  });
+  const german = into({ valueString: "Hallo" });
+  const inGerman = (
+    item: Partial<QuestionnaireItem>,
+    extra: Partial<Questionnaire> = {},
+  ) => {
+    const result = preview(
+      [{ linkId: "q", type: "choice", text: "Question", ...item }],
+      { extra: { language: "en", ...extra } },
+    );
+    act(() => {
+      result.store.setLanguage("de");
+    });
+    return result;
+  };
+
+  it.each([
+    ["an empty", { valueString: "" }],
+    ["a blank", { valueString: "  " }],
+  ])("shows the source when %s translation comes first", (_name, first) => {
+    const { root } = inGerman({
+      text: "Hi",
+      _text: into(first, { valueString: "Hallo" }),
+    });
+    expect(root().textContent).toContain("Hi");
+    expect(root().textContent).not.toContain("Hallo");
+  });
+
+  it("reads a Markdown translation", () => {
+    const { getByText } = inGerman({
+      text: "Hi",
+      _text: into({ valueMarkdown: "Hallo" }),
+    });
+    expect(getByText("Hallo")).toBeTruthy();
+  });
+
+  it("keeps the display of UCUM options and units", () => {
+    const system = "http://unitsofmeasure.org";
+    const option = inGerman({
+      answerOption: [
+        {
+          valueCoding: {
+            system,
+            code: "mm[Hg]",
+            display: "mm[Hg]",
+            _display: german,
+          },
+        },
+      ],
+    });
+    expect(option.getByText("mm[Hg]")).toBeTruthy();
+    cleanup();
+
+    const unit = (unitSystem: string) =>
+      inGerman({
+        type: "quantity",
+        extension: [
+          {
+            url: "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+            valueCoding: {
+              system: unitSystem,
+              code: "kg",
+              display: "kg",
+              _display: german,
+            },
+          },
+        ],
+      });
+    expect(unit(system).getByText("kg")).toBeTruthy();
+    cleanup();
+    expect(unit("urn:units").getByText("Hallo")).toBeTruthy();
+  });
+
+  it("translates the choices of a contained value set", () => {
+    const { getByText } = inGerman(
+      { answerValueSet: "#greetings" },
+      {
+        contained: [
+          {
+            resourceType: "ValueSet",
+            id: "greetings",
+            status: "active",
+            compose: {
+              include: [
+                {
+                  system: "urn:greetings",
+                  concept: [{ code: "hi", display: "Hi", _display: german }],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    );
+    expect(getByText("Hallo")).toBeTruthy();
+  });
+});
+
 it("hides an unevaluated SDC expression instead of treating it as unconditional", () => {
   const { shown } = preview([
     {
