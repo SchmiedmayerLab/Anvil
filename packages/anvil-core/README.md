@@ -118,7 +118,7 @@ A question or group beneath a question is shown only once that question has an a
 A `display` item beneath a question, such as help text or slider labels, annotates the question itself: it is shown whenever its question is shown and its own conditions hold, also before the question is answered.
 A disabled question contributes no answers to a condition.
 A condition on a question whose enablement is unknown decides only where the question's answers make no difference to its outcome.
-A condition compares with the answer types of its question: Coding for `choice`, Coding and string for `open-choice`, integer and decimal together for numbers, and the question's own type otherwise.
+A condition compares with the answer types of its question: the types of the options for `choice` and `open-choice`, Coding for a value set or a question without options, also string for `open-choice`, integer and decimal together for numbers, and the question's own type otherwise.
 Any other condition, such as a string condition on a `choice` question, has no outcome.
 `allowedEnableWhenAnswerTypes` returns these types; validation reports any other condition as `anvil.enableWhen.answer-type`, and the condition editor offers only these types.
 In an `open-choice` question, free text is not equal to a code, and a code is not equal to free text.

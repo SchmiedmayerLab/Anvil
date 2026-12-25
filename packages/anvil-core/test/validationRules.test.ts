@@ -500,9 +500,9 @@ describe("questionnaire rules", () => {
     expect(issues.filter((i) => i.code.startsWith("anvil.enableWhen"))).toEqual(
       [],
     );
-    expect(allowedEnableWhenAnswerTypes("group")).toEqual([]);
+    expect(allowedEnableWhenAnswerTypes({ type: "group" })).toEqual([]);
     // No question takes Reference answers, so a Reference condition has no outcome.
-    expect(allowedEnableWhenAnswerTypes("reference")).toEqual([]);
+    expect(allowedEnableWhenAnswerTypes({ type: "reference" })).toEqual([]);
     expect(operatorsForAnswerType("Quantity")).toContain(">=");
     expect(operatorsForAnswerType(undefined)).toEqual(["exists", "=", "!="]);
   });
@@ -798,7 +798,6 @@ describe("conditions that cannot be evaluated", () => {
   );
 
   it.each([
-    ["a choice question with a string", [{ linkId: "q", type: "choice" }]],
     [
       "a linkId that several items share",
       [

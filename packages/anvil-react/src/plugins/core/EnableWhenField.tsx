@@ -64,8 +64,8 @@ const answerTypeFor = (
   target: EditorItem | undefined,
 ): ValueType | undefined => {
   if (!target) return undefined;
-  const allowed = allowedEnableWhenAnswerTypes(target.data.type);
-  // An open-choice question compares free text too; a choice question compares only Codings.
+  const allowed = allowedEnableWhenAnswerTypes(target.data);
+  // Prefer the type of the first option, which the new condition compares with.
   const optionType = getChoice(target.data.answerOption?.[0], "value")?.type as
     ValueType | undefined;
   return optionType && allowed.includes(optionType) ? optionType : allowed[0];

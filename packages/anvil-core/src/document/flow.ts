@@ -7,7 +7,10 @@
 //
 
 import { defined } from "../assert";
-import { isQuestionType } from "../fhir/constants";
+import {
+  allowedEnableWhenAnswerTypes,
+  isQuestionType,
+} from "../fhir/constants";
 import type {
   EnableWhenOperator,
   QuestionnaireEnableWhen,
@@ -24,7 +27,6 @@ import {
   combine,
   compareAnswers,
   expectedAnswer,
-  conditionTypes,
   matchesQuestion,
 } from "../preview/comparison";
 import {
@@ -208,7 +210,12 @@ const allowsEquality = (
     const value = getChoice(option, "value");
     return (
       !value ||
-      compareAnswers("=", expected, [value], conditionTypes(type)) !== false
+      compareAnswers(
+        "=",
+        expected,
+        [value],
+        allowedEnableWhenAnswerTypes(source.data),
+      ) !== false
     );
   });
 };
@@ -226,7 +233,7 @@ const flowRule = (
     sources.length !== 1 ||
     !source ||
     !expected ||
-    !matchesQuestion(operator, expected, source.data.type)
+    !matchesQuestion(operator, expected, source.data)
   )
     return undefined;
   return {

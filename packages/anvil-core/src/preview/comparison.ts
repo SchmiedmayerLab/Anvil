@@ -8,13 +8,13 @@
 
 import {
   allowedEnableWhenAnswerTypes,
-  isItemType,
   isQuestionType,
   operatorsForAnswerType,
 } from "../fhir/constants";
 import type {
   EnableWhenOperator,
   QuestionnaireEnableWhen,
+  QuestionnaireItem,
   ValueType,
 } from "../fhir/types";
 import {
@@ -213,18 +213,16 @@ export const expectedAnswer = (
   return answer;
 };
 
-/** The answer types a condition compares with for a question of `type`. */
-export const conditionTypes = (type: string): readonly string[] =>
-  isItemType(type) ? allowedEnableWhenAnswerTypes(type) : [];
-
 export const matchesQuestion = (
   operator: EnableWhenOperator,
   expected: PreviewAnswer,
-  type: string,
+  question: QuestionnaireItem,
 ): boolean => {
-  if (!isItemType(type) || !isQuestionType(type)) return false;
+  if (!isQuestionType(question.type)) return false;
   if (operator === "exists") return true;
-  return conditionTypes(type).includes(expected.type);
+  return allowedEnableWhenAnswerTypes(question).some(
+    (type) => type === expected.type,
+  );
 };
 
 const compareQuantities = (
@@ -378,7 +376,7 @@ export const answerOutcome = (
   operator: EnableWhenOperator,
   expected: PreviewAnswer,
   answers: readonly PreviewAnswer[],
-  /** The answer types of the question, from {@link conditionTypes}. */
+  /** The answer types of the question, from {@link allowedEnableWhenAnswerTypes}. */
   answerTypes: readonly string[] = [],
 ): Truth => {
   // A Quantity answer without a value is no answer, as in Grove.

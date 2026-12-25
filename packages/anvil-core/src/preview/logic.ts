@@ -8,6 +8,7 @@
 
 import type { EditorItem, ItemData } from "../document/model";
 import { walkItems } from "../document/tree";
+import { allowedEnableWhenAnswerTypes } from "../fhir/constants";
 import { getExtension } from "../fhir/extensions";
 import type { QuestionnaireEnableWhen } from "../fhir/types";
 import { getChoice } from "../fhir/values";
@@ -17,7 +18,6 @@ import type { PreviewAnswer } from "../plugins/types";
 import { recordedQuantityAnswer } from "../standard/units";
 import {
   answerOutcome,
-  conditionTypes,
   combine,
   compareAnswers,
   expectedAnswer,
@@ -105,7 +105,7 @@ const conditionSource = (
   return (
       source &&
         expected &&
-        matchesQuestion(condition.operator, expected, source.data.type)
+        matchesQuestion(condition.operator, expected, source.data)
     ) ?
       { source, expected }
     : undefined;
@@ -336,7 +336,7 @@ const evaluateOccurrences = (
           activeAnswers.map((answer) =>
             recordedQuantityAnswer(source.item.data, answer, input.root),
           ),
-          conditionTypes(source.item.data.type),
+          allowedEnableWhenAnswerTypes(source.item.data),
         ),
       };
     }),

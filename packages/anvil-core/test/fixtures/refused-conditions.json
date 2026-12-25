@@ -549,6 +549,364 @@
         }
       ],
       "refused": []
+    },
+    {
+      "id": "string-for-string-options",
+      "items": [
+        {
+          "linkId": "pick",
+          "text": "Pick",
+          "type": "choice",
+          "answerOption": [
+            {
+              "valueString": "red"
+            },
+            {
+              "valueString": "blue"
+            }
+          ]
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "pick",
+              "operator": "=",
+              "answerString": "red"
+            }
+          ]
+        }
+      ],
+      "refused": []
+    },
+    {
+      "id": "coding-for-coding-options",
+      "items": [
+        {
+          "linkId": "pick",
+          "text": "Pick",
+          "type": "choice",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "http://example.org/colors",
+                "code": "red"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "http://example.org/colors",
+                "code": "blue"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "pick",
+              "operator": "=",
+              "answerCoding": {
+                "system": "http://example.org/colors",
+                "code": "red"
+              }
+            }
+          ]
+        }
+      ],
+      "refused": []
+    },
+    {
+      "id": "integer-for-integer-options",
+      "items": [
+        {
+          "linkId": "pick",
+          "text": "Pick",
+          "type": "choice",
+          "answerOption": [
+            {
+              "valueInteger": 1
+            },
+            {
+              "valueInteger": 2
+            }
+          ]
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "pick",
+              "operator": "=",
+              "answerInteger": 1
+            }
+          ]
+        }
+      ],
+      "refused": []
+    },
+    {
+      "id": "date-for-date-options",
+      "items": [
+        {
+          "linkId": "pick",
+          "text": "Pick",
+          "type": "choice",
+          "answerOption": [
+            {
+              "valueDate": "2026-01-02"
+            },
+            {
+              "valueDate": "2026-01-03"
+            }
+          ]
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "pick",
+              "operator": "=",
+              "answerDate": "2026-01-02"
+            }
+          ]
+        }
+      ],
+      "refused": []
+    },
+    {
+      "id": "time-for-time-options",
+      "items": [
+        {
+          "linkId": "pick",
+          "text": "Pick",
+          "type": "choice",
+          "answerOption": [
+            {
+              "valueTime": "08:00:00"
+            },
+            {
+              "valueTime": "09:00:00"
+            }
+          ]
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "pick",
+              "operator": "=",
+              "answerTime": "08:00:00"
+            }
+          ]
+        }
+      ],
+      "refused": []
+    },
+    {
+      "id": "integer-for-string-options",
+      "items": [
+        {
+          "linkId": "pick",
+          "text": "Pick",
+          "type": "choice",
+          "answerOption": [
+            {
+              "valueString": "red"
+            },
+            {
+              "valueString": "blue"
+            }
+          ]
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "pick",
+              "operator": "=",
+              "answerInteger": 1
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "pick",
+          "reasons": ["answer-type"]
+        }
+      ]
+    },
+    {
+      "id": "coding-for-string-options",
+      "items": [
+        {
+          "linkId": "pick",
+          "text": "Pick",
+          "type": "choice",
+          "answerOption": [
+            {
+              "valueString": "red"
+            },
+            {
+              "valueString": "blue"
+            }
+          ]
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "pick",
+              "operator": "=",
+              "answerCoding": {
+                "system": "http://example.org/colors",
+                "code": "red"
+              }
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "pick",
+          "reasons": ["answer-type"]
+        }
+      ]
+    },
+    {
+      "id": "string-for-coding-options",
+      "items": [
+        {
+          "linkId": "pick",
+          "text": "Pick",
+          "type": "choice",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "http://example.org/colors",
+                "code": "red"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "http://example.org/colors",
+                "code": "blue"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "pick",
+              "operator": "=",
+              "answerString": "red"
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "pick",
+          "reasons": ["answer-type"]
+        }
+      ]
+    },
+    {
+      "id": "string-for-an-open-choice-with-coding-options",
+      "items": [
+        {
+          "linkId": "pick",
+          "text": "Pick",
+          "type": "open-choice",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "http://example.org/colors",
+                "code": "red"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "http://example.org/colors",
+                "code": "blue"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "pick",
+              "operator": "=",
+              "answerString": "red"
+            }
+          ]
+        }
+      ],
+      "refused": []
+    },
+    {
+      "id": "integer-for-an-open-choice-with-string-options",
+      "items": [
+        {
+          "linkId": "pick",
+          "text": "Pick",
+          "type": "open-choice",
+          "answerOption": [
+            {
+              "valueString": "red"
+            },
+            {
+              "valueString": "blue"
+            }
+          ]
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "pick",
+              "operator": "=",
+              "answerInteger": 1
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "pick",
+          "reasons": ["answer-type"]
+        }
+      ]
     }
   ]
 }

@@ -407,14 +407,6 @@ const handlesNoAnswer = (
   return handles(v.item);
 };
 
-/** The option types besides Coding that a choice question's conditions may name; these only warn. */
-const OTHER_OPTION_TYPES: readonly ValueType[] = [
-  "String",
-  "Integer",
-  "Date",
-  "Time",
-];
-
 const MISFIT = "its answer type does not fit the question";
 
 /** Why a condition cannot be evaluated, in the words Grove uses, and what to change. */
@@ -428,45 +420,36 @@ const unevaluable = (
 
 /**
  * Answers that leave a condition without an outcome. They are errors, because Grove refuses such a
- * questionnaire, except where the guide has another rule or none: on a shared linkId, on a
- * reference question, and for the option types of a choice question other than Coding.
+ * questionnaire, except where the guide has another rule: on a shared linkId and on a reference
+ * question.
  */
 const unevaluableAnswer = (
   v: ItemVisit,
   ew: QuestionnaireEnableWhen,
   path: string,
-  type: QuestionnaireItemType,
+  target: QuestionnaireItem,
   shared: boolean,
   answerType: ValueType,
 ): ValidationIssue[] => {
   const issues: ValidationIssue[] = [];
-  const report = (
-    code: string,
-    reason: string,
-    repair: string,
-    refused = true,
-  ) =>
+  const report = (code: string, reason: string, repair: string) =>
     issues.push(
       itemIssue(
         v,
-        refused && !shared && type !== "reference" ? "error" : "warning",
+        !shared && target.type !== "reference" ? "error" : "warning",
         `anvil.enableWhen.${code}`,
         unevaluable(v, ew, reason, repair),
         path,
       ),
     );
-  const allowed = allowedEnableWhenAnswerTypes(type);
+  const allowed = allowedEnableWhenAnswerTypes(target);
   if (!allowed.includes(answerType))
     report(
       "answer-type",
       MISFIT,
       allowed.length > 0 ?
         `Compare it with ${allowed.map((t) => "answer" + t).join(" or ")}.`
-      : `A ${type} question supports only the operator "exists".`,
-      !(
-        (type === "choice" || type === "open-choice") &&
-        OTHER_OPTION_TYPES.includes(answerType)
-      ),
+      : `A ${target.type} question supports only the operator "exists".`,
     );
   const quantity: unknown = ew.answerQuantity;
   if (answerType === "Quantity" && isObject(quantity)) {
@@ -557,7 +540,7 @@ const checkCondition = (
     v,
     ew,
     `${sub}.${answerKey}`,
-    target.type,
+    target,
     targets.length > 1,
     answerType,
   );
