@@ -7,6 +7,8 @@
 //
 
 import { defined } from "../assert";
+import { type QuestionnaireEnableWhen } from "../fhir/types";
+import { objectsOf } from "../json";
 import { copyJsonValue } from "../json/source";
 import { type EditorDocument, type EditorItem, newUid } from "./model";
 
@@ -268,7 +270,7 @@ export const cloneItem = (item: EditorItem, taken: Set<string>): EditorItem => {
   };
   const result = copy(item);
   walkItems([result], (it) => {
-    for (const ew of it.data.enableWhen ?? []) {
+    for (const ew of objectsOf<QuestionnaireEnableWhen>(it.data.enableWhen)) {
       const target = renamed.get(ew.question);
       if (target) ew.question = target;
     }
@@ -297,7 +299,7 @@ export const renameLinkIdReferences = (
   if (!from || from === to) return 0;
   let count = 0;
   walkItems(doc.items, (item) => {
-    for (const ew of item.data.enableWhen ?? []) {
+    for (const ew of objectsOf<QuestionnaireEnableWhen>(item.data.enableWhen)) {
       if (ew.question === from) {
         ew.question = to;
         count += 1;
@@ -314,7 +316,11 @@ export const findDependents = (
 ): EditorItem[] => {
   const out: EditorItem[] = [];
   walkItems(doc.items, (item) => {
-    if (item.data.enableWhen?.some((ew) => ew.question === linkId))
+    if (
+      objectsOf<QuestionnaireEnableWhen>(item.data.enableWhen).some(
+        (ew) => ew.question === linkId,
+      )
+    )
       out.push(item);
   });
   return out;

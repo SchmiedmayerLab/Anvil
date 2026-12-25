@@ -675,7 +675,9 @@ describe("answer fields", () => {
     expect(answers.getByLabelText<HTMLInputElement>("System").placeholder).toBe(
       "(differs between options)",
     );
-    expect(answers.getByText("No value")).toBeTruthy();
+    expect(
+      answers.getByRole("button", { name: "Set the value of option 4" }),
+    ).toBeTruthy();
     const own = answers.getByLabelText("Option 2 system");
     change(own, "https://c");
     expect(at(item("c").answerOption, 1).valueCoding?.system).toBe("https://c");
