@@ -29,7 +29,7 @@ import type {
 import { choiceKeys, valuesEqual } from "../fhir/values";
 import { resolveValueSet, valueSetCodings } from "../fhir/valueSets";
 import { isObject, objectsOf } from "../json";
-import { isValidPreviewTemporalValue } from "../preview/comparison";
+import { validValue } from "../preview/comparison";
 import { cyclicEnablement, enableExpression } from "../preview/logic";
 import { checkContained } from "./contained";
 import {
@@ -411,13 +411,17 @@ const handlesNoAnswer = (
 const UNORDERED_TYPES: readonly ValueType[] = ["Boolean", "String", "Coding"];
 const ORDER_OPERATORS: readonly unknown[] = [">", "<", ">=", "<="];
 
-/** Whether a date or time does not exist. R4 allows a fraction of a leap second, so it is readable. */
-const isUnreadable = (type: ValueType, value: unknown): boolean =>
-  (type === "Date" || type === "DateTime" || type === "Time") &&
-  !isValidPreviewTemporalValue(
-    type,
-    typeof value === "string" ? value.replace(/:60\.\d+/, ":60") : value,
-  );
+const OBJECT_TYPES: readonly ValueType[] = ["Coding", "Quantity", "Reference"];
+const TEMPORAL_TYPES: readonly ValueType[] = ["Date", "DateTime", "Time"];
+
+/** The answer types FHIR R4 allows in a condition. */
+const CONDITION_TYPES: readonly ValueType[] = [
+  ...UNORDERED_TYPES,
+  ...TEMPORAL_TYPES,
+  ...OBJECT_TYPES,
+  "Decimal",
+  "Integer",
+];
 
 /** A reason why a condition never has an outcome, and what to change. */
 interface Refusal {
@@ -508,13 +512,21 @@ const refusalsOf = (
   targets: readonly ItemVisit[],
 ): Refusal[] => {
   const value: unknown = ew[`answer${answerType}`];
-  if (isUnreadable(answerType, value))
+  // The structure check reports a complex value that is not an object.
+  if (OBJECT_TYPES.includes(answerType) && !isObject(value)) return [];
+  if (
+    CONDITION_TYPES.includes(answerType) &&
+    !validValue({ type: answerType, value })
+  )
     return [
       {
         code: "anvil.enableWhen.answer-unreadable",
         severity: "error",
         reason: "its answer is not a valid value",
-        repair: "Enter a date or time that exists.",
+        repair:
+          TEMPORAL_TYPES.includes(answerType) ?
+            "Enter a date or time that exists."
+          : `Enter a valid ${answerType}.`,
       },
     ];
   const refusals = misfit(ew, answerType, targets);

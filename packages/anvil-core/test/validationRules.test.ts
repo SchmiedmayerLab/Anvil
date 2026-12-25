@@ -12,11 +12,13 @@ import {
   containedValueSets,
   countIssues,
   findLocalReferences,
+  fromQuestionnaire,
   getExtensions,
   isValid,
   issueIsAt,
   itemFhirPath,
   operatorsForAnswerType,
+  previewEnablement,
   removeExtension,
   resolveContained,
   setExtensionValue,
@@ -25,11 +27,23 @@ import {
   valueSetCodings,
   valueSetLabel,
   type Element,
+  type Questionnaire,
   type ValidationIssue,
   type ValueSet,
 } from "../src";
 import { defined } from "../src/assert";
-import refusedConditions from "./fixtures/refused-conditions.json";
+import { guideJSON } from "./guide/files";
+import { at } from "./helpers";
+
+const { refusedConditionCases } = guideJSON(
+  "questionnaire/fixtures/pairs/cases.json",
+) as {
+  refusedConditionCases: Array<{
+    id: string;
+    items: unknown[];
+    refused: Array<{ linkId: string; question: string; reasons: string[] }>;
+  }>;
+};
 
 const questionnaire = (extra: Record<string, unknown>): unknown => ({
   resourceType: "Questionnaire",
@@ -783,40 +797,109 @@ describe("conditions that cannot be evaluated", () => {
         : [];
     });
 
-  it.each(refusedConditions.refusedConditionCases)(
-    "$id",
-    ({ items, refused }) => {
-      const issues = validateQuestionnaire(withItems(...items));
-      expect(refusals(issues)).toEqual(
-        refused.flatMap(({ linkId, question, reasons }) =>
-          reasons.map((reason) => ({
-            severity: "error",
-            linkId,
-            question,
-            reason,
-          })),
-        ),
-      );
-      expect(isValid(issues)).toBe(refused.length === 0);
-    },
-  );
+  it.each(refusedConditionCases)("$id", ({ items, refused }) => {
+    const issues = validateQuestionnaire(withItems(...items));
+    expect(refusals(issues)).toEqual(
+      refused.flatMap(({ linkId, question, reasons }) =>
+        reasons.map((reason) => ({
+          severity: "error",
+          linkId,
+          question,
+          reason,
+        })),
+      ),
+    );
+    expect(isValid(issues)).toBe(refused.length === 0);
+  });
 
-  it("accepts a fraction of a leap second, and checks a condition whose question is missing", () => {
-    const refusedFor = (condition: object) =>
-      refusals(
-        validateQuestionnaire(
-          withItems(
-            { linkId: "q", type: "time" },
-            { linkId: "target", type: "string", enableWhen: [condition] },
-          ),
+  const refusedFor = (condition: object, type = "quantity") =>
+    refusals(
+      validateQuestionnaire(
+        withItems(
+          { linkId: "q", type },
+          { linkId: "target", type: "string", enableWhen: [condition] },
         ),
-      ).map(({ reason }) => reason);
-    expect(
-      refusedFor({ question: "q", operator: "=", answerTime: "23:59:60.5" }),
-    ).toEqual([]);
+      ),
+    ).map(({ reason }) => reason);
+
+  it("checks a condition whose question is missing", () => {
     expect(
       refusedFor({ question: "gone", operator: ">", answerCoding: {} }),
     ).toEqual(["answer-unordered", "answer-incomplete"]);
+  });
+
+  it.each([
+    ["time", { answerTime: "23:59:60.5" }],
+    ["integer", { answerInteger: 2 ** 40 }],
+    ["choice", { answerCoding: { code: null } }],
+    ["choice", { answerCoding: { code: "a", system: 5 } }],
+    ["quantity", { answerQuantity: { value: null } }],
+    ["quantity", { answerQuantity: { value: "1" } }],
+    ["quantity", { answerQuantity: { value: 1, unit: 5 } }],
+  ])("refuses an unreadable answer on a %s question: %j", (type, answer) => {
+    expect(
+      refusedFor({ question: "q", operator: "=", ...answer }, type),
+    ).toEqual(["answer-unreadable"]);
+  });
+
+  it("evaluates every condition it accepts", () => {
+    const answers = [
+      { answerBoolean: true },
+      { answerString: "a" },
+      { answerString: 5 },
+      { answerInteger: 1 },
+      { answerInteger: 1.5 },
+      { answerDecimal: 1.5 },
+      { answerDate: "2026-02" },
+      { answerDate: "2026-02-30" },
+      { answerDateTime: "2026-02-01T10:00:00Z" },
+      { answerDateTime: "2026-06-30T23:59:60.5Z" },
+      { answerTime: "10:00:00" },
+      { answerTime: "25:00:00" },
+      { answerCoding: { code: "a" } },
+      { answerCoding: { display: "A" } },
+      { answerQuantity: { value: 1 } },
+      { answerQuantity: { value: 1, code: "kg" } },
+      { answerQuantity: { value: 1, comparator: "<" } },
+      { answerQuantity: { unit: "kg" } },
+      { answerQuantity: [] },
+    ];
+    const types = [
+      "boolean",
+      "decimal",
+      "integer",
+      "date",
+      "dateTime",
+      "time",
+      "string",
+      "text",
+      "url",
+      "choice",
+      "open-choice",
+      "attachment",
+      "quantity",
+    ];
+    for (const type of types)
+      for (const operator of ["exists", "=", "!=", ">", "<="])
+        for (const answer of answers) {
+          const questionnaire = withItems(
+            { linkId: "q", type },
+            {
+              linkId: "target",
+              type: "string",
+              enableWhen: [{ question: "q", operator, ...answer }],
+            },
+          ) as Questionnaire;
+          const { items } = fromQuestionnaire(questionnaire);
+          const evaluated =
+            previewEnablement(items, new Map(), questionnaire).get(
+              at(items, 1).uid,
+            ) !== "notEvaluated";
+          expect(
+            isValid(validateQuestionnaire(questionnaire)),
+            JSON.stringify([type, operator, answer]),
+          ).toBe(evaluated);
+        }
   });
 
   it.each([

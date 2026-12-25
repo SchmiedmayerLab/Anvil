@@ -10,6 +10,7 @@ import {
   buildValidationContext,
   type Questionnaire,
   validateGroveQuestionnaire,
+  validateQuestionnaire,
 } from "../src";
 import { guideJSON } from "./guide/files";
 
@@ -48,10 +49,19 @@ const isQuestionnaire = (path: string) =>
   (guideJSON(`${VALIDATOR}/${path}`) as { resourceType?: string })
     .resourceType === "Questionnaire";
 
-const rules = (questionnaire: unknown) =>
-  validateGroveQuestionnaire(
-    buildValidationContext(questionnaire as Questionnaire),
-  ).map(({ code }) => code);
+/** The guide's rules a questionnaire breaks; the core rules check its conditions. */
+const rules = (questionnaire: unknown) => {
+  const refused = validateQuestionnaire(questionnaire).some(
+    ({ severity, message }) =>
+      severity === "error" && message.includes("cannot be evaluated: "),
+  );
+  return [
+    ...validateGroveQuestionnaire(
+      buildValidationContext(questionnaire as Questionnaire),
+    ).map(({ code }) => code),
+    ...(refused ? ["qg-enable-condition-1"] : []),
+  ];
+};
 
 /** Applies an RFC 6902 operation, as the guide's cases use them. */
 const apply = (document: unknown, { op, path, from, value }: Mutation) => {
@@ -125,7 +135,7 @@ const localCases: InvalidCase[] = [
   {
     id: "questionnaire-quantity-bound-with-comparator",
     base: "valid/questionnaire-typed-constraints.json",
-    expectedRule: "qg-quantity-bounds-order",
+    expectedRule: "qg-quantity-comparator-1",
     mutation: {
       op: "add",
       path: "/item/1/extension/1/valueQuantity/comparator",

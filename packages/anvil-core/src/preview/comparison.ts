@@ -159,7 +159,8 @@ const optionalStrings = (value: Record<string, unknown>, keys: string[]) =>
     (key) => value[key] === undefined || typeof value[key] === "string",
   );
 
-const validValue = ({ type, value }: PreviewAnswer): boolean => {
+/** Whether a value is one its type allows and Preview can read. */
+export const validValue = ({ type, value }: PreviewAnswer): boolean => {
   if (type === "Boolean") return typeof value === "boolean";
   if (type === "String") return typeof value === "string";
   if (type === "Integer") return isValidPreviewIntegerValue(value);

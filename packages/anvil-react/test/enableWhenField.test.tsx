@@ -219,6 +219,54 @@ describe("enableWhen field", () => {
     expect(field().textContent).toContain("Always shown.");
   });
 
+  it("offers only exists on a question without comparable answers", () => {
+    const { exported, row, select, change } = setup({
+      linkId: "t",
+      type: "string",
+      enableWhen: [
+        { question: "color", operator: "=", answerCoding: { code: "red" } },
+      ],
+    });
+    change(select(row(0), "Condition 1 question"), "file");
+    expect(exported().enableWhen).toEqual([
+      { question: "file", operator: "exists", answerBoolean: true },
+    ]);
+    const operators = select(row(0), "Condition 1 operator");
+    expect([...operators.options].map(({ value }) => value)).toEqual([
+      "exists",
+    ]);
+  });
+
+  it("compares with the first option after exists, and offers no Reference option", () => {
+    const { exported, row, select, change } = setup(
+      {
+        linkId: "t",
+        type: "string",
+        enableWhen: [
+          { question: "mixed", operator: "exists", answerBoolean: true },
+        ],
+      },
+      [
+        {
+          linkId: "mixed",
+          type: "choice",
+          text: "Mixed",
+          answerOption: [
+            { valueInteger: 3 },
+            { valueReference: { reference: "Patient/1" } },
+          ],
+        },
+      ],
+    );
+    change(select(row(0), "Condition 1 operator"), "=");
+    expect(exported().enableWhen).toEqual([
+      { question: "mixed", operator: "=", answerInteger: 3 },
+    ]);
+    expect(
+      [...select(row(0), "Answer").options].map(({ value }) => value),
+    ).toEqual(["0"]);
+  });
+
   it("adapts the operator and answer when the question changes", () => {
     const { exported, row, select, change } = setup({
       linkId: "t",

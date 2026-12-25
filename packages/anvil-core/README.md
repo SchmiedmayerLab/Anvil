@@ -189,15 +189,16 @@ It leaves linkIds and `enableWhen` questions to the core rules.
 
 A condition that never has an outcome is an error, as in the guide's `qg-enable-condition-1`:
 
-| Code                                                    | Condition                                                   |
-| ------------------------------------------------------- | ----------------------------------------------------------- |
-| `anvil.enableWhen.answer-type`, or `que-7` for `exists` | The answer type does not fit the question.                  |
-| `anvil.enableWhen.answer-unordered`                     | An order operator compares a boolean, a string or a Coding. |
-| `anvil.enableWhen.answer-incomplete`                    | A Coding has no code, or a Quantity no value.               |
-| `anvil.enableWhen.unit-code-without-system`             | A Quantity has a unit code without a system.                |
-| `anvil.enableWhen.quantity-comparator`                  | A Quantity has a `comparator`.                              |
-| `anvil.enableWhen.answer-unreadable`                    | A date or time does not exist.                              |
+| Code                                                    | Condition                                                            |
+| ------------------------------------------------------- | -------------------------------------------------------------------- |
+| `anvil.enableWhen.answer-type`, or `que-7` for `exists` | The answer type does not fit the question.                           |
+| `anvil.enableWhen.answer-unordered`                     | An order operator compares a boolean, a string or a Coding.          |
+| `anvil.enableWhen.answer-incomplete`                    | A Coding has no code, or a Quantity no value.                        |
+| `anvil.enableWhen.unit-code-without-system`             | A Quantity has a unit code without a system.                         |
+| `anvil.enableWhen.quantity-comparator`                  | A Quantity has a `comparator`.                                       |
+| `anvil.enableWhen.answer-unreadable`                    | The answer is not a valid value, such as a date that does not exist. |
 
+An answer type that does not fit only warns on a `reference` question and on a linkId that several items share; `qg-reference-1` and `que-2` report those as errors.
 The document stays editable, and a host decides with `isValid(issues)` whether it can be published.
 
 ## Flow

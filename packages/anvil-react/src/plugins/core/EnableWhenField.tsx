@@ -115,11 +115,13 @@ const ConditionRow = ({
       { type: answerKey.slice(6), value: condition[answerKey] }
     : undefined;
   const expectedType = answerTypeFor(target);
-  const operators = operatorsForAnswerType(
+  const comparedType =
     condition.operator === "exists" ?
       expectedType
-    : ((answer?.type as ValueType | undefined) ?? expectedType),
-  );
+    : ((answer?.type as ValueType | undefined) ?? expectedType);
+  // A question without comparable answers, such as an attachment, supports only "exists".
+  const operators: readonly EnableWhenOperator[] =
+    target && !expectedType ? ["exists"] : operatorsForAnswerType(comparedType);
   const options = target?.data.answerOption ?? [];
 
   const selectQuestion = (linkId: string | undefined) =>
@@ -128,10 +130,15 @@ const ConditionRow = ({
       const next = questions.find((q) => q.data.linkId === linkId);
       const type = answerTypeFor(next);
       if (c.operator === "exists") return;
-      if (!type || !operatorsForAnswerType(type).includes(c.operator))
-        c.operator = "=";
+      if (!type) {
+        if (!next) return;
+        c.operator = "exists";
+        setChoice(c, "answer", "Boolean", true);
+        return;
+      }
+      if (!operatorsForAnswerType(type).includes(c.operator)) c.operator = "=";
       const current = choiceKeys(c, "answer")[0]?.slice(6);
-      if (type && current !== type)
+      if (current !== type)
         setAnswerFromOption(
           c,
           type,
@@ -140,13 +147,17 @@ const ConditionRow = ({
     });
 
   const selectOperator = (op: EnableWhenOperator | undefined) =>
-    onChange((c) => {
+    onChange((c, draft) => {
       if (!op) return;
       const wasExists = c.operator === "exists";
       c.operator = op;
       if (op === "exists") setChoice(c, "answer", "Boolean", true);
       else if (wasExists && expectedType)
-        setChoice(c, "answer", expectedType, defaultValueFor(expectedType));
+        setAnswerFromOption(
+          c,
+          expectedType,
+          target && findItem(draft, target.uid)?.item.data.answerOption?.[0],
+        );
     });
 
   let answerInput;
@@ -181,13 +192,15 @@ const ConditionRow = ({
             `${formatValue(answer.type, answer.value) || "(choose)"} — not an option`
           : undefined
         }
-        options={options.map((o, i) => {
-          const v = getChoice(o, "value");
-          return {
+        options={options
+          .map((o, i) => ({ choice: getChoice(o, "value"), i }))
+          // A condition cannot compare with a Reference option.
+          .filter(({ choice }) => choice?.type !== "Reference")
+          .map(({ choice, i }) => ({
             value: String(i),
-            label: formatValue(v?.type, v?.value) || `(option ${i + 1})`,
-          };
-        })}
+            label:
+              formatValue(choice?.type, choice?.value) || `(option ${i + 1})`,
+          }))}
         onChange={(v) => {
           if (v === undefined || !target) return;
           onChange((c, draft) => {

@@ -56,6 +56,8 @@ const URLS = {
   itemWeight: `${SD}/itemWeight`,
   sliderStep: `${SD}/questionnaire-sliderStepValue`,
   choiceOrientation: `${SD}/questionnaire-choiceOrientation`,
+  hidden: `${SD}/questionnaire-hidden`,
+  usageMode: `${SD}/questionnaire-usageMode`,
   openLabel: `${SDC}/sdc-questionnaire-openLabel`,
   translation: `${SD}/translation`,
 };
@@ -206,9 +208,6 @@ const ordered = (type: string, minimum: unknown, maximum: unknown): boolean => {
     Number.isFinite(maximum)
   )
     return minimum <= maximum;
-  // A comparator makes a Quantity a bound, so whether it lies within another bound is unknown.
-  if ([minimum, maximum].some((side) => isObject(side) && "comparator" in side))
-    return false;
   const low = codedQuantity(minimum);
   const high = codedQuantity(maximum);
   return (
@@ -515,6 +514,15 @@ const checkQuantityBounds = (item: Element, report: Report) => {
       "qg-quantity-1",
       "minQuantity and maxQuantity apply only to quantity items.",
     );
+  const comparator = bounds.some((bound) => {
+    const value = valueOf(bound)?.[1];
+    return isObject(value) && "comparator" in value;
+  });
+  if (comparator)
+    report(
+      "qg-quantity-comparator-1",
+      "Quantity bounds state a value without a comparator.",
+    );
   const ucum = bounds.every((bound) => {
     const value = valueOf(bound);
     return (
@@ -528,7 +536,7 @@ const checkQuantityBounds = (item: Element, report: Report) => {
       "qg-quantity-bound-unit",
       "Quantity bounds need a finite value and a UCUM system and code.",
     );
-  else if (low && high && !ordered("Quantity", low[1], high[1]))
+  else if (!comparator && low && high && !ordered("Quantity", low[1], high[1]))
     report(
       "qg-quantity-bounds-order",
       "The minimum quantity must use the maximum's unit and must not exceed it.",
@@ -600,6 +608,59 @@ const checkPresentation = (item: Element, report: Report) => {
     );
 };
 
+/** Whether an item is kept out of capture, by `questionnaire-hidden` or a display-only `usageMode`. */
+const isHidden = (item: Element): boolean =>
+  extensionsOf(item, URLS.hidden).some(
+    ({ valueBoolean }) => valueBoolean === true,
+  ) ||
+  extensionsOf(item, URLS.usageMode).some(
+    ({ valueCode }) =>
+      valueCode === "display" || valueCode === "display-non-empty",
+  );
+
+/** Nobody can answer a hidden question, so only a value the questionnaire supplies completes it. */
+const checkHiddenRequired = (item: Element, report: Report) => {
+  if (
+    item.required === true &&
+    item.type !== "group" &&
+    !(Array.isArray(item.initial) && item.initial.length > 0) &&
+    !has(item, URLS.initialExpression) &&
+    !has(item, URLS.calculatedExpression)
+  )
+    report(
+      "qg-hidden-required-1",
+      "A hidden required question needs an initial value, an initial expression or a calculated expression.",
+    );
+};
+
+/** A canonical must name one contained ValueSet. */
+const checkContainedValueSets = (
+  contained: readonly unknown[],
+  report: Report,
+) => {
+  const versions = new Map<string, unknown[]>();
+  for (const resource of contained)
+    if (
+      isObject(resource) &&
+      resource.resourceType === "ValueSet" &&
+      nonEmpty(resource.url)
+    )
+      versions.set(resource.url, [
+        ...(versions.get(resource.url) ?? []),
+        resource.version,
+      ]);
+  for (const [url, stated] of versions)
+    if (
+      new Set(stated).size !== stated.length ||
+      (stated.length > 1 && stated.includes(undefined))
+    )
+      report(
+        "qg-contained-value-set-1",
+        `The contained value sets with the URL ${url} need distinct versions.`,
+        "Questionnaire.contained",
+      );
+};
+
 /** Whether any element of a resource carries an extension with `url`. */
 const carries = (node: unknown, url: string): boolean => {
   if (Array.isArray(node)) return node.some((child) => carries(child, url));
@@ -642,21 +703,24 @@ export const validateGroveQuestionnaire: Validator = ({
   const rootReport: Report = (code, message, path = "Questionnaire") =>
     issues.push({ severity: "error", code, message, path });
   checkRoot(root, rootReport);
-  (Array.isArray(root.contained) ? root.contained : []).forEach(
-    (resource: unknown, index) => {
-      if (
-        isObject(resource) &&
-        resource.resourceType === "ValueSet" &&
-        carries(resource, URLS.itemWeight)
-      )
-        rootReport(
-          "qg-weight-1",
-          "Item weights belong on inline answer options, not in a contained ValueSet.",
-          `Questionnaire.contained[${String(index)}]`,
-        );
-    },
-  );
+  const contained: unknown[] =
+    Array.isArray(root.contained) ? root.contained : [];
+  checkContainedValueSets(contained, rootReport);
+  contained.forEach((resource, index) => {
+    if (
+      isObject(resource) &&
+      resource.resourceType === "ValueSet" &&
+      carries(resource, URLS.itemWeight)
+    )
+      rootReport(
+        "qg-weight-1",
+        "Item weights belong on inline answer options, not in a contained ValueSet.",
+        `Questionnaire.contained[${String(index)}]`,
+      );
+  });
   checkExpressions(root, "Questionnaire", keys, rootReport);
+  // Items come in document order, so an enclosing item is seen before the items beneath it.
+  const hidden = new Set<string>();
   for (const visit of items) {
     const item = visit.item as unknown as Element;
     const report: Report = (code, message, path = visit.path) =>
@@ -668,6 +732,10 @@ export const validateGroveQuestionnaire: Validator = ({
         itemPath: visit.itemPath,
         ...(nonBlank(visit.item.linkId) && { linkId: visit.item.linkId }),
       });
+    if (isHidden(item) || hidden.has(visit.itemPath.slice(0, -1).join("."))) {
+      hidden.add(visit.itemPath.join("."));
+      checkHiddenRequired(item, report);
+    }
     checkForms(item, visit.path, report);
     checkExpressions(item, visit.path, keys, report);
     checkText(item, report);
