@@ -28,10 +28,10 @@ To run only the core tests, use `npm test --workspace @schmiedmayerlab/anvil-cor
 
 ## Guide Cases
 
-The core tests read the enableWhen comparison and validator cases of the Grove FHIR guide from the release that [`grove-fhir.json`](../packages/anvil-core/test/guide/grove-fhir.json) pins by tag, revision and SHA-256 digest.
-The [test setup](../packages/anvil-core/test/guide/setup.ts) downloads the release archive once into `packages/anvil-core/node_modules/.cache/grove-fhir` and checks its digest.
+The core tests read the enableWhen comparison and validator cases of the Grove FHIR guide from the release or commit that [`grove-fhir.json`](../packages/anvil-core/test/guide/grove-fhir.json) pins by revision and SHA-256 digest.
+The [test setup](../packages/anvil-core/test/guide/setup.ts) downloads the pinned archive once into `packages/anvil-core/node_modules/.cache/grove-fhir` and checks its digest.
 For an offline run, set `ANVIL_GROVE_FHIR` to the downloaded archive, to the unpacked release archive, or to a grove-fhir checkout without changes at the pinned revision.
-To move to another guide release, update the tag, revision, archive name and digest in the pin file.
+To pin a guide release, set the tag, revision, archive name and digest in the pin file.
 To pin a pushed commit that has no release, leave out the tag and the archive name: the setup then downloads GitHub's source archive of the revision, checks its digest, and checks that the archive names the revision.
 
 ## Screenshots
