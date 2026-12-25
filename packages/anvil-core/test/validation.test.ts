@@ -208,7 +208,7 @@ describe("validateQuestionnaire", () => {
         "que-7",
         "anvil.enableWhen.unknown-question",
         "anvil.enableWhen.answer-type",
-        "anvil.enableWhen.operator",
+        "anvil.enableWhen.answer-unordered",
         "anvil.enableWhen.no-such-option",
         "anvil.enableWhen.not-a-question",
       ]),

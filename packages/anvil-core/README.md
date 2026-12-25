@@ -187,7 +187,17 @@ Each `ValidationIssue` has a `severity`, a stable `code`, a `message`, a FHIRPat
 `validateGroveQuestionnaire` is a validator for the static rules of the Grove Questionnaire profile, reported as errors with the keys of the profile's invariants, such as `qg-reference-1`.
 It leaves linkIds and `enableWhen` questions to the core rules.
 
-A condition that cannot be evaluated is an error: a Quantity with a `comparator` (`anvil.enableWhen.quantity-comparator`) or a unit code without a system (`anvil.enableWhen.unit-code-without-system`), or an answer type that does not fit the question (`anvil.enableWhen.answer-type`, or `que-7` for `exists`).
+A condition that never has an outcome is an error, as in the guide's `qg-enable-condition-1`:
+
+| Code                                                    | Condition                                                   |
+| ------------------------------------------------------- | ----------------------------------------------------------- |
+| `anvil.enableWhen.answer-type`, or `que-7` for `exists` | The answer type does not fit the question.                  |
+| `anvil.enableWhen.answer-unordered`                     | An order operator compares a boolean, a string or a Coding. |
+| `anvil.enableWhen.answer-incomplete`                    | A Coding has no code, or a Quantity no value.               |
+| `anvil.enableWhen.unit-code-without-system`             | A Quantity has a unit code without a system.                |
+| `anvil.enableWhen.quantity-comparator`                  | A Quantity has a `comparator`.                              |
+| `anvil.enableWhen.answer-unreadable`                    | A date or time does not exist.                              |
+
 The document stays editable, and a host decides with `isValid(issues)` whether it can be published.
 
 ## Flow

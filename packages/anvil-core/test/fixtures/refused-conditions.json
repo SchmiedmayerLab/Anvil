@@ -907,6 +907,342 @@
           "reasons": ["answer-type"]
         }
       ]
+    },
+    {
+      "id": "order-of-codings",
+      "items": [
+        {
+          "linkId": "color",
+          "text": "Color",
+          "type": "choice",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "http://example.org/colors",
+                "code": "red"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "color",
+              "operator": ">",
+              "answerCoding": {
+                "system": "http://example.org/colors",
+                "code": "red"
+              }
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "color",
+          "reasons": ["answer-unordered"]
+        }
+      ]
+    },
+    {
+      "id": "order-of-strings",
+      "items": [
+        {
+          "linkId": "note",
+          "text": "Note",
+          "type": "string"
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "note",
+              "operator": "<",
+              "answerString": "b"
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "note",
+          "reasons": ["answer-unordered"]
+        }
+      ]
+    },
+    {
+      "id": "order-of-booleans",
+      "items": [
+        {
+          "linkId": "smokes",
+          "text": "Smokes",
+          "type": "boolean"
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "smokes",
+              "operator": ">=",
+              "answerBoolean": true
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "smokes",
+          "reasons": ["answer-unordered"]
+        }
+      ]
+    },
+    {
+      "id": "order-of-a-string-for-a-date-question",
+      "items": [
+        {
+          "linkId": "born",
+          "text": "Born",
+          "type": "date"
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "born",
+              "operator": ">",
+              "answerString": "2020"
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "born",
+          "reasons": ["answer-type", "answer-unordered"]
+        }
+      ]
+    },
+    {
+      "id": "coding-without-code",
+      "items": [
+        {
+          "linkId": "color",
+          "text": "Color",
+          "type": "choice",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "http://example.org/colors",
+                "code": "red"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "color",
+              "operator": "=",
+              "answerCoding": {
+                "system": "http://example.org/colors",
+                "display": "Red"
+              }
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "color",
+          "reasons": ["answer-incomplete"]
+        }
+      ]
+    },
+    {
+      "id": "quantity-without-value",
+      "items": [
+        {
+          "linkId": "dose",
+          "text": "Dose",
+          "type": "quantity"
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "dose",
+              "operator": "=",
+              "answerQuantity": {
+                "system": "http://unitsofmeasure.org",
+                "code": "mg"
+              }
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "dose",
+          "reasons": ["answer-incomplete"]
+        }
+      ]
+    },
+    {
+      "id": "date-that-does-not-exist",
+      "items": [
+        {
+          "linkId": "born",
+          "text": "Born",
+          "type": "date"
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "born",
+              "operator": "=",
+              "answerDate": "2026-02-29"
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "born",
+          "reasons": ["answer-unreadable"]
+        }
+      ]
+    },
+    {
+      "id": "date-time-that-does-not-exist",
+      "items": [
+        {
+          "linkId": "onset",
+          "text": "Onset",
+          "type": "dateTime"
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "onset",
+              "operator": ">",
+              "answerDateTime": "2026-04-31T09:00:00Z"
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "onset",
+          "reasons": ["answer-unreadable"]
+        }
+      ]
+    },
+    {
+      "id": "leap-day",
+      "items": [
+        {
+          "linkId": "born",
+          "text": "Born",
+          "type": "date"
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "born",
+              "operator": "=",
+              "answerDate": "2024-02-29"
+            }
+          ]
+        }
+      ],
+      "refused": []
+    },
+    {
+      "id": "order-with-unit-text-only",
+      "items": [
+        {
+          "linkId": "dose",
+          "text": "Dose",
+          "type": "quantity"
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "dose",
+              "operator": ">",
+              "answerQuantity": {
+                "value": 2,
+                "unit": "tablets"
+              }
+            }
+          ]
+        }
+      ],
+      "refused": []
+    },
+    {
+      "id": "string-for-a-choice-question-with-a-value-set",
+      "items": [
+        {
+          "linkId": "pick",
+          "text": "Pick",
+          "type": "choice",
+          "answerValueSet": "http://example.org/vs"
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "pick",
+              "operator": "=",
+              "answerString": "a"
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "pick",
+          "reasons": ["answer-type"]
+        }
+      ]
     }
   ]
 }

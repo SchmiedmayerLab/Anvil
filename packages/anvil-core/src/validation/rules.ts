@@ -18,7 +18,6 @@ import {
   isItemType,
   isQuestionType,
   MAX_LENGTH_ITEM_TYPES,
-  operatorsForAnswerType,
 } from "../fhir/constants";
 import type {
   QuestionnaireAnswerOption,
@@ -30,6 +29,7 @@ import type {
 import { choiceKeys, valuesEqual } from "../fhir/values";
 import { resolveValueSet, valueSetCodings } from "../fhir/valueSets";
 import { isObject, objectsOf } from "../json";
+import { isValidPreviewTemporalValue } from "../preview/comparison";
 import { cyclicEnablement, enableExpression } from "../preview/logic";
 import { checkContained } from "./contained";
 import {
@@ -407,66 +407,149 @@ const handlesNoAnswer = (
   return handles(v.item);
 };
 
-const MISFIT = "its answer type does not fit the question";
+/** The answer types without an order. */
+const UNORDERED_TYPES: readonly ValueType[] = ["Boolean", "String", "Coding"];
+const ORDER_OPERATORS: readonly unknown[] = [">", "<", ">=", "<="];
 
-/** Why a condition cannot be evaluated, in the words Grove uses, and what to change. */
-const unevaluable = (
-  v: ItemVisit,
-  { question }: QuestionnaireEnableWhen,
-  reason: string,
-  repair: string,
-) =>
-  `The condition on item '${isText(v.item.linkId) ? v.item.linkId : v.path}' about question '${question}' cannot be evaluated: ${reason}. ${repair}`;
+/** Whether a date or time does not exist. R4 allows a fraction of a leap second, so it is readable. */
+const isUnreadable = (type: ValueType, value: unknown): boolean =>
+  (type === "Date" || type === "DateTime" || type === "Time") &&
+  !isValidPreviewTemporalValue(
+    type,
+    typeof value === "string" ? value.replace(/:60\.\d+/, ":60") : value,
+  );
 
-/**
- * Answers that leave a condition without an outcome. They are errors, because Grove refuses such a
- * questionnaire, except where the guide has another rule: on a shared linkId and on a reference
- * question.
- */
+/** A reason why a condition never has an outcome, and what to change. */
+interface Refusal {
+  code: string;
+  reason: string;
+  repair: string;
+  severity: "error" | "warning";
+}
+
+/** Whether the answer type fits the question; `exists` takes a boolean on every question. */
+const misfit = (
+  ew: QuestionnaireEnableWhen,
+  answerType: ValueType,
+  targets: readonly ItemVisit[],
+): Refusal[] => {
+  const reason = "its answer has a type that does not fit the question";
+  if (ew.operator === "exists")
+    return answerType === "Boolean" ?
+        []
+      : [
+          {
+            code: "que-7",
+            severity: "error",
+            reason,
+            repair: 'The operator "exists" takes answerBoolean.',
+          },
+        ];
+  const target = targets[0]?.item;
+  if (!target || !isQuestionType(target.type)) return [];
+  const allowed = allowedEnableWhenAnswerTypes(target);
+  if (allowed.includes(answerType)) return [];
+  return [
+    {
+      code: "anvil.enableWhen.answer-type",
+      reason,
+      repair:
+        allowed.length > 0 ?
+          `Compare it with ${allowed.map((t) => "answer" + t).join(" or ")}.`
+        : `This ${target.type} question supports only the operator "exists".`,
+      // The guide has another rule for these two.
+      severity:
+        targets.length > 1 || target.type === "reference" ? "warning" : "error",
+    },
+  ];
+};
+
+/** The member a comparison reads from a Coding or a Quantity. */
+const MEMBERS: ReadonlyMap<ValueType, string> = new Map([
+  ["Coding", "code"],
+  ["Quantity", "value"],
+]);
+
+/** What a Coding or Quantity lacks or states that leaves it without a comparison. */
+const incomparable = (answerType: ValueType, value: unknown): Refusal[] => {
+  if (!isObject(value)) return [];
+  const refusals: Refusal[] = [];
+  const member = MEMBERS.get(answerType);
+  if (member && value[member] === undefined)
+    refusals.push({
+      code: "anvil.enableWhen.answer-incomplete",
+      severity: "error",
+      reason: "its answer has no code or value to compare",
+      repair: `Add the ${member}.`,
+    });
+  if (answerType !== "Quantity") return refusals;
+  if (value.code !== undefined && !isText(value.system))
+    refusals.push({
+      code: "anvil.enableWhen.unit-code-without-system",
+      severity: "error",
+      reason: "its unit has a code but no system",
+      repair: "Add the system of the unit.",
+    });
+  if (value.comparator !== undefined)
+    refusals.push({
+      code: "anvil.enableWhen.quantity-comparator",
+      severity: "error",
+      reason: "its quantity has a comparator",
+      repair:
+        "Remove the comparator and state the comparison with the operator.",
+    });
+  return refusals;
+};
+
+/** Why a condition never has an outcome, in the guide's words and order (`qg-enable-condition-1`). */
+const refusalsOf = (
+  ew: QuestionnaireEnableWhen,
+  answerType: ValueType,
+  targets: readonly ItemVisit[],
+): Refusal[] => {
+  const value: unknown = ew[`answer${answerType}`];
+  if (isUnreadable(answerType, value))
+    return [
+      {
+        code: "anvil.enableWhen.answer-unreadable",
+        severity: "error",
+        reason: "its answer is not a valid value",
+        repair: "Enter a date or time that exists.",
+      },
+    ];
+  const refusals = misfit(ew, answerType, targets);
+  if (
+    ORDER_OPERATORS.includes(ew.operator) &&
+    UNORDERED_TYPES.includes(answerType)
+  )
+    refusals.push({
+      code: "anvil.enableWhen.answer-unordered",
+      severity: "error",
+      reason: "its operator needs an order that its answer type does not have",
+      repair: 'Use the operator "=" or "!=".',
+    });
+  return [...refusals, ...incomparable(answerType, value)];
+};
+
+/** Findings for {@link refusalsOf}: errors, because Grove refuses such a questionnaire. */
 const unevaluableAnswer = (
   v: ItemVisit,
   ew: QuestionnaireEnableWhen,
   path: string,
-  target: QuestionnaireItem,
-  shared: boolean,
   answerType: ValueType,
+  targets: readonly ItemVisit[],
 ): ValidationIssue[] => {
-  const issues: ValidationIssue[] = [];
-  const report = (code: string, reason: string, repair: string) =>
-    issues.push(
+  const item = isText(v.item.linkId) ? v.item.linkId : v.path;
+  return refusalsOf(ew, answerType, targets).map(
+    ({ code, reason, repair, severity }) =>
       itemIssue(
         v,
-        !shared && target.type !== "reference" ? "error" : "warning",
-        `anvil.enableWhen.${code}`,
-        unevaluable(v, ew, reason, repair),
+        severity,
+        code,
+        `The condition on item '${item}' about question '${ew.question}' cannot be evaluated: ${reason}. ${repair}`,
         path,
       ),
-    );
-  const allowed = allowedEnableWhenAnswerTypes(target);
-  if (!allowed.includes(answerType))
-    report(
-      "answer-type",
-      MISFIT,
-      allowed.length > 0 ?
-        `Compare it with ${allowed.map((t) => "answer" + t).join(" or ")}.`
-      : `A ${target.type} question supports only the operator "exists".`,
-    );
-  const quantity: unknown = ew.answerQuantity;
-  if (answerType === "Quantity" && isObject(quantity)) {
-    if (isText(quantity.code) && !isText(quantity.system))
-      report(
-        "unit-code-without-system",
-        "its quantity has a unit code without a system",
-        "Add the system of the unit.",
-      );
-    if (quantity.comparator !== undefined)
-      report(
-        "quantity-comparator",
-        "its quantity has a comparator",
-        "Remove the comparator and state the comparison with the operator.",
-      );
-  }
-  return issues;
+  );
 };
 
 /** que-7 and the checks of what one enableWhen condition refers to and compares with. */
@@ -479,25 +562,14 @@ const checkCondition = (
   const issues: ValidationIssue[] = [];
   const answerKey = choiceKeys(ew, "answer")[0];
   const answerType = answerKey?.slice("answer".length) as ValueType | undefined;
-  if (ew.operator === "exists" && answerKey && answerKey !== "answerBoolean") {
-    issues.push(
-      itemIssue(
-        v,
-        "error",
-        "que-7",
-        unevaluable(
-          v,
-          ew,
-          MISFIT,
-          'The operator "exists" takes answerBoolean.',
-        ),
-        `${sub}.${answerKey}`,
-      ),
-    );
-  }
   if (typeof ew.question !== "string" || !ew.question) return issues; // reported by the structure check
   // Lists in itemsByLinkId are never empty.
   const targets = ctx.itemsByLinkId.get(ew.question) ?? [];
+  const refused =
+    answerKey && answerType ?
+      unevaluableAnswer(v, ew, `${sub}.${answerKey}`, answerType, targets)
+    : [];
+  issues.push(...refused);
   const [targetVisit] = targets;
   const target = targetVisit?.item;
   if (!targetVisit || !target) {
@@ -536,26 +608,7 @@ const checkCondition = (
     return issues;
   }
   if (!answerKey || !answerType || ew.operator === "exists") return issues;
-  const refused = unevaluableAnswer(
-    v,
-    ew,
-    `${sub}.${answerKey}`,
-    target,
-    targets.length > 1,
-    answerType,
-  );
-  if (refused.length > 0) return [...issues, ...refused];
-  if (!operatorsForAnswerType(answerType).includes(ew.operator)) {
-    issues.push(
-      itemIssue(
-        v,
-        "warning",
-        "anvil.enableWhen.operator",
-        `Operator "${ew.operator}" cannot compare ${answerType} values`,
-        `${sub}.operator`,
-      ),
-    );
-  }
+  if (refused.length > 0) return issues;
   issues.push(
     ...checkConditionAnswer(ctx, v, ew, sub, target, answerKey, answerType),
   );

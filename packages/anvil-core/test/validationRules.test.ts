@@ -610,8 +610,8 @@ describe("questionnaire rules", () => {
         ],
       }),
     );
-    expect(paths(issues, "anvil.enableWhen.operator")).toEqual([
-      "Questionnaire.item[1].enableWhen[0].operator",
+    expect(paths(issues, "anvil.enableWhen.answer-unordered")).toEqual([
+      "Questionnaire.item[1].enableWhen[0].answerCoding",
     ]);
     expect(paths(issues, "anvil.enableWhen.no-such-option")).toEqual([
       "Questionnaire.item[2].enableWhen[0].answerCoding",
@@ -757,8 +757,12 @@ describe("FHIR helpers", () => {
 
 describe("conditions that cannot be evaluated", () => {
   const REASONS: Record<string, string> = {
-    "its answer type does not fit the question": "answer-type",
-    "its quantity has a unit code without a system": "unit-code-without-system",
+    "its answer is not a valid value": "answer-unreadable",
+    "its answer has a type that does not fit the question": "answer-type",
+    "its operator needs an order that its answer type does not have":
+      "answer-unordered",
+    "its answer has no code or value to compare": "answer-incomplete",
+    "its unit has a code but no system": "unit-code-without-system",
     "its quantity has a comparator": "quantity-comparator",
   };
   const refusals = (issues: readonly ValidationIssue[]) =>
@@ -796,6 +800,24 @@ describe("conditions that cannot be evaluated", () => {
       expect(isValid(issues)).toBe(refused.length === 0);
     },
   );
+
+  it("accepts a fraction of a leap second, and checks a condition whose question is missing", () => {
+    const refusedFor = (condition: object) =>
+      refusals(
+        validateQuestionnaire(
+          withItems(
+            { linkId: "q", type: "time" },
+            { linkId: "target", type: "string", enableWhen: [condition] },
+          ),
+        ),
+      ).map(({ reason }) => reason);
+    expect(
+      refusedFor({ question: "q", operator: "=", answerTime: "23:59:60.5" }),
+    ).toEqual([]);
+    expect(
+      refusedFor({ question: "gone", operator: ">", answerCoding: {} }),
+    ).toEqual(["answer-unordered", "answer-incomplete"]);
+  });
 
   it.each([
     [
