@@ -93,7 +93,7 @@ const ExtensionList = ({
   update,
 }: ExtensionListProps) => {
   const managed = registry.managedExtensionUrls(target);
-  const all = element.extension ?? [];
+  const all = Array.isArray(element.extension) ? element.extension : [];
   const issues = useItemIssues(issuesFor, "extension");
   const [adding, setAdding] = useState(false);
   const visible = all

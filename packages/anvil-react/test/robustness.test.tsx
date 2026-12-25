@@ -34,7 +34,7 @@ describe("<AnvilEditor>", () => {
     ],
   };
 
-  it("shows and edits an item whose extension list holds null", () => {
+  it("shows an item whose extension list holds null", () => {
     const store = createEditorStore({
       ...q,
       item: [
@@ -62,6 +62,12 @@ describe("<AnvilEditor>", () => {
     });
     expect(queryByText(/failed to render/)).toBeNull();
     expect(container.textContent).toContain("Other extensions");
+    act(() => {
+      store.updateItem(at(store.getState().document.items, 0).uid, (data) => {
+        data.extension = { url: "x" } as unknown as typeof data.extension;
+      });
+    });
+    expect(queryByText(/failed to render/)).toBeNull();
   });
 
   it('drops "after" an expanded group as its first child', () => {

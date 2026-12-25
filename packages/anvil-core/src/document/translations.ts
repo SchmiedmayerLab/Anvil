@@ -281,7 +281,11 @@ const setContent = (
   content: string,
 ): void => {
   const part = parts(translation).find((entry) => entry.url === "content");
-  if (part && typeof part.valueMarkdown === "string")
+  // Readers take `valueString` first, so a part with both keeps its Markdown as it is.
+  if (
+    typeof part?.valueMarkdown === "string" &&
+    typeof part.valueString !== "string"
+  )
     part.valueMarkdown = content;
   else if (part) part.valueString = content;
   else {

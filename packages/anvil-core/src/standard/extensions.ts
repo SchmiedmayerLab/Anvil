@@ -13,7 +13,6 @@ import {
   type QuestionnaireItemType,
 } from "../fhir/types";
 import { choiceKeys } from "../fhir/values";
-import { isObject } from "../json";
 import { ITEM_CONTROL_SYSTEM } from "../plugins/registry";
 import { type ItemControlDefinition } from "../plugins/types";
 import { withArticle } from "../text";
@@ -22,7 +21,12 @@ import {
   type ValidationContext,
   type ValidationIssue,
 } from "../validation/types";
-import { UNIT_OPTION_URL, UNIT_URL, UNIT_VALUE_SET_URL } from "./units";
+import {
+  extensionIndex,
+  UNIT_OPTION_URL,
+  UNIT_URL,
+  UNIT_VALUE_SET_URL,
+} from "./units";
 
 const SD = "http://hl7.org/fhir/StructureDefinition";
 
@@ -169,10 +173,7 @@ export const validateStandardExtensions = (
   const issues: ValidationIssue[] = [];
   for (const v of ctx.items) {
     const item = v.item;
-    const extIndex = (url: string) =>
-      item.extension?.findIndex(
-        (extension) => isObject(extension) && extension.url === url,
-      ) ?? -1;
+    const extIndex = (url: string) => extensionIndex(item, url);
     for (const problem of validateLimits(item)) {
       issues.push(
         itemIssue(

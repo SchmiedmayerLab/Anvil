@@ -8,7 +8,6 @@
 
 import {
   type Coding,
-  isObject,
   textTranslations,
   UCUM_SYSTEM,
 } from "@schmiedmayerlab/anvil-core";
@@ -40,7 +39,7 @@ export const languageName = (tag: string, uiLocale: string): string => {
 export const previewDirection = (locale: Intl.Locale): "rtl" | "ltr" =>
   RTL_SCRIPTS.has(locale.maximize().script ?? "") ? "rtl" : "ltr";
 
-/** The first translation of each language decides, as in the Grove FHIR guide, also a blank one. */
+/** The first translation of each language decides, as in the Grove FHIR guide, even when it is blank. */
 const translations = (metadata: unknown): Map<string, string> => {
   const contentByLanguage = new Map<string, string>();
   for (const { language, content } of textTranslations(
@@ -54,25 +53,30 @@ const translations = (metadata: unknown): Map<string, string> => {
   return contentByLanguage;
 };
 
+/** The translation for a reader: into the exact language, otherwise into its primary language. */
+const translationFor = (
+  metadata: unknown,
+  locale: Intl.Locale,
+): string | undefined => {
+  const contentByLanguage = translations(metadata);
+  return [locale.baseName, locale.language]
+    .map((tag) => contentByLanguage.get(tag))
+    .find((text) => text?.trim());
+};
+
 /** Read a FHIR primitive translation without changing the source value. */
 export const previewText = (
   value: unknown,
   metadata: unknown,
   locale?: Intl.Locale,
 ): string | undefined => {
-  const fallback = typeof value === "string" ? value : undefined;
-  if (!locale || !isObject(metadata)) return fallback;
-  const contentByLanguage = translations(metadata);
-  let tag = locale.baseName;
-  while (tag) {
-    const text = contentByLanguage.get(tag);
-    if (text?.trim()) return text;
-    tag = tag.slice(0, Math.max(0, tag.lastIndexOf("-")));
-  }
-  return fallback;
+  if (typeof value !== "string") return undefined;
+  const translation =
+    locale && value.trim() ? translationFor(metadata, locale) : undefined;
+  return translation ?? value;
 };
 
-/** The display of a Coding for a reader. UCUM publishes one display per code, in every language. */
+/** The display of a Coding for a reader. UCUM displays are the same in every language. */
 export const codingText = (
   { system, display, _display }: Coding,
   locale?: Intl.Locale,

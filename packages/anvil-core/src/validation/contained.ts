@@ -13,14 +13,13 @@
 import { FHIR_PATTERNS } from "../fhir/values";
 import {
   findLocalReferences,
-  objectsOf,
   VALUE_SET_STATUSES,
   valueSetCodings,
   type ValueSet,
   type ValueSetConcept,
   type ValueSetInclude,
 } from "../fhir/valueSets";
-import { isObject } from "../json";
+import { indexedObjectsOf, isObject } from "../json";
 import { withArticle } from "../text";
 import {
   itemIssue,
@@ -115,9 +114,9 @@ const checkInclude = (
       `${at}.system`,
     );
   const seen = new Set<string>();
-  for (const [k, concept] of objectsOf<ValueSetConcept>(
+  for (const [k, concept] of indexedObjectsOf<ValueSetConcept>(
     include.concept,
-  ).entries()) {
+  )) {
     if (!nonEmptyString(concept.code)) {
       root(
         "error",
@@ -158,7 +157,7 @@ const checkContainedValueSet = (
     );
   }
   const compose = isObject(resource.compose) ? resource.compose : undefined;
-  const includes = objectsOf<ValueSetInclude>(compose?.include);
+  const includes = indexedObjectsOf<ValueSetInclude>(compose?.include);
   if (compose && includes.length === 0)
     root(
       "error",
@@ -167,7 +166,7 @@ const checkContainedValueSet = (
       "compose",
     );
   let other = false; // includes that reference value sets or filters: codes the editor cannot list
-  for (const [j, include] of includes.entries()) {
+  for (const [j, include] of includes) {
     if (checkInclude(include, `compose.include[${j}]`, name, root))
       other = true;
   }

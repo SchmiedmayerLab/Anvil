@@ -1576,28 +1576,80 @@ describe("translated displays", () => {
     expect(unit("urn:units").getByText("Hallo")).toBeTruthy();
   });
 
-  it("translates the choices of a contained value set", () => {
-    const { getByText } = inGerman(
-      { answerValueSet: "#greetings" },
-      {
-        contained: [
-          {
-            resourceType: "ValueSet",
-            id: "greetings",
-            status: "active",
-            compose: {
-              include: [
-                {
-                  system: "urn:greetings",
-                  concept: [{ code: "hi", display: "Hi", _display: german }],
-                },
-              ],
-            },
+  it.each(["#greetings", "http://example.org/vs", "http://example.org/vs|1"])(
+    "translates the choices of the contained value set %s",
+    (answerValueSet) => {
+      const concept = (code: string) => [
+        {
+          code,
+          display: code,
+          _display: into({ valueString: `${code} (de)` }),
+        },
+      ];
+      const contained = (extra: object) => [
+        {
+          resourceType: "ValueSet",
+          id: "greetings",
+          url: "http://example.org/vs",
+          version: "1",
+          status: "active",
+          compose: {
+            include: [
+              { system: "urn:greetings", concept: concept("composed") },
+            ],
           },
-        ],
+          ...extra,
+        },
+      ];
+      const composed = inGerman(
+        { answerValueSet },
+        { contained: contained({}) },
+      );
+      expect(composed.getByText("composed (de)")).toBeTruthy();
+      cleanup();
+      const expanded = inGerman(
+        { answerValueSet },
+        {
+          contained: contained({
+            expansion: {
+              contains: [{ abstract: true, contains: concept("expanded") }],
+            },
+          }),
+        },
+      );
+      expect(expanded.getByText("expanded (de)")).toBeTruthy();
+      expect(expanded.queryByText(/composed/)).toBeNull();
+    },
+  );
+
+  it("reads the exact language, then the primary language, then the source", () => {
+    const text = (...languages: string[]) => ({
+      linkId: languages.join(),
+      type: "display" as const,
+      text: `source of ${languages.join()}`,
+      _text: {
+        extension: languages.map((language) => ({
+          url: "http://hl7.org/fhir/StructureDefinition/translation",
+          extension: [
+            { url: "lang", valueCode: language },
+            { url: "content", valueString: `in ${language}` },
+          ],
+        })),
       },
-    );
-    expect(getByText("Hallo")).toBeTruthy();
+    });
+    const { store, root } = preview([
+      text("zh", "zh-hant-tw"),
+      text("zh"),
+      text("zh-Hant"),
+    ]);
+    act(() => {
+      store.setLanguage("zh-Hant-TW");
+    });
+    const shown = root().textContent;
+    expect(shown).toContain("in zh-hant-tw");
+    expect(shown).toContain("in zh");
+    expect(shown).toContain("source of zh-Hant");
+    expect(shown).not.toContain("in zh-Hant");
   });
 });
 

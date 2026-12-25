@@ -19,7 +19,7 @@ import {
   type ValueSet,
   type ValueSetConcept,
   type ValueSetInclude,
-  valueSetCodings,
+  composedCodings,
 } from "../fhir/valueSets";
 import { isObject, objectsOf } from "../json";
 import { type PreviewAnswer } from "../plugins/types";
@@ -86,8 +86,11 @@ export const unitOptionIndices = (item: ItemData): number[] =>
   unitOptions(item).map(({ index }) => index);
 
 /** Position of the first extension with `url`, or -1. */
-export const extensionIndex = (item: ItemData, url: string): number =>
-  extensionEntries(item).findIndex(
+export const extensionIndex = (
+  element: { extension?: unknown },
+  url: string,
+): number =>
+  extensionEntries(element).findIndex(
     (ext) => isObject<Extension>(ext) && ext.url === url,
   );
 
@@ -140,7 +143,7 @@ const containedUnitChoices = (valueSet: ValueSet): Coding[] => {
     !explicitUnitClauses(exclude)
   )
     return [];
-  return valueSetCodings(valueSet).filter(
+  return composedCodings(valueSet).filter(
     (choice) =>
       !exclude.some(
         (clause) =>

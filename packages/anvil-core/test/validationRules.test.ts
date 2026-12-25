@@ -187,6 +187,27 @@ describe("contained resources", () => {
     ]);
   });
 
+  it("counts entries that are not objects in the paths of a value set", () => {
+    const issues = validateQuestionnaire(
+      questionnaire({
+        contained: [
+          valueSet("vs", {
+            compose: {
+              include: [
+                null,
+                { system: "s", concept: [null, { display: "x" }] },
+              ],
+            },
+          }),
+        ],
+        item: [choiceUsing("#vs")],
+      }),
+    );
+    expect(paths(issues, "anvil.valueSet.code")).toEqual([
+      "Questionnaire.contained[0].compose.include[1].concept[1].code",
+    ]);
+  });
+
   it("reports answer value sets that point at other resource types", () => {
     const issues = validateQuestionnaire(
       questionnaire({

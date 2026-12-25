@@ -123,8 +123,8 @@ The built-in tabs are Preview, JSON, Flow and Issues, with the ids `preview`, `j
 Flow lists every item in document order with its conditions, draws an edge from each referenced question to the condition, and marks conditions on missing or later items and items that it finds can never be shown.
 Flow marks dependency cycles and SDC `enableWhenExpression` gates, with their details shown when the item is selected.
 Selecting a row selects its item in the outline and the inspector.
-Preview offers questionnaire languages from the FHIR translations in titles, item labels, and inline answer options.
-It follows the store's selected language, falls back to the source text where a translation is missing, and applies the language's writing direction to the form.
+Preview offers the languages of the questionnaire's FHIR translations.
+It follows the store's selected language, falls back to the primary language and then to the source text where a translation is missing, and applies the language's writing direction to the form.
 Preview renderers receive that language as the optional `locale` property.
 Switching languages preserves the source JSON and the preview answers.
 Preview lets authors add repeating groups and fill each group's answers independently.
@@ -296,7 +296,7 @@ The extraction inspector lets authors set the role, apply a catalog measurement,
 When a catalog choice replaces the primary extraction code, the previous Coding stays on the item as an additional code.
 A catalog quantity requires its exact unit system and code.
 Its unit option displays the UCUM code; a unit of another system displays the Observation unit.
-Applying a measurement also gives an existing UCUM unit option with its system and code this display, and removes the translations of the display.
+Applying a measurement also sets this display on an existing UCUM unit option with the same system and code, and removes its translations.
 If an item has conflicting or unsupported unit declarations, the editor asks the author to replace them before applying the measurement.
 The profile field and the extraction inspector follow `uiLocale`.
 Once the profile is applied, the plugin checks the guide's static Questionnaire rules (`validateGroveQuestionnaire`), and the editor stops offering Reference items and Reference answer options.

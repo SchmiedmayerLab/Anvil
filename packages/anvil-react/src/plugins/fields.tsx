@@ -25,9 +25,9 @@ import {
   type CodeableConcept,
   type Coding,
   type Element,
+  extensionIndex,
   getExtension,
   getExtensionValue,
-  isObject,
   issueIsAt,
   type ItemData,
   preservesDecimal,
@@ -128,10 +128,7 @@ const ExtensionValueEditor = ({
   const storedType = choiceKeys(getExtension(element, url), "value")[0]?.slice(
     5,
   );
-  const index =
-    element.extension?.findIndex(
-      (extension) => isObject(extension) && extension.url === url,
-    ) ?? -1;
+  const index = extensionIndex(element, url);
   const issues = useItemIssues(issuesFor, "extension").filter(
     (i) => index >= 0 && issueIsAt(i, `extension[${index}]`),
   );
