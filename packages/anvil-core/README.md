@@ -198,7 +198,7 @@ A condition that never has an outcome is an error, as in the guide's `qg-enable-
 | `anvil.enableWhen.quantity-comparator`                  | A Quantity has a `comparator`.                                       |
 | `anvil.enableWhen.answer-unreadable`                    | The answer is not a valid value, such as a date that does not exist. |
 
-An answer type that does not fit only warns on a `reference` question and on a linkId that several items share; `qg-reference-1` and `que-2` report those as errors.
+An answer type that does not fit only warns on a `reference` question and on a linkId that several items share; `que-2` reports the shared linkId as an error, and `validateGroveQuestionnaire` the `reference` question.
 The document stays editable, and a host decides with `isValid(issues)` whether it can be published.
 
 ## Flow
