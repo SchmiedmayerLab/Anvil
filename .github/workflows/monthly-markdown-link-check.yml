@@ -18,4 +18,4 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: SchmiedmayerLab/.github/.github/workflows/markdown-links.yml@e3794bcec4db85775d97d16712391ce9e5f2da11 # v0.5.27
+    uses: SchmiedmayerLab/.github/.github/workflows/markdown-links.yml@7e1b85d9085e05dd86e879660720383c041f9423 # v0.5.28
