@@ -1247,6 +1247,12 @@ it.each([
 
 describe("Grove parity", () => {
   it.each(parity.cases)("$name", ({ questionnaire, answers, expected }) => {
+    // Grove refuses a condition that cannot be evaluated, so it has no state to compare.
+    expect(
+      validateQuestionnaire(questionnaire).filter(({ message }) =>
+        message.includes("cannot be evaluated"),
+      ),
+    ).toEqual([]);
     const { items } = fromQuestionnaire(questionnaire as Questionnaire);
     const states = previewEnablement(
       items,

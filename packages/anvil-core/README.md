@@ -166,7 +166,6 @@ A question without units records an answer without a unit, so a unit typed in Pr
 A condition whose Quantity has a unit code without a system cannot be evaluated, and one with a system but no code equals no answer and orders none.
 Ordered conditions match only answers in the same coded unit, and an ordered condition without a coded unit is false while the question has no answer and unevaluated otherwise.
 With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit while its question offers a unit with both a system and a code.
-It also warns about a condition whose Quantity has a comparator or a unit code without a system, which cannot be evaluated.
 
 Preview reads a contained unit value set only when the caller passes the questionnaire root.
 
@@ -187,6 +186,9 @@ The host sets the response metadata.
 Each `ValidationIssue` has a `severity`, a stable `code`, a `message`, a FHIRPath-style `path` and, for item issues, the item's `itemPath` and `linkId`.
 `validateGroveQuestionnaire` is a validator for the static rules of the Grove Questionnaire profile, reported as errors with the keys of the profile's invariants, such as `qg-reference-1`.
 It leaves linkIds and `enableWhen` questions to the core rules.
+
+A condition that cannot be evaluated is an error: a Quantity with a `comparator` (`anvil.enableWhen.quantity-comparator`) or a unit code without a system (`anvil.enableWhen.unit-code-without-system`), or an answer type that does not fit the question (`anvil.enableWhen.answer-type`, or `que-7` for `exists`).
+The document stays editable, and a host decides with `isValid(issues)` whether it can be published.
 
 ## Flow
 

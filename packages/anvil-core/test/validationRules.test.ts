@@ -29,6 +29,7 @@ import {
   type ValueSet,
 } from "../src";
 import { defined } from "../src/assert";
+import refusedConditions from "./fixtures/refused-conditions.json";
 
 const questionnaire = (extra: Record<string, unknown>): unknown => ({
   resourceType: "Questionnaire",
@@ -751,5 +752,76 @@ describe("FHIR helpers", () => {
     expect(() => defined(undefined, "a value")).toThrow(
       "Expected a value to be defined",
     );
+  });
+});
+
+describe("conditions that cannot be evaluated", () => {
+  const REASONS: Record<string, string> = {
+    "its answer type does not fit the question": "answer-type",
+    "its quantity has a unit code without a system": "unit-code-without-system",
+    "its quantity has a comparator": "quantity-comparator",
+  };
+  const refusals = (issues: readonly ValidationIssue[]) =>
+    issues.flatMap(({ severity, message }) => {
+      const match =
+        /^The condition on item '(.*)' about question '(.*)' cannot be evaluated: ([^.]*)\. ./.exec(
+          message,
+        );
+      return match ?
+          [
+            {
+              severity,
+              linkId: match[1],
+              question: match[2],
+              reason: REASONS[String(match[3])],
+            },
+          ]
+        : [];
+    });
+
+  it.each(refusedConditions.refusedConditionCases)(
+    "$id",
+    ({ items, refused }) => {
+      const issues = validateQuestionnaire(withItems(...items));
+      expect(refusals(issues)).toEqual(
+        refused.flatMap(({ linkId, question, reasons }) =>
+          reasons.map((reason) => ({
+            severity: "error",
+            linkId,
+            question,
+            reason,
+          })),
+        ),
+      );
+      expect(isValid(issues)).toBe(refused.length === 0);
+    },
+  );
+
+  it.each([
+    ["a choice question with a string", [{ linkId: "q", type: "choice" }]],
+    [
+      "a linkId that several items share",
+      [
+        { linkId: "q", type: "date" },
+        { linkId: "q", type: "date" },
+      ],
+    ],
+    ["a reference question", [{ linkId: "q", type: "reference" }]],
+  ])("only warns about a condition on %s", (_name, sources) => {
+    const issues = validateQuestionnaire(
+      withItems(...sources, {
+        linkId: "target",
+        type: "string",
+        enableWhen: [{ question: "q", operator: "=", answerString: "x" }],
+      }),
+    );
+    expect(refusals(issues)).toEqual([
+      {
+        severity: "warning",
+        linkId: "target",
+        question: "q",
+        reason: "answer-type",
+      },
+    ]);
   });
 });

@@ -39,6 +39,7 @@ import {
   type ValidationIssue,
 } from "./types";
 
+const isText = (v: unknown) => typeof v === "string" && v !== "";
 const has = (v: unknown) => v !== undefined && v !== null;
 const nonEmpty = (v: unknown) => Array.isArray(v) && v.length > 0;
 
@@ -406,6 +407,85 @@ const handlesNoAnswer = (
   return handles(v.item);
 };
 
+/** The option types besides Coding that a choice question's conditions may name; these only warn. */
+const OTHER_OPTION_TYPES: readonly ValueType[] = [
+  "String",
+  "Integer",
+  "Date",
+  "Time",
+];
+
+const MISFIT = "its answer type does not fit the question";
+
+/** Why a condition cannot be evaluated, in the words Grove uses, and what to change. */
+const unevaluable = (
+  v: ItemVisit,
+  { question }: QuestionnaireEnableWhen,
+  reason: string,
+  repair: string,
+) =>
+  `The condition on item '${v.item.linkId}' about question '${question}' cannot be evaluated: ${reason}. ${repair}`;
+
+/**
+ * Answers that leave a condition without an outcome. They are errors, because Grove refuses such a
+ * questionnaire, except where the guide has another rule or none: on a shared linkId, on a
+ * reference question, and for the option types of a choice question other than Coding.
+ */
+const unevaluableAnswer = (
+  v: ItemVisit,
+  ew: QuestionnaireEnableWhen,
+  path: string,
+  type: QuestionnaireItemType,
+  shared: boolean,
+  answerType: ValueType,
+): ValidationIssue[] => {
+  const issues: ValidationIssue[] = [];
+  const report = (
+    code: string,
+    reason: string,
+    repair: string,
+    refused = true,
+  ) =>
+    issues.push(
+      itemIssue(
+        v,
+        refused && !shared && type !== "reference" ? "error" : "warning",
+        `anvil.enableWhen.${code}`,
+        unevaluable(v, ew, reason, repair),
+        path,
+      ),
+    );
+  const allowed = allowedEnableWhenAnswerTypes(type);
+  if (!allowed.includes(answerType))
+    report(
+      "answer-type",
+      MISFIT,
+      allowed.length > 0 ?
+        `Compare it with ${allowed.map((t) => "answer" + t).join(" or ")}.`
+      : `A ${type} question supports only the operator "exists".`,
+      !(
+        (type === "choice" || type === "open-choice") &&
+        OTHER_OPTION_TYPES.includes(answerType)
+      ),
+    );
+  const quantity: unknown = ew.answerQuantity;
+  if (answerType === "Quantity" && isObject(quantity)) {
+    if (isText(quantity.code) && !isText(quantity.system))
+      report(
+        "unit-code-without-system",
+        "its quantity has a unit code without a system",
+        "Add the system of the unit.",
+      );
+    if (quantity.comparator !== undefined)
+      report(
+        "quantity-comparator",
+        "its quantity has a comparator",
+        "Remove the comparator and state the comparison with the operator.",
+      );
+  }
+  return issues;
+};
+
 /** que-7 and the checks of what one enableWhen condition refers to and compares with. */
 const checkCondition = (
   ctx: ValidationContext,
@@ -422,7 +502,12 @@ const checkCondition = (
         v,
         "error",
         "que-7",
-        'The "exists" operator needs a true/false answer',
+        unevaluable(
+          v,
+          ew,
+          MISFIT,
+          'The operator "exists" takes answerBoolean.',
+        ),
         `${sub}.${answerKey}`,
       ),
     );
@@ -468,19 +553,15 @@ const checkCondition = (
     return issues;
   }
   if (!answerKey || !answerType || ew.operator === "exists") return issues;
-  const allowed = allowedEnableWhenAnswerTypes(target.type);
-  if (!allowed.includes(answerType)) {
-    issues.push(
-      itemIssue(
-        v,
-        "warning",
-        "anvil.enableWhen.answer-type",
-        `"${ew.question}" is a ${target.type} question, so a condition comparing it with ${answerType} has no outcome`,
-        `${sub}.${answerKey}`,
-      ),
-    );
-    return issues;
-  }
+  const refused = unevaluableAnswer(
+    v,
+    ew,
+    `${sub}.${answerKey}`,
+    target.type,
+    targets.length > 1,
+    answerType,
+  );
+  if (refused.length > 0) return [...issues, ...refused];
   if (!operatorsForAnswerType(answerType).includes(ew.operator)) {
     issues.push(
       itemIssue(

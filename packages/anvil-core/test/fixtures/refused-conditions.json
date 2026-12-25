@@ -1,0 +1,554 @@
+{
+  "refusedConditionCases": [
+    {
+      "id": "unit-code-without-system",
+      "items": [
+        {
+          "linkId": "weight",
+          "text": "Weight",
+          "type": "quantity",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "kg"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "weight",
+              "operator": ">=",
+              "answerQuantity": {
+                "value": 80,
+                "code": "kg"
+              }
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "weight",
+          "reasons": ["unit-code-without-system"]
+        }
+      ]
+    },
+    {
+      "id": "unit-code-without-system-on-a-question-without-units",
+      "items": [
+        {
+          "linkId": "dose",
+          "text": "Dose",
+          "type": "quantity"
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "dose",
+              "operator": "=",
+              "answerQuantity": {
+                "value": 5,
+                "code": "mg"
+              }
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "dose",
+          "reasons": ["unit-code-without-system"]
+        }
+      ]
+    },
+    {
+      "id": "quantity-comparator",
+      "items": [
+        {
+          "linkId": "weight",
+          "text": "Weight",
+          "type": "quantity",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "kg"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "weight",
+              "operator": "=",
+              "answerQuantity": {
+                "value": 80,
+                "comparator": "<",
+                "system": "http://unitsofmeasure.org",
+                "code": "kg"
+              }
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "weight",
+          "reasons": ["quantity-comparator"]
+        }
+      ]
+    },
+    {
+      "id": "unit-code-without-system-and-quantity-comparator",
+      "items": [
+        {
+          "linkId": "weight",
+          "text": "Weight",
+          "type": "quantity",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "kg"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "weight",
+              "operator": ">=",
+              "answerQuantity": {
+                "value": 80,
+                "comparator": ">",
+                "code": "kg"
+              }
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "weight",
+          "reasons": ["unit-code-without-system", "quantity-comparator"]
+        }
+      ]
+    },
+    {
+      "id": "coding-for-a-date-question",
+      "items": [
+        {
+          "linkId": "born",
+          "text": "Born",
+          "type": "date"
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "born",
+              "operator": "=",
+              "answerCoding": {
+                "system": "http://example.org/colors",
+                "code": "red"
+              }
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "born",
+          "reasons": ["answer-type"]
+        }
+      ]
+    },
+    {
+      "id": "date-time-for-a-date-question",
+      "items": [
+        {
+          "linkId": "born",
+          "text": "Born",
+          "type": "date"
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "born",
+              "operator": ">",
+              "answerDateTime": "2020-01-01T00:00:00Z"
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "born",
+          "reasons": ["answer-type"]
+        }
+      ]
+    },
+    {
+      "id": "string-for-a-boolean-question",
+      "items": [
+        {
+          "linkId": "smokes",
+          "text": "Smokes",
+          "type": "boolean"
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "smokes",
+              "operator": "!=",
+              "answerString": "yes"
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "smokes",
+          "reasons": ["answer-type"]
+        }
+      ]
+    },
+    {
+      "id": "string-for-a-url-question",
+      "items": [
+        {
+          "linkId": "website",
+          "text": "Website",
+          "type": "url"
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "website",
+              "operator": "=",
+              "answerString": "https://example.org"
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "website",
+          "reasons": ["answer-type"]
+        }
+      ]
+    },
+    {
+      "id": "decimal-for-a-choice-question",
+      "items": [
+        {
+          "linkId": "score",
+          "text": "Score",
+          "type": "choice",
+          "answerOption": [
+            {
+              "valueInteger": 1
+            },
+            {
+              "valueInteger": 3
+            }
+          ]
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "score",
+              "operator": "=",
+              "answerDecimal": 3.5
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "score",
+          "reasons": ["answer-type"]
+        }
+      ]
+    },
+    {
+      "id": "exists-without-a-boolean",
+      "items": [
+        {
+          "linkId": "age",
+          "text": "Age",
+          "type": "integer"
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "age",
+              "operator": "exists",
+              "answerInteger": 1
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "age",
+          "reasons": ["answer-type"]
+        }
+      ]
+    },
+    {
+      "id": "refused-condition-of-a-nested-item-beside-a-valid-one",
+      "items": [
+        {
+          "linkId": "born",
+          "text": "Born",
+          "type": "date"
+        },
+        {
+          "linkId": "group",
+          "text": "Group",
+          "type": "group",
+          "item": [
+            {
+              "linkId": "target",
+              "text": "Target",
+              "type": "string",
+              "enableWhen": [
+                {
+                  "question": "born",
+                  "operator": ">",
+                  "answerDate": "2000-01-01"
+                },
+                {
+                  "question": "born",
+                  "operator": "=",
+                  "answerInteger": 2000
+                }
+              ],
+              "enableBehavior": "any"
+            }
+          ]
+        }
+      ],
+      "refused": [
+        {
+          "linkId": "target",
+          "question": "born",
+          "reasons": ["answer-type"]
+        }
+      ]
+    },
+    {
+      "id": "integer-and-decimal-are-interchangeable",
+      "items": [
+        {
+          "linkId": "age",
+          "text": "Age",
+          "type": "integer"
+        },
+        {
+          "linkId": "height",
+          "text": "Height",
+          "type": "decimal"
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "age",
+              "operator": ">=",
+              "answerDecimal": 17.5
+            }
+          ]
+        },
+        {
+          "linkId": "other-target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "height",
+              "operator": ">",
+              "answerInteger": 180
+            }
+          ]
+        }
+      ],
+      "refused": []
+    },
+    {
+      "id": "coded-quantity",
+      "items": [
+        {
+          "linkId": "weight",
+          "text": "Weight",
+          "type": "quantity",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "kg"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "weight",
+              "operator": ">=",
+              "answerQuantity": {
+                "value": 80,
+                "system": "http://unitsofmeasure.org",
+                "code": "kg"
+              }
+            }
+          ]
+        }
+      ],
+      "refused": []
+    },
+    {
+      "id": "quantity-with-unit-text-only",
+      "items": [
+        {
+          "linkId": "dose",
+          "text": "Dose",
+          "type": "quantity"
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "dose",
+              "operator": "=",
+              "answerQuantity": {
+                "value": 2,
+                "unit": "tablets"
+              }
+            }
+          ]
+        }
+      ],
+      "refused": []
+    },
+    {
+      "id": "exists-on-a-url-question",
+      "items": [
+        {
+          "linkId": "website",
+          "text": "Website",
+          "type": "url"
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "website",
+              "operator": "exists",
+              "answerBoolean": true
+            }
+          ]
+        }
+      ],
+      "refused": []
+    },
+    {
+      "id": "open-choice-with-text-and-coding",
+      "items": [
+        {
+          "linkId": "color",
+          "text": "Color",
+          "type": "open-choice",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "http://example.org/colors",
+                "code": "red"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "target",
+          "text": "Target",
+          "type": "string",
+          "enableWhen": [
+            {
+              "question": "color",
+              "operator": "=",
+              "answerString": "teal"
+            },
+            {
+              "question": "color",
+              "operator": "=",
+              "answerCoding": {
+                "system": "http://example.org/colors",
+                "code": "red"
+              }
+            }
+          ],
+          "enableBehavior": "any"
+        }
+      ],
+      "refused": []
+    }
+  ]
+}

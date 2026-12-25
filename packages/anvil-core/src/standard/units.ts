@@ -443,16 +443,13 @@ const conditionUnitIssues = (ctx: ValidationContext): ValidationIssue[] => {
             `enableWhen[${i}].answerQuantity`,
           ),
         ];
-        // A comparator states a bound, and a code without a system names no unit, so neither
-        // condition can be evaluated, whatever the question.
-        if (bound.comparator !== undefined)
-          return issue(
-            "The quantity has a comparator, so the condition cannot be evaluated",
-          );
-        if (bound.code !== undefined && !hasCodedQuantityUnit(bound))
-          return issue(
-            "The quantity has a unit code without a system, so the condition cannot be evaluated",
-          );
+        // The core rules report a comparator and a code without a system.
+        if (
+          bound.comparator !== undefined ||
+          (textOf(bound.code) !== undefined &&
+            textOf(bound.system) === undefined)
+        )
+          return [];
         if (hasPartialQuantityUnit(bound))
           return issue(
             "The quantity has a unit system without a code, so it equals no answer",
