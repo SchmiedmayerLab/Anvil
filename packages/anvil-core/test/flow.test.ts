@@ -161,8 +161,9 @@ describe("flow layout", () => {
     ]);
     const [, , both, fallback] = itemRows(flow);
     expect(both?.behavior).toBe("any");
-    // Without an enableBehavior, every condition must hold, as in the preview.
+    // Flow joins conditions without an enableBehavior as all, and leaves the item unresolved.
     expect(fallback?.behavior).toBe("all");
+    expect(fallback?.unresolved).toBe(true);
     expect(conditionRows(flow).map((row) => row.condition)).toMatchObject([
       { index: 0, operator: ">=", answer: "18", answered: undefined },
       { index: 1, operator: "=", answer: "“Ada”" },

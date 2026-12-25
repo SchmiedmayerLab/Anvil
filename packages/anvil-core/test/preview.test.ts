@@ -749,11 +749,11 @@ it("preserves uncertainty in broken conditions and resolves decisive all and any
   const states = (answers: Map<string, PreviewAnswer[]>) => [
     ...previewEnablement(items, answers).values(),
   ];
-  // A missing enableBehavior means all, as in Grove.
+  // FHIR R4 requires an enableBehavior for several conditions, so noMode has no outcome.
   expect(states(new Map())).toEqual([
     "enabled",
     "notEvaluated",
-    "disabled",
+    "notEvaluated",
     "notEvaluated",
     "disabled",
     "enabled",
@@ -763,7 +763,7 @@ it("preserves uncertainty in broken conditions and resolves decisive all and any
   ).toEqual([
     "enabled",
     "notEvaluated",
-    "enabled",
+    "notEvaluated",
     "enabled",
     "notEvaluated",
     "disabled",
@@ -773,7 +773,7 @@ it("preserves uncertainty in broken conditions and resolves decisive all and any
   ).toEqual([
     "enabled",
     "notEvaluated",
-    "disabled",
+    "notEvaluated",
     "notEvaluated",
     "disabled",
     "enabled",
@@ -1021,6 +1021,45 @@ it("evaluates no condition Quantity with a unit code but no system, and equals n
   expect(state({ value: 80, system: UCUM_SYSTEM }, "=")).toBe("disabled");
   expect(state({ value: 60, system: UCUM_SYSTEM }, ">")).toBe("notEvaluated");
 });
+
+it("compares an answer to a question without units in the unit the answer states", () => {
+  const { items } = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      { linkId: "q", type: "quantity" },
+      {
+        linkId: "target",
+        type: "display",
+        enableWhen: [
+          {
+            question: "q",
+            operator: ">",
+            answerQuantity: { value: 60, system: UCUM_SYSTEM, code: "kg" },
+          },
+        ],
+      },
+    ],
+  });
+  const state = (code: string) =>
+    previewEnablement(
+      items,
+      new Map([
+        [
+          "q",
+          [
+            {
+              type: "Quantity",
+              value: { value: 80, system: UCUM_SYSTEM, code },
+            },
+          ],
+        ],
+      ]),
+    ).get(at(items, 1).uid);
+  expect(state("kg")).toBe("enabled");
+  expect(state("[lb_av]")).toBe("notEvaluated");
+});
+
 it("decides an ordered condition without a coded unit only while its question has no answer", () => {
   const items = fromQuestionnaire({
     resourceType: "Questionnaire",

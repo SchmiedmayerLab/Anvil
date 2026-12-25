@@ -12,8 +12,6 @@ import {
   type PreviewAnswer,
   type Questionnaire,
   type QuestionnaireItem,
-  UNIT_OPTION_URL,
-  UNIT_URL,
 } from "../src";
 import { guideJSON } from "./guide/files";
 import { at } from "./helpers";
@@ -57,29 +55,6 @@ const choiceOf = (
   return { type: key.slice(prefix.length), value };
 };
 
-/**
- * The unit declarations a question needs for a form to record the answers: a unit option for
- * each coded unit, or the question's own unit text for uncoded answers.
- */
-const unitOptions = (answers: readonly PreviewAnswer[]) => {
-  const units = answers.map(({ value }) => value as Record<string, unknown>);
-  const coded = units.filter(({ system, code }) => system && code);
-  if (coded.length === 0) {
-    const text = units.find(({ unit }) => typeof unit === "string")?.unit;
-    return text === undefined ?
-        []
-      : [{ url: UNIT_URL, valueCoding: { display: text } }];
-  }
-  return [
-    ...new Map(
-      coded.map(({ system, code, unit }) => [
-        `${String(system)}|${String(code)}`,
-        { system, code, display: unit },
-      ]),
-    ).values(),
-  ].map((valueCoding) => ({ url: UNIT_OPTION_URL, valueCoding }));
-};
-
 /** The enablement Preview gives an item whose only condition is the guide case's comparison. */
 const enablement = ({
   sourceAnswer,
@@ -101,8 +76,6 @@ const enablement = ({
         valueCoding: value,
       })),
     }),
-    // A form records a coded unit only where the question offers it.
-    ...(expected.type === "Quantity" && { extension: unitOptions(answers) }),
   };
   const { items } = fromQuestionnaire({
     resourceType: "Questionnaire",

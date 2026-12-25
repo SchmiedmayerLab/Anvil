@@ -285,11 +285,10 @@ const classifyReachability = (
 ) => {
   const rules = new Map(
     all.map((item) => {
-      const { enableWhen, enableBehavior } = item.data;
+      const { enableWhen } = item.data;
       const valid = enableWhen === undefined || Array.isArray(enableWhen);
       const conditions: unknown[] = Array.isArray(enableWhen) ? enableWhen : [];
-      if (!valid || invalidBehavior(enableBehavior))
-        return [item.uid, undefined];
+      if (!valid || invalidBehavior(item.data)) return [item.uid, undefined];
       return [item.uid, conditions.map((c) => flowRule(c, sourcesOf))];
     }),
   );

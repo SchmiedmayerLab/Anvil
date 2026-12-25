@@ -245,7 +245,10 @@ export const answerQuantityUnit = (
   };
 };
 
-/** A Quantity answer of a quantity question with the unit Grove records for it. */
+/**
+ * A Quantity answer of a quantity question with the unit Grove records for it. A question that
+ * declares no unit leaves the answer as the response states it.
+ */
 export const recordedQuantityAnswer = (
   item: ItemData,
   answer: PreviewAnswer,
@@ -257,6 +260,7 @@ export const recordedQuantityAnswer = (
     !isObject(answer.value)
   )
     return answer;
+  if (!hasUnits(item)) return answer;
   const { code } = answer.value;
   const value = { ...answer.value };
   delete value.system;

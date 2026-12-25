@@ -113,7 +113,7 @@ Use `previewOccurrences` to evaluate conditions that require instance-specific a
 ### Enablement Rules
 
 Preview follows the comparison semantics of the [Grove FHIR Questionnaire guide](https://github.com/SchmiedmayerLab/grove-fhir) and Grove's rules for nested items, in dependency order.
-A missing `enableBehavior` means `all`.
+Several conditions without an `enableBehavior` are not evaluated, because FHIR R4 requires one; the guide's validator and Grove read a missing one as `all`.
 A question or group beneath a question is shown only once that question has an answer, also one without a value.
 A `display` item beneath a question, such as help text or slider labels, annotates the question itself: it is shown whenever its question is shown and its own conditions hold, also before the question is answered.
 A disabled question contributes no answers to a condition.
@@ -162,7 +162,7 @@ An answer is compared in the unit Grove records for it: the system of the first 
 A unit with a system but no code, such as a `questionnaire-unit` coding without a code, matches no unit.
 A Preview answer keeps the chosen unit code also without a system, and its response exports only the unit text, or the code as unit text, as Grove records it.
 `answerQuantityUnit` returns that unit, and `answerUnitIndex` finds the unit choice an answer uses, so options with the same code under different systems record the first one.
-A question without units records an answer without a unit, so a unit typed in Preview does not count.
+An answer to a question that declares no unit keeps the unit it states, as the guide evaluates conditions against the response.
 A condition whose Quantity has a unit code without a system cannot be evaluated, and one with a system but no code equals no answer and orders none.
 Ordered conditions match only answers in the same coded unit, and an ordered condition without a coded unit is false while the question has no answer and unevaluated otherwise.
 With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit while its question offers a unit with both a system and a code.
