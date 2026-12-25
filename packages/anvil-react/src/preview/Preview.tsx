@@ -537,24 +537,29 @@ export const Preview = ({
   // Show the item selected elsewhere, also when Preview opens after the selection.
   const selection = useSelection();
   const formRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
   const clickedRef = useRef<string>(undefined);
   useEffect(() => {
     const clicked = clickedRef.current;
     clickedRef.current = undefined;
     // An item clicked here is in view already, perhaps as a later instance of a group.
     if (!selection || selection === clicked) return;
-    const element = formRef.current?.querySelector(
-      `[data-uid=${JSON.stringify(selection)}]`,
-    );
-    const target = element?.firstElementChild ?? element;
-    // Some environments, such as jsdom, do not implement scrollIntoView.
-    if (target && "scrollIntoView" in target)
+    const item = `[data-uid=${JSON.stringify(selection)}]`;
+    // The toolbar stays above the items while they scroll and covers what lies beneath it.
+    const covered = toolbarRef.current?.offsetHeight ?? 0;
+    // The whole item, then its heading, which matters for a group taller than the panel.
+    for (const selector of [item, `${item} > :first-child`]) {
+      const target = formRef.current?.querySelector<HTMLElement>(selector);
+      // Some environments, such as jsdom, do not implement scrollIntoView.
+      if (!target || !("scrollIntoView" in target)) continue;
+      target.style.scrollMarginTop = `${covered}px`;
       target.scrollIntoView({ block: "nearest" });
+    }
   }, [selection]);
 
   return (
     <div className="anvil-preview" lang={uiLocale}>
-      <div className="anvil-panel-toolbar">
+      <div ref={toolbarRef} className="anvil-panel-toolbar">
         {(languages.length > 0 || selected) && (
           <label className="anvil-pv-language">
             {t("language")}
