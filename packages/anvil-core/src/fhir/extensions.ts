@@ -6,7 +6,7 @@
 // SPDX-License-Identifier: MIT
 //
 
-import { objectsOf } from "../json";
+import { isObject, objectsOf } from "../json";
 import type { Element, Extension } from "./types";
 import { choiceKeys } from "./values";
 
@@ -53,7 +53,9 @@ export const setExtensionValue = (
   value: unknown,
 ): void => {
   const list = el.extension ?? [];
-  const index = list.findIndex((extension) => extension.url === url);
+  const index = list.findIndex(
+    (extension) => isObject(extension) && extension.url === url,
+  );
   const ext = list[index];
   if (value === undefined || value === null || value === "") {
     if (index >= 0) list.splice(index, 1);
@@ -70,6 +72,8 @@ export const setExtensionValue = (
 /** Remove every extension with the given URL, in place. */
 export const removeExtension = (el: Element, url: string): void => {
   if (!el.extension) return;
-  el.extension = el.extension.filter((extension) => extension.url !== url);
+  el.extension = el.extension.filter(
+    (extension) => !(isObject(extension) && extension.url === url),
+  );
   if (el.extension.length === 0) delete el.extension;
 };

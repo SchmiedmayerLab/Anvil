@@ -684,6 +684,15 @@ describe("FHIR helpers", () => {
     const other: Element = { extension: [{ url: "keep", valueBoolean: true }] };
     removeExtension(other, "a");
     expect(other.extension).toEqual([{ url: "keep", valueBoolean: true }]);
+
+    // Imported JSON can hold entries that are not extensions.
+    const imported = {
+      extension: [null, { url: "a", valueInteger: 1 }],
+    } as unknown as Element;
+    setExtensionValue(imported, "a", "Integer", 2);
+    expect(imported.extension).toEqual([null, { url: "a", valueInteger: 2 }]);
+    removeExtension(imported, "a");
+    expect(imported.extension).toEqual([null]);
   });
 
   it("lists and resolves contained value sets", () => {
