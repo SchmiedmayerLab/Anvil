@@ -12,22 +12,28 @@ import {
   type Questionnaire,
 } from "@schmiedmayerlab/anvil-core";
 import {
+  Toaster,
+  toast,
+} from "@schmiedmayerlab/grove-design-system/components/Toaster";
+import {
   act,
   cleanup,
   fireEvent,
   render,
+  screen,
   within,
 } from "@testing-library/react";
 import { useState } from "react";
 import {
   AnvilEditor,
   defaultPlugins,
+  Dialog,
   definePlugin,
   useEditor,
   type AnvilEditorProps,
 } from "../src";
 import { defined } from "../src/assert";
-import { at, query } from "./helpers";
+import { at, noticeList, noticeText, query } from "./helpers";
 
 afterEach(() => {
   cleanup();
@@ -80,7 +86,7 @@ const setup = (
   const store = createEditorStore(questionnaire);
   const utils = render(<AnvilEditor store={store} {...props} />);
   const button = (name: string | RegExp) => utils.getByRole("button", { name });
-  const notices = () => query(document.body, ".anvil-notices").textContent;
+  const notices = noticeText;
   const doc = () => toQuestionnaire(store.getState().document);
   const root = () => query(utils.container, ".anvil-editor") as HTMLElement;
   return { ...utils, store, button, notices, doc, root };
@@ -95,6 +101,16 @@ const buttonIn = (dialog: HTMLElement, label: string) =>
   );
 
 const settle = () => act(() => Promise.resolve());
+/** Dialogs start listening for outside clicks, and handle them, after timers. */
+const afterTimers = () =>
+  act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+/** Clicks the dialog overlay the way a pointer does: down, up, then click. */
+const clickOverlay = () => {
+  const overlay = query(document.body, '[data-slot="dialog-overlay"]');
+  fireEvent.pointerDown(overlay);
+  fireEvent.pointerUp(overlay);
+  fireEvent.click(overlay);
+};
 
 const rename = (store: ReturnType<typeof createEditorStore>, title: string) =>
   act(() =>
@@ -117,13 +133,16 @@ describe("editor setup", () => {
 
   it("runs without any plugins", () => {
     const { button, root } = setup(q, { plugins: [] });
-    fireEvent.click(
+    fireEvent.pointerDown(
       within(query(root(), ".anvil-outline") as HTMLElement).getByRole(
         "button",
         { name: "Add item" },
       ),
+      { button: 0, ctrlKey: false },
     );
-    expect(document.querySelector(".anvil-menu [role=menuitem]")).toBeNull();
+    const menu = screen.getByRole("menu");
+    expect(within(menu).queryByRole("menuitem")).toBeNull();
+    fireEvent.keyDown(menu, { key: "Escape" });
     expect(button("Valid")).toBeTruthy();
   });
 });
@@ -134,36 +153,73 @@ describe("notices", () => {
     const { store, notices } = setup();
     rename(store, "Changed");
     act(() => store.undo());
+    act(() => {
+      vi.advanceTimersByTime(10);
+    });
     expect(notices()).toContain("Undid: Renamed to Changed");
     act(() => {
       vi.advanceTimersByTime(6000);
     });
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
     expect(notices()).toBe("");
   });
 
-  it("offer to redo an undo and to undo a redo", () => {
-    const { store, notices, doc, root } = setup();
+  it("offer to redo an undo and to undo a redo", async () => {
+    const { store, notices, doc } = setup();
     rename(store, "Changed");
     act(() => store.undo());
-    fireEvent.click(
-      within(root().parentElement ?? root()).getByRole("button", {
-        name: "Redo",
-      }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Redo" }));
     expect(doc().title).toBe("Changed");
     act(() => store.undo());
     act(() => store.redo());
-    expect(notices()).toContain("Redid: Renamed to Changed");
+    await expect.poll(notices).toContain("Redid: Renamed to Changed");
+    // The notice it replaced may still be leaving; the current one is not removed.
     fireEvent.click(
-      within(query(document.body, ".anvil-notices") as HTMLElement).getByRole(
-        "button",
-        { name: "Undo" },
-      ),
+      within(
+        query(
+          noticeList(),
+          '[data-sonner-toast][data-removed="false"]',
+        ) as HTMLElement,
+      ).getByRole("button", { name: "Undo" }),
     );
     expect(doc().title).toBe("Check-in");
   });
 
-  it("describe an unlabelled change by the extension it touched", () => {
+  it("stay apart from the notices of a host's own toaster", async () => {
+    const store = createEditorStore(q);
+    render(
+      <>
+        <Toaster />
+        <AnvilEditor store={store} />
+      </>,
+    );
+    rename(store, "Changed");
+    act(() => store.undo());
+    act(() => {
+      toast("Saved by the host");
+    });
+    const count = (text: string) =>
+      document.body.textContent.split(text).length - 1;
+    await expect.poll(() => count("Undid: Renamed to Changed")).toBe(1);
+    await expect.poll(() => count("Saved by the host")).toBe(1);
+    const lists = [...document.querySelectorAll("[data-sonner-toaster]")];
+    expect(lists).toHaveLength(2);
+    expect(
+      lists.map((list) => [
+        list.textContent.includes("Undid"),
+        list.textContent.includes("Saved by the host"),
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        [true, false],
+        [false, true],
+      ]),
+    );
+  });
+
+  it("describe an unlabelled change by the extension it touched", async () => {
     const { store, notices } = setup();
     const uid = at(store.getState().document.items, 0).uid;
     act(() =>
@@ -172,7 +228,7 @@ describe("notices", () => {
       }),
     );
     act(() => store.undo());
-    expect(notices()).toMatch(/Undid: .*hidden/i);
+    await expect.poll(notices).toMatch(/Undid: .*hidden/i);
   });
 });
 
@@ -245,7 +301,7 @@ describe("toolbar", () => {
     );
     const status = () => getByRole("button", { name: /Valid|error|warning/ });
     expect(status().textContent).toBe("1 error, 1 warning");
-    expect(status().classList).toContain("anvil-sev-error");
+    expect(status().dataset.variant).toBe("destructiveLight");
     const setName = (name: string) =>
       act(() =>
         store.updateRoot((d) => {
@@ -256,7 +312,7 @@ describe("toolbar", () => {
     expect(status().textContent).toBe("2 errors, 2 warnings");
     setName("e0w0");
     expect(status().textContent).toBe("1 warning");
-    expect(status().classList).toContain("anvil-sev-warning");
+    expect(status().dataset.variant).toBe("warningLight");
     fireEvent.click(status());
     expect(status().getAttribute("title")).toBe("Hide the issues");
   });
@@ -264,7 +320,7 @@ describe("toolbar", () => {
   it("switches the side panel tab from the panel's own tabs", () => {
     const { button, getByRole } = setup();
     fireEvent.click(button("Preview"));
-    fireEvent.click(getByRole("tab", { name: "JSON" }));
+    fireEvent.mouseDown(getByRole("tab", { name: "JSON" }));
     expect(button("JSON").getAttribute("aria-pressed")).toBe("true");
   });
 });
@@ -355,37 +411,56 @@ describe("confirmation dialog", () => {
   };
 
   it("uses plain wording by default and answers no when closed", async () => {
-    const showModal = vi.fn(function (this: HTMLDialogElement) {
-      this.setAttribute("open", "");
-    });
-    Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
-      value: showModal,
-      configurable: true,
-    });
-    try {
-      const { getByRole } = setup(q, { toolbar: { end: <Ask /> } });
-      fireEvent.click(getByRole("button", { name: /^Ask/ }));
-      let dialog = getByRole("dialog", { name: "Proceed?" });
-      expect(showModal).toHaveBeenCalled();
-      expect(dialog.querySelector(".anvil-confirm-message")).toBeNull();
-      const ok = buttonIn(dialog, "OK");
-      expect(ok.className).not.toContain("anvil-btn-destructive");
-      expect(document.activeElement).toBe(ok);
-      fireEvent.click(ok);
-      await settle();
-      expect(getByRole("button", { name: /^Ask/ }).textContent).toBe(
-        "Ask true",
-      );
+    const { getByRole } = setup(q, { toolbar: { end: <Ask /> } });
+    fireEvent.click(getByRole("button", { name: /^Ask/ }));
+    let dialog = getByRole("dialog", { name: "Proceed?" });
+    expect(dialog.querySelector("p")).toBeNull();
+    const ok = buttonIn(dialog, "OK");
+    expect(ok.getAttribute("data-variant")).toBe("default");
+    expect(document.activeElement).toBe(ok);
+    fireEvent.click(ok);
+    await settle();
+    expect(getByRole("button", { name: /^Ask/ }).textContent).toBe("Ask true");
 
-      fireEvent.click(getByRole("button", { name: /^Ask/ }));
-      dialog = getByRole("dialog", { name: "Proceed?" });
-      fireEvent.click(buttonIn(dialog, "Close"));
-      await settle();
-      expect(getByRole("button", { name: /^Ask/ }).textContent).toBe(
-        "Ask false",
-      );
-    } finally {
-      Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
-    }
+    fireEvent.click(getByRole("button", { name: /^Ask/ }));
+    dialog = getByRole("dialog", { name: "Proceed?" });
+    fireEvent.click(buttonIn(dialog, "Close"));
+    await settle();
+    expect(getByRole("button", { name: /^Ask/ }).textContent).toBe("Ask false");
+  });
+
+  it("answers no on Escape and on a click outside the dialog", async () => {
+    const { getByRole, queryByRole } = setup(q, {
+      toolbar: { end: <Ask /> },
+    });
+    fireEvent.click(getByRole("button", { name: /^Ask/ }));
+    await settle();
+    fireEvent.keyDown(getByRole("dialog", { name: "Proceed?" }), {
+      key: "Escape",
+    });
+    await settle();
+    expect(queryByRole("dialog")).toBeNull();
+    expect(getByRole("button", { name: /^Ask/ }).textContent).toBe("Ask false");
+
+    fireEvent.click(getByRole("button", { name: /^Ask/ }));
+    getByRole("dialog", { name: "Proceed?" });
+    await afterTimers();
+    clickOverlay();
+    await afterTimers();
+    expect(queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps a dialog open on a click outside when asked to", async () => {
+    const onClose = vi.fn();
+    const { getByRole } = render(
+      <Dialog title="Draft" onClose={onClose} closeOnOutsideClick={false}>
+        <p>Unsaved text</p>
+      </Dialog>,
+    );
+    await afterTimers();
+    clickOverlay();
+    await afterTimers();
+    expect(getByRole("dialog", { name: "Draft" })).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

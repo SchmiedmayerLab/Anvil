@@ -17,6 +17,7 @@ import {
   fireEvent,
   render,
   within,
+  screen,
 } from "@testing-library/react";
 import { AnvilEditor } from "../src";
 import { defined } from "../src/assert";
@@ -89,19 +90,16 @@ describe("undo and redo in the editor", () => {
     expect(store.getState().canUndo).toBe(false);
   });
 
-  it("selects, highlights and announces what an undo changed, and offers to redo it", () => {
+  it("selects, highlights and announces what an undo changed, and offers to redo it", async () => {
     const store = createEditorStore(q);
     const why = at(at(store.getState().document.items, 1).children, 1).uid;
     store.updateItem(why, (d) => {
       d.text = "Why?";
     });
-    const { container, getByRole, getByText } = render(
-      <AnvilEditor store={store} />,
-    );
+    const { container, getByRole } = render(<AnvilEditor store={store} />);
 
     fireEvent.keyDown(document.body, { key: "z", metaKey: true });
     expect(store.getState().selection).toBe(why);
-    expect(getByText("Undid: Changed text of “Why?”")).toBeTruthy();
     expect(query(container, '[data-field="core.text"]').classList).toContain(
       "anvil-flash",
     );
@@ -111,12 +109,17 @@ describe("undo and redo in the editor", () => {
     expect(
       query(container, '[data-field="core.linkId"]').classList,
     ).not.toContain("anvil-flash");
+    expect(
+      await screen.findByText("Undid: Changed text of “Why?”"),
+    ).toBeTruthy();
 
     fireEvent.click(getByRole("button", { name: "Redo" }));
     expect(
       at(at(store.getState().document.items, 1).children, 1).data.text,
     ).toBe("Why?");
-    expect(getByText("Redid: Changed text of “Why?”")).toBeTruthy();
+    expect(
+      await screen.findByText("Redid: Changed text of “Why?”"),
+    ).toBeTruthy();
   });
 
   it("shows questionnaire-level changes on the questionnaire", () => {

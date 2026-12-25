@@ -18,3 +18,21 @@ export const query = (container: ParentNode, selector: string): Element =>
 
 /** Accepts any arguments and does nothing, for callbacks a test needs to silence. */
 export const doNothing = (): undefined => undefined;
+
+/** The editor's notices: the Grove toaster's list, which exists while a notice shows. */
+export const noticeList = (): HTMLElement =>
+  query(document.body, "[data-sonner-toaster]") as HTMLElement;
+
+/** The text of the notices that show, without those leaving, or "" when none does. */
+export const noticeText = (): string =>
+  [
+    ...document.body.querySelectorAll(
+      '[data-sonner-toaster] [data-sonner-toast][data-removed="false"]',
+    ),
+  ]
+    .map((toast) => toast.textContent)
+    .join("");
+
+/** Whether a Grove radio button or checkbox is checked. */
+export const isChecked = (element: Element): boolean =>
+  element.getAttribute("aria-checked") === "true";

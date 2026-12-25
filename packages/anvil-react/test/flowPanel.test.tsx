@@ -500,10 +500,12 @@ it("uses the independent UI locale for Preview controls and Flow diagnostics for
   expect(getByRole("button", { name: "Antworten zurücksetzen" })).toBeTruthy();
   expect(getByRole("radio", { name: "Ja" })).toBeTruthy();
   expect(
-    getByText("الموافقة", { selector: "form label" }).closest("form")?.dir,
+    getByText("الموافقة", {
+      selector: ".anvil-pv-form label",
+    }).closest<HTMLElement>(".anvil-pv-form")?.dir,
   ).toBe("rtl");
-  expect(queryByText("فرع", { selector: "form label" })).toBeNull();
-  fireEvent.click(getByRole("tab", { name: "Ablauf" }));
+  expect(queryByText("فرع", { selector: ".anvil-pv-form label" })).toBeNull();
+  fireEvent.mouseDown(getByRole("tab", { name: "Ablauf" }));
   const flow = within(getByRole("tree", { name: "Ablauf des Fragebogens" }));
   expect(
     flow.getByRole("treeitem", { name: /بوابة.*Unausgewertet/ }),

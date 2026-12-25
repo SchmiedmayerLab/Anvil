@@ -6,6 +6,14 @@
  * SPDX-License-Identifier: MIT
  */
 
+@import "@schmiedmayerlab/grove-design-system/tailwind.css";
+@import "@schmiedmayerlab/grove-design-system/base.css";
+@import "@schmiedmayerlab/anvil-react/styles.css";
+
+/* Generate the utilities that the design system and the editor use. */
+@source "../../../node_modules/@schmiedmayerlab/grove-design-system/dist";
+@source "../../../node_modules/@schmiedmayerlab/anvil-react/dist";
+
 html,
 body,
 #root {
@@ -26,4 +34,21 @@ body,
 .app-logo img {
   width: 22px;
   height: 22px;
+}
+
+/* The overlay while a file is dragged over the window. */
+.app-drop-overlay {
+  position: absolute;
+  inset: 8px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--color-primary);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-primary);
+  pointer-events: none;
 }

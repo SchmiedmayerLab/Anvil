@@ -432,10 +432,11 @@ it("instantiates standalone weight and a panel with coded components and unique 
   const { store, exported } = setup();
   for (const name of ["Weight", "Blood pressure", "Blood pressure"]) {
     act(() => store.select(null));
-    fireEvent.click(
+    fireEvent.pointerDown(
       within(
         screen.getByRole("navigation", { name: "Questionnaire outline" }),
       ).getByRole("button", { name: "Add item" }),
+      { button: 0, ctrlKey: false },
     );
     fireEvent.click(
       within(screen.getByRole("menu")).getByRole("menuitem", { name }),
@@ -528,10 +529,11 @@ it("derives one template per authorable measurement from its title and value kin
       ]}
     />,
   );
-  fireEvent.click(
+  fireEvent.pointerDown(
     within(
       screen.getByRole("navigation", { name: "Questionnaire outline" }),
     ).getByRole("button", { name: "Add item" }),
+    { button: 0, ctrlKey: false },
   );
   const menu = within(screen.getByRole("menu"));
   expect(menu.getByText("Measurements")).toBeTruthy();
@@ -871,10 +873,11 @@ it("checks the guide's rules and stops offering Reference items once the profile
     }).filter(({ source }) => source === "grove-questionnaire");
   const addMenu = () => {
     act(() => store.select(null));
-    fireEvent.click(
+    fireEvent.pointerDown(
       within(
         screen.getByRole("navigation", { name: "Questionnaire outline" }),
       ).getByRole("button", { name: "Add item" }),
+      { button: 0, ctrlKey: false },
     );
     const menu = within(screen.getByRole("menu"));
     const offered = menu.queryByRole("menuitem", { name: "Reference" });

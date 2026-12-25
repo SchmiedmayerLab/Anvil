@@ -15,24 +15,34 @@ import {
   type HistoryStep,
   type Questionnaire,
 } from "@schmiedmayerlab/anvil-core";
+import { Badge } from "@schmiedmayerlab/grove-design-system/components/Badge";
+import { Button as GroveButton } from "@schmiedmayerlab/grove-design-system/components/Button";
 import {
-  Braces,
-  PanelRight,
-  Play,
-  Redo2,
-  Undo2,
-  Workflow,
-  X,
-} from "lucide-react";
+  Dialog as GroveDialog,
+  DialogCloseX,
+  DialogContentElement,
+  DialogOverlay,
+  DialogPortal,
+  DialogTitle,
+} from "@schmiedmayerlab/grove-design-system/components/Dialog";
 import {
+  Toaster,
+  toast,
+} from "@schmiedmayerlab/grove-design-system/components/Toaster";
+import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
+import { Braces, PanelRight, Play, Redo2, Undo2, Workflow } from "lucide-react";
+import {
+  use,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type ComponentType,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import {
   type ExternalIssues,
@@ -48,15 +58,16 @@ import {
   useEditorState,
   useValidation,
   type ConfirmOptions,
-  type Notice,
+  type NoticeKind,
   type NoticeOptions,
 } from "../store/context";
-import { Button, cx, IconButton } from "./controls";
+import { Button } from "./controls";
 import { PaneBoundary } from "./ErrorBoundary";
 import { FlashContext, type Flash } from "./flash";
 import { Inspector } from "./Inspector";
 import { UiLocaleContext, uiText, useUi } from "./locale";
 import { Outline } from "./Outline";
+import { EditorRootContext, PortalContext, usePortal } from "./portal";
 import { SidePanel } from "./SidePanel";
 
 /** The plugins every editor starts from: the FHIR elements and the common FHIR and SDC extensions. */
@@ -115,8 +126,11 @@ const isTextEntry = (el: Element | null): boolean => {
 
 const NO_PANELS: readonly SidePanelDefinition[] = [];
 
+/** Numbers the editors' toasters on the page. */
+let toasterCount = 0;
+
 /** How long a notice stays: errors longest, notices with an action long enough to use it. */
-const noticeDuration = (kind: Notice["kind"], options: NoticeOptions) => {
+const noticeDuration = (kind: NoticeKind, options: NoticeOptions) => {
   if (kind === "error") return 8000;
   return options.action ? 5000 : 3500;
 };
@@ -135,21 +149,26 @@ export const AnvilEditor = ({
   className,
 }: AnvilEditorProps) => {
   const registry = useMemo(() => createRegistry(plugins), [plugins]);
-  const [notices, setNotices] = useState<Notice[]>([]);
-  const nextNoticeRef = useRef(1);
+  // The editor's own toaster, so a host's Grove toaster neither repeats nor swallows its notices.
+  // Unique across React roots, unlike useId, so two editors on one page keep their notices apart.
+  const [toasterId] = useState(() => `anvil-notices-${++toasterCount}`);
+  // The notice shown for each key; a new notice with that key replaces it.
+  const keyedRef = useRef(new Map<string, string | number>());
   const notify = useCallback(
-    (kind: Notice["kind"], message: string, options: NoticeOptions = {}) => {
-      const id = nextNoticeRef.current++;
-      setNotices((n) => [
-        ...n.filter((x) => !options.key || x.key !== options.key).slice(-3),
-        { ...options, id, kind, message },
-      ]);
-      setTimeout(
-        () => setNotices((n) => n.filter((x) => x.id !== id)),
-        noticeDuration(kind, options),
-      );
+    (kind: NoticeKind, message: string, options: NoticeOptions = {}) => {
+      const { action, key } = options;
+      const previous =
+        key === undefined ? undefined : keyedRef.current.get(key);
+      if (previous !== undefined) toast.dismiss(previous);
+      const show = kind === "info" ? toast : toast[kind];
+      const id = show(message, {
+        toasterId,
+        duration: noticeDuration(kind, options),
+        action: action && { label: action.label, onClick: action.run },
+      });
+      if (key !== undefined) keyedRef.current.set(key, id);
     },
-    [],
+    [toasterId],
   );
   // One confirmation at a time; a new one answers an open one with "no".
   const [confirmation, setConfirmation] = useState<ConfirmOptions | null>(null);
@@ -230,49 +249,34 @@ export const AnvilEditor = ({
   }, [store]);
 
   const ui = useMemo(() => uiText(uiLocale), [uiLocale]);
+  const [portal, setPortal] = useState<HTMLElement>();
+  const setPortalElement = useCallback(
+    (element: HTMLDivElement | null) => setPortal(element ?? undefined),
+    [],
+  );
+  const rootRef = useRef<HTMLDivElement>(null);
   return (
     <UiLocaleContext value={ui}>
       <EditorProvider value={context}>
-        <FlashContext value={flash}>
-          <EditorLayout
-            toolbar={toolbar}
-            showJsonPanel={showJsonPanel}
-            sidePanels={sidePanels}
-            renderPreviewResult={renderPreviewResult}
-            className={className}
-          />
-        </FlashContext>
-        <div className="anvil-notices" role="status" aria-live="polite">
-          {notices.map((n) => {
-            const { action } = n;
-            const dismiss = () =>
-              setNotices((list) => list.filter((x) => x.id !== n.id));
-            return (
-              <div
-                key={n.id}
-                className={cx("anvil-notice", `anvil-notice-${n.kind}`)}
-              >
-                <span>{n.message}</span>
-                {action && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      action.run();
-                      dismiss();
-                    }}
-                  >
-                    {action.label}
-                  </Button>
-                )}
-                <IconButton icon={X} label="Dismiss" onClick={dismiss} />
-              </div>
-            );
-          })}
-        </div>
-        {confirmation && (
-          <ConfirmDialog options={confirmation} onSettle={settleConfirm} />
-        )}
+        <EditorRootContext value={rootRef}>
+          <PortalContext value={portal}>
+            <FlashContext value={flash}>
+              <EditorLayout
+                rootRef={rootRef}
+                toolbar={toolbar}
+                showJsonPanel={showJsonPanel}
+                sidePanels={sidePanels}
+                renderPreviewResult={renderPreviewResult}
+                className={className}
+              />
+            </FlashContext>
+            <Toaster id={toasterId} position="bottom-right" closeButton />
+            {confirmation && (
+              <ConfirmDialog options={confirmation} onSettle={settleConfirm} />
+            )}
+            <div ref={setPortalElement} data-anvil-portals="" />
+          </PortalContext>
+        </EditorRootContext>
       </EditorProvider>
     </UiLocaleContext>
   );
@@ -284,12 +288,14 @@ interface SideState {
 }
 
 const EditorLayout = ({
+  rootRef,
   toolbar,
   showJsonPanel,
   sidePanels,
   renderPreviewResult,
   className,
 }: Pick<AnvilEditorProps, "toolbar" | "className" | "renderPreviewResult"> & {
+  rootRef: RefObject<HTMLDivElement | null>;
   showJsonPanel: boolean;
   sidePanels: readonly SidePanelDefinition[];
 }) => {
@@ -306,7 +312,6 @@ const EditorLayout = ({
 
   // Undo / redo shortcuts for the document. They apply when focus is in the editor (or
   // nowhere), but not in a text field, which keeps the browser's own undo for its text.
-  const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
@@ -325,10 +330,10 @@ const EditorLayout = ({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [store]);
+  }, [store, rootRef]);
 
   return (
-    <div ref={rootRef} className={cx("anvil-editor", className)}>
+    <div ref={rootRef} className={cn("anvil-editor", className)}>
       <Toolbar
         start={toolbar?.start}
         end={toolbar?.end}
@@ -337,7 +342,7 @@ const EditorLayout = ({
         sidePanels={sidePanels}
         onToggleSide={toggleSide}
       />
-      <div className={cx("anvil-main", !side.open && "anvil-side-closed")}>
+      <div className={cn("anvil-main", !side.open && "anvil-side-closed")}>
         <PaneBoundary name="The outline">
           <Outline />
         </PaneBoundary>
@@ -435,39 +440,44 @@ const Toolbar = ({
             onToggle={onToggleSide}
           />
         ))}
-        <button
-          type="button"
-          className={cx("anvil-status", statusClass(counts))}
-          aria-pressed={side.open && side.tab === "issues"}
-          title={
-            side.open && side.tab === "issues" ?
-              "Hide the issues"
-            : "Show the issues"
-          }
-          onClick={() => onToggleSide("issues")}
+        <Badge
+          asChild
+          variant={statusVariant(counts)}
+          className="ml-1 rounded-full px-3 py-1 text-xs"
         >
-          {counts.error === 0 && counts.warning === 0 ?
-            "Valid"
-          : [
-              counts.error &&
-                `${counts.error} error${counts.error === 1 ? "" : "s"}`,
-              counts.warning &&
-                `${counts.warning} warning${counts.warning === 1 ? "" : "s"}`,
-            ]
-              .filter(Boolean)
-              .join(", ")
-          }
-        </button>
+          <button
+            type="button"
+            aria-pressed={side.open && side.tab === "issues"}
+            title={
+              side.open && side.tab === "issues" ?
+                "Hide the issues"
+              : "Show the issues"
+            }
+            onClick={() => onToggleSide("issues")}
+          >
+            {counts.error === 0 && counts.warning === 0 ?
+              "Valid"
+            : [
+                counts.error &&
+                  `${counts.error} error${counts.error === 1 ? "" : "s"}`,
+                counts.warning &&
+                  `${counts.warning} warning${counts.warning === 1 ? "" : "s"}`,
+              ]
+                .filter(Boolean)
+                .join(", ")
+            }
+          </button>
+        </Badge>
       </div>
     </header>
   );
 };
 
-/** The status button's colour: the most severe kind of issue, or ok. */
-const statusClass = (counts: { error: number; warning: number }) => {
-  if (counts.error > 0) return "anvil-sev-error";
-  if (counts.warning > 0) return "anvil-sev-warning";
-  return "anvil-sev-ok";
+/** The status button's variant: the most severe kind of issue, or success. */
+const statusVariant = (counts: { error: number; warning: number }) => {
+  if (counts.error > 0) return "destructiveLight";
+  if (counts.warning > 0) return "warningLight";
+  return "successLight";
 };
 
 /** Toolbar button that opens the side panel on one tab, or closes it when that tab is showing. */
@@ -585,23 +595,24 @@ const HistoryButton = ({
       }}
       onKeyDown={onKeyDown}
     >
-      <button
-        type="button"
+      <GroveButton
         aria-label={`${undo ? "Undo" : "Redo"} (${shortcut})`}
         aria-haspopup="menu"
         aria-expanded={open && enabled}
-        className="anvil-btn anvil-icon-btn anvil-btn-ghost"
+        variant="ghost"
+        size="xs"
+        className="size-7 px-0"
         disabled={!enabled}
         onClick={() => (undo ? store.undo() : store.redo())}
       >
         {undo ?
           <Undo2 size={15} />
         : <Redo2 size={15} />}
-      </button>
+      </GroveButton>
       {steps.length > 0 && (
         <div className="anvil-history-menu">
           <div
-            className="anvil-history-panel"
+            className="anvil-history-panel bg-popover text-popover-foreground rounded-md border shadow-md"
             role="menu"
             aria-label={undo ? "Undo history" : "Redo history"}
           >
@@ -644,39 +655,101 @@ const HistoryButton = ({
   );
 };
 
+/** The controls each open dialog gives the focus back to, by its content element. */
+const dialogOpeners = new WeakMap<Element, readonly HTMLElement[]>();
+
+/**
+ * The control that has the focus while a dialog opens, such as the button that opens it. When that
+ * control is in another dialog, which can close in between, that dialog's openers follow it.
+ */
+const currentOpeners = (): readonly HTMLElement[] => {
+  if (typeof globalThis.document === "undefined") return [];
+  const { activeElement, body } = globalThis.document;
+  if (!(activeElement instanceof HTMLElement) || activeElement === body)
+    return [];
+  const dialog = activeElement.closest('[role="dialog"]');
+  return [activeElement, ...((dialog && dialogOpeners.get(dialog)) ?? [])];
+};
+
+/** Focuses `element`; false when it cannot take the focus, for example because it is gone, hidden or disabled. */
+const takesFocus = (element: HTMLElement | null | undefined): boolean => {
+  element?.focus();
+  return !!element && globalThis.document.activeElement === element;
+};
+
+/** A modal dialog with a title and a close button, in the design system's style. */
 export const Dialog = ({
   title,
   onClose,
   children,
-  className,
+  size = "2xl",
+  closeOnOutsideClick = true,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
-  className?: string;
+  /** Maximum width of the dialog. */
+  size?: ComponentProps<typeof DialogContentElement>["size"];
+  /** Whether a click outside the dialog closes it. Escape and the close button always do. */
+  closeOnOutsideClick?: boolean;
 }) => {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    // Some environments, such as jsdom, do not implement showModal.
-    if (dialog && !dialog.open && "showModal" in dialog) dialog.showModal();
-    // showModal focuses the first button (Close); prefer the one marked for it.
-    dialog?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
-  }, []);
+  const [openers] = useState(currentOpeners);
+  // Through the ref, because no focus event reports a dialog whose own field takes the focus first.
+  const rememberOpeners = useCallback(
+    (content: HTMLElement | null) => {
+      if (content) dialogOpeners.set(content, openers);
+    },
+    [openers],
+  );
+  const editorRoot = use(EditorRootContext);
+  const portal = usePortal();
   return (
-    <dialog
-      ref={ref}
-      className={cx("anvil-dialog", className)}
-      onClose={onClose}
-      onCancel={onClose}
-      aria-label={title}
+    <GroveDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
     >
-      <div className="anvil-dialog-header">
-        <h2>{title}</h2>
-        <IconButton icon={X} label="Close" onClick={onClose} />
-      </div>
-      {children}
-    </dialog>
+      <DialogPortal container={portal}>
+        <DialogOverlay />
+        <DialogContentElement
+          ref={rememberOpeners}
+          size={size}
+          className="grid-cols-[minmax(0,1fr)] gap-3 p-5"
+          aria-describedby={undefined}
+          onInteractOutside={(event) => {
+            if (!closeOnOutsideClick) event.preventDefault();
+          }}
+          onCloseAutoFocus={(event) => {
+            // Back to the control that opened the dialog, also when the dialog unmounts. When that
+            // control cannot take the focus, such as an entry of a closed menu, to the selected row
+            // of this editor's outline.
+            if (
+              openers.some(takesFocus) ||
+              takesFocus(
+                editorRoot?.current?.querySelector<HTMLElement>(
+                  '.anvil-outline [role="treeitem"][aria-selected="true"]',
+                ),
+              )
+            )
+              event.preventDefault();
+          }}
+          onOpenAutoFocus={(event) => {
+            // Prefer the control marked for it over the first one.
+            const preferred = (
+              event.currentTarget as HTMLElement
+            ).querySelector<HTMLElement>("[data-autofocus]");
+            if (!preferred) return;
+            event.preventDefault();
+            preferred.focus();
+          }}
+        >
+          <DialogTitle className="pr-8 text-base">{title}</DialogTitle>
+          {children}
+          <DialogCloseX />
+        </DialogContentElement>
+      </DialogPortal>
+    </GroveDialog>
   );
 };
 
@@ -687,24 +760,21 @@ const ConfirmDialog = ({
   options: ConfirmOptions;
   onSettle: (ok: boolean) => void;
 }) => (
-  <Dialog
-    title={options.title}
-    onClose={() => onSettle(false)}
-    className="anvil-dialog-narrow"
-  >
+  <Dialog title={options.title} onClose={() => onSettle(false)} size="md">
     {options.message && (
-      <p className="anvil-confirm-message">{options.message}</p>
+      <p className="text-muted-foreground text-sm">{options.message}</p>
     )}
-    <div className="anvil-dialog-actions">
+    <div className="flex justify-end gap-2">
       <Button onClick={() => onSettle(false)}>Cancel</Button>
-      <Button
-        variant="primary"
-        className={options.danger ? "anvil-btn-destructive" : undefined}
+      <GroveButton
+        variant={options.danger ? "destructive" : "default"}
+        size="sm"
+        className="font-medium"
         data-autofocus
         onClick={() => onSettle(true)}
       >
         {options.confirmLabel ?? "OK"}
-      </Button>
+      </GroveButton>
     </div>
   </Dialog>
 );

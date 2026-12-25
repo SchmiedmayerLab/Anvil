@@ -296,7 +296,6 @@ describe("the app", () => {
     const link = vi
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockReturnValue(undefined);
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     try {
       const { container } = render(<App />);
       const input = container.querySelector('input[type="file"]');
@@ -306,17 +305,17 @@ describe("the app", () => {
         await Promise.resolve();
       });
       fireEvent.click(screen.getByRole("button", { name: "Download" }));
+      await act(() => Promise.resolve());
       expect(link).toHaveBeenCalledOnce();
       const blob = save.mock.calls[0]?.[0];
       if (!blob) throw new Error("Expected a download blob");
       expect(await blob.text()).toBe(original);
       await act(async () => {
-        vi.advanceTimersByTime(1000);
+        vi.runOnlyPendingTimers();
         await Promise.resolve();
       });
       expect(revoke).toHaveBeenCalledWith("blob:download");
     } finally {
-      confirm.mockRestore();
       link.mockRestore();
       vi.unstubAllGlobals();
     }

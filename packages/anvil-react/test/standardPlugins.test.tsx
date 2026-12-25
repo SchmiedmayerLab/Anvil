@@ -607,24 +607,25 @@ describe("standard previews", () => {
         { linkId: "whole", type: "integer", extension: [control("slider")] },
       ]),
     );
-    const range = (linkId: string) =>
-      query(item(linkId), "input[type=range]") as HTMLInputElement;
-    expect([range("int").min, range("int").max, range("int").step]).toEqual([
-      "1",
-      "5",
-      "2",
-    ]);
-    expect([range("dec").min, range("dec").max, range("dec").step]).toEqual([
-      "0",
-      "100",
-      "0.1",
-    ]);
-    expect(range("whole").step).toBe("1");
+    const slider = (linkId: string) =>
+      query(item(linkId), '[role="slider"]') as HTMLElement;
+    const bounds = (linkId: string) =>
+      ["aria-valuemin", "aria-valuemax"].map((name) =>
+        slider(linkId).getAttribute(name),
+      );
+    expect(bounds("int")).toEqual(["1", "5"]);
+    expect(bounds("dec")).toEqual(["0", "100"]);
     expect(query(item("int"), "output").textContent).toBe("–");
-    change(range("int"), "3");
+    // Each arrow key moves by the step: the extension's, 0.1 for decimals, 1 for integers.
+    fireEvent.keyDown(slider("int"), { key: "ArrowRight" });
     expect(query(item("int"), "output").textContent).toBe("3");
-    change(range("dec"), "0.5");
-    expect(query(item("dec"), "output").textContent).toBe("0.5");
+    fireEvent.keyDown(slider("dec"), { key: "ArrowRight" });
+    expect(query(item("dec"), "output").textContent).toBe("0.1");
+    fireEvent.keyDown(slider("whole"), { key: "ArrowRight" });
+    expect(query(item("whole"), "output").textContent).toBe("1");
+    // The question's label moves the focus to the thumb, as it would to an input.
+    fireEvent.click(query(item("whole"), "label"));
+    expect(document.activeElement).toBe(slider("whole"));
   });
 
   it("renders help display items and check boxes", () => {
@@ -685,9 +686,7 @@ describe("standard previews", () => {
       ),
     ).toEqual(["Help text", "Fly-over text", "Legal text"]);
     expect(within(item("plain")).getByText("Plain text")).toBeTruthy();
-    expect(item("boxes").querySelectorAll("input[type=checkbox]")).toHaveLength(
-      2,
-    );
-    expect(item("odd").querySelectorAll("input[type=radio]")).toHaveLength(1);
+    expect(item("boxes").querySelectorAll("[role=checkbox]")).toHaveLength(2);
+    expect(item("odd").querySelectorAll("[role=radio]")).toHaveLength(1);
   });
 });

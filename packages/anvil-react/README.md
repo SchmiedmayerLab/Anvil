@@ -16,16 +16,37 @@ It is built on [`@schmiedmayerlab/anvil-core`](../anvil-core), which holds the d
 ## Installation
 
 ```bash
-npm install @schmiedmayerlab/anvil-core @schmiedmayerlab/anvil-react
+npm install @schmiedmayerlab/anvil-core @schmiedmayerlab/anvil-react @schmiedmayerlab/grove-design-system
+npm install --save-dev tailwindcss @tailwindcss/vite
 ```
 
-The host application needs React 19 and React DOM 19.
+The host application needs React 19, React DOM 19, the Grove design system, and Tailwind CSS 4.
+The design system is a peer dependency, so the editor and the host share one copy.
 For a TypeScript application, install the matching `@types/react` and `@types/react-dom` packages.
-Import the stylesheet once in the host application.
 
-```ts
-import "@schmiedmayerlab/anvil-react/styles.css";
+## Styles
+
+The editor uses the components and theme of the [Grove design system](https://github.com/SchmiedmayerLab/grove-ts/tree/main/packages/design-system), which are styled with Tailwind CSS utilities.
+The host application generates these utilities with Tailwind CSS 4, the same way as for its own Grove components, so the editor shares the application's theme and adds no second copy of Tailwind.
+Add the Grove styles, the editor's layout stylesheet, and both packages as sources to the application's main stylesheet.
+The `@source` paths are relative to that stylesheet.
+
+```css
+@import "@schmiedmayerlab/grove-design-system/tailwind.css";
+@import "@schmiedmayerlab/grove-design-system/base.css";
+@import "@schmiedmayerlab/anvil-react/styles.css";
+
+@source "../node_modules/@schmiedmayerlab/grove-design-system/dist";
+@source "../node_modules/@schmiedmayerlab/anvil-react/dist";
 ```
+
+Tailwind's base styles and Grove's `base.css` apply to the whole page, as in any Grove application.
+The editor follows the light and dark theme that `GroveProvider` applies.
+Wrap the application in `GroveProvider` with `colorScheme="system"` to follow the system appearance.
+Without `GroveProvider`, the editor uses the light theme.
+Menus and dialogs render into an element inside the editor, so they take the theme of the surrounding `GroveProvider`.
+That element sits inside the host's layout, so an ancestor with a `transform`, `filter` or `contain` property, or with a stacking context below other content, can clip or cover menus and dialogs.
+`AnvilEditor` renders the editor, its toaster and that element as siblings; in a grid or flex container, wrap `AnvilEditor` in one element.
 
 ## Usage
 
@@ -225,6 +246,7 @@ Plugins can supply labels and highlight targets.
 - ``data-flash-path={flashPath(uid, `answerOption[${i}]`)}`` on a list row lets an undo highlight just that row.
 
 `useEditor()` also gives fields `notify(kind, message)` for notices and `confirm({ title, message })` for a confirmation dialog.
+Notices show in the editor's own Grove toaster, so a host's toaster neither repeats nor hides them.
 
 The standalone app adds its own plugins in [`packages/anvil/src/plugins`](../anvil/src/plugins/index.ts).
 

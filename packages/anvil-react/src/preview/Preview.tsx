@@ -29,11 +29,13 @@ import {
   valuesEqual,
   walkItems,
 } from "@schmiedmayerlab/anvil-core";
+import { NativeSelect } from "@schmiedmayerlab/grove-design-system/components/NativeSelect";
+import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import { Plus, RotateCcw, Trash2 } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { memo, useCallback, useId, useMemo, useState } from "react";
 import { type PreviewResultRenderer } from "../host";
 import { useDocument, useEditor, useEditorState } from "../store/context";
-import { Button, Checkbox, cx } from "../ui/controls";
+import { Button, Checkbox } from "../ui/controls";
 import { useUi } from "../ui/locale";
 import {
   type AnswerWithOrigin,
@@ -122,7 +124,7 @@ interface ItemProps {
   locale?: Intl.Locale;
 }
 
-const PreviewItem = ({
+const PreviewItemView = ({
   occurrence,
   setAnswers,
   changeGroup,
@@ -178,7 +180,7 @@ const PreviewItem = ({
       ))
     : renderChildren(occurrence.children);
 
-  const className = cx(
+  const className = cn(
     "anvil-pv-item",
     `anvil-pv-${data.type}`,
     !isEnabled && "anvil-pv-disabled",
@@ -271,7 +273,17 @@ const PreviewItem = ({
         className="anvil-pv-label"
         id={labelId}
         htmlFor={inputId}
-        onClick={select}
+        onClick={(event) => {
+          select();
+          // A label only focuses form elements; a radio group or a slider takes the focus on its tab stop.
+          const control =
+            event.currentTarget.ownerDocument.getElementById(inputId);
+          if (control && !("labels" in control))
+            (control.matches('[tabindex="0"]') ? control : (
+              control.querySelector<HTMLElement>('[tabindex="0"]')
+            )
+            )?.focus();
+        }}
       >
         {label}
       </label>
@@ -286,6 +298,57 @@ const PreviewItem = ({
     </div>
   );
 };
+
+/** Answers are rebuilt for every occurrence; their key, type, value and origin say whether one changed. */
+const sameAnswer = (a: AnswerWithOrigin, b: AnswerWithOrigin): boolean =>
+  a.key === b.key &&
+  a.type === b.type &&
+  a.value === b.value &&
+  a[fromOption] === b[fromOption];
+
+const sameAnswers = (
+  a: readonly AnswerWithOrigin[],
+  b: readonly AnswerWithOrigin[],
+): boolean =>
+  a.length === b.length &&
+  a.every((answer, i) => {
+    const other = b[i];
+    return other !== undefined && sameAnswer(answer, other);
+  });
+
+/**
+ * Whether an occurrence and its subtree show the same as before. The occurrences and their
+ * answers are rebuilt on every answer; items keep their identity, and answer values keep theirs
+ * unless the answer changed.
+ */
+const sameOccurrence = (a: PreviewOccurrence, b: PreviewOccurrence): boolean =>
+  a === b ||
+  (a.key === b.key &&
+    a.item === b.item &&
+    a.state === b.state &&
+    a.answerIndex === b.answerIndex &&
+    a.group?.key === b.group?.key &&
+    a.group?.id === b.group?.id &&
+    a.group?.index === b.group?.index &&
+    a.group?.count === b.group?.count &&
+    sameAnswers(a.answers, b.answers) &&
+    a.children.length === b.children.length &&
+    a.children.every((child, i) => {
+      const other = b.children[i];
+      return other !== undefined && sameOccurrence(child, other);
+    }));
+
+/** An item renders again only when its own occurrence, or one below it, changed. */
+const PreviewItem = memo(
+  PreviewItemView,
+  (previous, next) =>
+    previous.setAnswers === next.setAnswers &&
+    previous.changeGroup === next.changeGroup &&
+    previous.showDisabled === next.showDisabled &&
+    previous.depth === next.depth &&
+    previous.locale?.baseName === next.locale?.baseName &&
+    sameOccurrence(previous.occurrence, next.occurrence),
+);
 
 /** A live, fillable rendering of the questionnaire, with enableWhen logic applied. */
 export const Preview = ({
@@ -373,7 +436,11 @@ export const Preview = ({
         },
         isAnswerActive: ({ item }, answer) => {
           // Keep the draft visible in its input without applying it to branches.
-          if (answer.type === "DateTime" || answer.type === "Time")
+          if (
+            answer.type === "Date" ||
+            answer.type === "DateTime" ||
+            answer.type === "Time"
+          )
             return isValidPreviewTemporalValue(answer.type, answer.value);
           const units = declaredUnits.get(item.uid);
           if (!units) return true;
@@ -431,38 +498,42 @@ export const Preview = ({
     });
   }
 
-  const setAnswers = (
-    occurrence: PreviewOccurrence,
-    next: AnswerWithOrigin[],
-  ) => {
-    if (store.getState().session !== session) return;
-    setAnswerState((prev) => {
-      if (prev.owner !== owner) return prev;
-      const nextOverrides = new Map(prev.overrides);
-      nextOverrides.set(occurrence.key, identifyAnswers(occurrence, doc, next));
-      return { ...prev, overrides: nextOverrides };
-    });
-  };
+  // Stable between answers, so items that an answer does not affect skip rendering.
+  const setAnswers = useCallback(
+    (occurrence: PreviewOccurrence, next: AnswerWithOrigin[]) => {
+      if (store.getState().session !== session) return;
+      setAnswerState((prev) => {
+        if (prev.owner !== owner) return prev;
+        const nextOverrides = new Map(prev.overrides);
+        nextOverrides.set(
+          occurrence.key,
+          identifyAnswers(occurrence, doc, next),
+        );
+        return { ...prev, overrides: nextOverrides };
+      });
+    },
+    [store, session, owner, doc],
+  );
 
-  const changeGroup = (
-    group: NonNullable<PreviewOccurrence["group"]>,
-    remove: boolean,
-  ) => {
-    if (store.getState().session !== session) return;
-    setAnswerState((prev) => {
-      if (prev.owner !== owner) return prev;
-      const updated = new Map(prev.groups);
-      const current = updated.get(group.key) ?? [group.id];
-      if (remove && current.length < 2) return prev;
-      updated.set(
-        group.key,
-        remove ?
-          current.filter((id) => id !== group.id)
-        : [...current, newUid()],
-      );
-      return { ...prev, groups: updated };
-    });
-  };
+  const changeGroup = useCallback(
+    (group: NonNullable<PreviewOccurrence["group"]>, remove: boolean) => {
+      if (store.getState().session !== session) return;
+      setAnswerState((prev) => {
+        if (prev.owner !== owner) return prev;
+        const updated = new Map(prev.groups);
+        const current = updated.get(group.key) ?? [group.id];
+        if (remove && current.length < 2) return prev;
+        updated.set(
+          group.key,
+          remove ?
+            current.filter((id) => id !== group.id)
+          : [...current, newUid()],
+        );
+        return { ...prev, groups: updated };
+      });
+    },
+    [store, session, owner],
+  );
 
   return (
     <div className="anvil-preview" lang={uiLocale}>
@@ -470,7 +541,8 @@ export const Preview = ({
         {(languages.length > 0 || selected) && (
           <label className="anvil-pv-language">
             {t("language")}
-            <select
+            <NativeSelect
+              className="h-8 w-auto max-w-full px-2 py-0"
               value={selected}
               onChange={(event) =>
                 store.setLanguage(event.target.value || null)
@@ -492,7 +564,7 @@ export const Preview = ({
                   {languageName(tag, uiLocale)}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
         )}
         <Checkbox
@@ -507,12 +579,11 @@ export const Preview = ({
       {hasExpressions && (
         <p className="anvil-pv-expression-note">{t("expressionWarning")}</p>
       )}
-      <form
+      <div
         key={owner.generation}
         className="anvil-pv-form"
         lang={locale?.baseName}
         dir={locale && previewDirection(locale)}
-        onSubmit={(event) => event.preventDefault()}
       >
         {title && <h2 className="anvil-pv-title">{title}</h2>}
         {doc.items.length === 0 && (
@@ -531,7 +602,7 @@ export const Preview = ({
             locale={locale}
           />
         ))}
-      </form>
+      </div>
       {ownsAnswers &&
         draft &&
         renderResult?.({

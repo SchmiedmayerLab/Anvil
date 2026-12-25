@@ -18,21 +18,11 @@ import {
   useEditor,
   useValidation,
 } from "@schmiedmayerlab/anvil-react";
+import { Button as GroveButton } from "@schmiedmayerlab/grove-design-system/components/Button";
+import { Textarea } from "@schmiedmayerlab/grove-design-system/components/Textarea";
+import { downloadFile } from "@schmiedmayerlab/grove-design-system/utils/file";
 import { ClipboardPaste, Copy, Download, FilePlus, FileUp } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-
-const downloadFile = (name: string, text: string) => {
-  const url = URL.createObjectURL(
-    new Blob([text], { type: "application/fhir+json" }),
-  );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-};
 
 const copyText = async (text: string): Promise<boolean> => {
   try {
@@ -53,7 +43,7 @@ const nameOf = (questionnaire: Questionnaire, fallback: string) =>
 
 /** New, open, paste, download and copy, plus opening a file dropped on the window. */
 export const FileActions = () => {
-  const { store, notify } = useEditor();
+  const { store, notify, confirm } = useEditor();
   const { counts } = useValidation();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -130,11 +120,15 @@ export const FileActions = () => {
     };
   }, [importFile]);
 
+  /** Asks before `verb`ing a questionnaire with validation errors; resolves to whether to go ahead. */
   const confirmIfInvalid = (verb: string) =>
-    counts.error === 0 ||
-    window.confirm(
-      `This questionnaire has ${counts.error} validation error${counts.error === 1 ? "" : "s"}. ${verb} anyway?`,
-    );
+    counts.error === 0 ?
+      Promise.resolve(true)
+    : confirm({
+        title: `${verb} anyway?`,
+        message: `This questionnaire has ${counts.error} validation error${counts.error === 1 ? "" : "s"}.`,
+        confirmLabel: verb,
+      });
 
   return (
     <>
@@ -143,15 +137,20 @@ export const FileActions = () => {
         variant="ghost"
         icon={FilePlus}
         onClick={() => {
-          if (
-            store.getState().document.items.length > 0 &&
-            !window.confirm(
-              "Start a new questionnaire? (Undo brings the current one back.)",
-            )
-          )
+          const start = () =>
+            store.load(createEmptyQuestionnaire(), {
+              label: "Started a new questionnaire",
+            });
+          if (store.getState().document.items.length === 0) {
+            start();
             return;
-          store.load(createEmptyQuestionnaire(), {
-            label: "Started a new questionnaire",
+          }
+          void confirm({
+            title: "Start a new questionnaire?",
+            message: "Undo brings the current one back.",
+            confirmLabel: "New questionnaire",
+          }).then((ok) => {
+            if (ok) start();
           });
         }}
       >
@@ -189,8 +188,13 @@ export const FileActions = () => {
         variant="ghost"
         icon={Download}
         onClick={() => {
-          if (!confirmIfInvalid("Download")) return;
-          downloadFile(suggestFileName(store.questionnaire()), store.text());
+          void confirmIfInvalid("Download").then((ok) => {
+            if (!ok) return;
+            downloadFile(
+              new Blob([store.text()], { type: "application/fhir+json" }),
+              suggestFileName(store.questionnaire()),
+            );
+          });
         }}
       >
         Download
@@ -215,7 +219,7 @@ export const FileActions = () => {
         Copy JSON
       </Button>
       {dropping ?
-        <div className="anvil-drop-overlay">
+        <div className="app-drop-overlay">
           Drop a Questionnaire JSON file to open it
         </div>
       : null}
@@ -256,12 +260,16 @@ const PasteDialog = ({
   const [crlf, setCrlf] = useState(false);
   const [error, setError] = useState<string>();
   return (
-    <Dialog title="Paste Questionnaire JSON" onClose={onClose}>
+    <Dialog
+      title="Paste Questionnaire JSON"
+      onClose={onClose}
+      closeOnOutsideClick={false}
+    >
       <p className="anvil-field-hint">
         Paste a FHIR R4 Questionnaire, or a Bundle that contains Questionnaires.
       </p>
-      <textarea
-        className="anvil-input anvil-mono anvil-paste"
+      <Textarea
+        className="anvil-mono min-h-64"
         autoFocus
         rows={16}
         value={text}
@@ -287,8 +295,8 @@ const PasteDialog = ({
           setError(undefined);
         }}
       />
-      {error && <p className="anvil-sev-error anvil-dialog-error">{error}</p>}
-      <div className="anvil-dialog-actions">
+      {error && <p className="anvil-sev-error text-sm">{error}</p>}
+      <div className="flex justify-end gap-2">
         <Button onClick={onClose}>Cancel</Button>
         <Button
           variant="primary"
@@ -319,14 +327,15 @@ const ChooseDialog = ({
     <p className="anvil-field-hint">
       The Bundle contains {choices.length} Questionnaires.
     </p>
-    <ul className="anvil-choice-list">
+    <ul className="mt-2.5 flex flex-col gap-1.5">
       {choices.map((choice, i) => {
         const q = choice.questionnaire;
         return (
           <li key={i}>
-            <button
-              type="button"
-              className="anvil-choice"
+            <GroveButton
+              variant="outlineBg"
+              size={null}
+              className="h-auto w-full flex-col items-start gap-0.5 rounded-lg px-3 py-2.5 text-left [overflow-wrap:anywhere] whitespace-normal"
               onClick={() => onChoose(choice)}
             >
               <strong>{q.title ?? q.name ?? `Questionnaire ${i + 1}`}</strong>
@@ -339,7 +348,7 @@ const ChooseDialog = ({
                   .filter(Boolean)
                   .join(", ")}
               </span>
-            </button>
+            </GroveButton>
           </li>
         );
       })}

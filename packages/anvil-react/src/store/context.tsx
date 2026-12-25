@@ -40,11 +40,8 @@ export interface NoticeOptions {
   action?: { label: string; run: () => void };
 }
 
-export interface Notice extends NoticeOptions {
-  id: number;
-  kind: "success" | "error" | "info";
-  message: string;
-}
+/** How a notice reads: a success, an error, or neutral information. */
+export type NoticeKind = "success" | "error" | "info";
 
 export interface ConfirmOptions {
   title: string;
@@ -58,11 +55,7 @@ export interface ConfirmOptions {
 interface EditorContextValue {
   store: EditorStore;
   registry: Registry;
-  notify: (
-    kind: Notice["kind"],
-    message: string,
-    options?: NoticeOptions,
-  ) => void;
+  notify: (kind: NoticeKind, message: string, options?: NoticeOptions) => void;
   /** Ask the author to confirm; resolves to true when they go ahead. */
   confirm: (options: ConfirmOptions) => Promise<boolean>;
   /** Findings the host computed for one revision of the document. */

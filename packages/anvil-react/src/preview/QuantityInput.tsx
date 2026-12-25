@@ -22,6 +22,8 @@ import {
   unitChoices,
   unitLabel,
 } from "@schmiedmayerlab/anvil-core";
+import { Input } from "@schmiedmayerlab/grove-design-system/components/Input";
+import { NativeSelect } from "@schmiedmayerlab/grove-design-system/components/NativeSelect";
 import { useState } from "react";
 import { useUi } from "../ui/locale";
 import { suggestionsFor } from "./Autocomplete";
@@ -98,11 +100,11 @@ export const QuantityInput = ({
   return (
     <>
       <span className="anvil-pv-quantity-input">
-        <input
+        <Input
           id={inputId}
           aria-labelledby={labelledBy}
           aria-required={required}
-          className="anvil-pv-input anvil-pv-narrow"
+          className="max-w-55"
           type="number"
           step="any"
           disabled={disabled || unavailable || selected < 0}
@@ -124,8 +126,8 @@ export const QuantityInput = ({
           </span>
         )}
         {!declared && (
-          <input
-            className="anvil-pv-input anvil-pv-narrow"
+          <Input
+            className="max-w-55"
             placeholder={t("unitPlaceholder")}
             lang={uiLocale}
             {...unitName}
@@ -138,8 +140,8 @@ export const QuantityInput = ({
         )}
         {fixed && <span className="anvil-pv-unit">{label(fixed)}</span>}
         {units.length > 0 && !fixed && (
-          <select
-            className="anvil-pv-input anvil-pv-narrow"
+          <NativeSelect
+            className="max-w-55"
             lang={uiLocale}
             {...unitName}
             disabled={disabled}
@@ -162,7 +164,7 @@ export const QuantityInput = ({
                 {text}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         )}
       </span>
       {unavailable && (

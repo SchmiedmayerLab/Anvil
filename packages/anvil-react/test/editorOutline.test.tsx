@@ -20,19 +20,18 @@ import {
   createEvent,
   fireEvent,
   render,
+  screen,
   within,
 } from "@testing-library/react";
 import {
   AnvilEditor,
   defaultPlugins,
   editorActions,
-  ContextMenu,
   definePlugin,
   type AnvilEditorProps,
-  type MenuEntry,
 } from "../src";
 import { defined } from "../src/assert";
-import { at, doNothing, query } from "./helpers";
+import { at, doNothing, noticeText, query } from "./helpers";
 
 afterEach(() => {
   // The clipboard mock is an own property that restoreAllMocks does not undo.
@@ -96,7 +95,7 @@ const setup = (
     act(() => store.select(linkId === null ? null : uid(linkId)));
   const key = (init: Parameters<typeof fireEvent.keyDown>[1]) =>
     fireEvent.keyDown(tree(), init);
-  const notices = () => query(document.body, ".anvil-notices").textContent;
+  const notices = noticeText;
   const openMenu = (linkId: string | null) => {
     fireEvent.contextMenu(
       linkId === null ? query(utils.container, ".anvil-row-root") : row(linkId),
@@ -123,10 +122,7 @@ const setup = (
 
 const dialogNamed = async (name: string) => {
   await act(() => Promise.resolve());
-  return defined(
-    document.querySelector<HTMLDialogElement>(`dialog[aria-label="${name}"]`),
-    `the dialog ${name}`,
-  );
+  return defined(screen.queryByRole("dialog", { name }), `the dialog ${name}`);
 };
 
 const press = (dialog: HTMLElement, label: string) =>
@@ -199,7 +195,7 @@ const dataTransfer = () => {
 };
 
 describe("outline keyboard", () => {
-  it("moves, nests and un-nests the selected item with Alt and the arrow keys", () => {
+  it("moves, nests and un-nests the selected item with Alt and the arrow keys", async () => {
     const { select, key, shape, notices } = setup();
     select("notes");
     key({ key: "ArrowUp", altKey: true });
@@ -214,13 +210,13 @@ describe("outline keyboard", () => {
 
     select("intro");
     key({ key: "ArrowRight", altKey: true });
-    expect(notices()).toContain(
-      "Can’t nest it: there is no item above it at this level.",
-    );
+    await expect
+      .poll(notices)
+      .toContain("Can’t nest it: there is no item above it at this level.");
     key({ key: "ArrowLeft", altKey: true });
-    expect(notices()).toContain(
-      "Can’t move it out: it is already at the top level.",
-    );
+    await expect
+      .poll(notices)
+      .toContain("Can’t move it out: it is already at the top level.");
     // A key Alt does nothing with leaves the document alone.
     key({ key: "x", altKey: true });
     expect(shape()).toBe("intro mood sleep(hours,quality) notes");
@@ -270,7 +266,7 @@ describe("outline keyboard", () => {
     key({ key: "d", ctrlKey: true });
     key({ key: "Delete" });
     expect(shape().split(" ")).toHaveLength(6);
-    expect(document.querySelector("dialog")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("opens the context menu for the selected row or the questionnaire", () => {
@@ -456,40 +452,42 @@ describe("add item menu", () => {
     ],
   });
 
-  it("opens, stays open for clicks and keys inside, and closes on Escape or a click outside", () => {
+  it("opens, stays open for keys inside, and closes on Escape or a click outside", async () => {
     const { getByRole, queryByRole } = setup(q, {
       plugins: [...defaultPlugins, extraPlugin],
     });
     const button = within(
       getByRole("navigation", { name: "Questionnaire outline" }),
     ).getByRole("button", { name: "Add item" });
-    fireEvent.click(button);
+    const open = () =>
+      fireEvent.pointerDown(button, { button: 0, ctrlKey: false });
+    open();
     const menu = getByRole("menu");
     expect(button.getAttribute("aria-expanded")).toBe("true");
     expect(within(menu).getByText("Other")).toBeTruthy();
-    fireEvent.mouseDown(
-      within(menu).getByRole("menuitem", { name: "Plain note" }),
-    );
-    fireEvent.keyDown(document, { key: "a" });
+    fireEvent.keyDown(menu, { key: "a" });
     expect(queryByRole("menu")).not.toBeNull();
-    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.keyDown(menu, { key: "Escape" });
     expect(queryByRole("menu")).toBeNull();
 
-    fireEvent.click(button);
-    fireEvent.mouseDown(document.body);
+    open();
+    // Radix starts listening for outside presses after the menu opened.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    fireEvent.pointerDown(document.body);
     expect(queryByRole("menu")).toBeNull();
-    fireEvent.click(button);
-    fireEvent.click(button);
+    open();
+    open();
     expect(queryByRole("menu")).toBeNull();
   });
 
   it("adds next to the selection: at the end, inside a group, or after an item", () => {
     const { getByRole, select, shape } = setup();
     const add = (label: string) => {
-      fireEvent.click(
+      fireEvent.pointerDown(
         within(
           getByRole("navigation", { name: "Questionnaire outline" }),
         ).getByRole("button", { name: "Add item" }),
+        { button: 0, ctrlKey: false },
       );
       fireEvent.click(
         within(getByRole("menu")).getByRole("menuitem", { name: label }),
@@ -553,7 +551,7 @@ describe("outline context menu", () => {
     expect(writeText).toHaveBeenCalledWith(
       `${JSON.stringify({ linkId: "hours", text: "Hours?", type: "decimal" }, null, 2)}\n`,
     );
-    expect(notices()).toContain("Copied “Hours?” as JSON");
+    await expect.poll(notices).toContain("Copied “Hours?” as JSON");
 
     mockClipboard(false);
     const menuID = openMenu("hours");
@@ -561,15 +559,17 @@ describe("outline context menu", () => {
       choose(menuID, "Copy link ID");
       return Promise.resolve();
     });
-    expect(notices()).toContain("Could not copy to the clipboard");
+    await expect.poll(notices).toContain("Could not copy to the clipboard");
   });
 
   it("runs the questionnaire actions", () => {
     const { openMenu, choose, getByRole, shape, queryByText } = setup();
     let menu = openMenu(null);
     expect(
-      within(menu).getByRole("menuitem", { name: "Expand all" }),
-    ).toHaveProperty("disabled", true);
+      within(menu)
+        .getByRole("menuitem", { name: "Expand all" })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
     choose(menu, "Collapse all");
     expect(queryByText("Hours?")).toBeNull();
     menu = openMenu(null);
@@ -820,114 +820,5 @@ describe("delete confirmation", () => {
       "A condition on another item depends on it and will stop working.",
     );
     await press(dialog, "Cancel");
-  });
-});
-
-describe("context menu", () => {
-  const entries = (onSelect: () => void): MenuEntry[] => [
-    { kind: "item", id: "alpha", label: "Alpha", onSelect },
-    { kind: "heading", id: "h", label: "More things" },
-    { id: "off", label: "Off", disabled: true },
-    {
-      id: "more",
-      label: "More",
-      submenu: [{ id: "inner", label: "Inner", onSelect }],
-    },
-    { kind: "separator", id: "s" },
-    { id: "last", label: "Last" },
-  ];
-  const show = () => {
-    const onSelect = vi.fn();
-    const onClose = vi.fn();
-    const utils = render(
-      <ContextMenu
-        x={10}
-        y={10}
-        label="Things"
-        entries={entries(onSelect)}
-        onClose={onClose}
-      />,
-    );
-    const menu = utils.getByRole("menu", { name: "Things" });
-    const item = (name: string): HTMLElement =>
-      defined(
-        utils.getAllByRole("menuitem").find((el) => el.textContent === name),
-        `the menu item ${name}`,
-      );
-    return { ...utils, menu, item, onSelect, onClose };
-  };
-
-  it("moves the focus with Home and End and runs explicit items", () => {
-    const { menu, item, onSelect, onClose } = show();
-    fireEvent.keyDown(menu, { key: "End" });
-    expect(document.activeElement).toBe(item("Last"));
-    fireEvent.keyDown(menu, { key: "Home" });
-    expect(document.activeElement).toBe(item("Alpha"));
-    fireEvent.keyDown(menu, { key: "ArrowRight" });
-    fireEvent.keyDown(menu, { key: "ArrowLeft" });
-    expect(document.activeElement).toBe(item("Alpha"));
-    fireEvent.click(item("Alpha"));
-    expect(onClose).toHaveBeenCalled();
-    expect(onSelect).toHaveBeenCalled();
-  });
-
-  it("follows the pointer: hover opens submenus without taking the focus", () => {
-    const { item, queryByRole, getByRole } = show();
-    item("Alpha").focus();
-    fireEvent.mouseEnter(item("Off"));
-    expect(document.activeElement).toBe(item("Alpha"));
-    fireEvent.mouseEnter(item("More"));
-    expect(getByRole("menu", { name: "More" })).toBeTruthy();
-    expect(document.activeElement).toBe(item("More"));
-    fireEvent.mouseEnter(item("Last"));
-    expect(queryByRole("menu", { name: "More" })).toBeNull();
-  });
-
-  it("goes back from a submenu with Escape and closes on Tab", () => {
-    const { item, getByRole, queryByRole, onClose, menu } = show();
-    fireEvent.click(item("More"));
-    const sub = getByRole("menu", { name: "More" });
-    expect(sub.contains(document.activeElement)).toBe(true);
-    fireEvent.keyDown(sub, { key: "Escape" });
-    expect(queryByRole("menu", { name: "More" })).toBeNull();
-    expect(document.activeElement).toBe(item("More"));
-    expect(onClose).not.toHaveBeenCalled();
-    fireEvent.keyDown(menu, { key: "Tab" });
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it("ignores ArrowRight when no entry has the focus", () => {
-    const { menu, queryByRole } = show();
-    (document.activeElement as HTMLElement).blur();
-    fireEvent.keyDown(menu, { key: "ArrowRight" });
-    expect(queryByRole("menu", { name: "More" })).toBeNull();
-  });
-
-  it("keeps its own right-click and clicks inside, and closes on scrolling or resizing", () => {
-    const { menu, item, onClose } = show();
-    expect(fireEvent.contextMenu(menu)).toBe(false);
-    fireEvent.mouseDown(item("Alpha"));
-    expect(onClose).not.toHaveBeenCalled();
-    fireEvent.scroll(document);
-    expect(onClose).toHaveBeenCalledTimes(1);
-    fireEvent(window, new Event("resize"));
-    expect(onClose).toHaveBeenCalledTimes(2);
-  });
-
-  it("opens a submenu on the left when there is no room on the right", () => {
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
-      x: 900,
-      y: 0,
-      top: 0,
-      left: 900,
-      bottom: 20,
-      right: 1000,
-      width: 100,
-      height: 20,
-      toJSON: doNothing,
-    });
-    const { item, getByRole } = show();
-    fireEvent.click(item("More"));
-    expect(getByRole("menu", { name: "More" }).style.left).toBe("800px");
   });
 });

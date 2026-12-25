@@ -17,6 +17,28 @@ import {
   whyCannotIndent,
   whyCannotOutdent,
 } from "@schmiedmayerlab/anvil-core";
+import { Button as GroveButton } from "@schmiedmayerlab/grove-design-system/components/Button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from "@schmiedmayerlab/grove-design-system/components/ContextMenu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@schmiedmayerlab/grove-design-system/components/DropdownMenu";
+import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import {
   ArrowDown,
   ArrowUp,
@@ -37,10 +59,12 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import {
+  memo,
   useEffect,
   useMemo,
   useRef,
   useState,
+  type ComponentType,
   type DragEvent,
   type KeyboardEvent,
 } from "react";
@@ -53,10 +77,10 @@ import {
   useValidation,
 } from "../store/context";
 import * as actions from "./actions";
-import { ContextMenu, type MenuEntry } from "./ContextMenu";
-import { Button, cx, IconButton } from "./controls";
+import { Button, IconButton } from "./controls";
 import { useDeleteItem } from "./deleteItem";
 import { clearFlashes, flashElement, useFlash } from "./flash";
+import { usePortal } from "./portal";
 import { copyText } from "./SidePanel";
 
 const DRAG_TYPE = "application/x-anvil-item";
@@ -113,6 +137,83 @@ const useTemplateGroups = (): Array<[string, ItemTemplate[]]> => {
   }, [registry, root]);
 };
 
+/** An entry of the outline's context menu. */
+type MenuEntry =
+  | {
+      kind?: "item";
+      id: string;
+      label: string;
+      icon?: ComponentType<{ size?: number }>;
+      /** Shown on the right, e.g. "⌘D". */
+      shortcut?: string;
+      title?: string;
+      disabled?: boolean;
+      /** Destructive: shown in the destructive color. */
+      danger?: boolean;
+      onSelect?: () => void;
+      submenu?: MenuEntry[];
+    }
+  | { kind: "separator"; id: string }
+  | { kind: "heading"; id: string; label: string };
+
+/**
+ * Renders menu entries with the Grove context menu components. `entries` may be a function,
+ * so the entries are built only while the menu shows.
+ */
+const MenuEntries = ({
+  entries,
+}: {
+  entries: MenuEntry[] | (() => MenuEntry[]);
+}) => {
+  const portal = usePortal();
+  return (typeof entries === "function" ? entries() : entries).map((entry) => {
+    if (entry.kind === "separator")
+      return <ContextMenuSeparator key={entry.id} />;
+    if (entry.kind === "heading")
+      return <ContextMenuLabel key={entry.id}>{entry.label}</ContextMenuLabel>;
+    const Icon = entry.icon;
+    const content = (
+      <>
+        {Icon ?
+          <Icon size={15} />
+        : <span className="size-4" />}
+        <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+        {entry.shortcut && (
+          <ContextMenuShortcut>{entry.shortcut}</ContextMenuShortcut>
+        )}
+      </>
+    );
+    if (entry.submenu)
+      return (
+        <ContextMenuSub key={entry.id}>
+          <ContextMenuSubTrigger
+            disabled={entry.disabled}
+            title={entry.title}
+            className={cn(entry.title && "data-disabled:pointer-events-auto")}
+          >
+            {content}
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent aria-label={entry.label} container={portal}>
+            <MenuEntries entries={entry.submenu} />
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+      );
+    return (
+      <ContextMenuItem
+        key={entry.id}
+        title={entry.title}
+        disabled={entry.disabled}
+        // A disabled entry still takes the pointer, so its title can say why it is disabled.
+        className={cn(entry.title && "data-disabled:pointer-events-auto")}
+        variant={entry.danger ? "destructive" : "default"}
+        onSelect={entry.onSelect}
+      >
+        {content}
+      </ContextMenuItem>
+    );
+  });
+};
+
 /** Menu entries for every item template, under category headings. */
 const templateEntries = (
   groups: Array<[string, ItemTemplate[]]>,
@@ -139,90 +240,69 @@ export const AddItemMenu = ({
   label?: string;
   variant?: "primary" | "default";
 }) => {
-  const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState<{ top: number; left: number }>({
-    top: 0,
-    left: 0,
-  });
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent) => {
-      if (!ref.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const esc = (event: globalThis.KeyboardEvent) =>
-      event.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [open]);
   const groups = useTemplateGroups();
   return (
-    <div className="anvil-menu-anchor" ref={ref}>
-      <Button
-        variant={variant}
-        size="sm"
-        icon={Plus}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={(event) => {
-          // Fixed positioning, so the menu is not clipped by the scrolling pane it sits in.
-          const rect = event.currentTarget.getBoundingClientRect();
-          const width = 248;
-          setPosition({
-            top: rect.bottom + 4,
-            left: Math.max(
-              8,
-              Math.min(rect.left, window.innerWidth - width - 8),
-            ),
-          });
-          setOpen((o) => !o);
-        }}
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant={variant} size="sm" icon={Plus}>
+          {label}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="w-62"
+        container={usePortal()}
       >
-        {label}
-      </Button>
-      {open && (
-        <div
-          className="anvil-menu"
-          role="menu"
-          style={{
-            top: position.top,
-            left: position.left,
-            maxHeight: `calc(100vh - ${position.top + 12}px)`,
-          }}
-        >
-          {groups.map(([category, templates]) => (
-            <div key={category} className="anvil-menu-group">
-              <div className="anvil-menu-heading">{category}</div>
-              {templates.map((t) => {
-                const Icon = t.icon ?? FileText;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    role="menuitem"
-                    className="anvil-menu-item"
-                    title={t.description}
-                    onClick={() => {
-                      setOpen(false);
-                      onPick(t);
-                    }}
-                  >
-                    <Icon size={15} />
-                    <span>{t.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+        {groups.map(([category, templates]) => (
+          <DropdownMenuGroup key={category}>
+            <DropdownMenuLabel>{category}</DropdownMenuLabel>
+            {templates.map((t) => {
+              const Icon = t.icon ?? FileText;
+              return (
+                <DropdownMenuItem
+                  key={t.id}
+                  title={t.description}
+                  onSelect={() => onPick(t)}
+                >
+                  <Icon size={15} />
+                  <span>{t.label}</span>
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuGroup>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 };
+
+/** A row's buttons. Every row renders on each change, so its buttons are memoized with their tooltips. */
+const RowActions = memo(({ uid }: { uid: string }) => {
+  const { store } = useEditor();
+  const deleteItem = useDeleteItem();
+  return (
+    <span className="anvil-row-actions">
+      <IconButton
+        icon={Copy}
+        label="Duplicate"
+        tabIndex={-1}
+        onClick={(event) => {
+          event.stopPropagation();
+          actions.duplicate(store, uid);
+        }}
+      />
+      <IconButton
+        icon={Trash2}
+        label="Delete"
+        tabIndex={-1}
+        onClick={(event) => {
+          event.stopPropagation();
+          void deleteItem(uid);
+        }}
+      />
+    </span>
+  );
+});
 
 export const Outline = () => {
   const doc = useDocument();
@@ -240,12 +320,11 @@ export const Outline = () => {
   const deleteItem = useDeleteItem();
   const { notify } = useEditor();
   const groups = useTemplateGroups();
-  // The right-click menu: for an item (uid) or the questionnaire (null).
-  const [menu, setMenu] = useState<{
-    uid: string | null;
-    x: number;
-    y: number;
-  } | null>(null);
+  // The item the context menu is for: a uid, or null for the questionnaire.
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  // Whether the open context menu closed because of a press or focus outside it.
+  const closedOutsideRef = useRef(false);
+  const portal = usePortal();
   const treeRef = useRef<HTMLDivElement>(null);
   const rows = useMemo(
     () => visibleRows(doc.items, collapsed),
@@ -381,15 +460,19 @@ export const Outline = () => {
       event.key === "ContextMenu" ||
       (event.shiftKey && event.key === "F10")
     ) {
+      // Open the context menu below the row, as a right-click there would.
       const el =
         row ? rowElementsRef.current.get(row.item.uid) : rootRef.current;
       const rect = el?.getBoundingClientRect();
-      if (rect)
-        setMenu({
-          uid: row?.item.uid ?? null,
-          x: rect.left + 24,
-          y: rect.bottom,
-        });
+      if (el && rect)
+        el.dispatchEvent(
+          new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            clientX: rect.left + 24,
+            clientY: rect.bottom,
+          }),
+        );
       return true;
     }
     if (
@@ -621,191 +704,193 @@ export const Outline = () => {
         <span>Outline</span>
         <AddItemMenu onPick={(t) => actions.addItem(store, t)} />
       </div>
-      <div
-        className="anvil-tree"
-        role="tree"
-        ref={treeRef}
-        onKeyDown={onKeyDown}
-        onDragEnd={() => {
-          setDragging(null);
-          setDrop(null);
-        }}
-      >
-        <div
-          role="treeitem"
-          aria-selected={selection === null}
-          tabIndex={selection === null ? 0 : -1}
-          ref={rootRef}
-          className={cx(
-            "anvil-row-item",
-            "anvil-row-root",
-            selection === null && "anvil-selected",
-          )}
-          onClick={() => store.select(null)}
-          onContextMenu={(event) => {
+      {/* Not modal, so a right-click on another row moves the menu there. */}
+      <ContextMenu modal={false}>
+        <ContextMenuTrigger asChild>
+          <div
+            className="anvil-tree"
+            role="tree"
+            ref={treeRef}
+            onKeyDown={onKeyDown}
+            onContextMenu={(event) => {
+              // A right-click inside the portaled menu is not one on the tree.
+              if (!event.currentTarget.contains(event.target as Node)) return;
+              // The menu is for the row under the pointer; elsewhere in the tree, for the questionnaire.
+              const row = (event.target as HTMLElement).closest<HTMLElement>(
+                '[role="treeitem"]',
+              );
+              const uid = row?.dataset.uid ?? null;
+              store.select(uid);
+              setMenuFor(uid);
+            }}
+            onDragEnd={() => {
+              setDragging(null);
+              setDrop(null);
+            }}
+          >
+            <div
+              role="treeitem"
+              aria-selected={selection === null}
+              tabIndex={selection === null ? 0 : -1}
+              ref={rootRef}
+              className={cn(
+                "anvil-row-item",
+                "anvil-row-root",
+                selection === null && "anvil-selected",
+              )}
+              onClick={() => store.select(null)}
+            >
+              <FileText size={15} className="anvil-row-icon" />
+              <span className="anvil-row-text">
+                {firstNonEmpty(doc.root.title, doc.root.name) ??
+                  "Questionnaire"}
+              </span>
+              <IssueDot issues={rootIssues} />
+            </div>
+            {rows.map((row) => {
+              const { item, depth } = row;
+              const template = registry.templateFor(item.data);
+              const Icon =
+                template?.icon ?? typeIcons[item.data.type] ?? FileText;
+              const typeLabel =
+                template?.label ?? typeLabels[item.data.type] ?? item.data.type;
+              const selected = selection === item.uid;
+              const hasChildren = item.children.length > 0;
+              const isCollapsed = collapsed.has(item.uid);
+              const dropHere = drop?.uid === item.uid ? drop.position : null;
+              return (
+                <div
+                  key={item.uid}
+                  ref={(el) => {
+                    if (el) rowElementsRef.current.set(item.uid, el);
+                    else rowElementsRef.current.delete(item.uid);
+                  }}
+                  role="treeitem"
+                  aria-level={depth + 1}
+                  aria-selected={selected}
+                  aria-expanded={hasChildren ? !isCollapsed : undefined}
+                  tabIndex={selected ? 0 : -1}
+                  data-uid={item.uid}
+                  className={cn(
+                    "anvil-row-item",
+                    selected && "anvil-selected",
+                    dragging === item.uid && "anvil-dragging",
+                    dropHere && `anvil-drop-${dropHere}`,
+                  )}
+                  style={{ paddingLeft: 8 + depth * 16 }}
+                  draggable
+                  onClick={() => store.select(item.uid)}
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData(DRAG_TYPE, item.uid);
+                    event.dataTransfer.effectAllowed = "move";
+                    setDragging(item.uid);
+                  }}
+                  onDragOver={(event) => {
+                    if (!canDropOn(row)) return;
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = "move";
+                    const position = positionFor(event, row);
+                    if (drop?.uid !== item.uid || drop.position !== position)
+                      setDrop({ uid: item.uid, position });
+                  }}
+                  onDragLeave={(event) => {
+                    if (
+                      !(event.currentTarget as HTMLElement).contains(
+                        event.relatedTarget as Node,
+                      )
+                    )
+                      setDrop((d) => (d?.uid === item.uid ? null : d));
+                  }}
+                  onDrop={(event) => onDrop(event, row)}
+                >
+                  <GroveButton
+                    variant="ghost"
+                    size={null}
+                    tabIndex={-1}
+                    className={cn(
+                      "text-muted-foreground size-4.5 flex-none rounded-sm p-0",
+                      !hasChildren && "invisible",
+                    )}
+                    aria-label={isCollapsed ? "Expand" : "Collapse"}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      toggle(item.uid);
+                    }}
+                  >
+                    {isCollapsed ?
+                      <ChevronRight size={14} />
+                    : <ChevronDown size={14} />}
+                  </GroveButton>
+                  <span title={typeLabel} className="anvil-row-icon">
+                    <Icon size={15} />
+                  </span>
+                  <span
+                    className="anvil-row-text"
+                    title={
+                      item.data.linkId ?
+                        `Link ID: ${item.data.linkId}`
+                      : undefined
+                    }
+                  >
+                    {item.data.prefix && (
+                      <span className="anvil-row-prefix">
+                        {item.data.prefix}{" "}
+                      </span>
+                    )}
+                    {firstNonEmpty(item.data.text) ?? (
+                      <span className="anvil-muted">
+                        {item.data.linkId || typeLabel}
+                      </span>
+                    )}
+                  </span>
+                  <IssueDot
+                    issues={(byUid.get(item.uid) ?? []).filter(
+                      (i) => i.severity !== "info",
+                    )}
+                  />
+                  <RowActions uid={item.uid} />
+                </div>
+              );
+            })}
+            {doc.items.length === 0 && (
+              <p className="anvil-empty">
+                No items yet. Use “Add item” to start.
+              </p>
+            )}
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent
+          container={portal}
+          className="max-w-80 min-w-56"
+          aria-label={
+            menuFor ?
+              `Actions for ${itemName(findItem(doc, menuFor)?.item)}`
+            : "Questionnaire actions"
+          }
+          onInteractOutside={() => {
+            closedOutsideRef.current = true;
+          }}
+          onCloseAutoFocus={(event) => {
             event.preventDefault();
-            store.select(null);
-            setMenu({ uid: null, x: event.clientX, y: event.clientY });
+            // After Escape or a chosen entry, keyboard focus goes back to the row the menu was for;
+            // after a click elsewhere, such as into a field, the focus stays there.
+            if (!closedOutsideRef.current)
+              (menuFor ?
+                rowElementsRef.current.get(menuFor)
+              : rootRef.current
+              )?.focus();
+            closedOutsideRef.current = false;
           }}
         >
-          <FileText size={15} className="anvil-row-icon" />
-          <span className="anvil-row-text">
-            {firstNonEmpty(doc.root.title, doc.root.name) ?? "Questionnaire"}
-          </span>
-          <IssueDot issues={rootIssues} />
-        </div>
-        {rows.map((row) => {
-          const { item, depth } = row;
-          const template = registry.templateFor(item.data);
-          const Icon = template?.icon ?? typeIcons[item.data.type] ?? FileText;
-          const typeLabel =
-            template?.label ?? typeLabels[item.data.type] ?? item.data.type;
-          const selected = selection === item.uid;
-          const hasChildren = item.children.length > 0;
-          const isCollapsed = collapsed.has(item.uid);
-          const dropHere = drop?.uid === item.uid ? drop.position : null;
-          return (
-            <div
-              key={item.uid}
-              ref={(el) => {
-                if (el) rowElementsRef.current.set(item.uid, el);
-                else rowElementsRef.current.delete(item.uid);
-              }}
-              role="treeitem"
-              aria-level={depth + 1}
-              aria-selected={selected}
-              aria-expanded={hasChildren ? !isCollapsed : undefined}
-              tabIndex={selected ? 0 : -1}
-              data-uid={item.uid}
-              className={cx(
-                "anvil-row-item",
-                selected && "anvil-selected",
-                dragging === item.uid && "anvil-dragging",
-                dropHere && `anvil-drop-${dropHere}`,
-              )}
-              style={{ paddingLeft: 8 + depth * 16 }}
-              draggable
-              onClick={() => store.select(item.uid)}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                store.select(item.uid);
-                setMenu({ uid: item.uid, x: event.clientX, y: event.clientY });
-              }}
-              onDragStart={(event) => {
-                event.dataTransfer.setData(DRAG_TYPE, item.uid);
-                event.dataTransfer.effectAllowed = "move";
-                setDragging(item.uid);
-              }}
-              onDragOver={(event) => {
-                if (!canDropOn(row)) return;
-                event.preventDefault();
-                event.dataTransfer.dropEffect = "move";
-                const position = positionFor(event, row);
-                if (drop?.uid !== item.uid || drop.position !== position)
-                  setDrop({ uid: item.uid, position });
-              }}
-              onDragLeave={(event) => {
-                if (
-                  !(event.currentTarget as HTMLElement).contains(
-                    event.relatedTarget as Node,
-                  )
-                )
-                  setDrop((d) => (d?.uid === item.uid ? null : d));
-              }}
-              onDrop={(event) => onDrop(event, row)}
-            >
-              <button
-                type="button"
-                tabIndex={-1}
-                className={cx(
-                  "anvil-twisty",
-                  !hasChildren && "anvil-invisible",
-                )}
-                aria-label={isCollapsed ? "Expand" : "Collapse"}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  toggle(item.uid);
-                }}
-              >
-                {isCollapsed ?
-                  <ChevronRight size={14} />
-                : <ChevronDown size={14} />}
-              </button>
-              <span title={typeLabel} className="anvil-row-icon">
-                <Icon size={15} />
-              </span>
-              <span
-                className="anvil-row-text"
-                title={
-                  item.data.linkId ? `Link ID: ${item.data.linkId}` : undefined
-                }
-              >
-                {item.data.prefix && (
-                  <span className="anvil-row-prefix">{item.data.prefix} </span>
-                )}
-                {firstNonEmpty(item.data.text) ?? (
-                  <span className="anvil-muted">
-                    {item.data.linkId || typeLabel}
-                  </span>
-                )}
-              </span>
-              <IssueDot
-                issues={(byUid.get(item.uid) ?? []).filter(
-                  (i) => i.severity !== "info",
-                )}
-              />
-              <span className="anvil-row-actions">
-                <IconButton
-                  icon={Copy}
-                  label="Duplicate"
-                  tabIndex={-1}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    actions.duplicate(store, item.uid);
-                  }}
-                />
-                <IconButton
-                  icon={Trash2}
-                  label="Delete"
-                  tabIndex={-1}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void deleteItem(item.uid);
-                  }}
-                />
-              </span>
-            </div>
-          );
-        })}
-        {doc.items.length === 0 && (
-          <p className="anvil-empty">No items yet. Use “Add item” to start.</p>
-        )}
-      </div>
+          <MenuEntries
+            entries={() => (menuFor ? itemEntries(menuFor) : rootEntries())}
+          />
+        </ContextMenuContent>
+      </ContextMenu>
       <div className="anvil-outline-help">
         Use ↑↓ to select, ⌥↑↓ to move, ⌥←→ to nest, and ⌫ to delete. Drag to
         reorder and right-click for more.
       </div>
-      {menu && (
-        <ContextMenu
-          key={`${menu.uid}:${menu.x}:${menu.y}`}
-          x={menu.x}
-          y={menu.y}
-          label={
-            menu.uid ?
-              `Actions for ${itemName(findItem(doc, menu.uid)?.item)}`
-            : "Questionnaire actions"
-          }
-          entries={menu.uid ? itemEntries(menu.uid) : rootEntries()}
-          onClose={() => {
-            // Keyboard focus goes back to the row the menu was for.
-            (menu.uid ?
-              rowElementsRef.current.get(menu.uid)
-            : rootRef.current
-            )?.focus();
-            setMenu(null);
-          }}
-        />
-      )}
     </nav>
   );
 };
@@ -820,7 +905,7 @@ const IssueDot = ({
   const Icon = error ? CircleAlert : TriangleAlert;
   return (
     <span
-      className={cx(
+      className={cn(
         "anvil-issue-dot",
         error ? "anvil-sev-error" : "anvil-sev-warning",
       )}
