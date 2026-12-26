@@ -8,10 +8,12 @@
 
 import {
   createEditorStore,
+  type EditorStore,
   toQuestionnaire,
   walkItems,
   type Questionnaire,
 } from "@schmiedmayerlab/anvil-core";
+import { GroveProvider } from "@schmiedmayerlab/grove-design-system/GroveProvider";
 import {
   act,
   cleanup,
@@ -20,10 +22,10 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { AnvilEditor, useEditor } from "../src";
 import { defined } from "../src/assert";
-import { at, query } from "./helpers";
+import { at } from "./helpers";
 
 afterEach(cleanup);
 
@@ -64,6 +66,20 @@ const setup = () => {
       (i) => i.linkId,
     );
   return { ...utils, store, uids, uid, row, linkIds };
+};
+
+const router = { Link: (props: ComponentProps<"a">) => <a {...props} /> };
+
+/** An editor in an element of the page that receives Grove's theme and portals. */
+const EmbeddedEditor = ({ store }: { store: EditorStore }) => {
+  const [root, setRoot] = useState<HTMLElement | null>(null);
+  return (
+    <div data-testid="host" ref={setRoot}>
+      <GroveProvider router={router} root={root}>
+        <AnvilEditor store={store} />
+      </GroveProvider>
+    </div>
+  );
 };
 
 const settle = () =>
@@ -292,22 +308,21 @@ describe("outline context menu", () => {
     expect(document.activeElement).toBe(field);
   });
 
-  it("renders the menu and its submenus inside the editor", () => {
-    const { getByRole, row } = setup();
-    fireEvent.contextMenu(row("sleep"));
+  it("renders menus and dialogs into the root of the surrounding GroveProvider", () => {
+    const store = createEditorStore(q);
+    const { getByRole, getByTestId } = render(<EmbeddedEditor store={store} />);
+    const host = getByTestId("host");
+    fireEvent.contextMenu(getByRole("treeitem", { name: /Sleep/ }));
+    const menu = getByRole("menu", { name: "Actions for “Sleep”" });
+    expect(host.contains(menu)).toBe(true);
     fireEvent.click(
-      within(getByRole("menu", { name: "Actions for “Sleep”" })).getByRole(
-        "menuitem",
-        { name: "Add item inside" },
-      ),
+      within(menu).getByRole("menuitem", { name: "Add item inside" }),
     );
-    const portals = query(document.body, "[data-anvil-portals]");
-    expect(
-      portals.contains(getByRole("menu", { name: "Actions for “Sleep”" })),
-    ).toBe(true);
-    expect(
-      portals.contains(getByRole("menu", { name: "Add item inside" })),
-    ).toBe(true);
+    expect(host.contains(getByRole("menu", { name: "Add item inside" }))).toBe(
+      true,
+    );
+    fireEvent.click(within(menu).getByRole("menuitem", { name: /Delete/ }));
+    expect(host.contains(getByRole("dialog"))).toBe(true);
   });
 
   it("returns the focus to the row after the delete confirmation is dismissed", async () => {

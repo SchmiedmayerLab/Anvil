@@ -62,12 +62,12 @@ import {
   type NoticeOptions,
 } from "../store/context";
 import { Button } from "./controls";
+import { EditorRootContext } from "./editorRoot";
 import { PaneBoundary } from "./ErrorBoundary";
 import { FlashContext, type Flash } from "./flash";
 import { Inspector } from "./Inspector";
 import { UiLocaleContext, uiText, useUi } from "./locale";
 import { Outline } from "./Outline";
-import { EditorRootContext, PortalContext, usePortal } from "./portal";
 import { SidePanel } from "./SidePanel";
 
 /** The plugins every editor starts from: the FHIR elements and the common FHIR and SDC extensions. */
@@ -249,33 +249,25 @@ export const AnvilEditor = ({
   }, [store]);
 
   const ui = useMemo(() => uiText(uiLocale), [uiLocale]);
-  const [portal, setPortal] = useState<HTMLElement>();
-  const setPortalElement = useCallback(
-    (element: HTMLDivElement | null) => setPortal(element ?? undefined),
-    [],
-  );
   const rootRef = useRef<HTMLDivElement>(null);
   return (
     <UiLocaleContext value={ui}>
       <EditorProvider value={context}>
         <EditorRootContext value={rootRef}>
-          <PortalContext value={portal}>
-            <FlashContext value={flash}>
-              <EditorLayout
-                rootRef={rootRef}
-                toolbar={toolbar}
-                showJsonPanel={showJsonPanel}
-                sidePanels={sidePanels}
-                renderPreviewResult={renderPreviewResult}
-                className={className}
-              />
-            </FlashContext>
-            <Toaster id={toasterId} position="bottom-right" closeButton />
-            {confirmation && (
-              <ConfirmDialog options={confirmation} onSettle={settleConfirm} />
-            )}
-            <div ref={setPortalElement} data-anvil-portals="" />
-          </PortalContext>
+          <FlashContext value={flash}>
+            <EditorLayout
+              rootRef={rootRef}
+              toolbar={toolbar}
+              showJsonPanel={showJsonPanel}
+              sidePanels={sidePanels}
+              renderPreviewResult={renderPreviewResult}
+              className={className}
+            />
+          </FlashContext>
+          <Toaster id={toasterId} position="bottom-right" closeButton />
+          {confirmation && (
+            <ConfirmDialog options={confirmation} onSettle={settleConfirm} />
+          )}
         </EditorRootContext>
       </EditorProvider>
     </UiLocaleContext>
@@ -702,7 +694,6 @@ export const Dialog = ({
     [openers],
   );
   const editorRoot = use(EditorRootContext);
-  const portal = usePortal();
   return (
     <GroveDialog
       open
@@ -710,7 +701,7 @@ export const Dialog = ({
         if (!open) onClose();
       }}
     >
-      <DialogPortal container={portal}>
+      <DialogPortal>
         <DialogOverlay />
         <DialogContentElement
           ref={rememberOpeners}

@@ -44,9 +44,9 @@ Tailwind's base styles and Grove's `base.css` apply to the whole page, as in any
 The editor follows the light and dark theme that `GroveProvider` applies.
 Wrap the application in `GroveProvider` with `colorScheme="system"` to follow the system appearance.
 Without `GroveProvider`, the editor uses the light theme.
-Menus and dialogs render into an element inside the editor, so they take the theme of the surrounding `GroveProvider`.
-That element sits inside the host's layout, so an ancestor with a `transform`, `filter` or `contain` property, or with a stacking context below other content, can clip or cover menus and dialogs.
-`AnvilEditor` renders the editor, its toaster and that element as siblings; in a grid or flex container, wrap `AnvilEditor` in one element.
+Menus and dialogs render into `document.body`, or into the `root` element of the surrounding `GroveProvider`.
+To embed the editor in a part of a page with its own theme, pass that part as `root`.
+`AnvilEditor` renders the editor and its toaster as siblings; in a grid or flex container, wrap `AnvilEditor` in one element.
 
 ## Usage
 
