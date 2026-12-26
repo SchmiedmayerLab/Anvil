@@ -239,7 +239,7 @@ const ucumDisplays = (node: unknown, path: string, member = ""): string[] => {
     ...coded.flatMap(([entry, at]) =>
       (
         isObject(entry) &&
-        nonEmpty(entry.display) &&
+        entry.display &&
         nonEmpty(entry.code) &&
         entry.display !== entry.code
       ) ?

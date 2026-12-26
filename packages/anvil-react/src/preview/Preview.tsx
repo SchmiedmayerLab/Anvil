@@ -382,7 +382,9 @@ export const Preview = ({
           // A unit without a number, such as the default unit of the question, is no answer.
           return (
             Number.isFinite(value.value) &&
-            (!units || answerUnitIndex(units, item.data, value, doc.root) >= 0)
+            // Without units to choose from, only a starting answer has a number.
+            (!units?.length ||
+              answerUnitIndex(units, item.data, value, doc.root) >= 0)
           );
         },
         answers: ({ item, key }) => {

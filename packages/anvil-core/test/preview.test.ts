@@ -513,6 +513,63 @@ describe("enableWhen evaluation", () => {
     expect(
       start({ type: "time", initial: [{ valueTime: "12:00:00.0" }] }),
     ).toEqual(["12:00:00"]);
+    expect(
+      start({ type: "time", initial: [{ valueTime: "09:00:00.1234567891" }] }),
+    ).toEqual(["09:00:00.123456789"]);
+  });
+
+  it("starts with the option that a Coding without a system names", () => {
+    const code = "red";
+    const start = (...systems: Array<string | undefined>) =>
+      initialAnswers(
+        {
+          linkId: "x",
+          type: "choice",
+          answerValueSet: "#v",
+          initial: [{ valueCoding: { code } }],
+        },
+        {
+          contained: [
+            {
+              resourceType: "ValueSet",
+              id: "v",
+              compose: {
+                include: systems.map((system) => ({
+                  system,
+                  concept: [{ code }],
+                })),
+              },
+            },
+          ],
+        },
+      ).map(({ value }) => value);
+    expect(start("urn:a")).toEqual([{ system: "urn:a", code }]);
+    expect(start("urn:a", undefined)).toEqual([{ code }]);
+  });
+
+  it("compares the time of an option as Grove records it", () => {
+    const items = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        {
+          linkId: "q",
+          type: "choice",
+          answerOption: [{ valueTime: "11:30:00.0" }],
+        },
+        {
+          linkId: "dependent",
+          type: "display",
+          enableWhen: [
+            { question: "q", operator: "=", answerTime: "11:30:00" },
+          ],
+        },
+      ],
+    }).items;
+    const answers = new Map([["q", [{ type: "Time", value: "11:30:00.0" }]]]);
+    expect(previewEnablement(items, answers).get(at(items, 1).uid)).toBe(
+      "enabled",
+    );
   });
 
   it("warns about a starting value that Grove does not use as stated", () => {

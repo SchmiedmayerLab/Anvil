@@ -18,7 +18,6 @@ import { recordedQuantityAnswer } from "../standard/units";
 import {
   answerOutcome,
   combine,
-  compareAnswers,
   expectedAnswer,
   isAnswer,
   matchesQuestion,
@@ -31,7 +30,11 @@ import {
   type PreviewOccurrenceCondition,
   type PreviewOccurrenceInput,
 } from "./occurrences";
-import { type Container, initialAnswerEntries } from "./startingAnswers";
+import {
+  type Container,
+  initialAnswerEntries,
+  recordedTime,
+} from "./startingAnswers";
 
 /** Preview answers by linkId. */
 export type AnswerMap = ReadonlyMap<string, PreviewAnswer[]>;
@@ -245,6 +248,16 @@ const exactExpected = (
     : expected;
 };
 
+/** The answer Grove compares: a quantity in the unit it records, and the time of an option. */
+const recordedAnswer = (
+  item: ItemData,
+  answer: PreviewAnswer,
+  root: Container,
+): PreviewAnswer =>
+  answer.type === "Time" && item.type !== "time" ?
+    { type: "Time", value: recordedTime(answer.value) }
+  : recordedQuantityAnswer(item, answer, root);
+
 /** Evaluate each item occurrence with answers in questionnaire document order. */
 export const previewOccurrences = (
   items: readonly EditorItem[],
@@ -328,20 +341,19 @@ const evaluateOccurrences = (
           source,
           sourceIndex,
           activeAnswers,
-          withoutAnswer: compareAnswers(condition.operator, rule.expected, []),
+          withoutAnswer: answerOutcome(condition.operator, rule.expected, []),
           withAnswer: undefined,
         };
       return {
         source,
         sourceIndex,
         activeAnswers,
-        withoutAnswer: compareAnswers(condition.operator, rule.expected, []),
-        // Grove compares an answer in the unit it records for it.
+        withoutAnswer: answerOutcome(condition.operator, rule.expected, []),
         withAnswer: answerOutcome(
           condition.operator,
           rule.expected,
           activeAnswers.map((answer) =>
-            recordedQuantityAnswer(source.item.data, answer, input.root),
+            recordedAnswer(source.item.data, answer, input.root),
           ),
           allowedEnableWhenAnswerTypes(source.item.data),
         ),

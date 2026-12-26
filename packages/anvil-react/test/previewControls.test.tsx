@@ -1267,8 +1267,9 @@ describe("preview inputs", () => {
     const before = store.text();
     expect(input("external").value).toBe("5");
     expect(input("external").disabled).toBe(true);
+    // Grove keeps the number of a starting answer also where it offers no unit.
     expect([shown("external-exists"), shown("external-equals")]).toEqual([
-      false,
+      true,
       false,
     ]);
     change(input("local"), "5");

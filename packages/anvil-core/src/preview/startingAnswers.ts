@@ -12,6 +12,7 @@
 
 import type { ItemData } from "../document/model";
 import { choiceKeys, getChoice, quantityUnitsMatch } from "../fhir/values";
+import { resolveValueSet, valueSetCodings } from "../fhir/valueSets";
 import { isObject, objectsOf } from "../json";
 import type { PreviewAnswer } from "../plugins/types";
 import { answerQuantityUnit } from "../standard/units";
@@ -43,6 +44,32 @@ const localDateTime = (value: unknown): unknown => {
   return `${local}${offset < 0 ? "-" : "+"}${part(Math.floor(size / 60))}:${part(size % 60)}`;
 };
 
+/** A time answer as Grove records it: nanoseconds at most, and no trailing zeros in the fraction. */
+export const recordedTime = (value: unknown): unknown => {
+  if (typeof value !== "string") return value;
+  const [clock = "", fraction = ""] = value.split(".");
+  const digits = fraction.slice(0, 9).replace(/(?<!0)0+$/, "");
+  return digits ? `${clock}.${digits}` : clock;
+};
+
+/** The Coding of the one option that a Coding without a system names. */
+const optionCoding = (item: ItemData, value: unknown, root: Container) => {
+  if (!isObject(value) || value.system !== undefined) return value;
+  const valueSet = root && resolveValueSet(root, item.answerValueSet);
+  const options = [
+    ...objectsOf<object>(item.answerOption).map(
+      (option) => getChoice(option, "value")?.value,
+    ),
+    ...(valueSet ? valueSetCodings(valueSet) : []),
+  ]
+    .filter(isObject)
+    .filter(({ code }) => code === value.code);
+  const [only] = options;
+  return only && options.length === 1 ?
+      { ...value, system: only.system }
+    : value;
+};
+
 /** The answer Grove records for an authored starting value; undefined where it records none. */
 const startingAnswer = (
   item: ItemData,
@@ -64,14 +91,9 @@ const startingAnswer = (
     case "DateTime":
       return { type, value: localDateTime(value) };
     case "Time":
-      // A recorded time has no trailing zeros in its fraction.
-      return {
-        type,
-        value:
-          typeof value === "string" && value.includes(".") ?
-            value.replace(/(?<!0)0+$/, "").replace(/\.$/, "")
-          : value,
-      };
+      return { type, value: recordedTime(value) };
+    case "Coding":
+      return { type, value: optionCoding(item, value, root) };
     default:
       return { type, value };
   }

@@ -25,7 +25,7 @@ import {
 import { isObject } from "../json";
 import {
   combine,
-  compareAnswers,
+  answerOutcome,
   expectedAnswer,
   matchesQuestion,
 } from "../preview/comparison";
@@ -210,7 +210,7 @@ const allowsEquality = (
   return answerOption.some((option) => {
     const value = getChoice(option, "value");
     return (
-      !value || compareAnswers("=", expected, [value], answerTypes) !== false
+      !value || answerOutcome("=", expected, [value], answerTypes) !== false
     );
   });
 };
@@ -242,7 +242,7 @@ const flowRule = (
           hasPartialQuantityUnit(expected.value)
         )
       : !uncodedOrder(operator, expected),
-    withoutAnswers: compareAnswers(operator, expected, []),
+    withoutAnswers: answerOutcome(operator, expected, []),
   };
 };
 

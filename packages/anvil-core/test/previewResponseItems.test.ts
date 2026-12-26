@@ -478,35 +478,44 @@ describe("previewResponseItems", () => {
     },
   );
 
-  it("keeps the answers of options that are not Codings", () => {
-    const roots = preview(
-      [
+  it.each([false, true])(
+    "keeps only answers of the option types, Coding: %s",
+    (isCoding) => {
+      const roots = preview(
+        [
+          {
+            linkId: "rating",
+            type: "choice",
+            answerOption: [{ valueInteger: 2 }],
+          },
+          {
+            linkId: "time",
+            type: "open-choice",
+            answerOption: [{ valueTime: "08:00:00" }],
+          },
+          {
+            linkId: "coded",
+            type: "choice",
+            answerOption: [{ valueCoding: { code: "a" } }],
+          },
+        ],
         {
-          linkId: "rating",
-          type: "choice",
-          answerOption: [{ valueInteger: 2 }],
+          answers: ({ item }) =>
+            item.data.linkId === "time" ?
+              [{ type: "Time", value: "08:00:00" }]
+            : [
+                item.data.linkId === "rating" && isCoding ?
+                  { type: "Coding", value: { code: "a" } }
+                : { type: "Integer", value: 2 },
+              ],
         },
-        {
-          linkId: "time",
-          type: "open-choice",
-          answerOption: [{ valueTime: "08:00:00" }],
-        },
-        {
-          linkId: "coded",
-          type: "choice",
-          answerOption: [{ valueCoding: { code: "a" } }],
-        },
-      ],
-      {
-        answers: ({ item }) =>
-          item.data.linkId === "time" ?
-            [{ type: "Time", value: "08:00:00" }]
-          : [{ type: "Integer", value: 2 }],
-      },
-    );
-    expect(previewResponseItems(roots)).toEqual([
-      { linkId: "rating", answer: [{ valueInteger: 2 }] },
-      { linkId: "time", answer: [{ valueTime: "08:00:00" }] },
-    ]);
-  });
+      );
+      expect(previewResponseItems(roots)).toEqual([
+        ...(isCoding ?
+          []
+        : [{ linkId: "rating", answer: [{ valueInteger: 2 }] }]),
+        { linkId: "time", answer: [{ valueTime: "08:00:00" }] },
+      ]);
+    },
+  );
 });

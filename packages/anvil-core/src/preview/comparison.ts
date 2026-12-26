@@ -395,11 +395,3 @@ export const answerOutcome = (
   else if (outcomes.includes(undefined)) result = undefined;
   return operator === "!=" && result !== undefined ? !result : result;
 };
-
-/** {@link answerOutcome}. */
-export const compareAnswers = (
-  operator: EnableWhenOperator,
-  expected: PreviewAnswer,
-  answers: readonly PreviewAnswer[],
-  answerTypes: readonly string[] = [],
-): Truth => answerOutcome(operator, expected, answers, answerTypes);
