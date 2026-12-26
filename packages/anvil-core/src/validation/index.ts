@@ -21,6 +21,22 @@ import type {
 export * from "./types";
 export { checkStructure } from "./structure";
 
+/** Deeper JSON is no usable questionnaire and would exhaust the call stack of the validators. */
+const MAXIMUM_NESTING = 500;
+
+const isNestedTooDeeply = (input: object): boolean => {
+  let level: object[] = [input];
+  for (let depth = 0; depth < MAXIMUM_NESTING; depth += 1) {
+    level = level.flatMap((value) =>
+      Object.values(value).filter(
+        (child): child is object => typeof child === "object" && child !== null,
+      ),
+    );
+    if (level.length === 0) return false;
+  }
+  return true;
+};
+
 /** Build the context validators get: every item with its location, and a linkId index. */
 export const buildValidationContext = (
   questionnaire: Questionnaire,
@@ -83,6 +99,16 @@ export const validateQuestionnaire = (
         code: "anvil.not-a-resource",
         path: "Questionnaire",
         message: "Not a JSON object",
+      },
+    ];
+  }
+  if (isNestedTooDeeply(input)) {
+    return [
+      {
+        severity: "error",
+        code: "anvil.nesting",
+        path: "Questionnaire",
+        message: `The JSON nests more than ${MAXIMUM_NESTING} arrays and objects`,
       },
     ];
   }

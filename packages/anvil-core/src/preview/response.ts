@@ -13,13 +13,11 @@ import {
   quantitySchema,
 } from "@schmiedmayerlab/grove-fhir";
 import type { ZodType } from "zod";
+import type { ItemData } from "../document/model";
 import { ITEM_TYPE_VALUE_TYPE } from "../fhir/constants";
-import type {
-  QuestionnaireItemType,
-  QuestionnaireResponseItem,
-} from "../fhir/types";
-import { FHIR_PATTERNS } from "../fhir/values";
-import { isObject } from "../json";
+import type { QuestionnaireResponseItem } from "../fhir/types";
+import { FHIR_PATTERNS, getChoice } from "../fhir/values";
+import { isObject, objectsOf } from "../json";
 import type { PreviewAnswer } from "../plugins/types";
 import {
   isValidPreviewIntegerValue,
@@ -137,15 +135,20 @@ const complexAnswer = (
   }
 };
 
+/** Whether the question can have an answer of this type: its own type, or one of its options' types. */
+const takesAnswerType = (item: ItemData, type: string): boolean =>
+  type === ITEM_TYPE_VALUE_TYPE[item.type] ||
+  (item.type === "open-choice" && type === "String") ||
+  ((item.type === "choice" || item.type === "open-choice") &&
+    objectsOf<object>(item.answerOption).some(
+      (option) => getChoice(option, "value")?.type === type,
+    ));
+
 const responseAnswer = (
-  questionType: QuestionnaireItemType,
+  item: ItemData,
   { type, value }: PreviewAnswer,
 ): ResponseAnswer | undefined => {
-  if (
-    type !== ITEM_TYPE_VALUE_TYPE[questionType] &&
-    !(questionType === "open-choice" && type === "String")
-  )
-    return undefined;
+  if (!takesAnswerType(item, type)) return undefined;
 
   switch (type) {
     case "Boolean":
@@ -185,14 +188,13 @@ export const previewResponseItems = (
     occurrence: PreviewOccurrence,
   ): QuestionnaireResponseItem | undefined => {
     const {
-      item: {
-        data: { linkId, type },
-      },
+      item: { data },
       state,
       answers,
       activeAnswerIndexes,
       children,
     } = occurrence;
+    const { linkId, type } = data;
     if (state !== "enabled" || !linkId || type === "display") return undefined;
     if (type === "group") {
       const item = itemsFor(children);
@@ -203,7 +205,7 @@ export const previewResponseItems = (
     const scoped: Array<ResponseAnswer | undefined> = [];
     for (const index of activeAnswerIndexes) {
       const answer = answers[index];
-      if (answer) scoped[index] = responseAnswer(type, answer);
+      if (answer) scoped[index] = responseAnswer(data, answer);
     }
     for (const child of children) {
       const answer =

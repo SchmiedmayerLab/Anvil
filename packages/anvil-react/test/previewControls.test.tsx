@@ -697,7 +697,9 @@ describe("preview inputs", () => {
     expect(input("integer").step).toBe("1");
     expect(input("decimal").step).toBe("any");
     expect(input("date").type).toBe("date");
-    expect(input("dateTime").value).toBe("2026-01-02T03:04:05Z");
+    expect(Date.parse(input("dateTime").value)).toBe(
+      Date.parse("2026-01-02T03:04:05Z"),
+    );
     expect(input("text", "textarea").maxLength).toBe(20);
     const cases: Array<[string, string, string?]> = [
       ["integer", "4"],
@@ -1157,7 +1159,7 @@ describe("preview inputs", () => {
     },
   );
 
-  it("requires an explicit selection for an initial value with a different fixed unit identity", () => {
+  it("records an initial value in the fixed unit of its question", () => {
     const { change, input, item, shown } = preview([
       {
         linkId: "q",
@@ -1193,15 +1195,44 @@ describe("preview inputs", () => {
         },
       }),
     ]);
-    expect(shown("matches")).toBe(false);
-    expect(input("q").disabled).toBe(true);
-    const select = within(item("q")).getByRole<HTMLSelectElement>("combobox", {
-      name: "Unit",
-    });
-    expect(select.value).toBe("");
-    change(select, "0");
     expect(shown("matches")).toBe(true);
     expect(input("q").disabled).toBe(false);
+    expect(
+      within(item("q")).queryByRole("combobox", { name: "Unit" }),
+    ).toBeNull();
+    change(input("q"), "6");
+    expect(shown("matches")).toBe(false);
+  });
+
+  it("starts a quantity with several units in the first one, which counts as not chosen", () => {
+    const { change, input, item, shown } = preview([
+      {
+        linkId: "q",
+        type: "quantity",
+        initial: [
+          { valueQuantity: { value: 5, system: UCUM_SYSTEM, code: "kg" } },
+        ],
+        extension: ["g", "kg"].map((code) => ({
+          url: UNIT_OPTION_URL,
+          valueCoding: { system: UCUM_SYSTEM, code },
+        })),
+      },
+      ...["g", "kg"].map((code) =>
+        shownWhen(code, {
+          question: "q",
+          operator: "=",
+          answerQuantity: { value: 5, system: UCUM_SYSTEM, code },
+        }),
+      ),
+    ]);
+    const unit = within(item("q")).getByRole<HTMLSelectElement>("combobox", {
+      name: "Unit",
+    });
+    expect(input("q").value).toBe("5");
+    expect(unit.value).toBe("0");
+    expect([shown("g"), shown("kg")]).toEqual([false, false]);
+    change(unit, "1");
+    expect([shown("g"), shown("kg")]).toEqual([false, true]);
   });
 
   it("keeps blocked authored and stored quantities out of active enableWhen evidence", () => {
@@ -1326,13 +1357,13 @@ describe("preview inputs", () => {
         text: "Reason",
         repeats: true,
         readOnly: true,
-        initial: [{ valueString: "First" }, { valueString: "Second" }],
+        initial: [{ valueString: "First" }],
       },
     ]);
     const source = store.text();
     const question = within(item("r"));
     const remove = question.getByRole<HTMLButtonElement>("button", {
-      name: "Remove answer Reason Answer 2",
+      name: "Remove answer Reason Answer 1",
     });
     expect(remove.disabled).toBe(true);
     fireEvent.click(remove);
@@ -1340,7 +1371,7 @@ describe("preview inputs", () => {
       question
         .getAllByRole<HTMLInputElement>("textbox")
         .map((input) => input.value),
-    ).toEqual(["First", "Second", ""]);
+    ).toEqual(["First", ""]);
     expect(store.text()).toBe(source);
   });
 
@@ -1764,14 +1795,17 @@ it("keeps default follow-ups with semantic choices across reorder, removal, and 
   expect(values()).toEqual(["explicit second note"]);
 });
 
-it("preserves the surviving source among identical typed defaults", () => {
+it("preserves the surviving source among identical selected options", () => {
   const { store, root, uid } = preview([
     {
       linkId: "same",
-      type: "string",
+      type: "choice",
       text: "Repeated",
       repeats: true,
-      initial: [{ valueString: "same" }, { valueString: "same" }],
+      answerOption: [
+        { valueString: "same", initialSelected: true },
+        { valueString: "same", initialSelected: true },
+      ],
       item: [
         {
           linkId: "duplicate-note",
@@ -1787,7 +1821,7 @@ it("preserves the surviving source among identical typed defaults", () => {
   fireEvent.change(at(notes(), 1), { target: { value: "second" } });
   act(() =>
     store.updateItem(uid("same"), (item) => {
-      item.initial?.shift();
+      item.answerOption?.shift();
     }),
   );
   expect(notes().map((note) => note.value)).toEqual(["second"]);

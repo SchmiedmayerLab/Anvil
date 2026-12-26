@@ -11,7 +11,6 @@ import { walkItems } from "../document/tree";
 import { allowedEnableWhenAnswerTypes } from "../fhir/constants";
 import { getExtension } from "../fhir/extensions";
 import type { QuestionnaireEnableWhen } from "../fhir/types";
-import { getChoice } from "../fhir/values";
 import { isObject } from "../json";
 import { readDocument, type SourceNode } from "../json/reader";
 import type { PreviewAnswer } from "../plugins/types";
@@ -21,7 +20,7 @@ import {
   combine,
   compareAnswers,
   expectedAnswer,
-  hasValue,
+  isAnswer,
   matchesQuestion,
 } from "./comparison";
 import {
@@ -32,47 +31,25 @@ import {
   type PreviewOccurrenceCondition,
   type PreviewOccurrenceInput,
 } from "./occurrences";
+import { type Container, initialAnswerEntries } from "./startingAnswers";
 
 /** Preview answers by linkId. */
 export type AnswerMap = ReadonlyMap<string, PreviewAnswer[]>;
 
-export interface InitialAnswerEntry {
-  answer: PreviewAnswer;
-  /** The original `initial` or `answerOption` element. */
-  source: object;
-}
-
-/** The default answers and their authored elements, in document order. */
-export const initialAnswerEntries = (item: ItemData): InitialAnswerEntry[] => {
-  const read = (source: unknown): InitialAnswerEntry[] => {
-    if (!isObject(source)) return [];
-    const value = getChoice(source, "value");
-    return value ?
-        [{ answer: { type: value.type, value: value.value }, source }]
-      : [];
-  };
-  const selected = (Array.isArray(item.answerOption) ? item.answerOption : [])
-    .filter((option) => isObject(option) && option.initialSelected === true)
-    .flatMap(read);
-  if (selected.length > 0) return selected;
-  return (Array.isArray(item.initial) ? item.initial : []).flatMap(read);
-};
-
-/**
- * Answers an item starts with: its `initial` values, or its initially selected options.
- * An initial Quantity without a value states the default unit and is no answer.
- */
-export const initialAnswers = (item: ItemData): PreviewAnswer[] =>
-  initialAnswerEntries(item)
-    .map(({ answer }) => answer)
-    .filter(hasValue);
+/** The answers of {@link initialAnswerEntries}. */
+export const initialAnswers = (
+  item: ItemData,
+  root?: Container,
+): PreviewAnswer[] =>
+  initialAnswerEntries(item, root).map(({ answer }) => answer);
 
 export const initialAnswerMap = (
   items: readonly EditorItem[],
+  root?: Container,
 ): Map<string, PreviewAnswer[]> => {
   const map = new Map<string, PreviewAnswer[]>();
   walkItems(items, (item) => {
-    const answers = initialAnswers(item.data);
+    const answers = initialAnswers(item.data, root);
     if (answers.length > 0 && item.data.linkId)
       map.set(item.data.linkId, answers);
   });
@@ -85,14 +62,23 @@ const ENABLE_EXPRESSION =
 export const enableExpression = (item: ItemData) =>
   getExtension(item, ENABLE_EXPRESSION);
 
-const ANSWER_EXPRESSIONS = ["calculatedExpression", "initialExpression"].map(
-  (name) =>
+const hasExpression = (
+  item: ItemData,
+  name: "calculatedExpression" | "initialExpression",
+): boolean =>
+  getExtension(
+    item,
     `http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-${name}`,
-);
+  ) !== undefined;
 
-/** Whether an expression, which Preview does not evaluate, may answer the item. */
-const hasAnswerExpression = (item: ItemData): boolean =>
-  ANSWER_EXPRESSIONS.some((url) => getExtension(item, url) !== undefined);
+/**
+ * Whether an expression, which Preview does not evaluate, decides the item's answer: an initial
+ * expression while there is none, and a calculated expression always, because Grove replaces the
+ * answer with each new result.
+ */
+const isAnswerUnknown = (item: ItemData, answered: boolean): boolean =>
+  hasExpression(item, "calculatedExpression") ||
+  (!answered && hasExpression(item, "initialExpression"));
 
 const conditionsOf = (item: ItemData): unknown[] =>
   Array.isArray(item.enableWhen) ? item.enableWhen : [];
@@ -107,9 +93,6 @@ export const invalidBehavior = (item: ItemData): boolean => {
       Array.isArray(item.enableWhen) && item.enableWhen.length > 1
     : behavior !== "any" && behavior !== "all";
 };
-
-/** The questionnaire that holds the items, for the unit value sets it contains. */
-type Container = { contained?: unknown } | undefined;
 
 const conditionSource = (
   condition: QuestionnaireEnableWhen,
@@ -340,7 +323,7 @@ const evaluateOccurrences = (
       )
         return { open: true } as const;
       // Grove answers such a question itself, with a value that is unknown here.
-      if (activeAnswers.length === 0 && hasAnswerExpression(source.item.data))
+      if (isAnswerUnknown(source.item.data, activeAnswers.some(isAnswer)))
         return {
           source,
           sourceIndex,
@@ -404,9 +387,9 @@ const evaluateOccurrences = (
       container &&
       container.occurrence.item.data.type !== "group" &&
       occurrence.item.data.type !== "display" &&
-      container.activeAnswers.length === 0
+      !container.activeAnswers.some(isAnswer)
     )
-      return hasAnswerExpression(container.occurrence.item.data) ?
+      return isAnswerUnknown(container.occurrence.item.data, false) ?
           "notEvaluated"
         : "disabled";
     const { item } = occurrence;

@@ -319,3 +319,22 @@ it("checks an item whose type is no string", () => {
   };
   expect(() => rules(document)).not.toThrow();
 });
+
+it.each([
+  { versions: [null, "2"], refused: true },
+  { versions: ["1", "2"], refused: false },
+])("reads the contained versions $versions", ({ versions, refused }) => {
+  const document = {
+    ...(guideJSON(
+      `${VALIDATOR}/${String(valid.find(isQuestionnaire))}`,
+    ) as object),
+    contained: versions.map((version, index) => ({
+      resourceType: "ValueSet",
+      id: `v${String(index)}`,
+      status: "active",
+      url: "https://example.org/v",
+      version,
+    })),
+  };
+  expect(rules(document).includes("qg-contained-value-set-1")).toBe(refused);
+});

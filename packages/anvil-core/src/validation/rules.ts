@@ -31,6 +31,7 @@ import { resolveValueSet, valueSetCodings } from "../fhir/valueSets";
 import { isObject, objectsOf } from "../json";
 import { validValue } from "../preview/comparison";
 import { cyclicEnablement, enableExpression } from "../preview/logic";
+import { omittedStartingValues } from "../preview/startingAnswers";
 import { checkContained } from "./contained";
 import {
   itemIssue,
@@ -772,11 +773,21 @@ const checkAuthoring = (ctx: ValidationContext): ValidationIssue[] => {
   return issues;
 };
 
+/** Starting values that participants do not get, which Preview therefore leaves out, too. */
+const checkStartingValues = (ctx: ValidationContext): ValidationIssue[] =>
+  ctx.items.flatMap((visit) =>
+    omittedStartingValues(visit.item, ctx.questionnaire).map(
+      ({ path, message }) =>
+        itemIssue(visit, "warning", "anvil.initial.not-used", message, path),
+    ),
+  );
+
 export const CORE_RULES = [
   checkName,
   checkLinkIds,
   checkItemInvariants,
   checkValues,
+  checkStartingValues,
   checkEnableWhen,
   checkUndecidedBranches,
   checkContained,

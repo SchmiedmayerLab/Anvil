@@ -355,7 +355,7 @@ export const Preview = ({
           declaredUnits.set(uid, unitChoices(data, doc));
         if (enableExpression(data)) hasExpressions = true;
         const entries = identifyDefaults(
-          initialAnswerEntries(data),
+          initialAnswerEntries(data, doc.root),
           defaults.get(uid),
         );
         if (entries.length) nextDefaults.set(uid, entries);

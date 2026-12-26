@@ -123,8 +123,11 @@ Any other condition, such as a string condition on a `choice` question with code
 `allowedEnableWhenAnswerTypes` returns these types; validation reports any other condition as `anvil.enableWhen.answer-type`, and the condition editor offers only these types.
 In an `open-choice` question, free text is not equal to a code, and a code is not equal to free text.
 Integers and decimals compare by their exact values; an answer has the precision of a JavaScript number.
-A condition on an unanswered question with a `calculatedExpression` or `initialExpression` is unknown, because Preview does not evaluate the expression that answers it.
-An initial Quantity without a value states the default unit and is no answer.
+A condition on a question with a `calculatedExpression`, or on an unanswered one with an `initialExpression`, is unknown, because Preview does not evaluate the expression that answers it.
+Preview starts with the answers Grove starts with: the initially selected options or the initial Codings of a choice question, and the first `initial` value of any other question.
+An initial Quantity is recorded in the unit of its question, and one without a value is no answer.
+An initial `dateTime` is read in the local time zone, in whole seconds.
+Validation warns with `anvil.initial.not-used` about a starting value that Grove leaves out or uses only in part.
 A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown.
 A fraction of a second keeps the precision it is written with, so the order of `12:00:00` and `12:00:00.0` is unknown.
 A leap second follows the second before it and precedes the next one.

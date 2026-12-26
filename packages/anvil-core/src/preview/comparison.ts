@@ -362,8 +362,12 @@ export const combine = (values: readonly Truth[], any: boolean): Truth => {
   return values.includes(undefined) ? undefined : !any;
 };
 
+/** Whether an entry counts as an answer, also without a value: a Quantity that states only a unit does not. */
+export const isAnswer = (answer: PreviewAnswer): boolean =>
+  answer.type !== "Quantity" || hasValue(answer);
+
 /** Whether an answer has a value to compare: a Quantity needs a number, as in Grove. */
-export const hasValue = ({ type, value }: PreviewAnswer): boolean =>
+const hasValue = ({ type, value }: PreviewAnswer): boolean =>
   value !== undefined &&
   (type !== "Quantity" || !isObject(value) || finite(value.value));
 

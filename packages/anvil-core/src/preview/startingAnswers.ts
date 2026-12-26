@@ -1,0 +1,156 @@
+//
+// This source file is part of the Anvil open-source project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
+//
+// SPDX-License-Identifier: MIT
+//
+
+// Preview starts with exactly the answers Grove's form starts with, so that an author sees what a
+// participant gets. Grove reads fewer starting values than the Grove FHIR guide allows; this file
+// is the only place that follows Grove instead of the guide.
+
+import type { ItemData } from "../document/model";
+import { choiceKeys, getChoice, quantityUnitsMatch } from "../fhir/values";
+import { isObject, objectsOf } from "../json";
+import type { PreviewAnswer } from "../plugins/types";
+import { answerQuantityUnit } from "../standard/units";
+import { isValidPreviewTemporalValue } from "./comparison";
+
+/** The questionnaire that holds the items, for the unit value sets it contains. */
+export type Container = { contained?: unknown } | undefined;
+
+export interface InitialAnswerEntry {
+  answer: PreviewAnswer;
+  /** The original `initial` or `answerOption` element. */
+  source: object;
+}
+
+/** A date and time as the answer records it: whole seconds in the local time zone. */
+const localDateTime = (value: unknown): unknown => {
+  if (!isValidPreviewTemporalValue("DateTime", value) || !value.includes("T"))
+    return value;
+  const date = new Date(value);
+  // Such as a leap second, which a Date cannot hold.
+  if (Number.isNaN(date.getTime())) return value;
+  const offset = -Math.round(date.getTimezoneOffset());
+  const local = new Date(date.getTime() + offset * 60_000)
+    .toISOString()
+    .slice(0, 19);
+  if (offset === 0) return `${local}Z`;
+  const part = (minutes: number) => String(minutes).padStart(2, "0");
+  const size = Math.abs(offset);
+  return `${local}${offset < 0 ? "-" : "+"}${part(Math.floor(size / 60))}:${part(size % 60)}`;
+};
+
+/** The answer Grove records for an authored starting value; undefined where it records none. */
+const startingAnswer = (
+  item: ItemData,
+  { type, value }: PreviewAnswer,
+  root?: Container,
+): PreviewAnswer | undefined => {
+  switch (type) {
+    case "Quantity":
+      // Grove keeps the number and records it in the unit of the question.
+      return isObject(value) && typeof value.value === "number" ?
+          {
+            type,
+            value: {
+              value: value.value,
+              ...answerQuantityUnit(item, undefined, root),
+            },
+          }
+        : undefined;
+    case "DateTime":
+      return { type, value: localDateTime(value) };
+    case "Time":
+      // A recorded time has no trailing zeros in its fraction.
+      return {
+        type,
+        value:
+          typeof value === "string" && value.includes(".") ?
+            value.replace(/(?<!0)0+$/, "").replace(/\.$/, "")
+          : value,
+      };
+    default:
+      return { type, value };
+  }
+};
+
+/**
+ * The answers Grove starts an item with and their authored elements, in document order: for a
+ * choice its initially selected options or else its initial Codings, otherwise the first `initial`.
+ */
+export const initialAnswerEntries = (
+  item: ItemData,
+  root?: Container,
+): InitialAnswerEntry[] => {
+  const read = (source: object): InitialAnswerEntry[] => {
+    const value = getChoice(source, "value");
+    const answer =
+      value &&
+      startingAnswer(item, { type: value.type, value: value.value }, root);
+    return answer ? [{ answer, source }] : [];
+  };
+  const initial = objectsOf<object>(item.initial);
+  if (item.type !== "choice" && item.type !== "open-choice")
+    return initial.slice(0, 1).flatMap(read);
+  const selected = objectsOf<{ initialSelected?: unknown }>(item.answerOption)
+    .filter((option) => option.initialSelected === true)
+    .flatMap(read);
+  return selected.length > 0 ?
+      selected
+    : initial.flatMap(read).filter(({ answer }) => answer.type === "Coding");
+};
+
+/** The part of an authored starting value that Grove leaves out; undefined where it reads all of it. */
+const omission = (
+  stated: unknown,
+  { type, value }: PreviewAnswer,
+): string | undefined => {
+  if (type === "Quantity" && isObject(stated) && isObject(value)) {
+    const hasUnit = [stated.unit, stated.system, stated.code].some(
+      (part) => part !== undefined,
+    );
+    return hasUnit && !quantityUnitsMatch(stated, value) ? "unit" : undefined;
+  }
+  return (
+      type === "DateTime" && typeof stated === "string" && /\.\d/.test(stated)
+    ) ?
+      "fraction of a second"
+    : undefined;
+};
+
+/** The authored starting values that Grove does not use as stated, by their path in the item. */
+export const omittedStartingValues = (
+  item: ItemData,
+  root?: Container,
+): Array<{ path: string; message: string }> => {
+  const used = new Map(
+    initialAnswerEntries(item, root).map(({ source, answer }) => [
+      source,
+      answer,
+    ]),
+  );
+  const find = (name: "initial" | "answerOption") =>
+    (Array.isArray(item[name]) ? (item[name] as unknown[]) : []).flatMap(
+      (source, index) => {
+        if (
+          !isObject(source) ||
+          choiceKeys(source, "value").length === 0 ||
+          (name === "answerOption" && source.initialSelected !== true)
+        )
+          return [];
+        const answer = used.get(source);
+        const part =
+          answer && omission(getChoice(source, "value")?.value, answer);
+        if (answer && !part) return [];
+        const message =
+          part ?
+            `Grove starts without the ${part} of this starting value, and so does Preview.`
+          : "Grove does not use this starting value, and neither does Preview.";
+        return [{ path: `${name}[${index}]`, message }];
+      },
+    );
+  return [...find("initial"), ...find("answerOption")];
+};

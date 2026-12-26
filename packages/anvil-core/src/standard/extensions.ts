@@ -20,6 +20,7 @@ import {
 import { choiceKeys } from "../fhir/values";
 import { ITEM_CONTROL_SYSTEM } from "../plugins/registry";
 import { type ItemControlDefinition } from "../plugins/types";
+import { answerOutcome } from "../preview/comparison";
 import { withArticle } from "../text";
 import {
   itemIssue,
@@ -165,12 +166,19 @@ const validateLimits = (
     typeof v === "object" && v !== null ? (v as { value?: number }).value : v;
   const a = num(min);
   const b = num(max);
-  if (
-    a !== undefined &&
-    b !== undefined &&
-    typeof a === typeof b &&
-    (a as number | string) > (b as number | string)
-  ) {
+  const isReversed =
+    expected === "DateTime" ?
+      // Date-times compare as instants, since each states its own offset.
+      min !== undefined &&
+      max !== undefined &&
+      answerOutcome(">", { type: expected, value: max }, [
+        { type: expected, value: min },
+      ]) === true
+    : a !== undefined &&
+      b !== undefined &&
+      typeof a === typeof b &&
+      (a as number | string) > (b as number | string);
+  if (isReversed) {
     out.push({
       code: "std.limit.order",
       url: STANDARD_EXTENSIONS.minValue,

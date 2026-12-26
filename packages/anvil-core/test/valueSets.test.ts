@@ -497,6 +497,7 @@ describe("units: validation", () => {
       ],
     };
     expect(problems(q)).toEqual([
+      "warning anvil.initial.not-used Questionnaire.item[1].initial[0]",
       "warning std.unit.initial Questionnaire.item[1].initial[0]",
       "warning std.unit.type Questionnaire.item[2].extension[0]",
       "warning std.unit.both Questionnaire.item[3].extension[1]",

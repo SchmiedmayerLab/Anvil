@@ -15,6 +15,7 @@ import {
   validateQuestionnaire,
   walkItems,
   type PreviewAnswer,
+  type Quantity,
   type Questionnaire,
   type QuestionnaireEnableWhen,
   type QuestionnaireItem,
@@ -237,6 +238,27 @@ describe("enableWhen evaluation", () => {
     );
   });
 
+  it("shows no nested question for a quantity that states only a unit", () => {
+    const items = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        {
+          linkId: "q",
+          type: "quantity",
+          item: [{ linkId: "child", type: "string" }],
+        },
+      ],
+    }).items;
+    const state = (value: object) =>
+      previewEnablement(
+        items,
+        new Map([["q", [{ type: "Quantity", value }]]]),
+      ).get(at(at(items, 0).children, 0).uid);
+    expect(state({ unit: "kg" })).toBe("disabled");
+    expect(state({ value: 1, unit: "kg" })).toBe("enabled");
+  });
+
   it("counts an answer without a value as an answer that no condition can read", () => {
     const items = fromQuestionnaire({
       resourceType: "Questionnaire",
@@ -265,7 +287,7 @@ describe("enableWhen evaluation", () => {
   });
 
   it.each(["calculatedExpression", "initialExpression"])(
-    "leaves what depends on an unanswered question with a %s open",
+    "leaves what depends on a question open whose answer comes from its %s",
     (name) => {
       const items = fromQuestionnaire({
         resourceType: "Questionnaire",
@@ -299,9 +321,10 @@ describe("enableWhen evaluation", () => {
         );
       };
       expect(states()).toEqual(["notEvaluated", "notEvaluated"]);
+      // Grove replaces the answer of a calculated question, but not one of an initial expression.
       expect(states({ type: "Boolean", value: false })).toEqual([
         "enabled",
-        "disabled",
+        name === "calculatedExpression" ? "notEvaluated" : "disabled",
       ]);
     },
   );
@@ -445,14 +468,134 @@ describe("enableWhen evaluation", () => {
     ).toEqual([{ type: "String", value: "hi" }]);
   });
 
-  it("reads an initial quantity without a value as the default unit", () => {
+  it("reads the starting answers that Grove reads", () => {
+    const system = "http://unitsofmeasure.org";
+    const kg = { system, code: "kg", unit: "kg" };
+    const start = (item: Partial<QuestionnaireItem>) =>
+      initialAnswers({ linkId: "x", type: "string", ...item }).map(
+        ({ value }) => value,
+      );
+    const quantity = (
+      value: Quantity,
+      ...codes: string[]
+    ): Partial<QuestionnaireItem> => ({
+      type: "quantity",
+      initial: [{ valueQuantity: value }],
+      extension: codes.map((code) => ({
+        url: UNIT_OPTION_URL,
+        valueCoding: { system, code },
+      })),
+    });
     expect(
-      initialAnswers({
-        linkId: "x",
-        type: "quantity",
-        initial: [{ valueQuantity: { unit: "kg" } }],
+      start({
+        repeats: true,
+        initial: [{ valueString: "a" }, { valueString: "b" }],
+      }),
+    ).toEqual(["a"]);
+    expect(
+      start({
+        type: "integer",
+        answerOption: [{ valueInteger: 2, initialSelected: true }],
       }),
     ).toEqual([]);
+    expect(
+      start({ type: "open-choice", initial: [{ valueString: "Other" }] }),
+    ).toEqual([]);
+    expect(start(quantity(kg))).toEqual([]);
+    expect(start(quantity({ value: 5, ...kg }))).toEqual([{ value: 5 }]);
+    expect(start(quantity({ value: 5 }, "kg"))).toEqual([{ value: 5, ...kg }]);
+    expect(start(quantity({ value: 5, ...kg }, "g", "kg"))).toEqual([
+      { value: 5, unit: "g" },
+    ]);
+    expect(
+      start({ type: "time", initial: [{ valueTime: "12:00:00.10" }] }),
+    ).toEqual(["12:00:00.1"]);
+    expect(
+      start({ type: "time", initial: [{ valueTime: "12:00:00.0" }] }),
+    ).toEqual(["12:00:00"]);
+  });
+
+  it("warns about a starting value that Grove does not use as stated", () => {
+    const system = "http://unitsofmeasure.org";
+    const units = (...codes: string[]) =>
+      codes.map((code) => ({
+        url: UNIT_OPTION_URL,
+        valueCoding: { system, code },
+      }));
+    const initial = [{ valueQuantity: { value: 5, system, code: "kg" } }];
+    const items: QuestionnaireItem[] = [
+      {
+        linkId: "a",
+        type: "string",
+        repeats: true,
+        initial: [{ valueString: "a" }, { valueString: "b" }],
+      },
+      {
+        linkId: "b",
+        type: "integer",
+        answerOption: [
+          { valueInteger: 1 },
+          { valueInteger: 2, initialSelected: true },
+        ],
+      },
+      { linkId: "c", type: "open-choice", initial: [{ valueString: "Other" }] },
+      { linkId: "d", type: "quantity", initial, extension: units("g", "kg") },
+      { linkId: "e", type: "quantity", initial, extension: units("kg") },
+      {
+        linkId: "f",
+        type: "dateTime",
+        initial: [{ valueDateTime: "2026-01-01T01:00:00.5Z" }],
+      },
+      {
+        linkId: "g",
+        type: "dateTime",
+        initial: [{ valueDateTime: "2026-01-01T01:00:00Z" }],
+      },
+    ];
+    const omitted =
+      "Grove does not use this starting value, and neither does Preview.";
+    expect(
+      validateQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        item: items,
+      })
+        .filter(({ code }) => code === "anvil.initial.not-used")
+        .map(({ severity, path, message }) => [severity, path, message]),
+    ).toEqual([
+      ["warning", "Questionnaire.item[0].initial[1]", omitted],
+      ["warning", "Questionnaire.item[1].answerOption[1]", omitted],
+      ["warning", "Questionnaire.item[2].initial[0]", omitted],
+      [
+        "warning",
+        "Questionnaire.item[3].initial[0]",
+        "Grove starts without the unit of this starting value, and so does Preview.",
+      ],
+      [
+        "warning",
+        "Questionnaire.item[5].initial[0]",
+        "Grove starts without the fraction of a second of this starting value, and so does Preview.",
+      ],
+    ]);
+  });
+
+  it.each([
+    { timeZone: "UTC", expected: "2026-01-01T01:00:00Z" },
+    { timeZone: "America/Los_Angeles", expected: "2025-12-31T17:00:00-08:00" },
+    { timeZone: "Asia/Kolkata", expected: "2026-01-01T06:30:00+05:30" },
+  ])("starts a dateTime in $timeZone", ({ timeZone, expected }) => {
+    vi.stubEnv("TZ", timeZone);
+    try {
+      expect(
+        initialAnswers({
+          linkId: "x",
+          type: "dateTime",
+          initial: [{ valueDateTime: "2026-01-01T01:00:00.5Z" }],
+        }),
+      ).toEqual([{ type: "DateTime", value: expected }]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("collects the initial answers of nested items by linkId", () => {

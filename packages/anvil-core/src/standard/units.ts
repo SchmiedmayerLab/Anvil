@@ -310,7 +310,8 @@ export const unitChoices = (
 
 /**
  * The choice an answer's unit uses, as Grove records a chosen unit: the first choice whose
- * recorded unit is the answer's. Otherwise -1.
+ * recorded unit is the answer's. A starting answer records no chosen unit when the question
+ * offers several, and Grove then shows the first. Otherwise -1.
  */
 export const answerUnitIndex = (
   choices: readonly Coding[],
@@ -319,6 +320,15 @@ export const answerUnitIndex = (
   root?: { contained?: unknown },
 ): number => {
   if (!isObject(value)) return -1;
+  const open = answerQuantityUnit(item, undefined, root);
+  if (
+    choices.length > 1 &&
+    [open, value].every(
+      (unit) => unit.system === undefined && unit.code === undefined,
+    ) &&
+    open.unit === value.unit
+  )
+    return 0;
   return choices.findIndex((choice) => {
     const unit = answerQuantityUnit(item, choice.code, root);
     return (

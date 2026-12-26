@@ -153,6 +153,24 @@ describe("standard extension validation", () => {
     );
   });
 
+  it.each([
+    { min: "2026-05-01T10:00:00+02:00", max: "2026-05-01T09:00:00Z", count: 0 },
+    { min: "2026-05-01T09:00:00Z", max: "2026-05-01T10:00:00+02:00", count: 1 },
+  ])(
+    "orders dateTime limits as instants: $min, $max",
+    ({ min, max, count }) => {
+      const issues = validate({
+        linkId: "visit",
+        type: "dateTime",
+        extension: [
+          { url: STANDARD_EXTENSIONS.minValue, valueDateTime: min },
+          { url: STANDARD_EXTENSIONS.maxValue, valueDateTime: max },
+        ],
+      });
+      expect(found(issues, "std.limit")).toHaveLength(count);
+    },
+  );
+
   it("names the item type of a mismatched limit with its article", () => {
     const issues = validate({
       linkId: "weight",

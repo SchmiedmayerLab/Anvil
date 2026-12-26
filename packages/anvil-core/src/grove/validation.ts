@@ -660,16 +660,16 @@ const checkContainedValueSets = (
   contained: readonly unknown[],
   report: Report,
 ) => {
-  const versions = new Map<string, unknown[]>();
+  const versions = new Map<unknown, unknown[]>();
   for (const resource of contained)
     if (
       isObject(resource) &&
       resource.resourceType === "ValueSet" &&
-      nonEmpty(resource.url)
+      resource.url
     )
       versions.set(resource.url, [
         ...(versions.get(resource.url) ?? []),
-        resource.version,
+        resource.version ?? undefined,
       ]);
   for (const [url, stated] of versions)
     if (
@@ -678,7 +678,7 @@ const checkContainedValueSets = (
     )
       report(
         "qg-contained-value-set-1",
-        `The contained value sets with the URL ${url} need distinct versions.`,
+        `The contained value sets with the URL ${String(url)} need distinct versions.`,
         "Questionnaire.contained",
       );
 };
@@ -725,11 +725,12 @@ export const validateGroveQuestionnaire: Validator = ({
   const rootReport: Report = (code, message, path = "Questionnaire") =>
     issues.push({ severity: "error", code, message, path });
   checkRoot(root, rootReport);
+  const byPath = new Map(
+    items.map(({ item, itemPath }) => [itemPath.join("."), item]),
+  );
   for (const path of ucumDisplays(root, "Questionnaire")) {
     const itemPath = itemPathOf(path);
-    const linkId = items.find(
-      (visit) => visit.itemPath.join(".") === itemPath?.join("."),
-    )?.item.linkId;
+    const linkId = itemPath && byPath.get(itemPath.join("."))?.linkId;
     issues.push({
       severity: "warning",
       code: "qg-ucum-display-1",

@@ -43,6 +43,20 @@ describe("validateQuestionnaire", () => {
     ).toEqual(["anvil.resource-type"]);
   });
 
+  it("reports JSON that nests too deeply", () => {
+    const nested = JSON.parse(
+      `${'{"item":['.repeat(3000)}${"]}".repeat(3000)}`,
+    ) as object;
+    expect(
+      codes(
+        validateQuestionnaire({ resourceType: "Questionnaire", ...nested }),
+      ),
+    ).toEqual(["anvil.nesting"]);
+    expect(codes(validateQuestionnaire({ resourceType: nested }))).toEqual([
+      "anvil.nesting",
+    ]);
+  });
+
   it("requires the value of a linkId and of a condition's question", () => {
     const element = { id: "x" };
     const issues = validateQuestionnaire(
