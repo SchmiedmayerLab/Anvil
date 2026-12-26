@@ -119,10 +119,12 @@ A `display` item beneath a question, such as help text or slider labels, annotat
 A disabled question contributes no answers to a condition.
 A condition on a question whose enablement is unknown decides only where the question's answers make no difference to its outcome.
 A condition compares with the answer types of its question: the types of the options for `choice` and `open-choice`, Coding for a value set or a question without options, also string for `open-choice`, integer and decimal together for numbers, and the question's own type otherwise.
-Any other condition, such as a string condition on a `choice` question, has no outcome.
+Any other condition, such as a string condition on a `choice` question with coded options, has no outcome.
 `allowedEnableWhenAnswerTypes` returns these types; validation reports any other condition as `anvil.enableWhen.answer-type`, and the condition editor offers only these types.
 In an `open-choice` question, free text is not equal to a code, and a code is not equal to free text.
-Integers and decimals compare by their exact values.
+Integers and decimals compare by their exact values; an answer has the precision of a JavaScript number.
+A condition on an unanswered question with a `calculatedExpression` or `initialExpression` is unknown, because Preview does not evaluate the expression that answers it.
+An initial Quantity without a value states the default unit and is no answer.
 A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown.
 A fraction of a second keeps the precision it is written with, so the order of `12:00:00` and `12:00:00.0` is unknown.
 A leap second follows the second before it and precedes the next one.

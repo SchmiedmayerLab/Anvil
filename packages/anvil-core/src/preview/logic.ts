@@ -21,6 +21,7 @@ import {
   combine,
   compareAnswers,
   expectedAnswer,
+  hasValue,
   matchesQuestion,
 } from "./comparison";
 import {
@@ -57,9 +58,14 @@ export const initialAnswerEntries = (item: ItemData): InitialAnswerEntry[] => {
   return (Array.isArray(item.initial) ? item.initial : []).flatMap(read);
 };
 
-/** Answers an item starts with: its `initial` values, or its initially selected options. */
+/**
+ * Answers an item starts with: its `initial` values, or its initially selected options.
+ * An initial Quantity without a value states the default unit and is no answer.
+ */
 export const initialAnswers = (item: ItemData): PreviewAnswer[] =>
-  initialAnswerEntries(item).map(({ answer }) => answer);
+  initialAnswerEntries(item)
+    .map(({ answer }) => answer)
+    .filter(hasValue);
 
 export const initialAnswerMap = (
   items: readonly EditorItem[],
@@ -78,6 +84,15 @@ const ENABLE_EXPRESSION =
 
 export const enableExpression = (item: ItemData) =>
   getExtension(item, ENABLE_EXPRESSION);
+
+const ANSWER_EXPRESSIONS = ["calculatedExpression", "initialExpression"].map(
+  (name) =>
+    `http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-${name}`,
+);
+
+/** Whether an expression, which Preview does not evaluate, may answer the item. */
+const hasAnswerExpression = (item: ItemData): boolean =>
+  ANSWER_EXPRESSIONS.some((url) => getExtension(item, url) !== undefined);
 
 const conditionsOf = (item: ItemData): unknown[] =>
   Array.isArray(item.enableWhen) ? item.enableWhen : [];
@@ -324,6 +339,15 @@ const evaluateOccurrences = (
         occurrence.instance.some(({ path }) => path === source.path)
       )
         return { open: true } as const;
+      // Grove answers such a question itself, with a value that is unknown here.
+      if (activeAnswers.length === 0 && hasAnswerExpression(source.item.data))
+        return {
+          source,
+          sourceIndex,
+          activeAnswers,
+          withoutAnswer: compareAnswers(condition.operator, rule.expected, []),
+          withAnswer: undefined,
+        };
       return {
         source,
         sourceIndex,
@@ -382,7 +406,9 @@ const evaluateOccurrences = (
       occurrence.item.data.type !== "display" &&
       container.activeAnswers.length === 0
     )
-      return "disabled";
+      return hasAnswerExpression(container.occurrence.item.data) ?
+          "notEvaluated"
+        : "disabled";
     const { item } = occurrence;
     // An item whose enablement depends on itself cannot be evaluated.
     if (cyclic.has(item.uid)) return "notEvaluated";

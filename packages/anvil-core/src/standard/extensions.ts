@@ -7,9 +7,14 @@
 //
 
 import { type ItemData } from "../document/model";
-import { getExtension, getExtensionValue } from "../fhir/extensions";
+import {
+  getExtension,
+  getExtensions,
+  getExtensionValue,
+} from "../fhir/extensions";
 import {
   type CodeableConcept,
+  type Extension,
   type QuestionnaireItemType,
 } from "../fhir/types";
 import { choiceKeys } from "../fhir/values";
@@ -28,6 +33,7 @@ const SD = "http://hl7.org/fhir/StructureDefinition";
 export const STANDARD_EXTENSIONS = {
   itemControl: `${SD}/questionnaire-itemControl`,
   hidden: `${SD}/questionnaire-hidden`,
+  usageMode: `${SD}/questionnaire-usageMode`,
   entryFormat: `${SD}/entryFormat`,
   minValue: `${SD}/minValue`,
   maxValue: `${SD}/maxValue`,
@@ -41,6 +47,18 @@ export const STANDARD_EXTENSIONS = {
   choiceOrientation: `${SD}/questionnaire-choiceOrientation`,
   supportLink: `${SD}/questionnaire-supportLink`,
 } as const;
+
+/** Whether an item is kept out of capture, by `questionnaire-hidden` or a display-only `usageMode`. */
+export const isHiddenDuringCapture = (item: {
+  extension?: Extension[];
+}): boolean =>
+  getExtensions(item, STANDARD_EXTENSIONS.hidden).some(
+    ({ valueBoolean }) => valueBoolean === true,
+  ) ||
+  getExtensions(item, STANDARD_EXTENSIONS.usageMode).some(
+    ({ valueCode }) =>
+      valueCode === "display" || valueCode === "display-non-empty",
+  );
 
 const CHOICE: QuestionnaireItemType[] = ["choice", "open-choice"];
 const NUMERIC: QuestionnaireItemType[] = ["integer", "decimal"];

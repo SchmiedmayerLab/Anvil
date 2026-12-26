@@ -400,6 +400,28 @@ describe("enableWhen field", () => {
     });
   });
 
+  it("compares by equality after choosing an option without an order", () => {
+    const { exported, row, select, change } = setup(
+      {
+        linkId: "t",
+        type: "string",
+        enableWhen: [{ question: "q", operator: ">", answerInteger: 1 }],
+      },
+      [
+        {
+          linkId: "q",
+          type: "choice",
+          text: "Amount",
+          answerOption: [{ valueInteger: 1 }, { valueString: "Other" }],
+        },
+      ],
+    );
+    change(select(row(0), "Answer"), "1");
+    expect(exported().enableWhen).toEqual([
+      { question: "q", operator: "=", answerString: "Other" },
+    ]);
+  });
+
   it("marks an answer that is not an option", () => {
     const { exported, row, select, change } = setup({
       linkId: "t",

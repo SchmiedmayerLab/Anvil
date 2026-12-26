@@ -207,7 +207,10 @@ const ConditionRow = ({
             const option = findItem(draft, target.uid)?.item.data
               .answerOption?.[Number(v)];
             const type = getChoice(option, "value")?.type;
-            if (type) setAnswerFromOption(c, type, option);
+            if (!type) return;
+            setAnswerFromOption(c, type, option);
+            if (!operatorsForAnswerType(type as ValueType).includes(c.operator))
+              c.operator = "=";
           });
         }}
       />

@@ -237,6 +237,75 @@ describe("enableWhen evaluation", () => {
     );
   });
 
+  it("counts an answer without a value as an answer that no condition can read", () => {
+    const items = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        {
+          linkId: "q",
+          type: "boolean",
+          item: [{ linkId: "child", type: "string" }],
+        },
+        {
+          linkId: "dependent",
+          type: "display",
+          enableWhen: [
+            { question: "q", operator: "exists", answerBoolean: true },
+          ],
+        },
+      ],
+    }).items;
+    const states = previewEnablement(
+      items,
+      new Map([["q", [{ type: "", value: undefined }]]]),
+    );
+    expect(states.get(at(at(items, 0).children, 0).uid)).toBe("enabled");
+    expect(states.get(at(items, 1).uid)).toBe("disabled");
+  });
+
+  it.each(["calculatedExpression", "initialExpression"])(
+    "leaves what depends on an unanswered question with a %s open",
+    (name) => {
+      const items = fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        item: [
+          {
+            linkId: "q",
+            type: "boolean",
+            extension: [
+              {
+                url: `http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-${name}`,
+                valueExpression: {
+                  language: "text/fhirpath",
+                  expression: "true",
+                },
+              },
+            ],
+            item: [{ linkId: "child", type: "string" }],
+          },
+          {
+            linkId: "dependent",
+            type: "display",
+            enableWhen: [{ question: "q", operator: "=", answerBoolean: true }],
+          },
+        ],
+      }).items;
+      const states = (...answers: PreviewAnswer[]) => {
+        const all = previewEnablement(items, new Map([["q", answers]]));
+        return [at(at(items, 0).children, 0), at(items, 1)].map(({ uid }) =>
+          all.get(uid),
+        );
+      };
+      expect(states()).toEqual(["notEvaluated", "notEvaluated"]);
+      expect(states({ type: "Boolean", value: false })).toEqual([
+        "enabled",
+        "disabled",
+      ]);
+    },
+  );
+
   it("orders comparable numbers, quantities and dates", () => {
     const types: Record<string, QuestionnaireItem["type"]> = {
       Decimal: "decimal",
@@ -374,6 +443,16 @@ describe("enableWhen evaluation", () => {
         initial: [{ valueString: "hi" }],
       }),
     ).toEqual([{ type: "String", value: "hi" }]);
+  });
+
+  it("reads an initial quantity without a value as the default unit", () => {
+    expect(
+      initialAnswers({
+        linkId: "x",
+        type: "quantity",
+        initial: [{ valueQuantity: { unit: "kg" } }],
+      }),
+    ).toEqual([]);
   });
 
   it("collects the initial answers of nested items by linkId", () => {

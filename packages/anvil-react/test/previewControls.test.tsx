@@ -1113,6 +1113,50 @@ describe("preview inputs", () => {
     ).toBeNull();
   });
 
+  it("shows no follow-up for a default unit without a value", () => {
+    const { change, input, shown } = preview([
+      {
+        linkId: "weight",
+        type: "quantity",
+        initial: [{ valueQuantity: { unit: "kg" } }],
+        item: [{ linkId: "detail", type: "string", text: "Details" }],
+      },
+    ]);
+    expect(shown("detail")).toBe(false);
+    change(input("weight"), "3");
+    expect(shown("detail")).toBe(true);
+  });
+
+  it.each(["display", "display-non-empty"])(
+    "hides items with the usage mode %s",
+    (valueCode) => {
+      const { item } = preview(
+        [
+          {
+            linkId: "review",
+            type: "string",
+            text: "Review",
+            extension: [{ url: STANDARD_EXTENSIONS.usageMode, valueCode }],
+          },
+          {
+            linkId: "both",
+            type: "string",
+            text: "Both",
+            extension: [
+              {
+                url: STANDARD_EXTENSIONS.usageMode,
+                valueCode: "capture-display",
+              },
+            ],
+          },
+        ],
+        { standard: true },
+      );
+      expect(item("review").textContent).toBe("");
+      expect(item("both").textContent).toContain("Both");
+    },
+  );
+
   it("requires an explicit selection for an initial value with a different fixed unit identity", () => {
     const { change, input, item, shown } = preview([
       {

@@ -12,6 +12,7 @@ export {
   LIMIT_VALUE_TYPES,
   STANDARD_EXTENSIONS,
   STANDARD_ITEM_CONTROLS,
+  isHiddenDuringCapture,
   validateStandardExtensions,
 } from "./extensions";
 export {

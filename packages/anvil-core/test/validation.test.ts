@@ -38,6 +38,34 @@ describe("validateQuestionnaire", () => {
     expect(codes(validateQuestionnaire("nope"))).toEqual([
       "anvil.not-a-resource",
     ]);
+    expect(
+      codes(validateQuestionnaire({ resourceType: { toString: null } })),
+    ).toEqual(["anvil.resource-type"]);
+  });
+
+  it("requires the value of a linkId and of a condition's question", () => {
+    const element = { id: "x" };
+    const issues = validateQuestionnaire(
+      withItems(
+        { _linkId: element, type: "string", text: "Name" },
+        {
+          linkId: "t",
+          type: "string",
+          text: "Details",
+          enableWhen: [
+            { _question: element, operator: "=", answerString: "yes" },
+          ],
+        },
+      ),
+    );
+    expect(
+      issues.flatMap(({ severity, code, path }) =>
+        severity === "error" ? [`${code} ${path}`] : [],
+      ),
+    ).toEqual([
+      "anvil.structure.required Questionnaire.item[0].linkId",
+      "anvil.structure.required Questionnaire.item[1].enableWhen[0].question",
+    ]);
   });
 
   it("checks structure: required elements, types, codes, unknown elements", () => {

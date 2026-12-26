@@ -34,8 +34,13 @@ export const buildValidationContext = (
     baseFhirPath: string,
   ) => {
     if (!Array.isArray(list)) return;
-    list.forEach((item: unknown, i) => {
-      if (!isObject(item)) return;
+    list.forEach((element: unknown, i) => {
+      if (!isObject(element)) return;
+      // The structure check reports a type that is no string; the other checks can rely on one.
+      const item =
+        element.type === undefined || typeof element.type === "string" ?
+          element
+        : { ...element, type: "" };
       const entry: ItemVisit = {
         item: item as QuestionnaireItem,
         itemPath: [...basePath, i],
@@ -87,7 +92,7 @@ export const validateQuestionnaire = (
         severity: "error",
         code: "anvil.resource-type",
         path: "resourceType",
-        message: `resourceType is "${String(input.resourceType)}", expected "Questionnaire"`,
+        message: `resourceType is ${JSON.stringify(input.resourceType ?? null)}, expected "Questionnaire"`,
       },
     ];
   }

@@ -362,11 +362,10 @@ export const combine = (values: readonly Truth[], any: boolean): Truth => {
   return values.includes(undefined) ? undefined : !any;
 };
 
-/** Whether an answer counts as a response: a Quantity needs a value, as in Grove. */
-const hasValue = (answer: PreviewAnswer): boolean =>
-  answer.type !== "Quantity" ||
-  !isObject(answer.value) ||
-  finite(answer.value.value);
+/** Whether an answer has a value to compare: a Quantity needs a number, as in Grove. */
+export const hasValue = ({ type, value }: PreviewAnswer): boolean =>
+  value !== undefined &&
+  (type !== "Quantity" || !isObject(value) || finite(value.value));
 
 /**
  * How a condition's operator holds for a question's answers, as Grove's `satisfy` decides:

@@ -376,13 +376,13 @@ export const Preview = ({
           if (answer.type === "DateTime" || answer.type === "Time")
             return isValidPreviewTemporalValue(answer.type, answer.value);
           const units = declaredUnits.get(item.uid);
-          if (!units) return true;
-          const value = answer.value;
+          const { value } = answer;
+          if (answer.type !== "Quantity" || !isObject<Quantity>(value))
+            return !units;
+          // A unit without a number, such as the default unit of the question, is no answer.
           return (
-            answer.type === "Quantity" &&
-            isObject<Quantity>(value) &&
             Number.isFinite(value.value) &&
-            answerUnitIndex(units, item.data, value, doc.root) >= 0
+            (!units || answerUnitIndex(units, item.data, value, doc.root) >= 0)
           );
         },
         answers: ({ item, key }) => {

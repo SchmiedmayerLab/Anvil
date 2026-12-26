@@ -206,16 +206,11 @@ const allowsEquality = (
     answerOption.length === 0
   )
     return true;
+  const answerTypes = allowedEnableWhenAnswerTypes(source.data);
   return answerOption.some((option) => {
     const value = getChoice(option, "value");
     return (
-      !value ||
-      compareAnswers(
-        "=",
-        expected,
-        [value],
-        allowedEnableWhenAnswerTypes(source.data),
-      ) !== false
+      !value || compareAnswers("=", expected, [value], answerTypes) !== false
     );
   });
 };

@@ -9,6 +9,7 @@
 import type { EnableWhenOperator } from "../fhir/types";
 import { isObject } from "../json";
 import { answerOutcome } from "../preview/comparison";
+import { isHiddenDuringCapture } from "../standard/extensions";
 import {
   UCUM_SYSTEM,
   UNIT_OPTION_URL,
@@ -57,8 +58,6 @@ const URLS = {
   itemWeight: `${SD}/itemWeight`,
   sliderStep: `${SD}/questionnaire-sliderStepValue`,
   choiceOrientation: `${SD}/questionnaire-choiceOrientation`,
-  hidden: `${SD}/questionnaire-hidden`,
-  usageMode: `${SD}/questionnaire-usageMode`,
   openLabel: `${SDC}/sdc-questionnaire-openLabel`,
   translation: `${SD}/translation`,
 };
@@ -641,16 +640,6 @@ const checkPresentation = (item: Element, report: Report) => {
     );
 };
 
-/** Whether an item is kept out of capture, by `questionnaire-hidden` or a display-only `usageMode`. */
-const isHidden = (item: Element): boolean =>
-  extensionsOf(item, URLS.hidden).some(
-    ({ valueBoolean }) => valueBoolean === true,
-  ) ||
-  extensionsOf(item, URLS.usageMode).some(
-    ({ valueCode }) =>
-      valueCode === "display" || valueCode === "display-non-empty",
-  );
-
 /** Nobody can answer a hidden question, so only a value the questionnaire supplies completes it. */
 const checkHiddenRequired = (item: Element, report: Report) => {
   if (
@@ -779,7 +768,10 @@ export const validateGroveQuestionnaire: Validator = ({
         itemPath: visit.itemPath,
         ...(nonBlank(visit.item.linkId) && { linkId: visit.item.linkId }),
       });
-    if (isHidden(item) || hidden.has(visit.itemPath.slice(0, -1).join("."))) {
+    if (
+      isHiddenDuringCapture(item) ||
+      hidden.has(visit.itemPath.slice(0, -1).join("."))
+    ) {
       hidden.add(visit.itemPath.join("."));
       checkHiddenRequired(item, report);
     }

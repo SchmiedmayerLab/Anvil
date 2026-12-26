@@ -369,7 +369,7 @@ const unitOptionIssues = (v: ItemVisit): ValidationIssue[] => {
       );
       continue;
     }
-    const key = `${c.system ?? ""}|${c.code}`;
+    const key = JSON.stringify([c.system, c.code]);
     if (seen.has(key))
       issues.push(
         itemIssue(

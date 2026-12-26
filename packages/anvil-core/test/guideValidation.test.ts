@@ -103,7 +103,13 @@ describe("grove-fhir validator cases", () => {
   });
 
   it.each(questionnaires)("accepts %s", (path) => {
-    expect(rules(guideJSON(`${VALIDATOR}/${path}`))).toEqual([]);
+    const questionnaire = guideJSON(`${VALIDATOR}/${path}`);
+    expect(rules(questionnaire)).toEqual([]);
+    expect(
+      validateQuestionnaire(questionnaire).filter(
+        ({ severity }) => severity === "error",
+      ),
+    ).toEqual([]);
   });
 
   it.each(warnings)(
@@ -301,4 +307,15 @@ describe("grove-fhir temporal bound cases", () => {
       );
     },
   );
+});
+
+it("checks an item whose type is no string", () => {
+  const item = { linkId: "q", type: { toString: null }, text: "Pick" };
+  const document = {
+    ...(guideJSON(
+      `${VALIDATOR}/${String(valid.find(isQuestionnaire))}`,
+    ) as object),
+    item: [item],
+  };
+  expect(() => rules(document)).not.toThrow();
 });
