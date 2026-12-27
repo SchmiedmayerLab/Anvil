@@ -9,7 +9,10 @@
 import type { EnableWhenOperator } from "../fhir/types";
 import { isObject } from "../json";
 import { answerOutcome } from "../preview/comparison";
-import { isHiddenDuringCapture } from "../standard/extensions";
+import {
+  isHiddenDuringCapture,
+  STANDARD_EXTENSIONS,
+} from "../standard/extensions";
 import {
   UCUM_SYSTEM,
   UNIT_OPTION_URL,
@@ -55,7 +58,7 @@ const URLS = {
   maxSize: `${SD}/maxSize`,
   styleSensitive: `${SD}/rendering-styleSensitive`,
   regex: `${SD}/regex`,
-  itemWeight: `${SD}/itemWeight`,
+  itemWeight: STANDARD_EXTENSIONS.itemWeight,
   sliderStep: `${SD}/questionnaire-sliderStepValue`,
   choiceOrientation: `${SD}/questionnaire-choiceOrientation`,
   openLabel: `${SDC}/sdc-questionnaire-openLabel`,

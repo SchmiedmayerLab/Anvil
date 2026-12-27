@@ -433,6 +433,23 @@ describe("moving answer options into a shared value set", () => {
   it("is only offered for choice questions with code or text options", () => {
     const doc = fromQuestionnaire(source);
     expect(canMoveOptionsToValueSet(at(doc.items, 0).data)).toBe(true);
+    const extension = [
+      {
+        url: "http://hl7.org/fhir/StructureDefinition/itemWeight",
+        valueDecimal: 1,
+      },
+    ];
+    for (const option of [
+      { valueCoding: { code: "a" }, extension },
+      { valueCoding: { code: "a", extension } },
+    ])
+      expect(
+        canMoveOptionsToValueSet({
+          linkId: "i",
+          type: "choice",
+          answerOption: [option],
+        }),
+      ).toBe(false);
     expect(
       canMoveOptionsToValueSet({
         linkId: "i",

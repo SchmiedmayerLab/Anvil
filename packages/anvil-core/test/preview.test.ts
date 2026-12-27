@@ -323,11 +323,12 @@ describe("enableWhen evaluation", () => {
         );
       };
       expect(states()).toEqual(["notEvaluated", "notEvaluated"]);
-      // Grove replaces the answer of a calculated question, but not one of an initial expression.
-      expect(states({ type: "Boolean", value: false })).toEqual([
-        "enabled",
-        name === "calculatedExpression" ? "notEvaluated" : "disabled",
-      ]);
+      // Grove replaces or clears the answer of a calculated question, but not one of an initial expression.
+      expect(states({ type: "Boolean", value: false })).toEqual(
+        name === "calculatedExpression" ?
+          ["notEvaluated", "notEvaluated"]
+        : ["enabled", "disabled"],
+      );
     },
   );
 
@@ -615,7 +616,7 @@ describe("enableWhen evaluation", () => {
   it.each([
     [{ code: "red" }, "=", "notEvaluated"],
     [{ code: "red" }, "exists", "enabled"],
-    [{ system: "urn:colors", code: "e\u0301" }, "=", "notEvaluated"],
+    [{ system: "urn:colors", code: "\u03a9" }, "=", "notEvaluated"],
     [{ system: "urn:colors", code: "red" }, "=", "enabled"],
   ] as const)(
     "leaves a Coding open that an external value set can complete, %o %s",
@@ -836,7 +837,29 @@ describe("enableWhen evaluation", () => {
         type: "quantity",
         initial: [{ valueQuantity: { value: 5, comparator: "<" } }],
       },
+      {
+        linkId: "i",
+        type: "attachment",
+        initial: [{ valueAttachment: { url: "https://example.org/a" } }],
+      },
+      {
+        linkId: "j",
+        type: "choice",
+        answerOption: [{ valueCoding: { system: "urn:color", code: "red" } }],
+        initial: [
+          { valueCoding: { system: "urn:color", code: "red" } },
+          { valueCoding: { system: "urn:color", code: "green" } },
+        ],
+      },
+      {
+        linkId: "k",
+        type: "choice",
+        answerValueSet: "http://example.org/ValueSet/colors",
+        initial: [{ valueCoding: { system: "urn:color", code: "green" } }],
+      },
     ];
+    const refused =
+      "Grove cannot open a questionnaire with this starting value.";
     const omitted =
       "Grove does not use this starting value, and neither does Preview.";
     expect(
@@ -866,6 +889,8 @@ describe("enableWhen evaluation", () => {
         "Questionnaire.item[7].initial[0]",
         "Grove starts without the comparator of this starting value, and so does Preview.",
       ],
+      ["warning", "Questionnaire.item[8].initial[0]", refused],
+      ["warning", "Questionnaire.item[9].initial[1]", refused],
     ]);
   });
 
@@ -915,6 +940,126 @@ describe("enableWhen evaluation", () => {
       ["name", [{ type: "String", value: "Ada" }]],
     ]);
   });
+});
+
+it("leaves a condition open when the starting answer was read without the value set", () => {
+  const questionnaire = {
+    resourceType: "Questionnaire",
+    status: "draft",
+    contained: [
+      {
+        resourceType: "ValueSet",
+        id: "colors",
+        compose: { include: [{ system: "urn:c", concept: [{ code: "red" }] }] },
+      },
+    ],
+    item: [
+      {
+        linkId: "color",
+        type: "choice",
+        answerValueSet: "#colors",
+        initial: [{ valueCoding: { code: "red" } }],
+      },
+      {
+        linkId: "why",
+        type: "string",
+        enableWhen: [
+          {
+            question: "color",
+            operator: "=",
+            answerCoding: { system: "urn:c", code: "red" },
+          },
+        ],
+      },
+    ],
+  } as Questionnaire;
+  const { items, root } = fromQuestionnaire(questionnaire);
+  const why = items[1]?.uid ?? "";
+  const stateWith = (answers: ReturnType<typeof initialAnswerMap>) =>
+    previewEnablement(items, answers, root).get(why);
+  expect(stateWith(initialAnswerMap(items, {}))).toBe("notEvaluated");
+  expect(stateWith(initialAnswerMap(items, root))).toBe("enabled");
+});
+
+it("reads the answers of a stored response as they are", () => {
+  const unit = "http://hl7.org/fhir/StructureDefinition/questionnaire-unit";
+  const sdc = "http://hl7.org/fhir/uv/sdc/StructureDefinition";
+  const { items, root } = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      {
+        linkId: "score",
+        type: "integer",
+        extension: [
+          {
+            url: `${sdc}/sdc-questionnaire-calculatedExpression`,
+            valueExpression: { language: "text/fhirpath", expression: "12" },
+          },
+        ],
+        item: [{ linkId: "reason", type: "string" }],
+      },
+      {
+        linkId: "weight",
+        type: "quantity",
+        extension: [
+          { url: unit, valueCoding: { system: "urn:u", code: "kg" } },
+        ],
+      },
+      {
+        linkId: "color",
+        type: "choice",
+        answerValueSet: "http://example.org/colors",
+      },
+      {
+        linkId: "high",
+        type: "display",
+        enableWhen: [{ question: "score", operator: ">", answerInteger: 10 }],
+      },
+      {
+        linkId: "heavy",
+        type: "display",
+        enableWhen: [
+          {
+            question: "weight",
+            operator: "=",
+            answerQuantity: { value: 80, system: "urn:u", code: "kg" },
+          },
+        ],
+      },
+      {
+        linkId: "red",
+        type: "display",
+        enableWhen: [
+          {
+            question: "color",
+            operator: "=",
+            answerCoding: { system: "urn:c", code: "red" },
+          },
+        ],
+      },
+    ],
+  });
+  const answers: Record<string, PreviewAnswer[]> = {
+    score: [{ type: "Integer", value: 12 }],
+    weight: [{ type: "Quantity", value: { value: 80 } }],
+    color: [{ type: "Coding", value: { code: "red" } }],
+  };
+  const states = (recorded: boolean) => {
+    const [score, , , ...rest] = previewOccurrences(items, {
+      root,
+      recorded,
+      answers: ({ item }) => answers[item.data.linkId],
+    });
+    return [score?.children[0], ...rest].map((each) => each?.state);
+  };
+  expect(states(false)).toEqual([
+    "notEvaluated",
+    "notEvaluated",
+    "enabled",
+    "notEvaluated",
+  ]);
+  expect(states(true)).toEqual(["enabled", "enabled", "disabled", "disabled"]);
 });
 
 it("keeps cyclic items hidden even when their defaults satisfy each other", () => {
@@ -1840,6 +1985,9 @@ it("compares decimals exactly with the digits of the questionnaire's JSON", () =
     return items.slice(1).map((item) => result.get(item.uid));
   };
   expect(states(source)).toEqual(["enabled", "disabled", "enabled", "enabled"]);
+  expect(computeEnabled(items, answers, undefined, source)).toEqual(
+    new Set([0, 1, 3, 4].map((index) => items[index]?.uid)),
+  );
   // Without the text, the conditions hold the nearest JavaScript numbers.
   expect(states()).toEqual(["disabled", "enabled", "enabled", "disabled"]);
   // Spellings of other numbers belong to another document, so they are ignored.

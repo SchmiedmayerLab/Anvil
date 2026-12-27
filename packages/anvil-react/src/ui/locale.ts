@@ -36,7 +36,7 @@ const en = {
   answerInstance: "Answer {number}",
   required: "required",
   expressionWarning:
-    "Preview cannot evaluate enableWhenExpression. Items that depend on one may be hidden.",
+    "Preview does not evaluate the expressions of this questionnaire. Items that depend on one may be hidden.",
   addItems: "Add items to see them here.",
   noItems: "No items yet.",
   option: "Option {number}",
@@ -156,7 +156,7 @@ const de: typeof en = {
   answerInstance: "Antwort {number}",
   required: "Pflichtfeld",
   expressionWarning:
-    "Die Vorschau kann enableWhenExpression nicht auswerten. Abhängige Elemente können ausgeblendet sein.",
+    "Die Vorschau wertet die Ausdrücke dieses Fragebogens nicht aus. Abhängige Elemente können ausgeblendet sein.",
   addItems: "Fügen Sie Elemente für die Vorschau hinzu.",
   noItems: "Noch keine Elemente.",
   option: "Option {number}",

@@ -565,7 +565,7 @@ describe("standard extension helpers", () => {
     ).toEqual([]);
   });
 
-  it("subtracts explicit unit concepts by exact system and code and blocks unresolvable sets", () => {
+  it("offers the included unit concepts of a value set as Grove does", () => {
     const item: QuestionnaireItem = {
       linkId: "q",
       type: "quantity",
@@ -585,7 +585,9 @@ describe("standard extension helpers", () => {
           }),
         ),
       );
+    // As in Grove, excludes do not count.
     expect(choices({ compose: { include, exclude } })).toEqual([
+      { system: UCUM_SYSTEM, code: "kg" },
       { system: UCUM_SYSTEM, code: "g" },
       { system: "urn:other", code: "kg" },
     ]);
@@ -610,7 +612,7 @@ describe("standard extension helpers", () => {
     ).toEqual([]);
     expect(
       choices({ compose: { include: [...include, { system: UCUM_SYSTEM }] } }),
-    ).toEqual([]);
+    ).toHaveLength(3);
     expect(
       choices({
         compose: {
@@ -624,13 +626,21 @@ describe("standard extension helpers", () => {
         },
         expansion,
       }),
-    ).toEqual([]);
+    ).toHaveLength(3);
     expect(
       choices({
-        compose: { include: [...include, { valueSet: ["urn:unresolved"] }] },
+        compose: {
+          include: [
+            { ...include[0], version: "2.1" },
+            { valueSet: ["urn:unresolved"] },
+          ],
+        },
         expansion,
       }),
-    ).toEqual([]);
+    ).toEqual([
+      { system: UCUM_SYSTEM, code: "kg" },
+      { system: UCUM_SYSTEM, code: "g" },
+    ]);
     expect(
       unitChoices({
         ...item,

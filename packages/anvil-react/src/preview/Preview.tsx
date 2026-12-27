@@ -9,7 +9,7 @@
 import {
   allowedInitialTypes,
   answerUnitIndex,
-  enableExpression,
+  hasUnevaluatedExpression,
   hasUnits,
   type EditorDocument,
   newUid,
@@ -24,7 +24,6 @@ import {
   type Quantity,
   type ItemData,
   type PreviewAnswer,
-  resolveValueSet,
   unitChoices,
   valuesEqual,
   walkItems,
@@ -76,8 +75,7 @@ const reconcileOverrides = (
   const restrictToOptions =
     item.type === "choice" ||
     item.type === "open-choice" ||
-    (item.answerOption?.length ?? 0) > 0 ||
-    resolveValueSet(document.root, item.answerValueSet) !== undefined;
+    (item.answerOption?.length ?? 0) > 0;
   const valid = overrides.filter((answer) => {
     if (!types.some((type) => type === answer.type)) return false;
     if (answer[fromOption]) return matchesOption(answer, entries);
@@ -375,8 +373,10 @@ export const Preview = ({
     groups: new Map<string, string[]>(),
     defaults: new Map<string, readonly DefaultAnswer[]>(),
   }));
-  const locale = previewLocale(language) ?? previewLocale(doc.root.language);
-  const title = previewText(doc.root.title, doc.root._title, locale);
+  // The source is shown as written, also when a translation into its language exists.
+  const translation = previewLocale(language);
+  const locale = translation ?? previewLocale(doc.root.language);
+  const title = previewText(doc.root.title, doc.root._title, translation);
   const languages = useMemo(() => {
     const tags = new Set(translationLanguages(doc.root._title));
     const add = (metadata: unknown) => {
@@ -412,6 +412,13 @@ export const Preview = ({
       defaults: new Map(),
     });
 
+  // The text holds the exact digits of the decimals that conditions compare with. An edit of
+  // their spelling alone changes the revision but not the document.
+  const draft = useMemo(
+    () => ({ questionnaire: store.text(), revision }),
+    [store, revision],
+  );
+  const source = draft.questionnaire;
   const { roots, nextOverrides, nextGroups, nextDefaults, hasExpressions } =
     useMemo(() => {
       const nextDefaults = new Map<string, readonly DefaultAnswer[]>();
@@ -420,7 +427,7 @@ export const Preview = ({
       walkItems(doc.items, ({ uid, data }) => {
         if (data.type === "quantity" && hasUnits(data))
           declaredUnits.set(uid, unitChoices(data, doc));
-        if (enableExpression(data)) hasExpressions = true;
+        if (hasUnevaluatedExpression(data)) hasExpressions = true;
         const entries = identifyDefaults(
           initialAnswerEntries(data, doc.root),
           defaults.get(uid),
@@ -431,21 +438,26 @@ export const Preview = ({
       const nextGroups = new Map<string, string[]>();
       const roots = previewOccurrences(doc.items, {
         root: doc.root,
-        // The text holds the exact digits of the decimals that conditions compare with.
-        source: store.text(),
+        source,
         groupInstances: ({ key }) => {
           const saved = groups.get(key);
           if (saved) nextGroups.set(key, saved);
           return saved;
         },
         isAnswerActive: ({ item, key }, answer) => {
-          // Keep the draft visible in its input without applying it to branches.
+          // Keep the draft visible in its input without applying it to branches. A starting
+          // answer counts as Grove counts it, also with a day its month does not have.
           if (
             answer.type === "Date" ||
             answer.type === "DateTime" ||
             answer.type === "Time"
           )
-            return isValidPreviewTemporalValue(answer.type, answer.value);
+            return (
+              !nextOverrides.has(key) ||
+              item.data.type === "choice" ||
+              item.data.type === "open-choice" ||
+              isValidPreviewTemporalValue(answer.type, answer.value)
+            );
           const units = declaredUnits.get(item.uid);
           const { value } = answer;
           if (answer.type !== "Quantity" || !isObject<Quantity>(value))
@@ -470,14 +482,9 @@ export const Preview = ({
         },
       });
       return { roots, nextOverrides, nextGroups, nextDefaults, hasExpressions };
-    }, [doc, overrides, groups, defaults, store]);
+    }, [doc, overrides, groups, defaults, source]);
 
-  // The host result recomputes the draft text per revision and the response items per answer state.
   const hasResult = renderResult !== undefined;
-  const draft = useMemo(
-    () => (hasResult ? { questionnaire: store.text(), revision } : undefined),
-    [hasResult, store, revision],
-  );
   const responseItems = useMemo(
     () => (hasResult ? previewResponseItems(roots) : []),
     [hasResult, roots],
@@ -606,12 +613,11 @@ export const Preview = ({
             changeGroup={changeGroup}
             showDisabled={showDisabled}
             depth={0}
-            locale={locale}
+            locale={translation}
           />
         ))}
       </div>
       {ownsAnswers &&
-        draft &&
         renderResult?.({
           ...draft,
           items: responseItems,

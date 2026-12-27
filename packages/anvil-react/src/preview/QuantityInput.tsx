@@ -107,7 +107,7 @@ export const QuantityInput = ({
           className="max-w-55"
           type="number"
           step="any"
-          disabled={disabled || unavailable || selected < 0}
+          disabled={disabled || unavailable || (declared && selected < 0)}
           aria-describedby={unavailable ? `${inputId}-units` : undefined}
           value={quantity.value ?? ""}
           onChange={(event) => {

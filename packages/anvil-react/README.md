@@ -134,7 +134,7 @@ Flow marks dependency cycles and SDC `enableWhenExpression` gates, with their de
 Selecting a row selects its item in the outline and the inspector.
 Preview offers questionnaire languages from the FHIR translations in titles, item labels, and inline answer options.
 It follows the store's selected language, falls back to the source text where a translation is missing, and applies the language's writing direction to the form.
-Preview renderers receive that language as the optional `locale` property.
+Preview renderers receive that language as the optional `locale` property, which is absent for the source.
 Switching languages preserves the source JSON and the preview answers.
 Preview lets authors add repeating groups and fill each group's answers independently.
 Nested questions under repeated answers keep their own values, and conditions read the nearest applicable question occurrence.
