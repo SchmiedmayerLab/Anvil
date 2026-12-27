@@ -21,10 +21,9 @@ import { Badge } from "@schmiedmayerlab/grove-design-system/components/Badge";
 import { Button as GroveButton } from "@schmiedmayerlab/grove-design-system/components/Button";
 import {
   Dialog as GroveDialog,
-  DialogCloseX,
-  DialogContentElement,
-  DialogOverlay,
-  DialogPortal,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogTitle,
 } from "@schmiedmayerlab/grove-design-system/components/Dialog";
 import {
@@ -330,6 +329,9 @@ interface SideState {
   tab: string;
 }
 
+/** The editor of the page that was focused or pressed last. */
+const lastUsed: { root: HTMLElement | null } = { root: null };
+
 const EditorLayout = ({
   rootRef,
   toolbar,
@@ -392,16 +394,21 @@ const EditorLayout = ({
     );
 
   // Undo / redo shortcuts for the document. They apply when focus is in the editor (or
-  // nowhere), but not in a text field, which keeps the browser's own undo for its text.
+  // nowhere, for the editor used last), but not in a text field, which keeps the browser's
+  // own undo for its text.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      if (event.defaultPrevented) return;
       const target = event.target instanceof Element ? event.target : null;
-      const inEditor =
+      const nowhere =
         !target ||
         target === document.body ||
-        target === document.documentElement ||
-        !!rootRef.current?.contains(target);
+        target === document.documentElement;
+      // An editor that left the page no longer counts as the one used last.
+      const place =
+        lastUsed.root?.isConnected ? lastUsed.root : rootRef.current;
+      const inEditor = !!rootRef.current?.contains(nowhere ? place : target);
       if (!inEditor || isTextEntry(target)) return;
       const key = event.key.toLowerCase();
       if (key === "z" && !event.shiftKey) store.undo();
@@ -413,8 +420,17 @@ const EditorLayout = ({
     return () => window.removeEventListener("keydown", onKey);
   }, [store, rootRef]);
 
+  const markUsed = () => {
+    lastUsed.root = rootRef.current;
+  };
+
   return (
-    <div ref={rootRef} className={cn("anvil-editor", className)}>
+    <div
+      ref={rootRef}
+      className={cn("anvil-editor", className)}
+      onFocusCapture={markUsed}
+      onPointerDownCapture={markUsed}
+    >
       <Toolbar
         start={toolbar?.start}
         end={toolbar?.end}
@@ -699,7 +715,9 @@ const HistoryButton = ({
       setOpen(false);
       ref.current?.querySelector<HTMLElement>("button")?.focus();
     } else if (event.key === "ArrowDown" && i < 0) {
-      focusFirstRef.current = true;
+      // Hovering can have opened the list already.
+      if (list[0]) list[0].focus();
+      else focusFirstRef.current = true;
       setOpen(true);
     } else if (
       (event.key === "ArrowDown" || event.key === "ArrowUp") &&
@@ -812,16 +830,18 @@ const takesFocus = (element: HTMLElement | null | undefined): boolean => {
 /** A modal dialog with a title and a close button, in the design system's style. */
 export const Dialog = ({
   title,
+  description,
   onClose,
   children,
   size = "2xl",
   closeOnOutsideClick = true,
 }: {
   title: string;
+  description?: ReactNode;
   onClose: () => void;
   children: ReactNode;
   /** Maximum width of the dialog. */
-  size?: ComponentProps<typeof DialogContentElement>["size"];
+  size?: ComponentProps<typeof DialogContent>["size"];
   /** Whether a click outside the dialog closes it. Escape and the close button always do. */
   closeOnOutsideClick?: boolean;
 }) => {
@@ -841,45 +861,45 @@ export const Dialog = ({
         if (!open) onClose();
       }}
     >
-      <DialogPortal>
-        <DialogOverlay />
-        <DialogContentElement
-          ref={rememberOpeners}
-          size={size}
-          className="grid-cols-[minmax(0,1fr)] gap-3 p-5"
-          aria-describedby={undefined}
-          onInteractOutside={(event) => {
-            if (!closeOnOutsideClick) event.preventDefault();
-          }}
-          onCloseAutoFocus={(event) => {
-            // Back to the control that opened the dialog, also when the dialog unmounts. When that
-            // control cannot take the focus, such as an entry of a closed menu, to the selected row
-            // of this editor's outline.
-            if (
-              openers.some(takesFocus) ||
-              takesFocus(
-                editorRoot?.current?.querySelector<HTMLElement>(
-                  '.anvil-outline [role="treeitem"][aria-selected="true"]',
-                ),
-              )
+      <DialogContent
+        ref={rememberOpeners}
+        size={size}
+        className="grid-cols-[minmax(0,1fr)] gap-3 p-5"
+        // Without a description there is nothing to refer to.
+        {...(description === undefined && { "aria-describedby": undefined })}
+        onInteractOutside={(event) => {
+          if (!closeOnOutsideClick) event.preventDefault();
+        }}
+        onCloseAutoFocus={(event) => {
+          // Back to the control that opened the dialog, also when the dialog unmounts. When that
+          // control cannot take the focus, such as an entry of a closed menu, to the selected row
+          // of this editor's outline.
+          if (
+            openers.some(takesFocus) ||
+            takesFocus(
+              editorRoot?.current?.querySelector<HTMLElement>(
+                '.anvil-outline [role="treeitem"][aria-selected="true"]',
+              ),
             )
-              event.preventDefault();
-          }}
-          onOpenAutoFocus={(event) => {
-            // Prefer the control marked for it over the first one.
-            const preferred = (
-              event.currentTarget as HTMLElement
-            ).querySelector<HTMLElement>("[data-autofocus]");
-            if (!preferred) return;
+          )
             event.preventDefault();
-            preferred.focus();
-          }}
-        >
-          <DialogTitle className="pr-8 text-base">{title}</DialogTitle>
-          {children}
-          <DialogCloseX />
-        </DialogContentElement>
-      </DialogPortal>
+        }}
+        onOpenAutoFocus={(event) => {
+          // Prefer the control marked for it over the first one.
+          const preferred = (
+            event.currentTarget as HTMLElement
+          ).querySelector<HTMLElement>("[data-autofocus]");
+          if (!preferred) return;
+          event.preventDefault();
+          preferred.focus();
+        }}
+      >
+        <DialogTitle className="pr-8 text-base">{title}</DialogTitle>
+        {description !== undefined && (
+          <DialogDescription>{description}</DialogDescription>
+        )}
+        {children}
+      </DialogContent>
     </GroveDialog>
   );
 };
@@ -891,11 +911,13 @@ const ConfirmDialog = ({
   options: ConfirmOptions;
   onSettle: (ok: boolean) => void;
 }) => (
-  <Dialog title={options.title} onClose={() => onSettle(false)} size="md">
-    {options.message && (
-      <p className="text-muted-foreground text-sm">{options.message}</p>
-    )}
-    <div className="flex justify-end gap-2">
+  <Dialog
+    title={options.title}
+    description={options.message}
+    onClose={() => onSettle(false)}
+    size="md"
+  >
+    <DialogFooter className="gap-2 sm:space-x-0">
       <Button onClick={() => onSettle(false)}>Cancel</Button>
       <GroveButton
         variant={options.danger ? "destructive" : "default"}
@@ -906,6 +928,6 @@ const ConfirmDialog = ({
       >
         {options.confirmLabel ?? "OK"}
       </GroveButton>
-    </div>
+    </DialogFooter>
   </Dialog>
 );

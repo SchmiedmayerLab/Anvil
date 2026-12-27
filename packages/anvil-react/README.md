@@ -20,7 +20,7 @@ npm install @schmiedmayerlab/anvil-core @schmiedmayerlab/anvil-react @schmiedmay
 npm install --save-dev tailwindcss @tailwindcss/vite
 ```
 
-The host application needs React 19, React DOM 19, the Grove design system, and Tailwind CSS 4.
+The host application needs React 19, React DOM 19, the Grove design system with its peer dependency `@tanstack/react-query` 5, and Tailwind CSS 4.
 The design system is a peer dependency, so the editor and the host share one copy.
 For a TypeScript application, install the matching `@types/react` and `@types/react-dom` packages.
 
@@ -45,7 +45,21 @@ The editor follows the light and dark theme that `GroveProvider` applies.
 Wrap the application in `GroveProvider` with `colorScheme="system"` to follow the system appearance.
 Without `GroveProvider`, the editor uses the light theme.
 Menus and dialogs render into `document.body`, or into the `root` element of the surrounding `GroveProvider`.
-To embed the editor in a part of a page with its own theme, pass that part as `root`.
+To embed the editor in a part of a page with its own theme, pass that part as `root`:
+
+```tsx
+const [root, setRoot] = useState<HTMLDivElement | null>(null);
+
+<div ref={setRoot}>
+  <GroveProvider router={router} root={root} colorScheme="system">
+    <AnvilEditor store={store} />
+  </GroveProvider>
+</div>;
+```
+
+The provider sets the theme's variables and colors as inline styles on this element, so give it an element of its own.
+An element that clips its content or has a CSS transform also clips or moves the menus inside it.
+
 `AnvilEditor` renders the editor and its toaster as siblings; in a grid or flex container, wrap `AnvilEditor` in one element.
 
 ## Usage
