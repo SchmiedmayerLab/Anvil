@@ -9,7 +9,6 @@
 import {
   addValueSet,
   containedValueSets,
-  expansionCodings,
   FHIR_PATTERNS,
   isLocalReference,
   isObject,
@@ -429,13 +428,16 @@ export const ValueSetEditor = ({
           </div>
         );
       })}
-      {includes.length > 0 && expansionCodings(vs).length > 0 && (
-        <p className="anvil-field-hint">
-          As answer options, this value set offers its precomputed expansion,
-          not the codes above. Update or remove it in the questionnaire JSON. As
-          units, it offers the codes above.
-        </p>
-      )}
+      {isObject(vs.expansion) &&
+        Array.isArray(vs.expansion.contains) &&
+        vs.expansion.contains.length > 0 &&
+        includes.length > 0 && (
+          <p className="anvil-field-hint">
+            As answer options, this value set offers its precomputed expansion,
+            not the codes above. Update or remove it in the questionnaire JSON.
+            As units, it offers the codes above.
+          </p>
+        )}
       {hidden && (
         <p className="anvil-field-hint">
           This value set also uses filters, other value sets or a precomputed
