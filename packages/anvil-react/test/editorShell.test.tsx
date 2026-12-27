@@ -23,7 +23,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { useState } from "react";
+import { StrictMode, useLayoutEffect, useState } from "react";
 import {
   AnvilEditor,
   defaultPlugins,
@@ -288,6 +288,17 @@ describe("undo and redo shortcuts", () => {
     ]);
   });
 
+  it("leave a key without focus to the host while no editor of several was used", () => {
+    const [first, second] = [setup(), setup()];
+    for (const { store } of [first, second]) rename(store, "Edited");
+    const undo = () =>
+      fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(undo()).toBe(true);
+    second.unmount();
+    expect(undo()).toBe(false);
+    expect(first.doc().title).not.toBe("Edited");
+  });
+
   it("apply to the inner editor whose field took the focus when both appeared", () => {
     const inner = createEditorStore(q);
     const { store, doc, getByLabelText } = setup(q, {
@@ -492,6 +503,28 @@ describe("history menus", () => {
     expect(menus()).toEqual([]);
   });
 
+  it("moves the focus to the other button after the last step", () => {
+    const utils = setup();
+    rename(utils.store, "One");
+    const button = (kind: "Undo" | "Redo") =>
+      query(history(utils, kind), "button") as HTMLElement;
+    button("Undo").focus();
+    fireEvent.click(button("Undo"));
+    expect(document.activeElement).toBe(button("Redo"));
+    fireEvent.click(button("Redo"));
+    expect(document.activeElement).toBe(button("Undo"));
+  });
+
+  it("opens on hover while the keyboard is in the list of another editor", () => {
+    const [first, second] = [setup(), setup()];
+    for (const { store } of [first, second]) rename(store, "One");
+    const undo = history(first, "Undo");
+    (query(undo, "button") as HTMLElement).focus();
+    fireEvent.keyDown(undo, { key: "ArrowDown" });
+    fireEvent.mouseEnter(history(second, "Undo"));
+    expect(within(second.container).getByRole("menu")).toBeTruthy();
+  });
+
   it("leaves Escape to the host when the focus is outside the editor", () => {
     const utils = setup();
     rename(utils.store, "One");
@@ -667,6 +700,142 @@ describe("confirmation dialog", () => {
     clickOverlay();
     await afterTimers();
     expect(queryByRole("dialog")).toBeNull();
+  });
+
+  it("does not run a notice's action once the notice no longer applies", async () => {
+    const { store, doc } = setup();
+    rename(store, "One");
+    act(() => store.undo());
+    act(() => store.redo());
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    rename(store, "Two");
+    fireEvent.click(undo);
+    expect(doc().title).toBe("Two");
+  });
+
+  it("starts the views and lists anew with another store", () => {
+    const { store, rerender, queryByRole, getByRole } = setup();
+    const other = createEditorStore(q);
+    for (const each of [store, other]) rename(each, "Edited");
+    fireEvent.keyDown(getByRole("button", { name: /^Undo \(/ }), {
+      key: "ArrowDown",
+    });
+    expect(getByRole("menu", { name: "Undo history" })).toBeTruthy();
+    rerender(<AnvilEditor store={other} />);
+    expect(queryByRole("menu")).toBeNull();
+    expect(other.questionnaire().title).toBe("Edited");
+  });
+
+  it("shows questions of the current store only", async () => {
+    const answers: string[] = [];
+    let askLate = () => Promise.resolve();
+    const AskOnce = ({ name }: { name: string }) => {
+      const { confirm } = useEditor();
+      useLayoutEffect(() => {
+        const ask = (title: string) =>
+          confirm({ title, message: "" }).then((ok) => {
+            answers.push(`${title} ${String(ok)}`);
+          });
+        if (name === "first") askLate = () => ask("Late");
+        else void ask("New");
+      }, [confirm, name]);
+      return null;
+    };
+    const { rerender, getByRole, queryByRole } = setup(q, {
+      toolbar: { end: <AskOnce name="first" /> },
+    });
+    rerender(
+      <AnvilEditor
+        store={createEditorStore(q)}
+        toolbar={{ end: <AskOnce name="second" /> }}
+      />,
+    );
+    await settle();
+    await act(() => askLate());
+    expect(getByRole("dialog", { name: "New" })).toBeTruthy();
+    expect(queryByRole("dialog", { name: "Late" })).toBeNull();
+    expect(answers).toEqual(["Late false"]);
+  });
+
+  it("asks a question on mount, also in Strict Mode", async () => {
+    const answers: boolean[] = [];
+    const AskOnMount = () => {
+      const { confirm } = useEditor();
+      useLayoutEffect(() => {
+        void confirm({ title: "Start?", message: "" }).then((ok) =>
+          answers.push(ok),
+        );
+      }, [confirm]);
+      return null;
+    };
+    const { getByRole, queryByRole } = render(
+      <StrictMode>
+        <AnvilEditor
+          store={createEditorStore(q)}
+          toolbar={{ end: <AskOnMount /> }}
+        />
+      </StrictMode>,
+    );
+    await settle();
+    expect(answers).toEqual([false]);
+    fireEvent.click(buttonIn(getByRole("dialog", { name: "Start?" }), "OK"));
+    await settle();
+    expect(answers).toEqual([false, true]);
+    expect(queryByRole("dialog")).toBeNull();
+  });
+
+  it("leaves the focus where it went when the host replaces the store", async () => {
+    const elsewhere = setup();
+    const { getByRole, rerender } = setup(q, { toolbar: { end: <Ask /> } });
+    const ask = getByRole("button", { name: /^Ask/ });
+    ask.focus();
+    fireEvent.click(ask);
+    await settle();
+    rerender(
+      <AnvilEditor store={createEditorStore(q)} toolbar={{ end: <Ask /> }} />,
+    );
+    const target = query(elsewhere.container, ".anvil-row-root") as HTMLElement;
+    target.focus();
+    await afterTimers();
+    expect(document.activeElement).toBe(target);
+  });
+
+  it("gives the focus back to its own outline, not to an editor inside its toolbar", async () => {
+    const AskThenDisable = () => {
+      const { confirm } = useEditor();
+      const [asked, setAsked] = useState(false);
+      return (
+        <button
+          type="button"
+          disabled={asked}
+          onClick={() => {
+            void confirm({ title: "Proceed?", message: "" });
+            setAsked(true);
+          }}
+        >
+          Ask once
+        </button>
+      );
+    };
+    const inner = createEditorStore({ ...q, title: "Inner" });
+    const { container, getByRole } = setup(q, {
+      toolbar: {
+        end: (
+          <>
+            <AnvilEditor store={inner} />
+            <AskThenDisable />
+          </>
+        ),
+      },
+    });
+    const ask = getByRole("button", { name: "Ask once" });
+    ask.focus();
+    fireEvent.click(ask);
+    fireEvent.click(buttonIn(getByRole("dialog"), "Cancel"));
+    await afterTimers();
+    expect(document.activeElement?.closest(".anvil-editor")).toBe(
+      query(container, ".anvil-editor"),
+    );
   });
 
   it("ends questions and notices of a store that the host replaces", async () => {
