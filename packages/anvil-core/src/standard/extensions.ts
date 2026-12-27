@@ -46,6 +46,7 @@ export const STANDARD_EXTENSIONS = {
   unitOption: UNIT_OPTION_URL,
   unitValueSet: UNIT_VALUE_SET_URL,
   choiceOrientation: `${SD}/questionnaire-choiceOrientation`,
+  itemWeight: `${SD}/itemWeight`,
   supportLink: `${SD}/questionnaire-supportLink`,
 } as const;
 

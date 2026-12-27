@@ -101,11 +101,12 @@ Hosts can subscribe to store changes to implement persistence.
 
 `previewEnablement(items, answers, root, source)` returns `enabled`, `disabled`, or `notEvaluated` for each item UID.
 `computeEnabled` returns the UIDs of the enabled items.
-Both functions accept a flat answer list per linkId for callers that do not model occurrences, and the questionnaire root as an optional third argument.
+Both functions accept a flat answer list per linkId for callers that do not model occurrences, and the questionnaire root and its JSON text as optional arguments.
 `initialAnswerMap(items, root)` returns the answers Preview starts with.
 Without the root, a condition on an answer that a contained value set completes is not evaluated.
 `previewOccurrences(items, input)` uses answer lists and group instances supplied by the caller, `input.root` for the questionnaire root, and `input.source` for its JSON text.
 With the text, conditions compare with the exact digits of their decimals, such as `80.00000000000000001`; without it, at JavaScript precision.
+For the answers of a stored QuestionnaireResponse, set `input.recorded`: a condition then reads the answer to a calculated question from the response, while Preview leaves it unevaluated because the form replaces such an answer.
 It returns the item tree in display order with questionnaire definition paths, instance indexes, and the source occurrence of each evaluated condition.
 Preview reads the nearest ancestor, preceding occurrence, or following occurrence, in that order.
 The following axis excludes descendants.
@@ -125,11 +126,11 @@ Any other condition, such as a string condition on a `choice` question with code
 `allowedEnableWhenAnswerTypes` returns these types; validation reports any other condition as `anvil.enableWhen.answer-type`, and the condition editor offers only these types.
 In an `open-choice` question, free text is not equal to a code, and a code is not equal to free text.
 Integers and decimals compare by their exact values; an answer has the precision of a JavaScript number.
-A condition on a question with a `calculatedExpression`, or on an unanswered one with an `initialExpression`, is unknown, because Preview does not evaluate the expression that answers it.
+A condition on a question with a `calculatedExpression`, or on an unanswered one with an `initialExpression`, is unknown, and so is a question beneath it, because Preview does not evaluate the expression that answers it.
 Preview starts with the answers Grove starts with: the initially selected options or the initial Codings of a choice question, and the first `initial` value of any other question.
 An initial Quantity is recorded in the unit of its question, and one without a value is no answer.
 An initial `dateTime` is read in the local time zone, in whole seconds.
-Validation warns with `anvil.initial.not-used` about a starting value that Grove leaves out or uses only in part.
+Validation warns with `anvil.initial.not-used` about a starting value that Grove leaves out or uses only in part, and about an attachment, a Reference, or a Coding outside the options of its question, with which Grove cannot open the questionnaire.
 A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown.
 A fraction of a second keeps the precision it is written with, so the order of `12:00:00` and `12:00:00.0` is unknown.
 A leap second follows the second before it and precedes the next one.

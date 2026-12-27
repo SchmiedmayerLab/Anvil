@@ -14,6 +14,8 @@ export interface OptionEntry {
   key: string;
   label: string;
   answer: PreviewAnswer;
+  /** Whether selecting the option clears all others. */
+  exclusive?: boolean;
 }
 
 // The visible text and its accessible name collapse whitespace.

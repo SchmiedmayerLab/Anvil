@@ -906,6 +906,7 @@ describe("preview inputs", () => {
     change(unit(), "kg");
     change(value(), "3");
     expect([value().value, unit().value]).toEqual(["3", "kg"]);
+    expect(value().disabled).toBe(false);
     // The question declares no unit, so the answer keeps the typed one.
     expect(shown("kg")).toBe(true);
     change(unit(), "");
@@ -1580,6 +1581,33 @@ it("marks a preview in the selected questionnaire language and uses translated l
   expect(store.text()).toBe(source);
 });
 
+it("shows the source as written beside a translation into its language", () => {
+  const { store, item } = preview(
+    [
+      {
+        linkId: "color",
+        type: "string",
+        text: "Favorite color",
+        _text: {
+          extension: [
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/translation",
+              extension: [
+                { url: "lang", valueCode: "en" },
+                { url: "content", valueString: "Favourite colour" },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+    { extra: { language: "en-US" } },
+  );
+  expect(item("color").textContent).toContain("Favorite color");
+  act(() => store.setLanguage("en"));
+  expect(item("color").textContent).toContain("Favourite colour");
+});
+
 it("hides an unevaluated SDC expression instead of treating it as unconditional", () => {
   const { shown } = preview([
     {
@@ -1698,6 +1726,132 @@ it("keeps follow-up answers with their selected choices and reads the whole ance
   expect(within(answer(2)).getByLabelText<HTMLInputElement>("Note").value).toBe(
     "",
   );
+});
+
+it.each([
+  ["checkbox", undefined],
+  ["list", "drop-down"],
+])("clears the other options for an exclusive one in a %s", (kind, control) => {
+  const code = (value: string) => ({ code: value, display: value });
+  const items: QuestionnaireItem[] = [
+    {
+      linkId: "symptoms",
+      type: "choice",
+      repeats: true,
+      ...(control && {
+        extension: [
+          {
+            url: STANDARD_EXTENSIONS.itemControl,
+            valueCodeableConcept: {
+              coding: [{ system: ITEM_CONTROL_SYSTEM, code: control }],
+            },
+          },
+        ],
+      }),
+      answerOption: [
+        { valueCoding: code("cough") },
+        { valueCoding: code("fever") },
+        {
+          valueCoding: code("none"),
+          extension: [
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/questionnaire-optionExclusive",
+              valueBoolean: true,
+            },
+          ],
+        },
+      ],
+    },
+    ...["cough", "fever", "none"].map((value) =>
+      shownWhen(`has-${value}`, {
+        question: "symptoms",
+        operator: "=",
+        answerCoding: { code: value },
+      }),
+    ),
+  ];
+  const { item, shown } = preview(items, { standard: true });
+  const symptoms = within(item("symptoms"));
+  const add = (name: string) => {
+    if (kind === "checkbox") {
+      fireEvent.click(symptoms.getByRole("checkbox", { name }));
+      return;
+    }
+    const option = symptoms.getByRole<HTMLOptionElement>("option", { name });
+    option.selected = true;
+    fireEvent.change(symptoms.getByRole("listbox"));
+  };
+  const selected = () =>
+    ["cough", "fever", "none"].filter((value) => shown(`has-${value}`));
+  add("cough");
+  add("fever");
+  expect(selected()).toEqual(["cough", "fever"]);
+  add("none");
+  expect(selected()).toEqual(["none"]);
+  add("cough");
+  expect(selected()).toEqual(["cough"]);
+});
+
+it("tells time options apart that record the same time", () => {
+  const { item, shown } = preview([
+    {
+      linkId: "times",
+      type: "choice",
+      repeats: true,
+      answerOption: [
+        { valueTime: "23:59:60", initialSelected: true },
+        { valueTime: "23:59:60.0", initialSelected: true },
+      ],
+    },
+    shownWhen("selected", {
+      question: "times",
+      operator: "=",
+      answerTime: "23:59:60",
+    }),
+  ]);
+  const boxes = () =>
+    within(item("times")).getAllByRole<HTMLInputElement>("checkbox");
+  fireEvent.click(at(boxes(), 0));
+  expect(boxes().map(({ checked }) => checked)).toEqual([false, true]);
+  expect(shown("selected")).toBe(true);
+  fireEvent.click(at(boxes(), 1));
+  expect(shown("selected")).toBe(false);
+  fireEvent.click(at(boxes(), 1));
+  expect(shown("selected")).toBe(true);
+});
+
+it("counts a starting date with a day its month does not have", () => {
+  const { shown } = preview([
+    {
+      linkId: "when",
+      type: "dateTime",
+      initial: [{ valueDateTime: "2026-02-29" }],
+    },
+    shownWhen("answered", {
+      question: "when",
+      operator: "exists",
+      answerBoolean: true,
+    }),
+  ]);
+  expect(shown("answered")).toBe(true);
+});
+
+it("states that an expression can hide items", () => {
+  const { root } = preview([
+    {
+      linkId: "score",
+      type: "integer",
+      extension: [
+        {
+          url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+          valueExpression: { language: "text/fhirpath", expression: "1" },
+        },
+      ],
+    },
+  ]);
+  expect(
+    within(root()).getByText(/does not evaluate the expressions/),
+  ).toBeTruthy();
 });
 
 it("keeps the answers beneath a question whose one answer changes", () => {
@@ -1847,6 +2001,112 @@ it("keeps default follow-ups with semantic choices across reorder, removal, and 
   expect(values()).toEqual(["explicit second note"]);
 });
 
+it("keeps the number of a starting Quantity without declared units editable", () => {
+  const { item, change } = preview([
+    {
+      linkId: "q",
+      type: "quantity",
+      initial: [{ valueQuantity: { value: 5 } }],
+    },
+  ]);
+  const number = query(item("q"), "input[type=number]") as HTMLInputElement;
+  expect([number.value, number.disabled]).toEqual(["5", false]);
+  change(number, "6");
+  expect([number.value, number.disabled]).toEqual(["6", false]);
+});
+
+it("follows an edit that changes only the digits of a condition", () => {
+  const question = JSON.stringify({
+    linkId: "a",
+    type: "decimal",
+    initial: [{ valueDecimal: 80 }],
+  });
+  const store = createEditorStore(
+    `{"resourceType":"Questionnaire","status":"draft","item":[${question},{"linkId":"b","type":"string","text":"Details","enableWhen":[{"question":"a","operator":"=","answerDecimal":80.00000000000000001}]}]}`,
+  );
+  const { getByRole, container } = render(<AnvilEditor store={store} />);
+  fireEvent.click(getByRole("button", { name: "Preview" }));
+  const shown = () =>
+    within(query(container, ".anvil-preview") as HTMLElement).queryByRole(
+      "textbox",
+      { name: "Details" },
+    ) !== null;
+  expect(shown()).toBe(false);
+  act(() =>
+    store.updateItem(at(store.getState().document.items, 1).uid, (item) => {
+      const condition = item.enableWhen?.[0];
+      if (condition) condition.answerDecimal = 80;
+    }),
+  );
+  expect(shown()).toBe(true);
+  act(() => store.undo());
+  expect(shown()).toBe(false);
+});
+
+it("keeps the text of a string question that names a value set", () => {
+  const store = createEditorStore({
+    resourceType: "Questionnaire",
+    status: "draft",
+    contained: [
+      {
+        resourceType: "ValueSet",
+        id: "colors",
+        compose: { include: [{ system: "urn:c", concept: [{ code: "red" }] }] },
+      },
+    ],
+    item: [
+      {
+        linkId: "color",
+        type: "string",
+        text: "Color",
+        answerValueSet: "#colors",
+      },
+    ],
+  });
+  const { getByRole, container } = render(<AnvilEditor store={store} />);
+  fireEvent.click(getByRole("button", { name: "Preview" }));
+  const input = within(
+    query(container, ".anvil-preview") as HTMLElement,
+  ).getByRole<HTMLInputElement>("textbox", { name: "Color" });
+  fireEvent.change(input, { target: { value: "red" } });
+  expect(input.value).toBe("red");
+});
+
+it("starts with the edited text of a unit without a system", () => {
+  const unit = (display: string) => [
+    { url: UNIT_OPTION_URL, valueCoding: { code: "scoop", display } },
+  ];
+  const store = createEditorStore({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      {
+        linkId: "q",
+        type: "quantity",
+        text: "Amount",
+        extension: unit("small"),
+        initial: [{ valueQuantity: { value: 2 } }],
+      },
+    ],
+  });
+  const renderPreviewResult = vi.fn((_context: PreviewResultContext) => null);
+  const { getByRole } = render(
+    <AnvilEditor store={store} renderPreviewResult={renderPreviewResult} />,
+  );
+  fireEvent.click(getByRole("button", { name: "Preview" }));
+  const recorded = () => renderPreviewResult.mock.lastCall?.[0].items;
+  const answer = (text: string) => [
+    { linkId: "q", answer: [{ valueQuantity: { value: 2, unit: text } }] },
+  ];
+  expect(recorded()).toEqual(answer("small"));
+  act(() =>
+    store.updateItem(at(store.getState().document.items, 0).uid, (item) => {
+      item.extension = unit("large");
+    }),
+  );
+  expect(recorded()).toEqual(answer("large"));
+});
+
 it("preserves the surviving source among identical selected options", () => {
   const { store, root, uid } = preview([
     {
@@ -1891,7 +2151,7 @@ it("does not automatically select one of two Arabic autocomplete labels", () => 
       },
     ],
   });
-  const { input, change, shown, getByRole } = preview(
+  const { store, input, change, shown, getByRole } = preview(
     [
       {
         linkId: "autocomplete",
@@ -1928,8 +2188,9 @@ it("does not automatically select one of two Arabic autocomplete labels", () => 
         answerCoding: { system: "urn:colors-b", code: "r" },
       }),
     ],
-    { standard: true, extra: { language: "ar" } },
+    { standard: true, extra: { language: "en" } },
   );
+  act(() => store.setLanguage("ar"));
   const combo = input("autocomplete");
   act(() => combo.focus());
   change(combo, "أحمر");
