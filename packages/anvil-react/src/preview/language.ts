@@ -12,6 +12,7 @@ import {
   type Extension,
   isObject,
 } from "@schmiedmayerlab/anvil-core";
+import { type PreviewItemProps } from "../plugins/types";
 
 const TRANSLATION = "http://hl7.org/fhir/StructureDefinition/translation";
 const RTL_SCRIPTS = new Set(
@@ -40,6 +41,16 @@ export const languageName = (tag: string, uiLocale: string): string => {
 
 export const previewDirection = (locale: Intl.Locale): "rtl" | "ltr" =>
   RTL_SCRIPTS.has(locale.maximize().script ?? "") ? "rtl" : "ltr";
+
+/** The direction of a question's controls: that of the translation, else of the source language. */
+export const controlDirection = ({
+  locale,
+  document,
+}: Pick<PreviewItemProps, "locale" | "document">):
+  "rtl" | "ltr" | undefined => {
+  const shown = locale ?? previewLocale(document.root.language);
+  return shown && previewDirection(shown);
+};
 
 const translations = (metadata: unknown): Map<string, string> => {
   if (!isObject(metadata)) return new Map();
