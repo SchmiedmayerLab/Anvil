@@ -68,7 +68,7 @@ const enablement = ({
   const expected = choiceOf(conditionAnswer, "answer");
   const source = {
     linkId: "source",
-    type: ITEM_TYPES[expected.type],
+    type: ITEM_TYPES[(answers[0] ?? expected).type],
     text: "Source",
     ...(answers.length > 1 && { repeats: true }),
     ...(expected.type === "Coding" && {

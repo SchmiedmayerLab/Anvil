@@ -22,6 +22,7 @@ import {
   isQuestionType,
   operatorsForAnswerType,
   type QuestionnaireEnableWhen,
+  recordedTime,
   setChoice,
   valuesEqual,
   type ValueType,
@@ -71,6 +72,14 @@ const answerTypeFor = (
   return optionType && allowed.includes(optionType) ? optionType : allowed[0];
 };
 
+/** The option's value as a condition compares it; Grove records a time without trailing zeros. */
+const comparedValue = (type: string, value: unknown): unknown => {
+  if (type === "Time") return recordedTime(value);
+  return typeof value === "object" && value !== null ?
+      copyJsonValue(value)
+    : value;
+};
+
 /** Read the option from the live draft so a copied Coding carries its exact JSON tokens. */
 const setAnswerFromOption = (
   condition: QuestionnaireEnableWhen,
@@ -79,12 +88,7 @@ const setAnswerFromOption = (
 ) => {
   const choice = getChoice(option, "value");
   const value = choice?.type === type ? choice.value : defaultValueFor(type);
-  setChoice(
-    condition,
-    "answer",
-    type,
-    typeof value === "object" && value !== null ? copyJsonValue(value) : value,
-  );
+  setChoice(condition, "answer", type, comparedValue(type, value));
 };
 
 const ConditionRow = ({
@@ -180,7 +184,9 @@ const ConditionRow = ({
       const v = getChoice(o, "value");
       return (
         v?.type === answer.type &&
-        valuesEqual(answer.type, v.value, answer.value)
+        (answer.type === "Time" ?
+          recordedTime(v.value) === answer.value
+        : valuesEqual(answer.type, v.value, answer.value))
       );
     });
     answerInput = (
