@@ -749,6 +749,13 @@ describe("FHIR helpers", () => {
         ],
       },
     };
+    // Grove reads an expansion with entries instead of `compose`, also when none of them has a code.
+    expect(
+      valueSetCodings({
+        ...vs,
+        expansion: { contains: [{ abstract: true, display: "Categories" }] },
+      }),
+    ).toEqual([]);
     expect(valueSetCodings(vs)).toEqual([
       { system: "http://example.org", code: "a", display: "A" },
       { code: "b" },
