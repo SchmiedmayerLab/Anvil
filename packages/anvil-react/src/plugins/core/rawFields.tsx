@@ -32,6 +32,7 @@ import {
   Button,
   Field,
   IconButton,
+  InputError,
   IssueMessages,
   JsonValueInput,
   Select,
@@ -479,13 +480,7 @@ export const ItemJsonField = ({ item, uid }: ItemFieldProps) => {
           );
         }}
       />
-      {error && (
-        <IssueMessages
-          issues={[
-            { severity: "error", code: "input", message: error, path: "" },
-          ]}
-        />
-      )}
+      {error && <InputError message={error} />}
     </Field>
   );
 };
@@ -528,13 +523,7 @@ export const QuestionnaireJsonField = ({ data }: QuestionnaireFieldProps) => {
           );
         }}
       />
-      {error && (
-        <IssueMessages
-          issues={[
-            { severity: "error", code: "input", message: error, path: "" },
-          ]}
-        />
-      )}
+      {error && <InputError message={error} />}
     </Field>
   );
 };

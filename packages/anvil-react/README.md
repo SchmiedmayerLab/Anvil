@@ -40,6 +40,16 @@ The `@source` paths are relative to that stylesheet.
 @source "../node_modules/@schmiedmayerlab/anvil-react/dist";
 ```
 
+Import that stylesheet in the application's entry module, and add the Tailwind plugin to its Vite configuration:
+
+```ts
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+
+export default defineConfig({ plugins: [react(), tailwindcss()] });
+```
+
 Tailwind's base styles and Grove's `base.css` apply to the whole page, as in any Grove application.
 The editor follows the light and dark theme that `GroveProvider` applies.
 Wrap the application in `GroveProvider` with `colorScheme="system"` to follow the system appearance.

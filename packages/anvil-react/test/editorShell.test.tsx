@@ -187,6 +187,20 @@ describe("notices", () => {
     expect(doc().title).toBe("Check-in");
   });
 
+  it("leave with the next change, which their action would undo", async () => {
+    const { store, notices } = setup();
+    rename(store, "Changed");
+    act(() => store.undo());
+    act(() => store.redo());
+    await expect.poll(notices).toContain("Redid: Renamed to Changed");
+    rename(store, "Changed again");
+    await expect
+      .poll(() =>
+        noticeList().querySelector('[data-sonner-toast][data-removed="false"]'),
+      )
+      .toBeFalsy();
+  });
+
   it("stay apart from the notices of a host's own toaster", async () => {
     const store = createEditorStore(q);
     render(
@@ -283,6 +297,32 @@ describe("undo and redo shortcuts", () => {
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
     expect(first.doc().title).toBe("Edited");
     expect(second.doc().title).not.toBe("Edited");
+  });
+
+  it("apply to an editor whose toolbar took the focus when it appeared", () => {
+    const first = setup();
+    const second = setup(q, {
+      toolbar: { end: <input aria-label="Search" autoFocus /> },
+    });
+    for (const { store } of [first, second]) rename(store, "Edited");
+    second.getByLabelText("Search").blur();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(first.doc().title).toBe("Edited");
+    expect(second.doc().title).not.toBe("Edited");
+  });
+
+  it("leave the editor around another one alone", () => {
+    const inner = createEditorStore(q);
+    const { store, doc, container } = setup(q, {
+      toolbar: { end: <AnvilEditor store={inner} /> },
+    });
+    rename(store, "Edited");
+    const button = query(
+      container,
+      ".anvil-editor .anvil-editor button",
+    ) as HTMLElement;
+    fireEvent.keyDown(button, { key: "z", ctrlKey: true });
+    expect(doc().title).toBe("Edited");
   });
 
   it("leave a key without a step to undo, or one that the host handled, alone", () => {
@@ -403,6 +443,48 @@ describe("history menus", () => {
     expect(document.activeElement).toBe(
       query(history(utils, "Redo"), "button"),
     );
+  });
+
+  it("shows one list at a time and closes it with Escape", () => {
+    const utils = setup();
+    rename(utils.store, "One");
+    rename(utils.store, "Two");
+    act(() => utils.store.undo());
+    const undo = history(utils, "Undo");
+    const redo = history(utils, "Redo");
+    const menus = () =>
+      utils.queryAllByRole("menu").map((menu) => menu.ariaLabel);
+    // Nothing is open, so Escape is left to the host.
+    expect(fireEvent.keyDown(undo, { key: "Escape" })).toBe(true);
+    (query(undo, "button") as HTMLElement).focus();
+    fireEvent.keyDown(undo, { key: "ArrowDown" });
+    fireEvent.mouseEnter(redo);
+    expect(menus()).toEqual(["Undo history"]);
+    expect(fireEvent.keyDown(undo, { key: "Escape" })).toBe(false);
+    expect(menus()).toEqual([]);
+    expect(document.activeElement).toBe(query(undo, "button"));
+    fireEvent.mouseEnter(redo);
+    expect(menus()).toEqual(["Redo history"]);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(menus()).toEqual([]);
+  });
+
+  it("keeps the focus when a shortcut removes the focused step", () => {
+    const utils = setup();
+    rename(utils.store, "One");
+    rename(utils.store, "Two");
+    const undo = history(utils, "Undo");
+    (query(undo, "button") as HTMLElement).focus();
+    fireEvent.keyDown(undo, { key: "ArrowDown" });
+    fireEvent.keyDown(undo, { key: "End" });
+    act(() => utils.store.undo());
+    expect(document.activeElement).toBe(utils.getByRole("menuitem"));
+    act(() => utils.store.undo());
+    expect(document.activeElement).toBe(
+      query(history(utils, "Redo"), "button"),
+    );
+    act(() => utils.store.redo());
+    expect(utils.queryByRole("menu")).toBeNull();
   });
 
   it("lists the steps, moves through them with the keyboard and goes back to one", () => {

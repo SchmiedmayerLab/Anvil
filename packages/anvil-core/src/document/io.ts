@@ -89,7 +89,7 @@ const ROOT_LISTS = [
   "modifierExtension",
   "code",
 ] as const;
-const ROOT_TEXTS = ["id", "url", "name", "title"] as const;
+const ROOT_TEXTS = ["id", "url", "version", "name", "title"] as const;
 
 /**
  * Why the editor cannot open a Questionnaire item as it is (wrong JSON shapes

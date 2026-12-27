@@ -297,6 +297,17 @@ describe("importing", () => {
     expect(utils.doc().title).toBe("Check-in");
   });
 
+  it("keeps the dialog open when the reason has no text", async () => {
+    const utils = setup();
+    vi.spyOn(utils.store, "load").mockImplementation(() => {
+      throw new Error();
+    });
+    const dialog = await paste(utils, JSON.stringify(q));
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(
+      "unknown error",
+    );
+  });
+
   it("leaves partial and empty pastes to the text field", async () => {
     const utils = setup();
     fireEvent.click(utils.button("Paste"));

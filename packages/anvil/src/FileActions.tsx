@@ -44,7 +44,7 @@ const nameOf = ({ title, name, id }: Questionnaire) =>
   title ?? name ?? id ?? "a questionnaire";
 
 const messageOf = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
+  (error instanceof Error ? error.message : String(error)) || "unknown error";
 
 /** New, open, paste, download and copy, plus opening a file dropped on the window. */
 export const FileActions = () => {
