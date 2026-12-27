@@ -117,5 +117,10 @@ describe("controls for plugin fields", () => {
         "This number would lose precision. Enter it in the full JSON panel.",
       ),
     ).toBeTruthy();
+    expect(input).toHaveProperty("ariaInvalid", "true");
+    expect(
+      document.getElementById(input.getAttribute("aria-describedby") ?? "")
+        ?.role,
+    ).toBe("alert");
   });
 });

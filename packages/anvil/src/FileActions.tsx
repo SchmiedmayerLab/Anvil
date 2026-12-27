@@ -24,7 +24,7 @@ import { Error as FieldError } from "@schmiedmayerlab/grove-design-system/compon
 import { Textarea } from "@schmiedmayerlab/grove-design-system/components/Textarea";
 import { downloadFile } from "@schmiedmayerlab/grove-design-system/utils/file";
 import { ClipboardPaste, Copy, Download, FilePlus, FileUp } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 const copyText = async (text: string): Promise<boolean> => {
   try {
@@ -40,8 +40,11 @@ interface ImportChoice {
   text: string;
 }
 
-const nameOf = (questionnaire: Questionnaire, fallback: string) =>
-  questionnaire.title ?? questionnaire.name ?? questionnaire.id ?? fallback;
+const nameOf = ({ title, name, id }: Questionnaire) =>
+  title ?? name ?? id ?? "a questionnaire";
+
+const messageOf = (error: unknown) =>
+  (error instanceof Error ? error.message : String(error)) || "unknown error";
 
 /** New, open, paste, download and copy, plus opening a file dropped on the window. */
 export const FileActions = () => {
@@ -51,6 +54,22 @@ export const FileActions = () => {
   const [pasteOpen, setPasteOpen] = useState(false);
   const [choices, setChoices] = useState<ImportChoice[] | null>(null);
   const [dropping, setDropping] = useState(false);
+
+  /** Loads a questionnaire; returns the problem when the editor cannot open it. */
+  const load = useCallback(
+    (text: string, source: string): string | undefined => {
+      try {
+        store.load(text, { label: `Imported ${source}` });
+      } catch (error) {
+        const message = messageOf(error);
+        notify("error", `Could not import ${source}: ${message}`);
+        return message;
+      }
+      notify("success", `Imported ${source}`);
+      return undefined;
+    },
+    [store, notify],
+  );
 
   const importText = useCallback(
     (text: string, source: string): string | undefined => {
@@ -72,26 +91,20 @@ export const FileActions = () => {
         );
         return undefined;
       }
-      try {
-        store.load(first, {
-          label: `Imported ${source}`,
-        });
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        notify("error", `Could not import ${source}: ${message}`);
-        return message;
-      }
-      notify("success", `Imported ${source}`);
-      return undefined;
+      return load(first, source);
     },
-    [store, notify],
+    [load, notify],
   );
 
   const importFile = useCallback(
     async (file: File) => {
-      importText(await file.text(), file.name);
+      try {
+        importText(await file.text(), file.name);
+      } catch (error) {
+        notify("error", `Could not read ${file.name}: ${messageOf(error)}`);
+      }
     },
-    [importText],
+    [importText, notify],
   );
 
   useEffect(() => {
@@ -110,7 +123,7 @@ export const FileActions = () => {
       event.preventDefault();
       setDropping(false);
       const file = event.dataTransfer?.files[0];
-      if (file) importFile(file).catch(() => undefined);
+      if (file) void importFile(file);
     };
     window.addEventListener("dragover", onDragOver);
     window.addEventListener("dragleave", onDragLeave);
@@ -173,7 +186,7 @@ export const FileActions = () => {
         hidden
         onChange={(event) => {
           const file = event.target.files?.[0];
-          if (file) importFile(file).catch(() => undefined);
+          if (file) void importFile(file);
           event.target.value = "";
         }}
       />
@@ -236,14 +249,12 @@ export const FileActions = () => {
           choices={choices}
           onClose={() => setChoices(null)}
           onChoose={({ questionnaire, text }) => {
-            store.load(text, {
-              label: `Imported ${nameOf(questionnaire, "a questionnaire")} from a Bundle`,
-            });
-            setChoices(null);
-            notify(
-              "success",
-              `Imported ${nameOf(questionnaire, "questionnaire")} from the Bundle`,
+            const problem = load(
+              text,
+              `${nameOf(questionnaire)} from the Bundle`,
             );
+            if (!problem) setChoices(null);
+            return problem;
           }}
         />
       : null}
@@ -261,6 +272,7 @@ const PasteDialog = ({
   const [text, setText] = useState("");
   const [crlf, setCrlf] = useState(false);
   const [error, setError] = useState<string>();
+  const errorId = useId();
   return (
     <Dialog
       title="Paste Questionnaire JSON"
@@ -275,6 +287,8 @@ const PasteDialog = ({
         value={text}
         spellCheck={false}
         aria-label="Questionnaire JSON"
+        aria-invalid={error !== undefined}
+        aria-describedby={error === undefined ? undefined : errorId}
         onPaste={(event) => {
           const input = event.currentTarget;
           if (
@@ -295,7 +309,9 @@ const PasteDialog = ({
           setError(undefined);
         }}
       />
-      <FieldError checkEmpty>{error}</FieldError>
+      <FieldError id={errorId} checkEmpty>
+        {error}
+      </FieldError>
       <DialogFooter className="gap-2 sm:space-x-0">
         <Button onClick={onClose}>Cancel</Button>
         <Button
@@ -320,39 +336,43 @@ const ChooseDialog = ({
   onClose,
 }: {
   choices: ImportChoice[];
-  onChoose: (choice: ImportChoice) => void;
+  onChoose: (choice: ImportChoice) => string | undefined;
   onClose: () => void;
-}) => (
-  <Dialog
-    title="Choose a Questionnaire"
-    description={`The Bundle contains ${choices.length} Questionnaires.`}
-    onClose={onClose}
-  >
-    <ul className="mt-2.5 flex flex-col gap-1.5">
-      {choices.map((choice, i) => {
-        const q = choice.questionnaire;
-        return (
-          <li key={i}>
-            <GroveButton
-              variant="outlineBg"
-              size={null}
-              className="h-auto w-full flex-col items-start gap-0.5 rounded-lg px-3 py-2.5 text-left [overflow-wrap:anywhere] whitespace-normal"
-              onClick={() => onChoose(choice)}
-            >
-              <strong>{q.title ?? q.name ?? `Questionnaire ${i + 1}`}</strong>
-              <span className="anvil-muted">
-                {[
-                  q.url,
-                  q.version && `version ${q.version}`,
-                  `${q.item?.length ?? 0} item${q.item?.length === 1 ? "" : "s"}`,
-                ]
-                  .filter(Boolean)
-                  .join(", ")}
-              </span>
-            </GroveButton>
-          </li>
-        );
-      })}
-    </ul>
-  </Dialog>
-);
+}) => {
+  const [error, setError] = useState<string>();
+  return (
+    <Dialog
+      title="Choose a Questionnaire"
+      description={`The Bundle contains ${choices.length} Questionnaires.`}
+      onClose={onClose}
+    >
+      <ul className="mt-2.5 flex flex-col gap-1.5">
+        {choices.map((choice, i) => {
+          const q = choice.questionnaire;
+          return (
+            <li key={i}>
+              <GroveButton
+                variant="outlineBg"
+                size={null}
+                className="h-auto w-full flex-col items-start gap-0.5 rounded-lg px-3 py-2.5 text-left [overflow-wrap:anywhere] whitespace-normal"
+                onClick={() => setError(onChoose(choice))}
+              >
+                <strong>{q.title ?? q.name ?? `Questionnaire ${i + 1}`}</strong>
+                <span className="anvil-muted">
+                  {[
+                    q.url,
+                    q.version && `version ${q.version}`,
+                    `${q.item?.length ?? 0} item${q.item?.length === 1 ? "" : "s"}`,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </span>
+              </GroveButton>
+            </li>
+          );
+        })}
+      </ul>
+      <FieldError checkEmpty>{error}</FieldError>
+    </Dialog>
+  );
+};

@@ -428,6 +428,15 @@ export const ValueSetEditor = ({
           </div>
         );
       })}
+      {isObject(vs.expansion) &&
+        Array.isArray(vs.expansion.contains) &&
+        vs.expansion.contains.length > 0 &&
+        includes.length > 0 && (
+          <p className="anvil-field-hint">
+            A precomputed expansion decides the options of this value set, not
+            the codes above. Update or remove it in the questionnaire JSON.
+          </p>
+        )}
       {hidden && (
         <p className="anvil-field-hint">
           This value set also uses filters, other value sets or a precomputed

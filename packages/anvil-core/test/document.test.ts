@@ -69,6 +69,21 @@ describe("import", () => {
     if (!result.ok) expect(result.error).toMatch(/line 3/);
   });
 
+  it("refuses a resource type that is not a string", () => {
+    expect(
+      parseQuestionnaireJson('{"resourceType":{"toString":1}}'),
+    ).toMatchObject({ ok: false });
+  });
+
+  it("refuses a Bundle entry whose version is not a string", () => {
+    const entry = [{ version: { toString: 1 } }, {}].map((fields) => ({
+      resource: { resourceType: "Questionnaire", ...fields },
+    }));
+    expect(
+      parseQuestionnaireJson(JSON.stringify({ resourceType: "Bundle", entry })),
+    ).toMatchObject({ ok: false });
+  });
+
   it("extracts Questionnaires from a Bundle", () => {
     const bundle = {
       resourceType: "Bundle",

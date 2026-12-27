@@ -73,6 +73,21 @@ export const IssueMessages = ({
   );
 };
 
+/** Why the text of an input was not accepted, announced and named by its `id` as the description. */
+export const InputError = ({
+  id,
+  message,
+}: {
+  id?: string;
+  message: string;
+}) => (
+  <div id={id} role="alert">
+    <IssueMessages
+      issues={[{ severity: "error", code: "input", message, path: "" }]}
+    />
+  </div>
+);
+
 export interface FieldProps {
   label: ReactNode;
   hint?: ReactNode;
@@ -108,13 +123,7 @@ export const Field = ({
     {hint ?
       <div className="anvil-field-hint">{hint}</div>
     : null}
-    {error && (
-      <IssueMessages
-        issues={[
-          { severity: "error", code: "input", message: error, path: "" },
-        ]}
-      />
-    )}
+    {error && <InputError message={error} />}
     <IssueMessages issues={issues} />
   </div>
 );
@@ -168,6 +177,11 @@ export const TextInput = ({
     value !== undefined &&
     value !== "" &&
     !pattern.test(value);
+  const errorId = useId();
+  const describedBy = cn(
+    rest["aria-describedby"],
+    invalid && patternMessage && errorId,
+  );
   const common = {
     id,
     value: value ?? "",
@@ -176,7 +190,7 @@ export const TextInput = ({
     autoFocus,
     onBlur,
     "aria-label": rest["aria-label"],
-    "aria-describedby": rest["aria-describedby"],
+    "aria-describedby": describedBy || undefined,
     lang: rest.lang,
     dir: rest.dir,
     "aria-invalid": invalid || rest.invalid === true || undefined,
@@ -200,16 +214,7 @@ export const TextInput = ({
         />
       }
       {invalid && patternMessage && (
-        <IssueMessages
-          issues={[
-            {
-              severity: "error",
-              code: "input",
-              message: patternMessage,
-              path: "",
-            },
-          ]}
-        />
+        <InputError id={errorId} message={patternMessage} />
       )}
     </>
   );
@@ -264,6 +269,7 @@ const NumericInput = ({
     (!Number.isFinite(parsed) ||
       rounded ||
       (integer && !Number.isInteger(parsed)));
+  const errorId = useId();
   const numberMessage =
     integer ? "Enter a whole number" : "Enter a finite number";
   return (
@@ -281,6 +287,7 @@ const NumericInput = ({
         disabled={disabled}
         aria-label={rest["aria-label"]}
         aria-invalid={invalid ? true : undefined}
+        aria-describedby={invalid ? errorId : undefined}
         onChange={(event) => {
           setDraft(event.target.value);
           const raw = event.target.value.trim();
@@ -294,18 +301,13 @@ const NumericInput = ({
         }}
       />
       {invalid && (
-        <IssueMessages
-          issues={[
-            {
-              severity: "error",
-              code: "input",
-              message:
-                rounded ?
-                  "This number would lose precision. Enter it in the full JSON panel."
-                : numberMessage,
-              path: "",
-            },
-          ]}
+        <InputError
+          id={errorId}
+          message={
+            rounded ?
+              "This number would lose precision. Enter it in the full JSON panel."
+            : numberMessage
+          }
         />
       )}
     </>
@@ -852,6 +854,7 @@ const ObjectJsonInput = ({
   onChange: (value: unknown) => void;
   rows?: number;
 }) => {
+  const errorId = useId();
   const [text, setText] = useState(() => JSON.stringify(value, null, 2));
   const [error, setError] = useState<string>();
   const [shown, setShown] = useState(value);
@@ -875,6 +878,7 @@ const ObjectJsonInput = ({
       <Textarea
         className={cn(textareaClassName, "anvil-mono")}
         aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
         rows={rows}
         value={text}
         spellCheck={false}
@@ -889,13 +893,7 @@ const ObjectJsonInput = ({
           }
         }}
       />
-      {error && (
-        <IssueMessages
-          issues={[
-            { severity: "error", code: "input", message: error, path: "" },
-          ]}
-        />
-      )}
+      {error && <InputError id={errorId} message={error} />}
     </>
   );
 };

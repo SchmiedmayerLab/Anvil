@@ -197,23 +197,26 @@ export const AnvilEditor = ({
   // The editor's own toaster, so a host's Grove toaster neither repeats nor swallows its notices.
   // Unique across React roots, unlike useId, so two editors on one page keep their notices apart.
   const [toasterId] = useState(() => `anvil-notices-${++toasterCount}`);
-  // The notice shown for each key; a new notice with that key replaces it.
-  const keyedRef = useRef(new Map<string, string | number>());
+  // The notices shown, by key or else by id; a new notice with a key replaces the one before it.
+  const noticesRef = useRef(new Map<string | number, string | number>());
+  const dismiss = useCallback((key: string | number) => {
+    const shown = noticesRef.current.get(key);
+    if (shown !== undefined) toast.dismiss(shown);
+    noticesRef.current.delete(key);
+  }, []);
   const notify = useCallback(
     (kind: NoticeKind, message: string, options: NoticeOptions = {}) => {
       const { action, key } = options;
-      const previous =
-        key === undefined ? undefined : keyedRef.current.get(key);
-      if (previous !== undefined) toast.dismiss(previous);
+      if (key !== undefined) dismiss(key);
       const show = kind === "info" ? toast : toast[kind];
       const id = show(message, {
         toasterId,
         duration: noticeDuration(kind, options),
         action: action && { label: action.label, onClick: action.run },
       });
-      if (key !== undefined) keyedRef.current.set(key, id);
+      noticesRef.current.set(key ?? id, id);
     },
-    [toasterId],
+    [toasterId, dismiss],
   );
   // One confirmation at a time; a new one answers an open one with "no".
   const [confirmation, setConfirmation] = useState<ConfirmOptions | null>(null);
@@ -227,24 +230,41 @@ export const AnvilEditor = ({
       }),
     [],
   );
-  const settleConfirm = (ok: boolean) => {
+  const settleConfirm = useCallback((ok: boolean) => {
     pendingConfirmRef.current?.(ok);
     pendingConfirmRef.current = null;
     setConfirmation(null);
-  };
+  }, []);
+  // Notices and questions act on the store they came from, so they end with it.
+  useEffect(() => {
+    const notices = noticesRef.current;
+    return () => {
+      for (const key of [...notices.keys()]) dismiss(key);
+      settleConfirm(false);
+    };
+  }, [store, dismiss, settleConfirm]);
   const context = useMemo(
     () => ({ store, registry, notify, confirm, externalIssues }),
     [store, registry, notify, confirm, externalIssues],
   );
 
   // After an undo or redo: select what changed, highlight it, and say what it was.
+  const rootRef = useRef<HTMLDivElement>(null);
   const [flash, setFlash] = useState<Flash | null>(null);
   useEffect(() => {
     let last = store.getState().lastHistoryMove?.id;
+    let shown = store.getState().revision;
     return store.subscribe(() => {
-      const move = store.getState().lastHistoryMove;
-      if (!move || move.id === last) return;
+      const { lastHistoryMove: move, revision } = store.getState();
+      if (!move || move.id === last) {
+        // Another change made the notice's undo or redo stand for that change.
+        if (revision !== shown) dismiss("history");
+        shown = revision;
+        return;
+      }
+      shown = revision;
       last = move.id;
+      markUsed(rootRef.current);
       const focus = focusOfChange(
         move.from,
         move.to,
@@ -276,7 +296,7 @@ export const AnvilEditor = ({
         },
       });
     });
-  }, [store, registry, notify]);
+  }, [store, registry, notify, dismiss]);
 
   // Report document changes.
   const onChangeRef = useRef(onChange);
@@ -294,7 +314,6 @@ export const AnvilEditor = ({
   }, [store]);
 
   const ui = useMemo(() => uiText(uiLocale), [uiLocale]);
-  const rootRef = useRef<HTMLDivElement>(null);
   return (
     <UiLocaleContext value={ui}>
       <EditorProvider value={context}>
@@ -329,8 +348,13 @@ interface SideState {
   tab: string;
 }
 
-/** The editor of the page that was focused or pressed last. */
-const lastUsed: { root: HTMLElement | null } = { root: null };
+/** The editors of the page; the last one was used last. */
+const editors: HTMLDivElement[] = [];
+
+const markUsed = (root: HTMLDivElement | null) => {
+  const index = root ? editors.indexOf(root) : -1;
+  if (index >= 0) editors.push(...editors.splice(index, 1));
+};
 
 const EditorLayout = ({
   rootRef,
@@ -393,6 +417,20 @@ const EditorLayout = ({
       s.open && s.tab === tab ? { ...s, open: false } : { open: true, tab },
     );
 
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return undefined;
+    // A field of the toolbar can have taken the focus before.
+    if (
+      document.activeElement?.closest<HTMLDivElement>(".anvil-editor") === root
+    )
+      editors.push(root);
+    else editors.unshift(root);
+    return () => {
+      editors.splice(editors.indexOf(root), 1);
+    };
+  }, [rootRef]);
+
   // Undo / redo shortcuts for the document. They apply when focus is in the editor (or
   // nowhere, for the editor used last), but not in a text field, which keeps the browser's
   // own undo for its text.
@@ -405,14 +443,17 @@ const EditorLayout = ({
         !target ||
         target === document.body ||
         target === document.documentElement;
-      // An editor that left the page no longer counts as the one used last.
-      const place =
-        lastUsed.root?.isConnected ? lastUsed.root : rootRef.current;
-      const inEditor = !!rootRef.current?.contains(nowhere ? place : target);
-      if (!inEditor || isTextEntry(target)) return;
+      // The innermost editor takes the key when one is inside another.
+      const editor =
+        nowhere ?
+          editors.at(-1)
+        : target.closest<HTMLDivElement>(".anvil-editor");
+      if (!editor || editor !== rootRef.current || isTextEntry(target)) return;
+      const { canUndo, canRedo } = store.getState();
       const key = event.key.toLowerCase();
-      if (key === "z" && !event.shiftKey) store.undo();
-      else if ((key === "z" && event.shiftKey) || key === "y") store.redo();
+      if (key === "z" && !event.shiftKey && canUndo) store.undo();
+      else if ((key === "y" || (key === "z" && event.shiftKey)) && canRedo)
+        store.redo();
       else return;
       event.preventDefault();
     };
@@ -420,16 +461,12 @@ const EditorLayout = ({
     return () => window.removeEventListener("keydown", onKey);
   }, [store, rootRef]);
 
-  const markUsed = () => {
-    lastUsed.root = rootRef.current;
-  };
-
   return (
     <div
       ref={rootRef}
       className={cn("anvil-editor", className)}
-      onFocusCapture={markUsed}
-      onPointerDownCapture={markUsed}
+      onFocusCapture={() => markUsed(rootRef.current)}
+      onPointerDownCapture={() => markUsed(rootRef.current)}
     >
       <Toolbar
         start={toolbar?.start}
@@ -517,6 +554,24 @@ const Toolbar = ({
 }) => {
   const canUndo = useEditorState((s) => s.canUndo);
   const canRedo = useEditorState((s) => s.canRedo);
+  // One list at a time, opened by the pointer or the keyboard.
+  const [history, setHistory] = useState<HistoryKind | null>(null);
+  if (history && !(history === "undo" ? canUndo : canRedo)) setHistory(null);
+  const editorRoot = use(EditorRootContext);
+  useEffect(() => {
+    if (!history) return undefined;
+    // The pointer can open a list while the focus is elsewhere.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      setHistory(null);
+      // With the focus outside this editor, the key is also for the host.
+      const target = event.target instanceof Element ? event.target : null;
+      const editor = target?.closest<HTMLDivElement>(".anvil-editor");
+      if (editor && editor === editorRoot?.current) event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [history, editorRoot]);
   const title = useEditorState(
     (s) => s.document.root.title ?? s.document.root.name,
   );
@@ -546,8 +601,20 @@ const Toolbar = ({
         ))}
       </div>
       <div className="anvil-toolbar-group">
-        <HistoryButton kind="undo" enabled={canUndo} />
-        <HistoryButton kind="redo" enabled={canRedo} />
+        {(["undo", "redo"] as const).map((kind) => (
+          <HistoryButton
+            key={kind}
+            kind={kind}
+            enabled={kind === "undo" ? canUndo : canRedo}
+            open={history === kind}
+            onOpenChange={(open) =>
+              setHistory((current) => {
+                if (open) return kind;
+                return current === kind ? null : current;
+              })
+            }
+          />
+        ))}
         {end}
       </div>
       <div className="anvil-toolbar-group anvil-toolbar-end">
@@ -681,16 +748,21 @@ const describeStep = (step: HistoryStep, registry: Registry): string => {
 
 const HISTORY_SHOWN = 15;
 
-/** Undo or redo button; hovering or focusing it lists the steps, and clicking one goes back (or forward) to it. */
+type HistoryKind = "undo" | "redo";
+
+/** Undo or redo button; hovering it or ↓ lists the steps, and clicking one goes back (or forward) to it. */
 const HistoryButton = ({
   kind,
   enabled,
+  open,
+  onOpenChange: setOpen,
 }: {
-  kind: "undo" | "redo";
+  kind: HistoryKind;
   enabled: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) => {
   const { store, registry } = useEditor();
-  const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   // Re-render while open so the list follows the history.
   useEditorState((s) => s.document);
@@ -699,7 +771,29 @@ const HistoryButton = ({
   ];
   // Set by ↓ on the button: focus the first step once the list has rendered.
   const focusFirstRef = useRef(false);
+  // Set by a chosen step: focus the button again, or the other one when no step is left.
+  const focusButtonRef = useRef(false);
+  const focusedEntryRef = useRef<HTMLElement>(null);
   useEffect(() => {
+    // A shortcut can remove the step that had the focus.
+    if (focusedEntryRef.current?.isConnected === false) {
+      focusedEntryRef.current = null;
+      const last = entries().at(-1);
+      if (document.activeElement !== document.body)
+        focusButtonRef.current = false;
+      else if (last) last.focus();
+      else focusButtonRef.current = true;
+    }
+    if (focusButtonRef.current) {
+      focusButtonRef.current = false;
+      const button = "button:not(:disabled)";
+      const focused =
+        ref.current?.querySelector<HTMLElement>(button) ??
+        ref.current?.parentElement?.querySelector<HTMLElement>(
+          `.anvil-history ${button}`,
+        );
+      focused?.focus();
+    }
     if (!focusFirstRef.current) return;
     const first = entries()[0];
     if (first) {
@@ -709,9 +803,10 @@ const HistoryButton = ({
   });
   /** Keyboard use of the list, like a menu: ↓ from the button opens it, arrows move, Escape closes. */
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented) return;
     const list = entries();
     const i = list.indexOf(document.activeElement as HTMLElement);
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && open) {
       setOpen(false);
       ref.current?.querySelector<HTMLElement>("button")?.focus();
     } else if (event.key === "ArrowDown" && i < 0) {
@@ -738,9 +833,27 @@ const HistoryButton = ({
     <div
       ref={ref}
       className="anvil-history"
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
+      onMouseEnter={() => {
+        // The other list stays while the keyboard is in it.
+        const focused = document.activeElement;
+        if (
+          ref.current?.contains(focused) ||
+          !focused?.closest(".anvil-history-menu")
+        )
+          setOpen(true);
+      }}
+      onMouseLeave={() => {
+        // The list stays while the keyboard is in it.
+        if (!entries().some((entry) => entry === document.activeElement))
+          setOpen(false);
+      }}
+      onFocus={(event) => {
+        const { target } = event;
+        focusedEntryRef.current =
+          target.getAttribute("role") === "menuitem" ? target : null;
+      }}
       onBlur={(event) => {
+        focusedEntryRef.current = null;
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
       onKeyDown={onKeyDown}
@@ -782,6 +895,7 @@ const HistoryButton = ({
                       onClick={() => {
                         if (undo) store.undo(i + 1);
                         else store.redo(i + 1);
+                        focusButtonRef.current = true;
                         setOpen(false);
                       }}
                     >
@@ -864,7 +978,7 @@ export const Dialog = ({
       <DialogContent
         ref={rememberOpeners}
         size={size}
-        className="grid-cols-[minmax(0,1fr)] gap-3 p-5"
+        className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto p-5"
         // Without a description there is nothing to refer to.
         {...(description === undefined && { "aria-describedby": undefined })}
         onInteractOutside={(event) => {

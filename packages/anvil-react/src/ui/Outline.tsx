@@ -480,6 +480,7 @@ export const Outline = () => {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented) return;
     if ((event.target as HTMLElement).closest("button")) return;
     const i = rows.findIndex((r) => r.item.uid === selection);
     const row = rows[i];

@@ -11,7 +11,7 @@ import { walkItems } from "../document/tree";
 import { allowedEnableWhenAnswerTypes } from "../fhir/constants";
 import { getExtension } from "../fhir/extensions";
 import type { QuestionnaireEnableWhen } from "../fhir/types";
-import { resolveValueSet } from "../fhir/valueSets";
+import { resolveValueSet, valueSetCodings } from "../fhir/valueSets";
 import { isObject } from "../json";
 import { readDocument, type SourceNode } from "../json/reader";
 import type { PreviewAnswer } from "../plugins/types";
@@ -67,6 +67,12 @@ const ENABLE_EXPRESSION =
 export const enableExpression = (item: ItemData) =>
   getExtension(item, ENABLE_EXPRESSION);
 
+/** Whether the item has an expression that decides its enablement or its answer, which Preview does not evaluate. */
+export const hasUnevaluatedExpression = (item: ItemData): boolean =>
+  enableExpression(item) !== undefined ||
+  hasExpression(item, "calculatedExpression") ||
+  hasExpression(item, "initialExpression");
+
 const hasExpression = (
   item: ItemData,
   name: "calculatedExpression" | "initialExpression",
@@ -86,7 +92,8 @@ const isAnswerUnknown = (item: ItemData, answered: boolean): boolean =>
   (!answered && hasExpression(item, "initialExpression"));
 
 /**
- * Whether Grove may record the answer differently because of a value set that is not known here.
+ * Whether Grove may record the answer differently because of a value set that is not known here
+ * or was not known when the answer was read.
  * A Coding takes the system and the Unicode form of the option it names, and a Quantity takes the
  * only unit of its question.
  */
@@ -100,13 +107,20 @@ const isRecordingOpen = (
     return (
       root === undefined && getExtension(item, UNIT_VALUE_SET_URL) !== undefined
     );
+  if (type !== "Coding" || typeof item.answerValueSet !== "string")
+    return false;
+  const valueSet = resolveValueSet(root ?? {}, item.answerValueSet);
+  if (valueSet)
+    return (
+      value.system === undefined &&
+      valueSetCodings(valueSet).some(
+        ({ system, code }) => system !== undefined && code === value.code,
+      )
+    );
   return (
-    type === "Coding" &&
-    typeof item.answerValueSet === "string" &&
-    (value.system === undefined ||
-      (typeof value.code === "string" &&
-        value.code.normalize("NFC") !== value.code.normalize("NFD"))) &&
-    !resolveValueSet(root ?? {}, item.answerValueSet)
+    value.system === undefined ||
+    // Only a character outside ASCII has other forms in practice.
+    (typeof value.code === "string" && /[^ -~]/.test(value.code))
   );
 };
 
@@ -316,6 +330,8 @@ const evaluateOccurrences = (
       .map(({ occurrence }) => occurrence.path),
   );
   const spelling = decimalSpelling(input.source);
+  const answerUnknown = (item: ItemData, answered: boolean) =>
+    !input.recorded && isAnswerUnknown(item, answered);
   // `undefined` marks a condition that cannot be evaluated, as in Grove; `{ open: true }` marks
   // one that Grove can evaluate but the flat answer map cannot.
   const rules = entries.map(({ occurrence }, index) =>
@@ -357,8 +373,9 @@ const evaluateOccurrences = (
         return { open: true } as const;
       // Grove answers such a question itself, with a value that is unknown here.
       if (
-        isAnswerUnknown(source.item.data, activeAnswers.some(isAnswer)) ||
-        (condition.operator !== "exists" &&
+        answerUnknown(source.item.data, activeAnswers.some(isAnswer)) ||
+        (!input.recorded &&
+          condition.operator !== "exists" &&
           activeAnswers.some((answer) =>
             isRecordingOpen(source.item.data, answer, input.root),
           ))
@@ -379,7 +396,9 @@ const evaluateOccurrences = (
           condition.operator,
           rule.expected,
           activeAnswers.map((answer) =>
-            recordedAnswer(source.item.data, answer, input.root),
+            input.recorded ? answer : (
+              recordedAnswer(source.item.data, answer, input.root)
+            ),
           ),
           allowedEnableWhenAnswerTypes(source.item.data),
         ),
@@ -424,12 +443,13 @@ const evaluateOccurrences = (
     if (
       container &&
       container.occurrence.item.data.type !== "group" &&
-      occurrence.item.data.type !== "display" &&
-      !container.activeAnswers.some(isAnswer)
-    )
-      return isAnswerUnknown(container.occurrence.item.data, false) ?
-          "notEvaluated"
-        : "disabled";
+      occurrence.item.data.type !== "display"
+    ) {
+      const answered = container.activeAnswers.some(isAnswer);
+      if (answerUnknown(container.occurrence.item.data, answered))
+        return "notEvaluated";
+      if (!answered) return "disabled";
+    }
     const { item } = occurrence;
     // An item whose enablement depends on itself cannot be evaluated.
     if (cyclic.has(item.uid)) return "notEvaluated";
@@ -542,9 +562,10 @@ export const computeEnabled = (
   items: readonly EditorItem[],
   answers: AnswerMap,
   root?: Container,
+  source?: string,
 ): Set<string> =>
   new Set(
-    [...previewEnablement(items, answers, root)]
+    [...previewEnablement(items, answers, root, source)]
       .filter(([, state]) => state === "enabled")
       .map(([uid]) => uid),
   );

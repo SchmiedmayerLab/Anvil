@@ -297,6 +297,17 @@ describe("importing", () => {
     expect(utils.doc().title).toBe("Check-in");
   });
 
+  it("keeps the dialog open when the reason has no text", async () => {
+    const utils = setup();
+    vi.spyOn(utils.store, "load").mockImplementation(() => {
+      throw new Error();
+    });
+    const dialog = await paste(utils, JSON.stringify(q));
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(
+      "unknown error",
+    );
+  });
+
   it("leaves partial and empty pastes to the text field", async () => {
     const utils = setup();
     fireEvent.click(utils.button("Paste"));
@@ -372,11 +383,18 @@ describe("importing", () => {
     await choose("Questionnaire 4");
     await expect
       .poll(utils.notices)
-      .toContain("Imported questionnaire from the Bundle");
+      .toContain("Imported a questionnaire from the Bundle");
     expect(utils.store.getHistory().undo[0]?.label).toBe(
-      "Imported a questionnaire from a Bundle",
+      "Imported a questionnaire from the Bundle",
     );
     expect(screen.queryByRole("dialog")).toBeNull();
+
+    vi.spyOn(utils.store, "load").mockImplementationOnce(() => {
+      throw new Error("too deep");
+    });
+    await choose("Titled");
+    const dialog = await dialogNamed("Choose a Questionnaire");
+    expect(within(dialog).getByRole("alert").textContent).toBe("too deep");
   });
 
   it("gives the focus back to the toolbar after a second dialog replaced the first", async () => {
@@ -432,6 +450,19 @@ describe("importing", () => {
     fireEvent.change(input, { target: { files: [] } });
     await settle();
     expect(doc().title).toBe("Fixed");
+  });
+
+  it("says when a file cannot be read", async () => {
+    const utils = setup();
+    const file = new File(["{}"], "gone.json");
+    vi.spyOn(file, "text").mockRejectedValue(new Error("not found"));
+    fireEvent.drop(window, {
+      dataTransfer: { types: ["Files"], files: [file] },
+    });
+    await expect
+      .poll(utils.notices)
+      .toContain("Could not read gone.json: not found");
+    expect(utils.doc().title).toBe("Check-in");
   });
 
   it("opens a dropped file and shows where to drop it", async () => {
