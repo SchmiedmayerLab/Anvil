@@ -9,7 +9,7 @@
 import {
   allowedInitialTypes,
   answerUnitIndex,
-  enableExpression,
+  hasUnevaluatedExpression,
   hasUnits,
   type EditorDocument,
   newUid,
@@ -357,7 +357,7 @@ export const Preview = ({
       walkItems(doc.items, ({ uid, data }) => {
         if (data.type === "quantity" && hasUnits(data))
           declaredUnits.set(uid, unitChoices(data, doc));
-        if (enableExpression(data)) hasExpressions = true;
+        if (hasUnevaluatedExpression(data)) hasExpressions = true;
         const entries = identifyDefaults(
           initialAnswerEntries(data, doc.root),
           defaults.get(uid),
@@ -376,9 +376,13 @@ export const Preview = ({
           return saved;
         },
         isAnswerActive: ({ item, key }, answer) => {
-          // Keep the draft visible in its input without applying it to branches.
+          // Keep the draft visible in its input without applying it to branches. A starting
+          // answer counts as Grove counts it, also with a day its month does not have.
           if (answer.type === "DateTime" || answer.type === "Time")
-            return isValidPreviewTemporalValue(answer.type, answer.value);
+            return (
+              !nextOverrides.has(key) ||
+              isValidPreviewTemporalValue(answer.type, answer.value)
+            );
           const units = declaredUnits.get(item.uid);
           const { value } = answer;
           if (answer.type !== "Quantity" || !isObject<Quantity>(value))

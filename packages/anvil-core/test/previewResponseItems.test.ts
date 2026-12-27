@@ -491,7 +491,7 @@ describe("previewResponseItems", () => {
           {
             linkId: "time",
             type: "open-choice",
-            answerOption: [{ valueTime: "08:00:00" }],
+            answerOption: [{ valueTime: "08:00:00.0" }],
           },
           {
             linkId: "coded",

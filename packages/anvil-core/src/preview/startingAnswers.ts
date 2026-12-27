@@ -157,7 +157,11 @@ const startingAnswer = (
     case "DateTime":
       return { type, value: localDateTime(value) };
     case "Time":
-      return { type, value: recordedTime(value) };
+      // An option keeps its spelling, which tells it apart from the other options.
+      return {
+        type,
+        value: item.type === "time" ? recordedTime(value) : value,
+      };
     case "Coding":
       return isObject(value) && typeof value.code === "string" ?
           { type, value: readCoding(value) }

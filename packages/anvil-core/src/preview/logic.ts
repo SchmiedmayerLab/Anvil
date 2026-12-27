@@ -67,6 +67,12 @@ const ENABLE_EXPRESSION =
 export const enableExpression = (item: ItemData) =>
   getExtension(item, ENABLE_EXPRESSION);
 
+/** Whether the item has an expression that decides its enablement or its answer, which Preview does not evaluate. */
+export const hasUnevaluatedExpression = (item: ItemData): boolean =>
+  enableExpression(item) !== undefined ||
+  hasExpression(item, "calculatedExpression") ||
+  hasExpression(item, "initialExpression");
+
 const hasExpression = (
   item: ItemData,
   name: "calculatedExpression" | "initialExpression",
@@ -424,12 +430,13 @@ const evaluateOccurrences = (
     if (
       container &&
       container.occurrence.item.data.type !== "group" &&
-      occurrence.item.data.type !== "display" &&
-      !container.activeAnswers.some(isAnswer)
-    )
-      return isAnswerUnknown(container.occurrence.item.data, false) ?
-          "notEvaluated"
-        : "disabled";
+      occurrence.item.data.type !== "display"
+    ) {
+      const answered = container.activeAnswers.some(isAnswer);
+      if (isAnswerUnknown(container.occurrence.item.data, answered))
+        return "notEvaluated";
+      if (!answered) return "disabled";
+    }
     const { item } = occurrence;
     // An item whose enablement depends on itself cannot be evaluated.
     if (cyclic.has(item.uid)) return "notEvaluated";

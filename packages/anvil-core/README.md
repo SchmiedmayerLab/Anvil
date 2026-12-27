@@ -125,7 +125,7 @@ Any other condition, such as a string condition on a `choice` question with code
 `allowedEnableWhenAnswerTypes` returns these types; validation reports any other condition as `anvil.enableWhen.answer-type`, and the condition editor offers only these types.
 In an `open-choice` question, free text is not equal to a code, and a code is not equal to free text.
 Integers and decimals compare by their exact values; an answer has the precision of a JavaScript number.
-A condition on a question with a `calculatedExpression`, or on an unanswered one with an `initialExpression`, is unknown, because Preview does not evaluate the expression that answers it.
+A condition on a question with a `calculatedExpression`, or on an unanswered one with an `initialExpression`, is unknown, and so is a question beneath it, because Preview does not evaluate the expression that answers it.
 Preview starts with the answers Grove starts with: the initially selected options or the initial Codings of a choice question, and the first `initial` value of any other question.
 An initial Quantity is recorded in the unit of its question, and one without a value is no answer.
 An initial `dateTime` is read in the local time zone, in whole seconds.

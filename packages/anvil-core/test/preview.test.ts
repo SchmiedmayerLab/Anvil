@@ -323,11 +323,12 @@ describe("enableWhen evaluation", () => {
         );
       };
       expect(states()).toEqual(["notEvaluated", "notEvaluated"]);
-      // Grove replaces the answer of a calculated question, but not one of an initial expression.
-      expect(states({ type: "Boolean", value: false })).toEqual([
-        "enabled",
-        name === "calculatedExpression" ? "notEvaluated" : "disabled",
-      ]);
+      // Grove replaces or clears the answer of a calculated question, but not one of an initial expression.
+      expect(states({ type: "Boolean", value: false })).toEqual(
+        name === "calculatedExpression" ?
+          ["notEvaluated", "notEvaluated"]
+        : ["enabled", "disabled"],
+      );
     },
   );
 

@@ -1700,6 +1700,128 @@ it("keeps follow-up answers with their selected choices and reads the whole ance
   );
 });
 
+it.each([
+  ["checkbox", undefined],
+  ["list", "drop-down"],
+])("clears the other options for an exclusive one in a %s", (kind, control) => {
+  const code = (value: string) => ({ code: value, display: value });
+  const items: QuestionnaireItem[] = [
+    {
+      linkId: "symptoms",
+      type: "choice",
+      repeats: true,
+      ...(control && {
+        extension: [
+          {
+            url: STANDARD_EXTENSIONS.itemControl,
+            valueCodeableConcept: {
+              coding: [{ system: ITEM_CONTROL_SYSTEM, code: control }],
+            },
+          },
+        ],
+      }),
+      answerOption: [
+        { valueCoding: code("cough") },
+        { valueCoding: code("fever") },
+        {
+          valueCoding: code("none"),
+          extension: [
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/questionnaire-optionExclusive",
+              valueBoolean: true,
+            },
+          ],
+        },
+      ],
+    },
+    ...["cough", "fever", "none"].map((value) =>
+      shownWhen(`has-${value}`, {
+        question: "symptoms",
+        operator: "=",
+        answerCoding: { code: value },
+      }),
+    ),
+  ];
+  const { item, shown } = preview(items, { standard: true });
+  const symptoms = within(item("symptoms"));
+  const add = (name: string) => {
+    if (kind === "checkbox") {
+      fireEvent.click(symptoms.getByRole("checkbox", { name }));
+      return;
+    }
+    const option = symptoms.getByRole<HTMLOptionElement>("option", { name });
+    option.selected = true;
+    fireEvent.change(symptoms.getByRole("listbox"));
+  };
+  const selected = () =>
+    ["cough", "fever", "none"].filter((value) => shown(`has-${value}`));
+  add("cough");
+  add("fever");
+  expect(selected()).toEqual(["cough", "fever"]);
+  add("none");
+  expect(selected()).toEqual(["none"]);
+  add("cough");
+  expect(selected()).toEqual(["cough"]);
+});
+
+it("tells time options apart that record the same time", () => {
+  const { item, shown } = preview([
+    {
+      linkId: "times",
+      type: "choice",
+      repeats: true,
+      answerOption: [
+        { valueTime: "10:00:00.1", initialSelected: true },
+        { valueTime: "10:00:00.10", initialSelected: true },
+      ],
+    },
+    shownWhen("selected", {
+      question: "times",
+      operator: "=",
+      answerTime: "10:00:00.1",
+    }),
+  ]);
+  const boxes = () =>
+    within(item("times")).getAllByRole<HTMLInputElement>("checkbox");
+  fireEvent.click(at(boxes(), 0));
+  expect(boxes().map(({ checked }) => checked)).toEqual([false, true]);
+  expect(shown("selected")).toBe(true);
+});
+
+it("counts a starting date with a day its month does not have", () => {
+  const { shown } = preview([
+    {
+      linkId: "when",
+      type: "dateTime",
+      initial: [{ valueDateTime: "2026-02-29" }],
+    },
+    shownWhen("answered", {
+      question: "when",
+      operator: "exists",
+      answerBoolean: true,
+    }),
+  ]);
+  expect(shown("answered")).toBe(true);
+});
+
+it("states that an expression can hide items", () => {
+  const { root } = preview([
+    {
+      linkId: "score",
+      type: "integer",
+      extension: [
+        {
+          url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+          valueExpression: { language: "text/fhirpath", expression: "1" },
+        },
+      ],
+    },
+  ]);
+  expect(
+    within(root()).getByText(/does not evaluate the expressions/),
+  ).toBeTruthy();
+});
+
 it("keeps the answers beneath a question whose one answer changes", () => {
   const { shown, getAllByLabelText } = preview([
     {

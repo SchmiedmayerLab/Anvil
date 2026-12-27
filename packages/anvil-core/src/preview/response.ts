@@ -27,6 +27,7 @@ import {
   isValidPreviewTemporalValue,
 } from "./comparison";
 import type { PreviewOccurrence } from "./occurrences";
+import { recordedTime } from "./startingAnswers";
 
 type ResponseAnswer = NonNullable<QuestionnaireResponseItem["answer"]>[number];
 
@@ -165,7 +166,13 @@ const responseAnswer = (
     case "DateTime":
     case "Time":
       return isValidPreviewTemporalValue(type, value) ?
-          { [`value${type}`]: value }
+          {
+            // The answer of a time option is the time Grove records for it.
+            [`value${type}`]:
+              type === "Time" && item.type !== "time" ?
+                recordedTime(value)
+              : value,
+          }
         : undefined;
     case "String":
       return isWireString(value) ? { valueString: value } : undefined;
