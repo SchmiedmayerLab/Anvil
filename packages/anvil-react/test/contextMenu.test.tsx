@@ -70,15 +70,16 @@ const setup = () => {
 
 const router = { Link: (props: ComponentProps<"a">) => <a {...props} /> };
 
-/** An editor in an element of the page that receives Grove's theme and portals. */
+/** An editor whose GroveProvider renders portals into an element beside it. */
 const EmbeddedEditor = ({ store }: { store: EditorStore }) => {
   const [root, setRoot] = useState<HTMLElement | null>(null);
   return (
-    <div data-testid="host" ref={setRoot}>
+    <>
+      <div data-testid="host" ref={setRoot} />
       <GroveProvider router={router} root={root}>
         <AnvilEditor store={store} />
       </GroveProvider>
-    </div>
+    </>
   );
 };
 

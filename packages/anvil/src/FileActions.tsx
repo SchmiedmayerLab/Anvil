@@ -19,6 +19,8 @@ import {
   useValidation,
 } from "@schmiedmayerlab/anvil-react";
 import { Button as GroveButton } from "@schmiedmayerlab/grove-design-system/components/Button";
+import { DialogFooter } from "@schmiedmayerlab/grove-design-system/components/Dialog";
+import { Error as FieldError } from "@schmiedmayerlab/grove-design-system/components/Error";
 import { Textarea } from "@schmiedmayerlab/grove-design-system/components/Textarea";
 import { downloadFile } from "@schmiedmayerlab/grove-design-system/utils/file";
 import { ClipboardPaste, Copy, Download, FilePlus, FileUp } from "lucide-react";
@@ -262,12 +264,10 @@ const PasteDialog = ({
   return (
     <Dialog
       title="Paste Questionnaire JSON"
+      description="Paste a FHIR R4 Questionnaire, or a Bundle that contains Questionnaires."
       onClose={onClose}
       closeOnOutsideClick={false}
     >
-      <p className="anvil-field-hint">
-        Paste a FHIR R4 Questionnaire, or a Bundle that contains Questionnaires.
-      </p>
       <Textarea
         className="anvil-mono min-h-64"
         autoFocus
@@ -295,8 +295,8 @@ const PasteDialog = ({
           setError(undefined);
         }}
       />
-      {error && <p className="anvil-sev-error text-sm">{error}</p>}
-      <div className="flex justify-end gap-2">
+      <FieldError checkEmpty>{error}</FieldError>
+      <DialogFooter className="gap-2 sm:space-x-0">
         <Button onClick={onClose}>Cancel</Button>
         <Button
           variant="primary"
@@ -309,7 +309,7 @@ const PasteDialog = ({
         >
           Import
         </Button>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 };
@@ -323,10 +323,11 @@ const ChooseDialog = ({
   onChoose: (choice: ImportChoice) => void;
   onClose: () => void;
 }) => (
-  <Dialog title="Choose a Questionnaire" onClose={onClose}>
-    <p className="anvil-field-hint">
-      The Bundle contains {choices.length} Questionnaires.
-    </p>
+  <Dialog
+    title="Choose a Questionnaire"
+    description={`The Bundle contains ${choices.length} Questionnaires.`}
+    onClose={onClose}
+  >
     <ul className="mt-2.5 flex flex-col gap-1.5">
       {choices.map((choice, i) => {
         const q = choice.questionnaire;
