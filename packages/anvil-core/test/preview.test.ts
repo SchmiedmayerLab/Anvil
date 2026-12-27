@@ -981,6 +981,87 @@ it("leaves a condition open when the starting answer was read without the value 
   expect(stateWith(initialAnswerMap(items, root))).toBe("enabled");
 });
 
+it("reads the answers of a stored response as they are", () => {
+  const unit = "http://hl7.org/fhir/StructureDefinition/questionnaire-unit";
+  const sdc = "http://hl7.org/fhir/uv/sdc/StructureDefinition";
+  const { items, root } = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      {
+        linkId: "score",
+        type: "integer",
+        extension: [
+          {
+            url: `${sdc}/sdc-questionnaire-calculatedExpression`,
+            valueExpression: { language: "text/fhirpath", expression: "12" },
+          },
+        ],
+        item: [{ linkId: "reason", type: "string" }],
+      },
+      {
+        linkId: "weight",
+        type: "quantity",
+        extension: [
+          { url: unit, valueCoding: { system: "urn:u", code: "kg" } },
+        ],
+      },
+      {
+        linkId: "color",
+        type: "choice",
+        answerValueSet: "http://example.org/colors",
+      },
+      {
+        linkId: "high",
+        type: "display",
+        enableWhen: [{ question: "score", operator: ">", answerInteger: 10 }],
+      },
+      {
+        linkId: "heavy",
+        type: "display",
+        enableWhen: [
+          {
+            question: "weight",
+            operator: "=",
+            answerQuantity: { value: 80, system: "urn:u", code: "kg" },
+          },
+        ],
+      },
+      {
+        linkId: "red",
+        type: "display",
+        enableWhen: [
+          {
+            question: "color",
+            operator: "=",
+            answerCoding: { system: "urn:c", code: "red" },
+          },
+        ],
+      },
+    ],
+  });
+  const answers: Record<string, PreviewAnswer[]> = {
+    score: [{ type: "Integer", value: 12 }],
+    weight: [{ type: "Quantity", value: { value: 80 } }],
+    color: [{ type: "Coding", value: { code: "red" } }],
+  };
+  const states = (recorded: boolean) => {
+    const [score, , , ...rest] = previewOccurrences(items, {
+      root,
+      recorded,
+      answers: ({ item }) => answers[item.data.linkId],
+    });
+    return [score?.children[0], ...rest].map((each) => each?.state);
+  };
+  expect(states(false)).toEqual([
+    "notEvaluated",
+    "notEvaluated",
+    "enabled",
+    "notEvaluated",
+  ]);
+  expect(states(true)).toEqual(["enabled", "enabled", "disabled", "disabled"]);
+});
+
 it("keeps cyclic items hidden even when their defaults satisfy each other", () => {
   const items = fromQuestionnaire({
     resourceType: "Questionnaire",

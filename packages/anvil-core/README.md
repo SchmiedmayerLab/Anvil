@@ -106,6 +106,7 @@ Both functions accept a flat answer list per linkId for callers that do not mode
 Without the root, a condition on an answer that a contained value set completes is not evaluated.
 `previewOccurrences(items, input)` uses answer lists and group instances supplied by the caller, `input.root` for the questionnaire root, and `input.source` for its JSON text.
 With the text, conditions compare with the exact digits of their decimals, such as `80.00000000000000001`; without it, at JavaScript precision.
+For the answers of a stored QuestionnaireResponse, set `input.recorded`: a condition then reads the answer to a calculated question from the response, while Preview leaves it unevaluated because the form replaces such an answer.
 It returns the item tree in display order with questionnaire definition paths, instance indexes, and the source occurrence of each evaluated condition.
 Preview reads the nearest ancestor, preceding occurrence, or following occurrence, in that order.
 The following axis excludes descendants.

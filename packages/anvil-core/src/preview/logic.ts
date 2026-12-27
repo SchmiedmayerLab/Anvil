@@ -330,6 +330,8 @@ const evaluateOccurrences = (
       .map(({ occurrence }) => occurrence.path),
   );
   const spelling = decimalSpelling(input.source);
+  const answerUnknown = (item: ItemData, answered: boolean) =>
+    !input.recorded && isAnswerUnknown(item, answered);
   // `undefined` marks a condition that cannot be evaluated, as in Grove; `{ open: true }` marks
   // one that Grove can evaluate but the flat answer map cannot.
   const rules = entries.map(({ occurrence }, index) =>
@@ -371,8 +373,9 @@ const evaluateOccurrences = (
         return { open: true } as const;
       // Grove answers such a question itself, with a value that is unknown here.
       if (
-        isAnswerUnknown(source.item.data, activeAnswers.some(isAnswer)) ||
-        (condition.operator !== "exists" &&
+        answerUnknown(source.item.data, activeAnswers.some(isAnswer)) ||
+        (!input.recorded &&
+          condition.operator !== "exists" &&
           activeAnswers.some((answer) =>
             isRecordingOpen(source.item.data, answer, input.root),
           ))
@@ -393,7 +396,9 @@ const evaluateOccurrences = (
           condition.operator,
           rule.expected,
           activeAnswers.map((answer) =>
-            recordedAnswer(source.item.data, answer, input.root),
+            input.recorded ? answer : (
+              recordedAnswer(source.item.data, answer, input.root)
+            ),
           ),
           allowedEnableWhenAnswerTypes(source.item.data),
         ),
@@ -441,7 +446,7 @@ const evaluateOccurrences = (
       occurrence.item.data.type !== "display"
     ) {
       const answered = container.activeAnswers.some(isAnswer);
-      if (isAnswerUnknown(container.occurrence.item.data, answered))
+      if (answerUnknown(container.occurrence.item.data, answered))
         return "notEvaluated";
       if (!answered) return "disabled";
     }

@@ -45,6 +45,12 @@ export interface PreviewOccurrenceInput {
     question: PreviewOccurrenceLocation,
     answer: PreviewAnswer,
   ) => boolean;
+  /**
+   * Whether the answers come from a stored QuestionnaireResponse. Conditions then compare with
+   * them as they are: an expression of a question no longer changes its answer, and no unit or
+   * system is added from the questionnaire.
+   */
+  recorded?: boolean;
 }
 
 export type PreviewEnablement = "enabled" | "disabled" | "notEvaluated";
