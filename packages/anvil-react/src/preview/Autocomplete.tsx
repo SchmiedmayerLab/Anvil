@@ -146,6 +146,7 @@ export const Autocomplete = ({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.defaultPrevented) return;
     if (event.key === "Escape" && open) {
       event.preventDefault();
       event.stopPropagation();

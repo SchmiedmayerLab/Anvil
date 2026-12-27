@@ -11,6 +11,7 @@ import {
   PUBLICATION_STATUSES,
   type RootData,
 } from "@schmiedmayerlab/anvil-core";
+import { Error as FieldError } from "@schmiedmayerlab/grove-design-system/components/Error";
 import { useId, useState } from "react";
 import { useItemIssues } from "../../store/context";
 import { Checkbox, Field, Select, TextInput } from "../../ui/controls";
@@ -186,7 +187,7 @@ const SubjectTypeField = ({ data, update }: QuestionnaireFieldProps) => {
           }
         }}
       />
-      {error && <p role="alert">{error}</p>}
+      <FieldError checkEmpty>{error}</FieldError>
     </Field>
   );
 };

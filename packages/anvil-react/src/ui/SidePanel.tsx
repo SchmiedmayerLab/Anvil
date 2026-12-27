@@ -29,11 +29,11 @@ import {
   PanelRightClose,
   TriangleAlert,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { type PreviewResultRenderer, type SidePanelDefinition } from "../host";
 import { Preview } from "../preview/Preview";
 import { useEditor, useEditorState, useValidation } from "../store/context";
-import { Button, IconButton, IssueMessages } from "./controls";
+import { Button, IconButton, InputError } from "./controls";
 import { FlowPanel } from "./FlowPanel";
 import { useUi } from "./locale";
 
@@ -199,6 +199,7 @@ const restoreLineEndings = (
 };
 
 const JsonPanel = () => {
+  const errorId = useId();
   const { revision, session } = useEditorState((state) => state);
   const { store, notify } = useEditor();
   const json = store.text();
@@ -302,17 +303,13 @@ const JsonPanel = () => {
           </>
         }
       </div>
-      {draft && error && (
-        <IssueMessages
-          issues={[
-            { severity: "error", code: "json", message: error, path: "" },
-          ]}
-        />
-      )}
+      {draft && error && <InputError id={errorId} message={error} />}
       <Textarea
         className="min-h-75 flex-1 resize-none rounded-none border-0 p-3 font-mono text-xs leading-normal whitespace-pre focus-visible:ring-offset-0 focus-visible:ring-inset"
         spellCheck={false}
         aria-label="Questionnaire JSON"
+        aria-invalid={draft && error ? true : undefined}
+        aria-describedby={draft && error ? errorId : undefined}
         value={displayed}
         onPaste={(event) => {
           const input = event.currentTarget;
