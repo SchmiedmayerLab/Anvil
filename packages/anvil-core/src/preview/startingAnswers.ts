@@ -233,7 +233,7 @@ const omission = (
     ];
     return parts.length > 0 ? parts.join(" and ") : undefined;
   }
-  if (type === "Time" && stated !== value)
+  if (type === "Time" && stated !== recordedTime(value))
     return "part of the fraction of a second";
   return (
       type === "DateTime" && typeof stated === "string" && /\.\d/.test(stated)
