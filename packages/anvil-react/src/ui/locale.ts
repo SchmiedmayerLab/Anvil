@@ -123,17 +123,19 @@ const en = {
   answerOptions: "Answer options",
   optionsFrom: "Options from the value set",
   optionUnreadable: "Option {number} cannot be read",
-  optionsUnused: "This item has answer options that its type does not use.",
+  optionsUnused: "This item has answer options that it does not offer.",
   optionUnlisted: "not in this list",
   optionsTwice:
-    "The question also names a value set. Only one of the two is allowed.",
+    "The question also names the value set {reference}. Only one of the two is allowed.",
   optionsListed: "{listed} of {count} options are listed.",
+  optionsPreselected: "{count} options are preselected.",
+  optionsUnreadable: "Options that cannot be read: {count}.",
   preselected: "preselected",
   valueSetUnlisted: "The questionnaire does not contain its codes.",
   valueSetUnreadable:
     "The reference to the value set of this question cannot be read.",
   valueSetRules:
-    "The value set has further rules, so its options can differ from this list.",
+    "The value set has further rules or is not complete here, so its options can differ from this list.",
   codesUnreadable: "Codes of the value set that cannot be read: {count}.",
   overviewIncomplete: "The analysis is incomplete",
   overviewIncompleteText:
@@ -366,18 +368,19 @@ const de: typeof en = {
   answerOptions: "Antwortoptionen",
   optionsFrom: "Optionen aus der Wertemenge",
   optionUnreadable: "Option {number} ist nicht lesbar",
-  optionsUnused:
-    "Dieses Element hat Antwortoptionen, die sein Typ nicht verwendet.",
+  optionsUnused: "Dieses Element hat Antwortoptionen, die es nicht anbietet.",
   optionUnlisted: "nicht in dieser Liste",
   optionsTwice:
-    "Die Frage nennt auch eine Wertemenge. Nur eines von beiden ist erlaubt.",
+    "Die Frage nennt auch die Wertemenge {reference}. Nur eines von beiden ist erlaubt.",
   optionsListed: "{listed} von {count} Optionen sind aufgeführt.",
+  optionsPreselected: "{count} Optionen sind vorausgewählt.",
+  optionsUnreadable: "Nicht lesbare Optionen: {count}.",
   preselected: "vorausgewählt",
   valueSetUnlisted: "Der Fragebogen enthält ihre Codes nicht.",
   valueSetUnreadable:
     "Der Verweis auf die Wertemenge dieser Frage ist nicht lesbar.",
   valueSetRules:
-    "Die Wertemenge hat weitere Regeln, daher können ihre Optionen von dieser Liste abweichen.",
+    "Die Wertemenge hat weitere Regeln oder liegt hier nicht vollständig vor, daher können ihre Optionen von dieser Liste abweichen.",
   codesUnreadable: "Nicht lesbare Codes der Wertemenge: {count}.",
   overviewIncomplete: "Die Auswertung ist unvollständig",
   overviewIncompleteText:

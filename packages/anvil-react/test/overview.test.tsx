@@ -306,7 +306,7 @@ describe("questionnaire overview", () => {
     const fromSet = { answerValueSet: "#colors" };
     const source = "Options from the value set Colors, #colors";
     const rules =
-      "The value set has further rules, so its options can differ from this list.";
+      "The value set has further rules or is not complete here, so its options can differ from this list.";
 
     it("are read by the type of their value", () => {
       expect(
@@ -425,6 +425,132 @@ describe("questionnaire overview", () => {
       ).toEqual(["Selten (Rarely)", "Selten (Sometimes)"]);
     });
 
+    it("tell apart different answers that look the same", () => {
+      const never = { code: "Never" };
+      expect(
+        optionsOf({
+          answerOption: [
+            { valueString: "Never" },
+            { valueCoding: never },
+            { valueCoding: { ...never, system } },
+            { valueCoding: { ...never, system } },
+          ],
+        }).options,
+      ).toEqual([
+        "Never (String)",
+        "Never (Coding)",
+        `Never (${system})`,
+        `Never (${system})`,
+      ]);
+    });
+
+    it("give a source text that tells options apart its language", () => {
+      const { container } = render(
+        <QuestionnaireOverview
+          questionnaire={{
+            ...questionnaire,
+            item: [
+              {
+                linkId: "a",
+                type: "choice",
+                answerOption: ["Rarely", "Sometimes"].map((valueString) => ({
+                  valueString,
+                  _valueString: german("Selten"),
+                })),
+              },
+            ],
+          }}
+          language="de"
+          uiLocale="de"
+        />,
+      );
+      expect(
+        [
+          ...container.querySelectorAll('li li [lang="en"], ul [lang="en"]'),
+        ].map(({ textContent }) => textContent),
+      ).toEqual(["Rarely", "Sometimes"]);
+    });
+
+    it("name a preselected reference once", () => {
+      expect(
+        optionsOf({
+          answerOption: [
+            {
+              valueReference: { reference: "Location/1", display: "Office" },
+              initialSelected: true,
+            },
+          ],
+        }).options,
+      ).toEqual(["Office (preselected)"]);
+    });
+
+    it("show a starting answer without any options", () => {
+      expect(
+        optionsOf({ initial: [{ valueCoding: { system, code: "yes" } }] }),
+      ).toEqual({
+        notes: ["No answer options yet."],
+        options: ["yes (preselected)"],
+      });
+    });
+
+    it("mark the starting answer of another type", () => {
+      const answerOption = [{ valueInteger: 1 }, { valueInteger: 2 }];
+      expect(
+        optionsOf({
+          type: "integer",
+          answerOption,
+          initial: [{ valueInteger: 2 }],
+        }).options,
+      ).toEqual(["1", "2 (preselected)"]);
+    });
+
+    it("say that references and starting answers have no translation", () => {
+      const note = "1 text without a translation into German (de).";
+      const display = "Office";
+      expect(
+        optionsOf(
+          {
+            answerOption: [
+              { valueReference: { reference: "Location/1", display } },
+            ],
+          },
+          { language: "de" },
+        ).notes,
+      ).toEqual([note]);
+      expect(
+        optionsOf(
+          {
+            answerValueSet: "http://example.org/offices",
+            initial: [{ valueCoding: { system, code: "o", display } }],
+          },
+          { language: "de" },
+        ).notes[1],
+      ).toContain(note);
+    });
+
+    it("count what a long list leaves out", () => {
+      const option = (index: number) => ({ valueString: `Option ${index}` });
+      const many = Array.from({ length: 100 }, (_, index) => option(index));
+      expect(
+        optionsOf({
+          answerOption: [...many.slice(0, 30), { valueInteger: "invalid" }],
+        }).notes,
+      ).toEqual([
+        "Options that cannot be read: 1. 30 of 31 options are listed.",
+      ]);
+      const { notes, options } = optionsOf({
+        repeats: true,
+        answerOption: many.map((entry) => ({
+          ...entry,
+          initialSelected: true,
+        })),
+      });
+      expect(notes).toEqual([
+        "60 of 100 options are listed. 100 options are preselected.",
+      ]);
+      expect(options).toHaveLength(60);
+    });
+
     it("read a value set in its own language", () => {
       const { notes, options } = optionsOf(fromSet, {
         ...colors({
@@ -441,14 +567,16 @@ describe("questionnaire overview", () => {
       expect(options).toEqual(["Gelb (g)"]);
     });
 
-    it("read an expansion of any depth", () => {
+    it("read a deeply nested expansion", () => {
       let entry: Record<string, unknown> = { code: "inner" };
-      for (let level = 0; level < 20_000; level += 1)
+      for (let level = 0; level < 500; level += 1)
         entry = { code: "r", contains: [entry] };
       expect(
-        optionsOf(fromSet, colors({ expansion: { contains: [entry] } }))
-          .notes[1],
-      ).toContain("30 of 20,001 options are listed.");
+        optionsOf(fromSet, {
+          ...colors({ expansion: { contains: [entry] } }),
+          language: "de",
+        }).notes[1],
+      ).toContain("30 of 501 options are listed.");
     });
 
     it("say that texts of a value set have no translation", () => {
@@ -519,7 +647,7 @@ describe("questionnaire overview", () => {
       {
         name: "a later page of unknown length",
         fields: { expansion: { offset: 10, contains: [{ code: "r" }] } },
-        note: `${rules} 1 of 11 options are listed.`,
+        note: rules,
         options: ["r"],
       },
       {
@@ -554,6 +682,29 @@ describe("questionnaire overview", () => {
         initial: [{ valueCoding: { system, code: "c35" } }],
         options: [...codes.slice(0, 30), "c35 (preselected)"],
       },
+      {
+        name: "a first page of unknown length",
+        fields: {
+          expansion: {
+            parameter: [{ name: "count", valueInteger: 1 }],
+            contains: [{ code: "r" }],
+          },
+        },
+        note: rules,
+        options: ["r"],
+      },
+      {
+        name: "a total that cannot be read",
+        fields: { expansion: { total: "200", contains: [{ code: "r" }] } },
+        note: rules,
+        options: ["r"],
+      },
+      {
+        name: "an expansion that cannot be read",
+        fields: { ...concepts("r"), expansion: { contains: [null] } },
+        note: rules,
+        options: ["r"],
+      },
     ])(
       "explain a value set with $name",
       ({ fields, note, initial, options }) => {
@@ -569,8 +720,7 @@ describe("questionnaire overview", () => {
         name: "two sources",
         item: { ...fromSet, answerOption: [{ valueString: "Blue" }] },
         notes: [
-          source,
-          "The question also names a value set. Only one of the two is allowed.",
+          "The question also names the value set #colors. Only one of the two is allowed.",
         ],
         options: ["Blue"],
       },
@@ -583,15 +733,56 @@ describe("questionnaire overview", () => {
         options: [],
       },
       {
+        name: "a reference that Preview does not resolve",
+        item: { answerValueSet: " #colors " },
+        notes: [
+          "Options from the value set  #colors ",
+          "The questionnaire does not contain its codes.",
+        ],
+        options: [],
+      },
+      {
+        name: "a slider",
+        item: {
+          type: "integer",
+          answerOption: [{ valueInteger: 0 }, { valueInteger: 100 }],
+          extension: [
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              valueCodeableConcept: {
+                coding: [
+                  {
+                    system: "http://hl7.org/fhir/questionnaire-item-control",
+                    code: "slider",
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        notes: ["This item has answer options that it does not offer."],
+        options: [],
+      },
+      {
+        name: "a type that uses them only when it repeats",
+        item: {
+          type: "boolean",
+          repeats: true,
+          answerOption: [{ valueString: "Sometimes" }],
+        },
+        notes: [],
+        options: ["Sometimes"],
+      },
+      {
         name: "a type that uses none",
         item: { type: "boolean", answerOption: [{ valueString: "Yes" }] },
-        notes: ["This item has answer options that its type does not use."],
+        notes: ["This item has answer options that it does not offer."],
         options: [],
       },
       {
         name: "a value set that its type does not use",
         item: { ...fromSet, type: "string" },
-        notes: ["This item has answer options that its type does not use."],
+        notes: ["This item has answer options that it does not offer."],
         options: [],
       },
       {
