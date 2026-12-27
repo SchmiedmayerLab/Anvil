@@ -491,7 +491,7 @@ describe("previewResponseItems", () => {
           {
             linkId: "time",
             type: "open-choice",
-            answerOption: [{ valueTime: "08:00:00.0" }],
+            answerOption: [{ valueTime: "23:59:60.0" }],
           },
           {
             linkId: "coded",
@@ -502,7 +502,7 @@ describe("previewResponseItems", () => {
         {
           answers: ({ item }) =>
             item.data.linkId === "time" ?
-              [{ type: "Time", value: "08:00:00" }]
+              [{ type: "Time", value: "23:59:60.0" }]
             : [
                 item.data.linkId === "rating" && isCoding ?
                   { type: "Coding", value: { code: "a" } }
@@ -514,7 +514,7 @@ describe("previewResponseItems", () => {
         ...(isCoding ?
           []
         : [{ linkId: "rating", answer: [{ valueInteger: 2 }] }]),
-        { linkId: "time", answer: [{ valueTime: "08:00:00" }] },
+        { linkId: "time", answer: [{ valueTime: "23:59:60" }] },
       ]);
     },
   );

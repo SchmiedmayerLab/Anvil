@@ -381,6 +381,8 @@ export const Preview = ({
           if (answer.type === "DateTime" || answer.type === "Time")
             return (
               !nextOverrides.has(key) ||
+              item.data.type === "choice" ||
+              item.data.type === "open-choice" ||
               isValidPreviewTemporalValue(answer.type, answer.value)
             );
           const units = declaredUnits.get(item.uid);

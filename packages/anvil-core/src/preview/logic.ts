@@ -110,8 +110,8 @@ const isRecordingOpen = (
     type === "Coding" &&
     typeof item.answerValueSet === "string" &&
     (value.system === undefined ||
-      (typeof value.code === "string" &&
-        value.code.normalize("NFC") !== value.code.normalize("NFD"))) &&
+      // Only a character outside ASCII has other forms in practice.
+      (typeof value.code === "string" && /[^ -~]/.test(value.code))) &&
     !resolveValueSet(root ?? {}, item.answerValueSet)
   );
 };

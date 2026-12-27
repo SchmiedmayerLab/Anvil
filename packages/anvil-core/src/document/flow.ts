@@ -193,9 +193,10 @@ const uncodedOrder = (
   isObject(expected.value) &&
   !hasCodedQuantityUnit(expected.value);
 
-/** A closed choice with inline options can rule out an equality independently of its answers. */
-const allowsEquality = (
+/** A closed choice with inline options can rule out a comparison independently of its answers. */
+const optionsAllow = (
   source: EditorItem,
+  operator: EnableWhenOperator,
   expected: NonNullable<ReturnType<typeof expectedAnswer>>,
 ): boolean => {
   const { type, answerOption, answerValueSet } = source.data;
@@ -210,7 +211,8 @@ const allowsEquality = (
   return answerOption.some((option) => {
     const value = getChoice(option, "value");
     return (
-      !value || answerOutcome("=", expected, [value], answerTypes) !== false
+      !value ||
+      answerOutcome(operator, expected, [value], answerTypes) !== false
     );
   });
 };
@@ -234,14 +236,14 @@ const flowRule = (
   return {
     source: source.uid,
     withAnswers:
-      operator === "=" ?
-        allowsEquality(source, expected) &&
+      (operator === "exists" || optionsAllow(source, operator, expected)) &&
+      (operator === "=" ?
         !(
           expected.type === "Quantity" &&
           isObject(expected.value) &&
           hasPartialQuantityUnit(expected.value)
         )
-      : !uncodedOrder(operator, expected),
+      : !uncodedOrder(operator, expected)),
     withoutAnswers: answerOutcome(operator, expected, []),
   };
 };

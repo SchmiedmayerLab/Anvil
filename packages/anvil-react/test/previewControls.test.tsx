@@ -1771,20 +1771,24 @@ it("tells time options apart that record the same time", () => {
       type: "choice",
       repeats: true,
       answerOption: [
-        { valueTime: "10:00:00.1", initialSelected: true },
-        { valueTime: "10:00:00.10", initialSelected: true },
+        { valueTime: "23:59:60", initialSelected: true },
+        { valueTime: "23:59:60.0", initialSelected: true },
       ],
     },
     shownWhen("selected", {
       question: "times",
       operator: "=",
-      answerTime: "10:00:00.1",
+      answerTime: "23:59:60",
     }),
   ]);
   const boxes = () =>
     within(item("times")).getAllByRole<HTMLInputElement>("checkbox");
   fireEvent.click(at(boxes(), 0));
   expect(boxes().map(({ checked }) => checked)).toEqual([false, true]);
+  expect(shown("selected")).toBe(true);
+  fireEvent.click(at(boxes(), 1));
+  expect(shown("selected")).toBe(false);
+  fireEvent.click(at(boxes(), 1));
   expect(shown("selected")).toBe(true);
 });
 

@@ -616,7 +616,7 @@ describe("enableWhen evaluation", () => {
   it.each([
     [{ code: "red" }, "=", "notEvaluated"],
     [{ code: "red" }, "exists", "enabled"],
-    [{ system: "urn:colors", code: "e\u0301" }, "=", "notEvaluated"],
+    [{ system: "urn:colors", code: "\u03a9" }, "=", "notEvaluated"],
     [{ system: "urn:colors", code: "red" }, "=", "enabled"],
   ] as const)(
     "leaves a Coding open that an external value set can complete, %o %s",

@@ -164,16 +164,14 @@ const responseAnswer = (
         : undefined;
     case "Date":
     case "DateTime":
-    case "Time":
-      return isValidPreviewTemporalValue(type, value) ?
-          {
-            // The answer of a time option is the time Grove records for it.
-            [`value${type}`]:
-              type === "Time" && item.type !== "time" ?
-                recordedTime(value)
-              : value,
-          }
+    case "Time": {
+      // The answer of a time option is the time Grove records for it.
+      const recorded =
+        type === "Time" && item.type !== "time" ? recordedTime(value) : value;
+      return isValidPreviewTemporalValue(type, recorded) ?
+          { [`value${type}`]: recorded }
         : undefined;
+    }
     case "String":
       return isWireString(value) ? { valueString: value } : undefined;
     case "Uri":
