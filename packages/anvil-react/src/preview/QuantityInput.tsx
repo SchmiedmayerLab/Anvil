@@ -105,7 +105,7 @@ export const QuantityInput = ({
           className="anvil-pv-input anvil-pv-narrow"
           type="number"
           step="any"
-          disabled={disabled || unavailable || selected < 0}
+          disabled={disabled || unavailable || (declared && selected < 0)}
           aria-describedby={unavailable ? `${inputId}-units` : undefined}
           value={quantity.value ?? ""}
           onChange={(event) => {

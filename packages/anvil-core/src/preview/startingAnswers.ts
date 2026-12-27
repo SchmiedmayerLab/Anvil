@@ -71,7 +71,8 @@ const localDateTime = (stated: unknown): unknown => {
 
 /** A time answer as Grove records it: nanoseconds at most, and no trailing zeros in the fraction. */
 export const recordedTime = (value: unknown): unknown => {
-  if (typeof value !== "string") return value;
+  if (typeof value !== "string" || !/^[\d:]+(?:\.\d+)?$/.test(value))
+    return value;
   const [clock = "", fraction = ""] = value.split(".");
   const digits = fraction.slice(0, 9).replace(/(?<!0)0+$/, "");
   return digits ? `${clock}.${digits}` : clock;
@@ -239,6 +240,23 @@ const omission = (
     : undefined;
 };
 
+/** Whether Grove refuses to open a questionnaire with this starting value. */
+const isRefused = (
+  item: ItemData,
+  stated: unknown,
+  { type, value }: PreviewAnswer,
+  root: Container,
+): boolean => {
+  if (type === "Attachment" || type === "Reference") return true;
+  // The Coding of a named option is a copy, so the authored one names none of the options.
+  if (type !== "Coding" || value !== stated) return false;
+  const valueSet = root && resolveValueSet(root, item.answerValueSet);
+  return (
+    objectsOf(item.answerOption).length > 0 ||
+    (valueSet !== undefined && offeredCodings(valueSet).length > 0)
+  );
+};
+
 /** The authored starting values that Grove does not use as stated, by their path in the item. */
 export const omittedStartingValues = (
   item: ItemData,
@@ -260,8 +278,20 @@ export const omittedStartingValues = (
         )
           return [];
         const answer = used.get(source);
-        const part =
-          answer && omission(getChoice(source, "value")?.value, answer);
+        const stated = getChoice(source, "value")?.value;
+        if (
+          name === "initial" &&
+          answer &&
+          isRefused(item, stated, answer, root)
+        )
+          return [
+            {
+              path: `${name}[${index}]`,
+              message:
+                "Grove cannot open a questionnaire with this starting value.",
+            },
+          ];
+        const part = answer && omission(stated, answer);
         if (answer && !part) return [];
         const message =
           part ?

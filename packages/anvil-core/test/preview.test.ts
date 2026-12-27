@@ -837,7 +837,29 @@ describe("enableWhen evaluation", () => {
         type: "quantity",
         initial: [{ valueQuantity: { value: 5, comparator: "<" } }],
       },
+      {
+        linkId: "i",
+        type: "attachment",
+        initial: [{ valueAttachment: { url: "https://example.org/a" } }],
+      },
+      {
+        linkId: "j",
+        type: "choice",
+        answerOption: [{ valueCoding: { system: "urn:color", code: "red" } }],
+        initial: [
+          { valueCoding: { system: "urn:color", code: "red" } },
+          { valueCoding: { system: "urn:color", code: "green" } },
+        ],
+      },
+      {
+        linkId: "k",
+        type: "choice",
+        answerValueSet: "http://example.org/ValueSet/colors",
+        initial: [{ valueCoding: { system: "urn:color", code: "green" } }],
+      },
     ];
+    const refused =
+      "Grove cannot open a questionnaire with this starting value.";
     const omitted =
       "Grove does not use this starting value, and neither does Preview.";
     expect(
@@ -867,6 +889,8 @@ describe("enableWhen evaluation", () => {
         "Questionnaire.item[7].initial[0]",
         "Grove starts without the comparator of this starting value, and so does Preview.",
       ],
+      ["warning", "Questionnaire.item[8].initial[0]", refused],
+      ["warning", "Questionnaire.item[9].initial[1]", refused],
     ]);
   });
 

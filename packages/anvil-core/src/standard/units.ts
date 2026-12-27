@@ -131,24 +131,13 @@ const explicitUnitClauses = (clauses: unknown): clauses is ValueSetInclude[] =>
       ),
   );
 
-// Grove reads only `compose.include`, so a value set with only an expansion offers no units.
+// Grove reads only `compose.include`: excludes do not count, and an expansion offers no units.
 const containedUnitChoices = (valueSet: ValueSet): Coding[] => {
   if (!isObject(valueSet.compose)) return [];
-  const { include, exclude = [] } = valueSet.compose;
-  if (
-    !explicitUnitClauses(include) ||
-    !include.length ||
-    !explicitUnitClauses(exclude)
-  )
-    return [];
-  return composeCodings(valueSet).filter(
-    (choice) =>
-      !exclude.some(
-        (clause) =>
-          clause.system === choice.system &&
-          clause.concept?.some((concept) => concept.code === choice.code),
-      ),
-  );
+  const { include } = valueSet.compose;
+  return explicitUnitClauses(include) && include.length > 0 ?
+      composeCodings(valueSet)
+    : [];
 };
 
 const unitSystemOf = (value: unknown): string | undefined =>

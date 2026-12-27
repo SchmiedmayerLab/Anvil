@@ -538,6 +538,18 @@ describe("flow layout", () => {
     expect(reachable(flow).dependent).toBe(expected);
   });
 
+  it("reaches a != condition on the only option while the question is unanswered", () => {
+    const flow = layout([
+      { linkId: "q", type: "choice", answerOption: [{ valueInteger: 1 }] },
+      {
+        linkId: "dependent",
+        type: "string",
+        enableWhen: [{ question: "q", operator: "!=", answerInteger: 1 }],
+      },
+    ]);
+    expect(reachable(flow).dependent).toBe(true);
+  });
+
   it("tolerates imported conditions that are not objects or lack fields", () => {
     const flow = layout([
       { linkId: "q", type: "string" },

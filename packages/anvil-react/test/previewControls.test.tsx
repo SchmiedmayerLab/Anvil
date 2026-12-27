@@ -906,6 +906,7 @@ describe("preview inputs", () => {
     change(unit(), "kg");
     change(value(), "3");
     expect([value().value, unit().value]).toEqual(["3", "kg"]);
+    expect(value().disabled).toBe(false);
     // The question declares no unit, so the answer keeps the typed one.
     expect(shown("kg")).toBe(true);
     change(unit(), "");
@@ -1998,6 +1999,55 @@ it("keeps default follow-ups with semantic choices across reorder, removal, and 
   write(1, "explicit second note");
   fireEvent.click(getByRole("checkbox", { name: "First red, revised" }));
   expect(values()).toEqual(["explicit second note"]);
+});
+
+it("keeps the number of a starting Quantity without declared units editable", () => {
+  const { item, change } = preview([
+    {
+      linkId: "q",
+      type: "quantity",
+      initial: [{ valueQuantity: { value: 5 } }],
+    },
+  ]);
+  const number = query(item("q"), "input[type=number]") as HTMLInputElement;
+  expect([number.value, number.disabled]).toEqual(["5", false]);
+  change(number, "6");
+  expect([number.value, number.disabled]).toEqual(["6", false]);
+});
+
+it("starts with the edited text of a unit without a system", () => {
+  const unit = (display: string) => [
+    { url: UNIT_OPTION_URL, valueCoding: { code: "scoop", display } },
+  ];
+  const store = createEditorStore({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      {
+        linkId: "q",
+        type: "quantity",
+        text: "Amount",
+        extension: unit("small"),
+        initial: [{ valueQuantity: { value: 2 } }],
+      },
+    ],
+  });
+  const renderPreviewResult = vi.fn((_context: PreviewResultContext) => null);
+  const { getByRole } = render(
+    <AnvilEditor store={store} renderPreviewResult={renderPreviewResult} />,
+  );
+  fireEvent.click(getByRole("button", { name: "Preview" }));
+  const recorded = () => renderPreviewResult.mock.lastCall?.[0].items;
+  const answer = (text: string) => [
+    { linkId: "q", answer: [{ valueQuantity: { value: 2, unit: text } }] },
+  ];
+  expect(recorded()).toEqual(answer("small"));
+  act(() =>
+    store.updateItem(at(store.getState().document.items, 0).uid, (item) => {
+      item.extension = unit("large");
+    }),
+  );
+  expect(recorded()).toEqual(answer("large"));
 });
 
 it("preserves the surviving source among identical selected options", () => {

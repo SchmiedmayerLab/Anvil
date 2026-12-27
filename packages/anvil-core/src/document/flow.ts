@@ -233,10 +233,14 @@ const flowRule = (
     !matchesQuestion(operator, expected, source.data)
   )
     return undefined;
+  const withoutAnswers = answerOutcome(operator, expected, []);
   return {
     source: source.uid,
     withAnswers:
-      (operator === "exists" || optionsAllow(source, operator, expected)) &&
+      // The question can stay unanswered, whatever options it has.
+      (withoutAnswers === true ||
+        operator === "exists" ||
+        optionsAllow(source, operator, expected)) &&
       (operator === "=" ?
         !(
           expected.type === "Quantity" &&
@@ -244,7 +248,7 @@ const flowRule = (
           hasPartialQuantityUnit(expected.value)
         )
       : !uncodedOrder(operator, expected)),
-    withoutAnswers: answerOutcome(operator, expected, []),
+    withoutAnswers,
   };
 };
 

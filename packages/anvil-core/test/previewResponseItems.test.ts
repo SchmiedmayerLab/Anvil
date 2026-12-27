@@ -518,4 +518,21 @@ describe("previewResponseItems", () => {
       ]);
     },
   );
+
+  it.each(["12:00:00..42", "12:00:00.000000000oops", "12:00:00."])(
+    "leaves out the malformed time %s of an option",
+    (value) => {
+      const roots = preview(
+        [
+          {
+            linkId: "time",
+            type: "choice",
+            answerOption: [{ valueTime: "12:00:00" }],
+          },
+        ],
+        { answers: () => [{ type: "Time", value }] },
+      );
+      expect(previewResponseItems(roots)).toEqual([]);
+    },
+  );
 });
