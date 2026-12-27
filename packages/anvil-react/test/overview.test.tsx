@@ -8,11 +8,11 @@
 
 import {
   type Questionnaire,
-  type QuestionnaireItem,
   translationExtensionUrl,
 } from "@schmiedmayerlab/anvil-core";
 import { cleanup, render, within } from "@testing-library/react";
 import { QuestionnaireOverview } from "../src";
+import { query } from "./helpers";
 
 afterEach(cleanup);
 
@@ -262,93 +262,244 @@ describe("questionnaire overview", () => {
     ]);
   });
 
-  it("lists options that are no codings", () => {
-    const { getByRole } = render(
-      <QuestionnaireOverview
-        questionnaire={{
-          ...questionnaire,
-          item: [
-            {
-              linkId: "a",
-              type: "open-choice",
-              answerOption: [
-                { valueString: "Often", _valueString: german("Oft") },
-                { valueInteger: 3 },
-                { valueDate: "2026-01-01" },
-                {},
-              ] as QuestionnaireItem["answerOption"],
-            },
-          ],
-        }}
-        language="de"
-      />,
-    );
-    expect(
-      within(getByRole("list", { name: "Answer options" }))
-        .getAllByRole("listitem")
-        .map(({ textContent }) => textContent),
-    ).toEqual(["Oft", "3", "2026-01-01", "Option 4"]);
-  });
+  describe("answer options", () => {
+    const optionsOf = (
+      item: Record<string, unknown>,
+      { language = "en", ...root }: Record<string, unknown> = {},
+    ) => {
+      const { container } = render(
+        <QuestionnaireOverview
+          questionnaire={{
+            ...questionnaire,
+            ...root,
+            item: [{ linkId: "a", type: "choice", text: "A", ...item }],
+          }}
+          language={language as string}
+        />,
+      );
+      const shown = query(container, ".anvil-overview-options");
+      return {
+        notes: [...shown.querySelectorAll("p")].map(
+          ({ textContent }) => textContent,
+        ),
+        options: [...shown.querySelectorAll("li")].map(
+          ({ textContent }) => textContent,
+        ),
+      };
+    };
+    const colors = (fields: Record<string, unknown>) => ({
+      contained: [
+        {
+          resourceType: "ValueSet",
+          id: "colors",
+          title: "Colors",
+          _title: german("Farben"),
+          ...fields,
+        },
+      ],
+    });
+    const concepts = (...codes: unknown[]) => ({
+      compose: {
+        include: [{ system, concept: codes.map((code) => ({ code })) }],
+      },
+    });
+    const fromSet = { answerValueSet: "#colors" };
+    const source = "Options from the value set Colors, #colors";
+    const rules =
+      "The value set has further rules, so its options can differ from this list.";
 
-  it.each([
-    {
-      name: "names a value set that the questionnaire does not contain",
-      reference: "http://example.org/ValueSet/countries",
-      compose: undefined,
-      note: "Options from the value set http://example.org/ValueSet/countries, which the questionnaire does not list.",
-      listed: 0,
-    },
-    {
-      name: "lists the codes of a contained value set",
-      reference: "#colors",
-      compose: { include: [{ system, concept: [{ code: "r" }] }] },
-      note: "Options from the value set Colors (#colors).",
-      listed: 1,
-    },
-    {
-      name: "says when a value set can offer other codes",
-      reference: "#colors",
-      compose: {
-        include: [{ system, concept: [{ code: "r" }] }, { system: "urn:all" }],
-      },
-      note: "Options from the value set Colors (#colors). The value set can offer other options than those listed here.",
-      listed: 1,
-    },
-    {
-      name: "cuts a long list and states its length",
-      reference: "#colors",
-      compose: {
-        include: [
+    it("are read by the type of their value", () => {
+      expect(
+        optionsOf(
           {
-            system,
-            concept: Array.from({ length: 31 }, (_, i) => ({
-              code: `c${String(i)}`,
-            })),
+            answerOption: [
+              { valueString: "Often", _valueString: german("Oft") },
+              { valueInteger: 3 },
+              { valueDate: "2026-01-01" },
+              {
+                valueReference: {
+                  reference: "Location/1",
+                  display: "Office",
+                  _display: german("Büro"),
+                },
+              },
+              { valueReference: { identifier: { value: "123" } } },
+              { valueCoding: { code: "k" }, initialSelected: true },
+            ],
           },
-        ],
-      },
-      note: "Options from the value set Colors (#colors). The first 30 of 31 options are listed.",
-      listed: 30,
-    },
-  ])("$name", ({ reference, compose, note, listed }) => {
-    const { getByText, container } = render(
-      <QuestionnaireOverview
-        questionnaire={{
-          ...questionnaire,
-          contained: [
-            {
-              resourceType: "ValueSet",
-              id: "colors",
-              title: "Colors",
-              compose,
-            },
+          { language: "de" },
+        ).options,
+      ).toEqual(["Oft", "3", "2026-01-01", "Büro", "123", "k (preselected)"]);
+    });
+
+    it("tell apart what has the same text and code", () => {
+      const coding = { code: "1", display: "Yes" };
+      expect(
+        optionsOf({
+          answerOption: [
+            { valueCoding: { ...coding, system: "urn:a" } },
+            { valueCoding: { ...coding, system: "urn:b" } },
+            { valueCoding: { ...coding, system: "urn:a", code: "2" } },
           ],
-          item: [{ linkId: "a", type: "choice", answerValueSet: reference }],
-        }}
-      />,
-    );
-    expect(getByText(note)).toBeTruthy();
-    expect(container.querySelectorAll("ul > li")).toHaveLength(listed);
+        }).options,
+      ).toEqual(["Yes (1, urn:a)", "Yes (1, urn:b)", "Yes (2)"]);
+    });
+
+    it("say which of them cannot be read", () => {
+      const answerOption = [
+        {},
+        { valueCoding: null },
+        { valueCoding: { code: {}, display: 1 } },
+        { valueString: 42 },
+        { valueString: " " },
+        { valueReference: { display: {} } },
+        { valueQuantity: {} },
+        { valueString: "Yes", valueCoding: { code: "n" } },
+      ];
+      expect(optionsOf({ answerOption }).options).toEqual(
+        answerOption.map(
+          (_option, index) => `Option ${index + 1} cannot be read`,
+        ),
+      );
+    });
+
+    it("name a value set outside the questionnaire and its starting answers", () => {
+      expect(
+        optionsOf({
+          answerValueSet: "http://example.org/ValueSet/countries",
+          initial: [{ valueCoding: { system, code: "ch", display: "Swiss" } }],
+        }),
+      ).toEqual({
+        notes: [
+          "Options from the value set http://example.org/ValueSet/countries",
+          "The questionnaire does not contain its codes.",
+        ],
+        options: ["Swiss (ch, preselected)"],
+      });
+    });
+
+    it("mark the starting answer from a value set", () => {
+      expect(
+        optionsOf(
+          { ...fromSet, initial: [{ valueCoding: { system, code: "g" } }] },
+          colors(concepts("r", "g")),
+        ),
+      ).toEqual({ notes: [source], options: ["r", "g (preselected)"] });
+    });
+
+    it("say that texts of a value set have no translation", () => {
+      expect(
+        optionsOf(fromSet, {
+          ...colors({
+            compose: {
+              include: [{ system, concept: [{ code: "a", display: "Amber" }] }],
+            },
+          }),
+          language: "de",
+        }),
+      ).toEqual({
+        notes: [
+          "Options from the value set Farben, #colors",
+          "1 text without a translation into German (de).",
+        ],
+        options: ["Amber (a)"],
+      });
+    });
+
+    const codes = Array.from({ length: 40 }, (_, index) => `c${index}`);
+    it.each([
+      {
+        name: "excluded codes",
+        fields: {
+          compose: {
+            include: [{ system, concept: [{ code: "r" }] }],
+            exclude: [{ system, concept: [{ code: "r" }] }],
+          },
+        },
+        note: rules,
+        options: ["r"],
+      },
+      {
+        name: "a whole code system",
+        fields: {
+          compose: {
+            include: [{ system, concept: [{ code: "r" }] }, { system }],
+          },
+        },
+        note: rules,
+        options: ["r"],
+      },
+      {
+        name: "an entry that groups others",
+        fields: {
+          expansion: {
+            contains: [
+              { code: "p", abstract: true, contains: [{ code: "r" }] },
+            ],
+          },
+        },
+        note: rules,
+        options: ["p", "r"],
+      },
+      {
+        name: "a page of an expansion",
+        fields: {
+          expansion: { offset: 10, total: 200, contains: [{ code: "r" }] },
+        },
+        note: `${rules} 1 of 200 options are listed.`,
+        options: ["r"],
+      },
+      {
+        name: "unreadable codes",
+        fields: concepts("r", 42),
+        note: "Codes of the value set that cannot be read: 1.",
+        options: ["r"],
+      },
+      {
+        name: "many codes",
+        fields: concepts(...codes),
+        note: "31 of 40 options are listed.",
+        options: [...codes.slice(0, 30), "c35 (preselected)"],
+      },
+    ])("explain a value set with $name", ({ fields, note, options }) => {
+      expect(
+        optionsOf(
+          { ...fromSet, initial: [{ valueCoding: { system, code: "c35" } }] },
+          colors(fields),
+        ),
+      ).toEqual({ notes: [source, note], options });
+    });
+
+    it.each([
+      {
+        name: "two sources",
+        item: { ...fromSet, answerOption: [{ valueString: "Blue" }] },
+        notes: [
+          source,
+          "The question also names a value set. Only one of the two is allowed.",
+        ],
+        options: ["Blue"],
+      },
+      {
+        name: "an unreadable reference",
+        item: { answerValueSet: { reference: "#colors" } },
+        notes: [
+          "The reference to the value set of this question cannot be read.",
+        ],
+        options: [],
+      },
+      {
+        name: "no question",
+        item: { type: "display", answerOption: [{ valueString: "Yes" }] },
+        notes: ["This item has answer options, although it is not a question."],
+        options: [],
+      },
+    ])("explain an item with $name", ({ item, notes, options }) => {
+      expect(optionsOf(item, colors(concepts("r")))).toEqual({
+        notes,
+        options,
+      });
+    });
   });
 
   it("explains what keeps malformed input from being shown", () => {

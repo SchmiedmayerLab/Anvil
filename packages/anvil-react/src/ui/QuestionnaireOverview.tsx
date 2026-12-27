@@ -184,6 +184,7 @@ const Overview = ({
                 document={doc}
                 reader={reader}
                 t={t}
+                locale={locale}
               />
             )
           }

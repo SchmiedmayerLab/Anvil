@@ -121,12 +121,19 @@ const en = {
   rootExpression:
     "The questionnaire itself has an expression that is not evaluated.",
   answerOptions: "Answer options",
-  valueSetOptions: "Options from the value set {name}.",
-  valueSetUnlisted:
-    "Options from the value set {name}, which the questionnaire does not list.",
-  valueSetPartial:
-    "The value set can offer other options than those listed here.",
-  optionsListed: "The first {listed} of {count} options are listed.",
+  optionsFrom: "Options from the value set",
+  optionUnreadable: "Option {number} cannot be read",
+  optionsUnused: "This item has answer options, although it is not a question.",
+  optionsTwice:
+    "The question also names a value set. Only one of the two is allowed.",
+  optionsListed: "{listed} of {count} options are listed.",
+  preselected: "preselected",
+  valueSetUnlisted: "The questionnaire does not contain its codes.",
+  valueSetUnreadable:
+    "The reference to the value set of this question cannot be read.",
+  valueSetRules:
+    "The value set has further rules, so its options can differ from this list.",
+  codesUnreadable: "Codes of the value set that cannot be read: {count}.",
   overviewIncomplete: "The analysis is incomplete",
   overviewIncompleteText:
     "The marked items and conditions could not be evaluated fully. When items appear can differ from what this graph shows.",
@@ -356,12 +363,20 @@ const de: typeof en = {
   rootExpression:
     "Der Fragebogen selbst hat einen Ausdruck, der nicht ausgewertet wird.",
   answerOptions: "Antwortoptionen",
-  valueSetOptions: "Optionen aus der Wertemenge {name}.",
-  valueSetUnlisted:
-    "Optionen aus der Wertemenge {name}, die der Fragebogen nicht aufführt.",
-  valueSetPartial:
-    "Die Wertemenge kann andere Optionen enthalten als hier aufgeführt.",
-  optionsListed: "Aufgeführt sind die ersten {listed} von {count} Optionen.",
+  optionsFrom: "Optionen aus der Wertemenge",
+  optionUnreadable: "Option {number} ist nicht lesbar",
+  optionsUnused:
+    "Dieses Element hat Antwortoptionen, obwohl es keine Frage ist.",
+  optionsTwice:
+    "Die Frage nennt auch eine Wertemenge. Nur eines von beiden ist erlaubt.",
+  optionsListed: "{listed} von {count} Optionen sind aufgeführt.",
+  preselected: "vorausgewählt",
+  valueSetUnlisted: "Der Fragebogen enthält ihre Codes nicht.",
+  valueSetUnreadable:
+    "Der Verweis auf die Wertemenge dieser Frage ist nicht lesbar.",
+  valueSetRules:
+    "Die Wertemenge hat weitere Regeln, daher können ihre Optionen von dieser Liste abweichen.",
+  codesUnreadable: "Nicht lesbare Codes der Wertemenge: {count}.",
   overviewIncomplete: "Die Auswertung ist unvollständig",
   overviewIncompleteText:
     "Die markierten Elemente und Bedingungen konnten nicht vollständig ausgewertet werden. Wann Elemente erscheinen, kann von dieser Darstellung abweichen.",
