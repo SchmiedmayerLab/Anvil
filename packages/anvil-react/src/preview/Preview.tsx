@@ -106,6 +106,9 @@ const identifyAnswers = (
 ): AnswerWithOrigin[] => {
   const options = optionEntries(occurrence.item.data, doc);
   const previous: AnswerWithOrigin[] = [...occurrence.answers];
+  // The one answer of a question keeps its key when it changes, and with it the answers beneath.
+  const [only] =
+    occurrence.item.data.repeats === true ? [] : occurrence.answers;
   return next.map((answer) => {
     const origin = answer[fromOption] ?? matchesOption(answer, options);
     const index = previous.findIndex((old) =>
@@ -116,7 +119,8 @@ const identifyAnswers = (
         valuesEqual(answer.type, old.value, answer.value),
     );
     const [old] = index < 0 ? [] : previous.splice(index, 1);
-    return { ...answer, [fromOption]: origin, key: old?.key ?? newUid() };
+    const key = old?.key ?? only?.key ?? newUid();
+    return { ...answer, [fromOption]: origin, key };
   });
 };
 

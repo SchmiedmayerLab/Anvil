@@ -15,7 +15,7 @@ import { resolveValueSet } from "../fhir/valueSets";
 import { isObject } from "../json";
 import { readDocument, type SourceNode } from "../json/reader";
 import type { PreviewAnswer } from "../plugins/types";
-import { recordedQuantityAnswer } from "../standard/units";
+import { recordedQuantityAnswer, UNIT_VALUE_SET_URL } from "../standard/units";
 import {
   answerOutcome,
   combine,
@@ -47,9 +47,10 @@ export const initialAnswers = (
 ): PreviewAnswer[] =>
   initialAnswerEntries(item, root).map(({ answer }) => answer);
 
+/** The answers of {@link initialAnswers} by linkId; `root` is the questionnaire of the items. */
 export const initialAnswerMap = (
   items: readonly EditorItem[],
-  root?: Container,
+  root: Container,
 ): Map<string, PreviewAnswer[]> => {
   const map = new Map<string, PreviewAnswer[]>();
   walkItems(items, (item) => {
@@ -85,19 +86,29 @@ const isAnswerUnknown = (item: ItemData, answered: boolean): boolean =>
   (!answered && hasExpression(item, "initialExpression"));
 
 /**
- * Whether Grove may complete the answer from a value set that is not in the questionnaire: a
- * Coding without a system names the only option with its code.
+ * Whether Grove may record the answer differently because of a value set that is not known here.
+ * A Coding takes the system and the Unicode form of the option it names, and a Quantity takes the
+ * only unit of its question.
  */
-const isCodingOpen = (
+const isRecordingOpen = (
   item: ItemData,
   { type, value }: PreviewAnswer,
   root: Container,
-): boolean =>
-  type === "Coding" &&
-  isObject(value) &&
-  value.system === undefined &&
-  typeof item.answerValueSet === "string" &&
-  !resolveValueSet(root ?? {}, item.answerValueSet);
+): boolean => {
+  if (!isObject(value)) return false;
+  if (type === "Quantity")
+    return (
+      root === undefined && getExtension(item, UNIT_VALUE_SET_URL) !== undefined
+    );
+  return (
+    type === "Coding" &&
+    typeof item.answerValueSet === "string" &&
+    (value.system === undefined ||
+      (typeof value.code === "string" &&
+        value.code.normalize("NFC") !== value.code.normalize("NFD"))) &&
+    !resolveValueSet(root ?? {}, item.answerValueSet)
+  );
+};
 
 const conditionsOf = (item: ItemData): unknown[] =>
   Array.isArray(item.enableWhen) ? item.enableWhen : [];
@@ -349,7 +360,7 @@ const evaluateOccurrences = (
         isAnswerUnknown(source.item.data, activeAnswers.some(isAnswer)) ||
         (condition.operator !== "exists" &&
           activeAnswers.some((answer) =>
-            isCodingOpen(source.item.data, answer, input.root),
+            isRecordingOpen(source.item.data, answer, input.root),
           ))
       )
         return {
