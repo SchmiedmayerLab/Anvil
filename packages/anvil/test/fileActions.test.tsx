@@ -262,14 +262,14 @@ describe("importing", () => {
   it("reports invalid pasted JSON in the dialog and imports a valid questionnaire", async () => {
     const utils = setup();
     const dialog = await paste(utils, "{ not json");
-    expect(dialog.querySelector(".anvil-sev-error")?.textContent).toMatch(/\S/);
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toMatch(/\S/);
     await expect.poll(utils.notices).toContain("Could not import pasted JSON");
     expect(utils.doc().title).toBe("Check-in");
     // Typing again clears the error; Cancel closes the dialog.
     fireEvent.change(within(dialog).getByLabelText("Questionnaire JSON"), {
       target: { value: "{}" },
     });
-    expect(dialog.querySelector(".anvil-sev-error")).toBeNull();
+    expect(dialog.querySelector('[role="alert"]')).toBeNull();
     fireEvent.click(buttonIn(dialog, "Cancel"));
     expect(screen.queryByRole("dialog")).toBeNull();
 
@@ -288,7 +288,7 @@ describe("importing", () => {
       throw new TypeError("Refused for the test");
     });
     const dialog = await paste(utils, JSON.stringify({ ...q, title: "Other" }));
-    expect(dialog.querySelector(".anvil-sev-error")?.textContent).toBe(
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(
       "Refused for the test",
     );
     await expect
