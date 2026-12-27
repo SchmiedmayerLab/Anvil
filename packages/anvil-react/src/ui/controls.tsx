@@ -805,11 +805,9 @@ export const ValueInput = ({
       if (typeof value === "object" && value !== null)
         return (
           <JsonValueInput
+            aria-label={ariaLabel}
             value={value}
-            onChange={(next) => {
-              onChange(next);
-              return undefined;
-            }}
+            onChange={onChange}
           />
         );
       const p = PRIMITIVE_PATTERNS[type];
@@ -829,9 +827,10 @@ export const ValueInput = ({
 
 export interface JsonValueInputProps {
   id?: string;
+  "aria-label"?: string;
   value: unknown;
-  /** Applies the parsed value, or returns why it cannot, which the input then shows. */
-  onChange: (value: unknown) => string | undefined;
+  /** Applies the parsed value. When it throws, the input shows the message of the error. */
+  onChange: (value: unknown) => void;
   rows?: number;
 }
 
@@ -850,6 +849,7 @@ const ObjectJsonInput = ({
   value,
   onChange,
   rows = 4,
+  "aria-label": ariaLabel,
 }: JsonValueInputProps) => {
   const errorId = useId();
   const [text, setText] = useState(() => JSON.stringify(value, null, 2));
@@ -874,6 +874,7 @@ const ObjectJsonInput = ({
     <>
       <Textarea
         id={id}
+        aria-label={ariaLabel}
         className={cn(textareaClassName, "anvil-mono")}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
@@ -884,7 +885,8 @@ const ObjectJsonInput = ({
           setText(event.target.value);
           try {
             const parsed = parseJsonForObjectEdit(event.target.value);
-            setError(onChange(parsed));
+            onChange(parsed);
+            setError(undefined);
           } catch (err) {
             setError(err instanceof Error ? err.message : "Invalid JSON");
           }

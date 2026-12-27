@@ -108,10 +108,12 @@ export const FileActions = () => {
   useEffect(() => {
     const hasFiles = (event: DragEvent) =>
       event.dataTransfer?.types.includes("Files") ?? false;
+    // An open dialog asks about the current questionnaire, so a file cannot replace it meanwhile.
+    const isAsking = () => document.querySelector('[role="dialog"]') !== null;
     const onDragOver = (event: DragEvent) => {
       if (!hasFiles(event)) return;
       event.preventDefault();
-      setDropping(true);
+      setDropping(!isAsking());
     };
     const onDragLeave = (event: DragEvent) => {
       if (event.relatedTarget === null) setDropping(false);
@@ -121,7 +123,7 @@ export const FileActions = () => {
       event.preventDefault();
       setDropping(false);
       const file = event.dataTransfer?.files[0];
-      if (file) void importFile(file);
+      if (file && !isAsking()) void importFile(file);
     };
     window.addEventListener("dragover", onDragOver);
     window.addEventListener("dragleave", onDragLeave);

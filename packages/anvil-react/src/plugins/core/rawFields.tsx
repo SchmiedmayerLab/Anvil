@@ -306,6 +306,7 @@ const ExtensionCard = ({
           />
         </div>
       : <JsonValueInput
+          aria-label={def?.label ?? ext.url}
           value={ext}
           onChange={(v) => {
             const problem = extensionShapeProblem(v);
@@ -458,10 +459,12 @@ export const ItemJsonField = ({ item, uid }: ItemFieldProps) => {
         value={item}
         rows={12}
         onChange={(v) => {
-          if (!isObject(v)) return "The item must be a JSON object";
-          if ("item" in v) return "Edit nested items in the outline, not here";
+          if (!isObject(v))
+            throw new TypeError("The item must be a JSON object");
+          if ("item" in v)
+            throw new TypeError("Edit nested items in the outline, not here");
           const problem = describeItemShapeProblem(v, "item", false);
-          if (problem) return problem;
+          if (problem) throw new TypeError(problem);
           store.update(
             (doc) => {
               const loc = findItem(doc, uid);
@@ -469,7 +472,6 @@ export const ItemJsonField = ({ item, uid }: ItemFieldProps) => {
             },
             { coalesce: `${uid}:json` },
           );
-          return undefined;
         }}
       />
     </Field>
@@ -490,19 +492,20 @@ export const QuestionnaireJsonField = ({ data }: QuestionnaireFieldProps) => {
         value={data}
         rows={14}
         onChange={(v) => {
-          if (!isObject(v)) return "The questionnaire must be a JSON object";
-          if ("item" in v) return "Edit items in the outline, not here";
+          if (!isObject(v))
+            throw new TypeError("The questionnaire must be a JSON object");
+          if ("item" in v)
+            throw new TypeError("Edit items in the outline, not here");
           if (v.resourceType !== "Questionnaire")
-            return 'resourceType must stay "Questionnaire"';
+            throw new TypeError('resourceType must stay "Questionnaire"');
           const problem = describeShapeProblem(v, "Questionnaire", false);
-          if (problem) return problem;
+          if (problem) throw new TypeError(problem);
           store.update(
             (doc) => {
               doc.root = v as typeof doc.root;
             },
             { coalesce: "root:json" },
           );
-          return undefined;
         }}
       />
     </Field>

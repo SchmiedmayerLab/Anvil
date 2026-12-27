@@ -511,6 +511,28 @@ describe("importing", () => {
   });
 });
 
+describe("a file dropped while a dialog is open", () => {
+  it("does not replace the questionnaire the dialog asks about", async () => {
+    const { button, doc, container } = setup();
+    fireEvent.click(button("New"));
+    await dialogNamed("Start a new questionnaire?");
+    fireEvent.dragOver(window, { dataTransfer: { types: ["Files"] } });
+    expect(container.querySelector(".app-drop-overlay")).toBeNull();
+    const dropped = JSON.stringify({ ...q, title: "Dropped" });
+    // The browser must not open the file either.
+    expect(
+      fireEvent.drop(window, {
+        dataTransfer: {
+          types: ["Files"],
+          files: [jsonFile("dropped.json", dropped)],
+        },
+      }),
+    ).toBe(false);
+    await settle();
+    expect(doc().title).toBe("Check-in");
+  });
+});
+
 describe("dialog focus", () => {
   it("gives the focus back to the button that opened a dialog", async () => {
     const { button } = setup({ ...q, name: "e1" });

@@ -540,6 +540,22 @@ describe("outline context menu", () => {
     expect(shape()).toMatch(/^intro question\S* mood/);
   });
 
+  it("opens for the row of a long press", () => {
+    vi.useFakeTimers();
+    try {
+      const { openMenu, choose, shape, row, getByRole } = setup();
+      fireEvent.keyDown(openMenu("mood"), { key: "Escape" });
+      fireEvent.pointerDown(row("sleep"), { pointerType: "touch" });
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      choose(getByRole("menu"), /Duplicate/);
+      expect(shape()).toMatch(/^intro mood sleep\S* sleep-copy/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("copies an item as JSON and says when the clipboard is blocked", async () => {
     const { openMenu, choose, notices } = setup();
     const writeText = mockClipboard(true);

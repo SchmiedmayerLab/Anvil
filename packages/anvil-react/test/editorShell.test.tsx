@@ -23,7 +23,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { useLayoutEffect, useState } from "react";
+import { StrictMode, useLayoutEffect, useState } from "react";
 import {
   AnvilEditor,
   defaultPlugins,
@@ -288,6 +288,17 @@ describe("undo and redo shortcuts", () => {
     ]);
   });
 
+  it("leave a key without focus to the host while no editor of several was used", () => {
+    const [first, second] = [setup(), setup()];
+    for (const { store } of [first, second]) rename(store, "Edited");
+    const undo = () =>
+      fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(undo()).toBe(true);
+    second.unmount();
+    expect(undo()).toBe(false);
+    expect(first.doc().title).not.toBe("Edited");
+  });
+
   it("apply to the inner editor whose field took the focus when both appeared", () => {
     const inner = createEditorStore(q);
     const { store, doc, getByLabelText } = setup(q, {
@@ -490,6 +501,28 @@ describe("history menus", () => {
     expect(menus()).toEqual(["Redo history"]);
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(menus()).toEqual([]);
+  });
+
+  it("moves the focus to the other button after the last step", () => {
+    const utils = setup();
+    rename(utils.store, "One");
+    const button = (kind: "Undo" | "Redo") =>
+      query(history(utils, kind), "button") as HTMLElement;
+    button("Undo").focus();
+    fireEvent.click(button("Undo"));
+    expect(document.activeElement).toBe(button("Redo"));
+    fireEvent.click(button("Redo"));
+    expect(document.activeElement).toBe(button("Undo"));
+  });
+
+  it("opens on hover while the keyboard is in the list of another editor", () => {
+    const [first, second] = [setup(), setup()];
+    for (const { store } of [first, second]) rename(store, "One");
+    const undo = history(first, "Undo");
+    (query(undo, "button") as HTMLElement).focus();
+    fireEvent.keyDown(undo, { key: "ArrowDown" });
+    fireEvent.mouseEnter(history(second, "Undo"));
+    expect(within(second.container).getByRole("menu")).toBeTruthy();
   });
 
   it("leaves Escape to the host when the focus is outside the editor", () => {
@@ -722,6 +755,49 @@ describe("confirmation dialog", () => {
     expect(getByRole("dialog", { name: "New" })).toBeTruthy();
     expect(queryByRole("dialog", { name: "Late" })).toBeNull();
     expect(answers).toEqual(["Late false"]);
+  });
+
+  it("asks a question on mount, also in Strict Mode", async () => {
+    const answers: boolean[] = [];
+    const AskOnMount = () => {
+      const { confirm } = useEditor();
+      useLayoutEffect(() => {
+        void confirm({ title: "Start?", message: "" }).then((ok) =>
+          answers.push(ok),
+        );
+      }, [confirm]);
+      return null;
+    };
+    const { getByRole, queryByRole } = render(
+      <StrictMode>
+        <AnvilEditor
+          store={createEditorStore(q)}
+          toolbar={{ end: <AskOnMount /> }}
+        />
+      </StrictMode>,
+    );
+    await settle();
+    expect(answers).toEqual([false]);
+    fireEvent.click(buttonIn(getByRole("dialog", { name: "Start?" }), "OK"));
+    await settle();
+    expect(answers).toEqual([false, true]);
+    expect(queryByRole("dialog")).toBeNull();
+  });
+
+  it("leaves the focus where it went when the host replaces the store", async () => {
+    const elsewhere = setup();
+    const { getByRole, rerender } = setup(q, { toolbar: { end: <Ask /> } });
+    const ask = getByRole("button", { name: /^Ask/ });
+    ask.focus();
+    fireEvent.click(ask);
+    await settle();
+    rerender(
+      <AnvilEditor store={createEditorStore(q)} toolbar={{ end: <Ask /> }} />,
+    );
+    const target = query(elsewhere.container, ".anvil-row-root") as HTMLElement;
+    target.focus();
+    await afterTimers();
+    expect(document.activeElement).toBe(target);
   });
 
   it("gives the focus back to its own outline, not to an editor inside its toolbar", async () => {
