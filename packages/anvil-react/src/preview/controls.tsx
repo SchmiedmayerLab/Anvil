@@ -23,6 +23,7 @@ import {
   resolveValueSet,
   valuesEqual,
   valueSetCodings,
+  STANDARD_EXTENSIONS,
 } from "@schmiedmayerlab/anvil-core";
 import { X } from "lucide-react";
 import { createContext, use } from "react";
@@ -39,9 +40,6 @@ export const PreviewLabelContext = createContext<string | undefined>(undefined);
 /** Whether the control in context answers a required question; only the first row of a repeat is. */
 export const PreviewRequiredContext = createContext(false);
 const useRequired = () => use(PreviewRequiredContext) || undefined;
-
-const OPTION_EXCLUSIVE_URL =
-  "http://hl7.org/fhir/StructureDefinition/questionnaire-optionExclusive";
 
 /**
  * The answer options of an item as selectable entries. Without options, the codes of
@@ -86,7 +84,7 @@ export const optionEntries = (
         exclusive:
           v.type === "Coding" &&
           objectsOf<Extension>(o.extension).find(
-            ({ url }) => url === OPTION_EXCLUSIVE_URL,
+            ({ url }) => url === STANDARD_EXTENSIONS.optionExclusive,
           )?.valueBoolean === true,
       },
     ];

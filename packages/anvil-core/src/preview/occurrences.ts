@@ -8,6 +8,7 @@
 
 import type { EditorItem } from "../document/model";
 import type { PreviewAnswer } from "../plugins/types";
+import { takesAnswerType } from "./comparison";
 
 export interface PreviewInstance {
   /** Questionnaire definition path of the repeated group or enclosing question. */
@@ -48,7 +49,8 @@ export interface PreviewOccurrenceInput {
   /**
    * Whether the answers come from a stored QuestionnaireResponse. Conditions then compare with
    * them as they are: an expression of a question no longer changes its answer, and no unit or
-   * system is added from the questionnaire.
+   * system is added from the questionnaire. An answer of a type that the question does not take,
+   * or one after the first of a question that does not repeat, does not count.
    */
   recorded?: boolean;
 }
@@ -136,7 +138,9 @@ export const expandOccurrences = (
     const { item, path, key, instance } = location;
     const isGroup = item.data.type === "group";
     const supplied = isGroup ? [] : (input.answers?.(location) ?? []);
-    const values = item.data.repeats === true ? supplied : supplied.slice(0, 1);
+    const limit = item.data.repeats === true ? supplied.length : 1;
+    // A stored response can hold answers that do not count; they stay visible to the caller.
+    const values = input.recorded ? supplied : supplied.slice(0, limit);
     const answers = values.map((answer, index) => ({
       ...answer,
       key: answer.key ?? String(index),
@@ -144,8 +148,11 @@ export const expandOccurrences = (
     const contexts = answers
       .map((answer, answerIndex) => ({ answer, answerIndex }))
       .filter(
-        ({ answer }) => input.isAnswerActive?.(location, answer) !== false,
-      );
+        ({ answer }) =>
+          (!input.recorded || takesAnswerType(item.data, answer.type)) &&
+          input.isAnswerActive?.(location, answer) !== false,
+      )
+      .slice(0, limit);
     const occurrence: PreviewOccurrence = {
       ...location,
       answerIndex: container.answerIndex,

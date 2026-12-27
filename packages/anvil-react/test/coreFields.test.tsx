@@ -957,7 +957,7 @@ describe("value set fields", () => {
     };
     cleanup();
     expect(setup(listed).field("core.q.valueSets").textContent).toContain(
-      "A precomputed expansion decides the options",
+      "offers its precomputed expansion",
     );
     expect(field("core.q.valueSets").textContent).toContain(
       "1 other contained resource (edit in the questionnaire JSON).",

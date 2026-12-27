@@ -6,7 +6,7 @@
 // SPDX-License-Identifier: MIT
 //
 
-import { getExtension } from "../fhir/extensions";
+import { getExtensions } from "../fhir/extensions";
 import type { Coding, Element, QuestionnaireAnswerOption } from "../fhir/types";
 import {
   findLocalReferences,
@@ -125,11 +125,13 @@ export const canMoveOptionsToValueSet = (item: ItemData): boolean => {
       isObject(option) &&
       (isObject(option.valueCoding) ||
         typeof option.valueString === "string") &&
-      // The Grove profile has no place for the weight of an option in a value set.
+      // A value set has no place for the weight of an option or for an exclusive one.
       ![option, option.valueCoding].some(
         (part) =>
           isObject<Element>(part) &&
-          getExtension(part, STANDARD_EXTENSIONS.itemWeight),
+          getExtensions(part, STANDARD_EXTENSIONS.itemWeight)
+            .concat(getExtensions(part, STANDARD_EXTENSIONS.optionExclusive))
+            .some(({ valueBoolean }) => valueBoolean !== false),
       ),
   );
 };

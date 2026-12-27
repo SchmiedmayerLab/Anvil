@@ -8,6 +8,7 @@
 
 import {
   allowedEnableWhenAnswerTypes,
+  ITEM_TYPE_VALUE_TYPE,
   isQuestionType,
   operatorsForAnswerType,
 } from "../fhir/constants";
@@ -214,6 +215,15 @@ export const expectedAnswer = (
   return answer;
 };
 
+/** Whether the question can have an answer of this type: its own type, or one of its options' types. */
+export const takesAnswerType = (
+  item: QuestionnaireItem,
+  type: string,
+): boolean =>
+  item.type === "choice" || item.type === "open-choice" ?
+    allowedEnableWhenAnswerTypes(item).some((allowed) => allowed === type)
+  : type === ITEM_TYPE_VALUE_TYPE[item.type];
+
 export const matchesQuestion = (
   operator: EnableWhenOperator,
   expected: PreviewAnswer,
@@ -231,17 +241,17 @@ const compareQuantities = (
   answer: Record<string, unknown>,
   expected: Record<string, unknown>,
   text?: string,
+  recorded = false,
 ): Truth => {
   // An answer with a comparator states a bound, so no comparison with it has an outcome.
   if (answer.comparator !== undefined) return undefined;
   const equality = operator === "=" || operator === "!=";
-  // An answer's code without a system is exported as unit text, so only a system without a
-  // code leaves an answer partly coded.
-  const answerSystemOnly =
+  // The form exports a code without a system as unit text, so only a system without a code
+  // leaves its answer partly coded.
+  const answerPartlyCoded =
     hasPartialQuantityUnit(answer) &&
-    typeof answer.system === "string" &&
-    answer.system !== "";
-  if (hasPartialQuantityUnit(expected) || answerSystemOnly)
+    (recorded || (typeof answer.system === "string" && answer.system !== ""));
+  if (hasPartialQuantityUnit(expected) || answerPartlyCoded)
     return equality ? false : undefined;
   if (!finite(answer.value) || !finite(expected.value))
     return equality ? false : undefined;
@@ -303,11 +313,12 @@ const compareFields = (
   answer: Record<string, unknown>,
   expected: Record<string, unknown>,
   text?: string,
+  recorded?: boolean,
 ): Truth => {
   if (type === "Coding") return compareCodings(answer, expected);
   // No question takes Reference answers, so a Reference condition has no outcome.
   if (type === "Reference") return undefined;
-  return compareQuantities(operator, answer, expected, text);
+  return compareQuantities(operator, answer, expected, text, recorded);
 };
 
 const compareAnswer = (
@@ -315,6 +326,7 @@ const compareAnswer = (
   answer: PreviewAnswer,
   expected: PreviewAnswer,
   answerTypes: readonly string[],
+  recorded?: boolean,
 ): Truth => {
   if (!validValue(answer)) return undefined;
   if (
@@ -353,6 +365,7 @@ const compareAnswer = (
       answer.value,
       expected.value,
       expected.text,
+      recorded,
     );
   return answer.value === expected.value;
 };
@@ -382,13 +395,15 @@ export const answerOutcome = (
   answers: readonly PreviewAnswer[],
   /** The answer types of the question, from {@link allowedEnableWhenAnswerTypes}. */
   answerTypes: readonly string[] = [],
+  /** Whether the answers are those of a stored response, which count as they are. */
+  recorded = false,
 ): Truth => {
-  // A Quantity answer without a value is no answer, as in Grove.
-  const given = answers.filter(hasValue);
+  // In the form, a Quantity without a value is no answer, as in Grove.
+  const given = recorded ? answers : answers.filter(hasValue);
   if (operator === "exists") return given.length > 0 === expected.value;
   if (given.length === 0) return operator === "!=";
   const outcomes = given.map((answer) =>
-    compareAnswer(operator, answer, expected, answerTypes),
+    compareAnswer(operator, answer, expected, answerTypes, recorded),
   );
   let result: Truth = false;
   if (outcomes.includes(true)) result = true;

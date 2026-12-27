@@ -439,7 +439,12 @@ describe("moving answer options into a shared value set", () => {
         valueDecimal: 1,
       },
     ];
+    const exclusive = {
+      url: "http://hl7.org/fhir/StructureDefinition/questionnaire-optionExclusive",
+      valueBoolean: true,
+    };
     for (const option of [
+      { valueCoding: { code: "a" }, extension: [exclusive] },
       { valueCoding: { code: "a" }, extension },
       { valueCoding: { code: "a", extension } },
     ])

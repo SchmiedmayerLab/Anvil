@@ -1062,6 +1062,96 @@ it("reads the answers of a stored response as they are", () => {
   expect(states(true)).toEqual(["enabled", "enabled", "disabled", "disabled"]);
 });
 
+it.each<[string, Partial<QuestionnaireItem>, PreviewAnswer[], boolean]>([
+  [
+    "an answer of a type its options do not have",
+    { type: "choice", answerOption: [{ valueInteger: 1 }] },
+    [{ type: "Coding", value: { system: "urn:c", code: "a" } }],
+    false,
+  ],
+  [
+    "a decimal answer of an integer question",
+    { type: "integer" },
+    [{ type: "Decimal", value: 1.5 }],
+    false,
+  ],
+  [
+    "the first answer that counts",
+    { type: "integer" },
+    [
+      { type: "String", value: "one" },
+      { type: "Integer", value: 1 },
+    ],
+    true,
+  ],
+  [
+    "a quantity without a number",
+    { type: "quantity" },
+    [{ type: "Quantity", value: { unit: "kg" } }],
+    true,
+  ],
+])(
+  "counts the answers of a stored response as Grove does: %s",
+  (_name, question, answers, counts) => {
+    const { items } = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        {
+          linkId: "q",
+          ...question,
+          item: [{ linkId: "beneath", type: "string" }],
+        },
+        {
+          linkId: "after",
+          type: "string",
+          enableWhen: [
+            { question: "q", operator: "exists", answerBoolean: true },
+          ],
+        },
+      ],
+    } as Questionnaire);
+    const [first, second] = previewOccurrences(items, {
+      recorded: true,
+      answers: ({ item }) => (item.data.linkId === "q" ? answers : undefined),
+    });
+    const state = counts ? "enabled" : "disabled";
+    expect(first?.children.map((child) => child.state)).toEqual([state]);
+    expect(second?.state).toBe(state);
+    expect(first?.answers).toHaveLength(answers.length);
+  },
+);
+
+it("compares a stored code without a system with no unit text", () => {
+  const { items } = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      { linkId: "q", type: "quantity" },
+      {
+        linkId: "after",
+        type: "string",
+        enableWhen: [
+          {
+            question: "q",
+            operator: "=",
+            answerQuantity: { value: 2, unit: "kg" },
+          },
+        ],
+      },
+    ],
+  });
+  const answers = [
+    { type: "Quantity", value: { value: 2, code: "kg" } },
+  ] as PreviewAnswer[];
+  const stateWith = (recorded: boolean) =>
+    previewOccurrences(items, {
+      recorded,
+      answers: ({ item }) => (item.data.linkId === "q" ? answers : undefined),
+    })[1]?.state;
+  expect([stateWith(false), stateWith(true)]).toEqual(["enabled", "disabled"]);
+});
+
 it("keeps cyclic items hidden even when their defaults satisfy each other", () => {
   const items = fromQuestionnaire({
     resourceType: "Questionnaire",

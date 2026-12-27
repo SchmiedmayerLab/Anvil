@@ -401,6 +401,7 @@ const evaluateOccurrences = (
             ),
           ),
           allowedEnableWhenAnswerTypes(source.item.data),
+          input.recorded,
         ),
       };
     }),
@@ -445,7 +446,10 @@ const evaluateOccurrences = (
       container.occurrence.item.data.type !== "group" &&
       occurrence.item.data.type !== "display"
     ) {
-      const answered = container.activeAnswers.some(isAnswer);
+      const answered =
+        input.recorded ?
+          container.activeAnswers.length > 0
+        : container.activeAnswers.some(isAnswer);
       if (answerUnknown(container.occurrence.item.data, answered))
         return "notEvaluated";
       if (!answered) return "disabled";
