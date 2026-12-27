@@ -425,7 +425,7 @@ const conditionUnitIssues = (ctx: ValidationContext): ValidationIssue[] => {
           return [];
         if (hasPartialQuantityUnit(bound))
           return issue(
-            "The quantity has a unit system without a code, so it equals no answer",
+            "The quantity needs both a unit system and a code, or neither, so it equals no answer",
           );
         if (!source || hasCodedQuantityUnit(bound)) return [];
         return [

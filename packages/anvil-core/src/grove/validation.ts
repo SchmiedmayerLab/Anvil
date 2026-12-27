@@ -6,6 +6,7 @@
 // SPDX-License-Identifier: MIT
 //
 
+import { carriesExtension } from "../fhir/extensions";
 import type { EnableWhenOperator } from "../fhir/types";
 import { isObject } from "../json";
 import { answerOutcome } from "../preview/comparison";
@@ -686,16 +687,6 @@ const checkContainedValueSets = (
       );
 };
 
-/** Whether any element of a resource carries an extension with `url`. */
-const carries = (node: unknown, url: string): boolean => {
-  if (Array.isArray(node)) return node.some((child) => carries(child, url));
-  if (!isObject(node)) return false;
-  return (
-    extensionsOf(node, url).length > 0 ||
-    Object.values(node).some((child) => carries(child, url))
-  );
-};
-
 const checkOccurrences = (item: Element, report: Report) => {
   const minimum = firstValue(item, URLS.minOccurs)?.[1];
   const maximum = firstValue(item, URLS.maxOccurs)?.[1];
@@ -750,7 +741,7 @@ export const validateGroveQuestionnaire: Validator = ({
     if (
       isObject(resource) &&
       resource.resourceType === "ValueSet" &&
-      carries(resource, URLS.itemWeight)
+      carriesExtension(resource, URLS.itemWeight)
     )
       rootReport(
         "qg-weight-1",

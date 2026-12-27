@@ -125,8 +125,8 @@ export const composeCodings = (vs: ValueSet): Coding[] => {
   return out;
 };
 
-/** The codes a value set offers: those of its `expansion`, or, when it lists none, of its `compose`. */
-export const valueSetCodings = (vs: ValueSet): Coding[] => {
+/** The codes that a value set's precomputed `expansion` lists. */
+export const expansionCodings = (vs: ValueSet): Coding[] => {
   const out: Coding[] = [];
   const visit = (entries: unknown) => {
     for (const entry of objectsOf<ValueSetExpansionEntry>(entries)) {
@@ -145,7 +145,13 @@ export const valueSetCodings = (vs: ValueSet): Coding[] => {
     }
   };
   visit(isObject(vs.expansion) ? vs.expansion.contains : undefined);
-  return out.length > 0 ? out : composeCodings(vs);
+  return out;
+};
+
+/** The codes a value set offers: those of its `expansion`, or, when it lists none, of its `compose`. */
+export const valueSetCodings = (vs: ValueSet): Coding[] => {
+  const expanded = expansionCodings(vs);
+  return expanded.length > 0 ? expanded : composeCodings(vs);
 };
 
 /** A name for a value set in pickers: its title, else its id. */
