@@ -126,12 +126,10 @@ export const canMoveOptionsToValueSet = (item: ItemData): boolean => {
       (isObject(option.valueCoding) ||
         typeof option.valueString === "string") &&
       // The Grove profile has no place for the weight of an option in a value set.
-      [option, option.valueCoding].every(
+      ![option, option.valueCoding].some(
         (part) =>
-          !getExtension(
-            part as Element | undefined,
-            STANDARD_EXTENSIONS.itemWeight,
-          ),
+          isObject<Element>(part) &&
+          getExtension(part, STANDARD_EXTENSIONS.itemWeight),
       ),
   );
 };
