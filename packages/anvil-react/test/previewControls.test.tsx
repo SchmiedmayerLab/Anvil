@@ -1991,10 +1991,9 @@ it("tells time options apart that record the same time", () => {
       answerTime: "23:59:60",
     }),
   ]);
-  const boxes = () =>
-    within(item("times")).getAllByRole<HTMLInputElement>("checkbox");
+  const boxes = () => within(item("times")).getAllByRole("checkbox");
   fireEvent.click(at(boxes(), 0));
-  expect(boxes().map(({ checked }) => checked)).toEqual([false, true]);
+  expect(boxes().map(isChecked)).toEqual([false, true]);
   expect(shown("selected")).toBe(true);
   fireEvent.click(at(boxes(), 1));
   expect(shown("selected")).toBe(false);

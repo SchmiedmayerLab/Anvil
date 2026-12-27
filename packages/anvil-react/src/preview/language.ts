@@ -11,6 +11,7 @@ import {
   textTranslations,
   UCUM_SYSTEM,
 } from "@schmiedmayerlab/anvil-core";
+import { type PreviewItemProps } from "../plugins/types";
 
 const RTL_SCRIPTS = new Set(
   "Adlm Arab Hebr Mand Mend Nkoo Rohg Samr Syrc Thaa Yezi".split(" "),
@@ -38,6 +39,16 @@ export const languageName = (tag: string, uiLocale: string): string => {
 
 export const previewDirection = (locale: Intl.Locale): "rtl" | "ltr" =>
   RTL_SCRIPTS.has(locale.maximize().script ?? "") ? "rtl" : "ltr";
+
+/** The direction of a question's controls: that of the translation, else of the source language. */
+export const controlDirection = ({
+  locale,
+  document,
+}: Pick<PreviewItemProps, "locale" | "document">):
+  "rtl" | "ltr" | undefined => {
+  const shown = locale ?? previewLocale(document.root.language);
+  return shown && previewDirection(shown);
+};
 
 /** The first translation of each language decides, as in the Grove FHIR guide, even when it is blank. */
 const translations = (metadata: unknown): Map<string, string> => {

@@ -35,7 +35,7 @@ import { createContext, use } from "react";
 import { type PreviewItemProps } from "../plugins/types";
 import { uiText, useUi, type UiText } from "../ui/locale";
 import { Autocomplete, type OptionEntry } from "./Autocomplete";
-import { codingText, previewDirection, previewText } from "./language";
+import { codingText, controlDirection, previewText } from "./language";
 import { QuantityInput } from "./QuantityInput";
 
 export type { OptionEntry } from "./Autocomplete";
@@ -250,7 +250,7 @@ export const ChoiceControl = ({
         <RadioGroup
           id={inputId}
           name={inputId}
-          dir={locale && previewDirection(locale)}
+          dir={controlDirection({ locale, document })}
           direction={direction}
           aria-labelledby={labelledBy}
           aria-required={required}
@@ -520,6 +520,7 @@ export const BooleanControl = ({
   setAnswers,
   inputId,
   disabled,
+  document,
   locale,
 }: PreviewItemProps) => {
   const { locale: uiLocale, t } = useUi();
@@ -530,7 +531,7 @@ export const BooleanControl = ({
       <RadioGroup
         id={inputId}
         name={inputId}
-        dir={locale && previewDirection(locale)}
+        dir={controlDirection({ locale, document })}
         direction="row"
         aria-labelledby={labelledBy}
         aria-required={useRequired()}
