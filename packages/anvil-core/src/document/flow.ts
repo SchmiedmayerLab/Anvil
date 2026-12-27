@@ -352,14 +352,18 @@ const isDecided = (row: FlowRow): boolean =>
     hasReadableConditions(row.item)
   : row.condition.evaluated && row.condition.warnings.length === 0;
 
-/** A closed choice with inline options can rule out an equality independently of its answers. */
-const allowsEquality = (
+/** Inline options can rule out a comparison that free text does not meet either. */
+const optionsAllow = (
   source: EditorItem,
+  operator: EnableWhenOperator,
   expected: NonNullable<ReturnType<typeof expectedAnswer>>,
 ): boolean => {
   const { type, answerOption, answerValueSet } = source.data;
   if (
-    type !== "choice" ||
+    !(
+      type === "choice" ||
+      (type === "open-choice" && expected.type !== "String")
+    ) ||
     answerValueSet ||
     !Array.isArray(answerOption) ||
     answerOption.length === 0
@@ -369,7 +373,8 @@ const allowsEquality = (
   return answerOption.some((option) => {
     const value = getChoice(option, "value");
     return (
-      !value || answerOutcome("=", expected, [value], answerTypes) !== false
+      !value ||
+      answerOutcome(operator, expected, [value], answerTypes) !== false
     );
   });
 };
@@ -390,18 +395,22 @@ const flowRule = (
     !matchesQuestion(operator, expected, source.data)
   )
     return undefined;
+  const withoutAnswers = answerOutcome(operator, expected, []);
   return {
     source: source.uid,
     withAnswers:
-      operator === "=" ?
-        allowsEquality(source, expected) &&
+      // The question can stay unanswered, whatever options it has.
+      (withoutAnswers === true ||
+        operator === "exists" ||
+        optionsAllow(source, operator, expected)) &&
+      (operator === "=" ?
         !(
           expected.type === "Quantity" &&
           isObject(expected.value) &&
           hasPartialQuantityUnit(expected.value)
         )
-      : !uncodedOrder(operator, expected),
-    withoutAnswers: answerOutcome(operator, expected, []),
+      : !uncodedOrder(operator, expected)),
+    withoutAnswers,
   };
 };
 

@@ -956,6 +956,15 @@ describe("value set fields", () => {
     expect(
       sets.getByRole("region", { name: "Value set exp" }).textContent,
     ).toContain("precomputed expansion");
+    const listed = withValueSets();
+    (listed.contained as unknown[])[0] = {
+      ...(listed.contained?.[0] as object),
+      expansion: { contains: [{ code: "red" }] },
+    };
+    cleanup();
+    expect(setup(listed).field("core.q.valueSets").textContent).toContain(
+      "A precomputed expansion decides the options",
+    );
     expect(field("core.q.valueSets").textContent).toContain(
       "1 other contained resource (edit in the questionnaire JSON).",
     );

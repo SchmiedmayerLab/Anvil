@@ -104,7 +104,7 @@ describe("enableWhen field", () => {
       linkId: "t",
       type: "string",
     });
-    expect(field().textContent).toContain("Always shown.");
+    expect(field().textContent).toContain("No conditions.");
     const add = getByRole("button", { name: "Add condition" });
     fireEvent.click(add);
     expect(exported().enableWhen).toEqual([
@@ -237,7 +237,7 @@ describe("enableWhen field", () => {
       (getByRole("button", { name: "Add condition" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
-    expect(field().textContent).toContain("Always shown.");
+    expect(field().textContent).toContain("No conditions.");
   });
 
   it("offers only exists on a question without comparable answers", () => {

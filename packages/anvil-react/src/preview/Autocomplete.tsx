@@ -15,6 +15,8 @@ export interface OptionEntry {
   key: string;
   label: string;
   answer: PreviewAnswer;
+  /** Whether selecting the option clears all others. */
+  exclusive?: boolean;
 }
 
 // The visible text and its accessible name collapse whitespace.
@@ -144,6 +146,7 @@ export const Autocomplete = ({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.defaultPrevented) return;
     if (event.key === "Escape" && open) {
       event.preventDefault();
       event.stopPropagation();

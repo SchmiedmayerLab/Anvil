@@ -517,6 +517,42 @@ describe("flow layout", () => {
     expect(flow.edges.map((edge) => edge.lane)).toEqual([0, 1]);
   });
 
+  it.each([
+    [{ operator: ">", answerInteger: 10 }, false],
+    [{ operator: ">", answerInteger: 1 }, true],
+    [{ operator: "!=", answerInteger: 1 }, true],
+    [{ operator: "exists", answerBoolean: false }, true],
+    [{ operator: "=", answerInteger: 3 }, false, "open-choice"],
+    [{ operator: "=", answerString: "3" }, true, "open-choice"],
+  ] as const)("reads the options of a choice for %o", (...row) => {
+    const [condition, expected, type = "choice"] = row;
+    const flow = layout([
+      {
+        linkId: "q",
+        type,
+        answerOption: [{ valueInteger: 1 }, { valueInteger: 2 }],
+      },
+      {
+        linkId: "dependent",
+        type: "string",
+        enableWhen: [{ question: "q", ...condition }],
+      },
+    ]);
+    expect(reachable(flow).dependent).toBe(expected);
+  });
+
+  it("reaches a != condition on the only option while the question is unanswered", () => {
+    const flow = layout([
+      { linkId: "q", type: "choice", answerOption: [{ valueInteger: 1 }] },
+      {
+        linkId: "dependent",
+        type: "string",
+        enableWhen: [{ question: "q", operator: "!=", answerInteger: 1 }],
+      },
+    ]);
+    expect(reachable(flow).dependent).toBe(true);
+  });
+
   it("tolerates imported conditions that are not objects or lack fields", () => {
     const flow = layout([
       { linkId: "q", type: "string" },

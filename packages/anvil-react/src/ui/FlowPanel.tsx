@@ -103,6 +103,7 @@ export const FlowPanel = () => {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented) return;
     if (event.altKey || event.metaKey || event.ctrlKey) return;
     const i = keys.indexOf(activeKey ?? "");
     const row = rows[i];

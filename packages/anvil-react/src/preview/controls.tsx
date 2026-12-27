@@ -13,14 +13,15 @@
 import {
   type Coding,
   type EditorDocument,
+  type Extension,
   formatValue,
   getChoice,
   isValidPreviewTemporalValue,
   type ItemData,
+  objectsOf,
   type PreviewAnswer,
   resolveValueSet,
   valuesEqual,
-  recordedTime,
   valueSetCodings,
 } from "@schmiedmayerlab/anvil-core";
 import { Button } from "@schmiedmayerlab/grove-design-system/components/Button";
@@ -34,7 +35,7 @@ import { createContext, use } from "react";
 import { type PreviewItemProps } from "../plugins/types";
 import { uiText, useUi, type UiText } from "../ui/locale";
 import { Autocomplete, type OptionEntry } from "./Autocomplete";
-import { codingText, previewDirection, previewText } from "./language";
+import { codingText, controlDirection, previewText } from "./language";
 import { QuantityInput } from "./QuantityInput";
 
 export type { OptionEntry } from "./Autocomplete";
@@ -46,6 +47,9 @@ export const PreviewLabelContext = createContext<string | undefined>(undefined);
 /** Whether the control in context answers a required question; only the first row of a repeat is. */
 export const PreviewRequiredContext = createContext(false);
 const useRequired = () => use(PreviewRequiredContext) || undefined;
+
+const OPTION_EXCLUSIVE_URL =
+  "http://hl7.org/fhir/StructureDefinition/questionnaire-optionExclusive";
 
 /**
  * The answer options of an item as selectable entries. Without options, the codes of
@@ -87,10 +91,12 @@ export const optionEntries = (
           label === undefined || label === "" ?
             t("option", { number: i + 1 })
           : label,
-        answer: {
-          type: v.type,
-          value: v.type === "Time" ? recordedTime(v.value) : v.value,
-        },
+        answer: { type: v.type, value: v.value },
+        exclusive:
+          v.type === "Coding" &&
+          objectsOf<Extension>(o.extension).find(
+            ({ url }) => url === OPTION_EXCLUSIVE_URL,
+          )?.valueBoolean === true,
       },
     ];
   });
@@ -159,12 +165,29 @@ export const ChoiceControl = ({
   }
 
   const toggle = (entry: OptionEntry, on: boolean) => {
-    if (!multiple) {
+    if (!multiple || (on && entry.exclusive)) {
       setAnswers(on ? [entry.answer] : []);
       return;
     }
-    const rest = answers.filter((answer) => !isOptionAnswer(answer, entry));
+    const rest = answers.filter(
+      (answer) =>
+        !isOptionAnswer(answer, entry) &&
+        !(on && entries.some((x) => x.exclusive && isOptionAnswer(answer, x))),
+    );
     setAnswers(on ? [...rest, entry.answer] : rest);
+  };
+
+  /** Selects the entries of a list; a newly selected exclusive option replaces the others. */
+  const selectAll = (chosen: OptionEntry[]) => {
+    const added = chosen.filter((entry) => !isSelected(entry));
+    const exclusive = added.find((entry) => entry.exclusive);
+    if (exclusive) {
+      setAnswers([exclusive.answer]);
+      return;
+    }
+    const kept =
+      added.length > 0 ? chosen.filter((entry) => !entry.exclusive) : chosen;
+    setAnswers([...kept.map(({ answer }) => answer), ...otherAnswers]);
   };
 
   let control;
@@ -198,12 +221,7 @@ export const ChoiceControl = ({
               multiple ?
                 [...event.target.selectedOptions].map((o) => o.value)
               : [event.target.value];
-            setAnswers([
-              ...entries
-                .filter((x) => keys.includes(x.key))
-                .map((x) => x.answer),
-              ...otherAnswers,
-            ]);
+            selectAll(entries.filter((entry) => keys.includes(entry.key)));
           }}
         >
           {!multiple && (
@@ -232,7 +250,7 @@ export const ChoiceControl = ({
         <RadioGroup
           id={inputId}
           name={inputId}
-          dir={locale && previewDirection(locale)}
+          dir={controlDirection({ locale, document })}
           direction={direction}
           aria-labelledby={labelledBy}
           aria-required={required}
@@ -502,6 +520,7 @@ export const BooleanControl = ({
   setAnswers,
   inputId,
   disabled,
+  document,
   locale,
 }: PreviewItemProps) => {
   const { locale: uiLocale, t } = useUi();
@@ -512,7 +531,7 @@ export const BooleanControl = ({
       <RadioGroup
         id={inputId}
         name={inputId}
-        dir={locale && previewDirection(locale)}
+        dir={controlDirection({ locale, document })}
         direction="row"
         aria-labelledby={labelledBy}
         aria-required={useRequired()}

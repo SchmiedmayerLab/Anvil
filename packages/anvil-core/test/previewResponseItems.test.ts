@@ -491,7 +491,7 @@ describe("previewResponseItems", () => {
           {
             linkId: "time",
             type: "open-choice",
-            answerOption: [{ valueTime: "08:00:00" }],
+            answerOption: [{ valueTime: "23:59:60.0" }],
           },
           {
             linkId: "coded",
@@ -502,7 +502,7 @@ describe("previewResponseItems", () => {
         {
           answers: ({ item }) =>
             item.data.linkId === "time" ?
-              [{ type: "Time", value: "08:00:00" }]
+              [{ type: "Time", value: "23:59:60.0" }]
             : [
                 item.data.linkId === "rating" && isCoding ?
                   { type: "Coding", value: { code: "a" } }
@@ -514,8 +514,25 @@ describe("previewResponseItems", () => {
         ...(isCoding ?
           []
         : [{ linkId: "rating", answer: [{ valueInteger: 2 }] }]),
-        { linkId: "time", answer: [{ valueTime: "08:00:00" }] },
+        { linkId: "time", answer: [{ valueTime: "23:59:60" }] },
       ]);
+    },
+  );
+
+  it.each(["12:00:00..42", "12:00:00.000000000oops", "12:00:00."])(
+    "leaves out the malformed time %s of an option",
+    (value) => {
+      const roots = preview(
+        [
+          {
+            linkId: "time",
+            type: "choice",
+            answerOption: [{ valueTime: "12:00:00" }],
+          },
+        ],
+        { answers: () => [{ type: "Time", value }] },
+      );
+      expect(previewResponseItems(roots)).toEqual([]);
     },
   );
 });

@@ -40,6 +40,16 @@ The `@source` paths are relative to that stylesheet.
 @source "../node_modules/@schmiedmayerlab/anvil-react/dist";
 ```
 
+Import that stylesheet in the application's entry module, and add the Tailwind plugin to its Vite configuration:
+
+```ts
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+
+export default defineConfig({ plugins: [react(), tailwindcss()] });
+```
+
 Tailwind's base styles and Grove's `base.css` apply to the whole page, as in any Grove application.
 The editor follows the light and dark theme that `GroveProvider` applies.
 Wrap the application in `GroveProvider` with `colorScheme="system"` to follow the system appearance.
@@ -48,14 +58,38 @@ Menus and dialogs render into `document.body`, or into the `root` element of the
 To embed the editor in a part of a page with its own theme, pass that part as `root`:
 
 ```tsx
-const [root, setRoot] = useState<HTMLDivElement | null>(null);
+import type { EditorStore } from "@schmiedmayerlab/anvil-core";
+import { AnvilEditor } from "@schmiedmayerlab/anvil-react";
+import { GroveProvider } from "@schmiedmayerlab/grove-design-system/GroveProvider";
+import { type ComponentProps, useState } from "react";
 
-<div ref={setRoot}>
-  <GroveProvider router={router} root={root} colorScheme="system">
-    <AnvilEditor store={store} />
-  </GroveProvider>
-</div>;
+// Without a router, links are plain anchors.
+const router = { Link: (props: ComponentProps<"a">) => <a {...props} /> };
+
+export const EmbeddedEditor = ({ store }: { store: EditorStore }) => {
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  return (
+    <div ref={setRoot} className="embedded-editor">
+      <GroveProvider router={router} root={root} colorScheme="system">
+        <AnvilEditor store={store} />
+      </GroveProvider>
+    </div>
+  );
+};
 ```
+
+Give the editor a height where its panes are side by side.
+Below 861 pixels they are stacked, and the editor takes the height of its content:
+
+```css
+@media (min-width: 861px) {
+  .embedded-editor {
+    height: 40rem;
+  }
+}
+```
+
+Without `root`, `GroveProvider` themes the whole page.
 
 The provider sets the theme's variables and colors as inline styles on this element, so give it an element of its own.
 An element that clips its content or has a CSS transform also clips or moves the menus inside it.
@@ -140,7 +174,7 @@ Flow also marks conditions that can read another instance of a repeating item, a
 Selecting a row selects its item in the outline and the inspector, and Preview scrolls to it.
 Preview offers the languages of the questionnaire's FHIR translations.
 It follows the store's selected language, falls back to the primary language and then to the source text where a translation is missing, and applies the language's writing direction to the form.
-Preview renderers receive that language as the optional `locale` property.
+Preview renderers receive that language as the optional `locale` property, which is absent for the source.
 Switching languages preserves the source JSON and the preview answers.
 Preview lets authors add repeating groups and fill each group's answers independently.
 Nested questions under repeated answers keep their own values, and conditions read the nearest applicable question occurrence.

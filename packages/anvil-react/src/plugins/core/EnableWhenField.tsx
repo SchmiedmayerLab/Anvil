@@ -301,7 +301,7 @@ export const EnableWhenField = ({
     hint =
       "This item uses enableWhenExpression. Preview leaves its visibility unevaluated.";
   else if (conditions.length === 0)
-    hint = "Always shown. Add a condition to show it only for some answers.";
+    hint = "No conditions. Add one to show the item only for some answers.";
   const issues = useItemIssues(uid);
   // The condition editor resolves a link ID to the first other question that has it.
   // Duplicate link IDs are invalid but editable, so the picker offers each link ID once,

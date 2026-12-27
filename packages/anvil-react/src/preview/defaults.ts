@@ -37,7 +37,10 @@ const identityValue = ({ type, value }: PreviewAnswer): unknown => {
         comparator: value.comparator,
         system: value.system,
         code: value.code,
-        unit: value.code === undefined ? value.unit : undefined,
+        unit:
+          value.code === undefined || value.system === undefined ?
+            value.unit
+          : undefined,
       };
     default:
       return value;

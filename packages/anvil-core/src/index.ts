@@ -47,6 +47,7 @@ export { isValidPreviewTemporalValue } from "./preview/comparison";
 export {
   computeEnabled,
   enableExpression,
+  hasUnevaluatedExpression,
   initialAnswers,
   initialAnswerMap,
   type AnswerMap,
