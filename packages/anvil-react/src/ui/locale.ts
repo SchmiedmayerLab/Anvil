@@ -128,7 +128,9 @@ const en = {
   optionsTwice:
     "The question also names the value set {reference}. Only one of the two is allowed.",
   optionsListed: "{listed} of {count} options are listed.",
+  optionsFirst: "Only {count} options are listed.",
   optionsPreselected: "{count} options are preselected.",
+  startUnreadable: "A starting answer that cannot be read",
   optionsUnreadable: "Options that cannot be read: {count}.",
   preselected: "preselected",
   valueSetUnlisted: "The questionnaire does not contain its codes.",
@@ -373,7 +375,9 @@ const de: typeof en = {
   optionsTwice:
     "Die Frage nennt auch die Wertemenge {reference}. Nur eines von beiden ist erlaubt.",
   optionsListed: "{listed} von {count} Optionen sind aufgeführt.",
+  optionsFirst: "Nur {count} Optionen sind aufgeführt.",
   optionsPreselected: "{count} Optionen sind vorausgewählt.",
+  startUnreadable: "Eine nicht lesbare Startantwort",
   optionsUnreadable: "Nicht lesbare Optionen: {count}.",
   preselected: "vorausgewählt",
   valueSetUnlisted: "Der Fragebogen enthält ihre Codes nicht.",

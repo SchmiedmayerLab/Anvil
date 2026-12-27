@@ -484,6 +484,65 @@ describe("questionnaire overview", () => {
       ).toEqual(["Office (preselected)"]);
     });
 
+    it("mark the option that Preview selects", () => {
+      const yes = { system, code: "y", display: "Yes" };
+      expect(
+        optionsOf({
+          answerOption: [
+            { valueCoding: yes },
+            { valueCoding: { ...yes, display: "No" }, initialSelected: true },
+          ],
+        }).options,
+      ).toEqual(["Yes (y, preselected)", "No (y)"]);
+      const reference = "Location/1";
+      expect(
+        optionsOf({
+          type: "reference",
+          answerOption: [{ valueReference: { reference, display: "Office" } }],
+          initial: [{ valueReference: { reference } }],
+        }).options,
+      ).toEqual(["Office (preselected)"]);
+    });
+
+    it("name a starting answer that cannot be read", () => {
+      expect(
+        optionsOf({
+          answerOption: [{ valueCoding: { code: "a" } }],
+          initial: [{ valueCoding: { system: 1, code: "b" } }],
+        }).options,
+      ).toEqual([
+        "a",
+        "A starting answer that cannot be read (preselected, not in this list)",
+      ]);
+    });
+
+    it("tell apart what only white space distinguishes", () => {
+      expect(
+        optionsOf({
+          answerOption: [
+            { valueCoding: { system: "urn:a", code: "1", display: "Grade I" } },
+            {
+              valueCoding: { system: "urn:b", code: "1", display: "Grade  I" },
+            },
+          ],
+        }).options,
+      ).toEqual(["Grade I (1, urn:a)", "Grade  I (1, urn:b)"]);
+    });
+
+    it("name a value set whose title cannot be read", () => {
+      expect(
+        optionsOf(fromSet, {
+          ...colors({
+            ...concepts("r"),
+            title: 42,
+            name: "Severity",
+            _name: german("Schweregrad"),
+          }),
+          language: "de",
+        }).notes[0],
+      ).toBe("Options from the value set Schweregrad, #colors");
+    });
+
     it("show a starting answer without any options", () => {
       expect(
         optionsOf({ initial: [{ valueCoding: { system, code: "yes" } }] }),
@@ -700,6 +759,20 @@ describe("questionnaire overview", () => {
         options: ["r"],
       },
       {
+        name: "an expansion that lists none of its codes",
+        fields: { ...concepts("r"), expansion: { total: 200, contains: [] } },
+        note: rules,
+        options: ["r"],
+      },
+      {
+        name: "a long page of unknown length",
+        fields: {
+          expansion: { offset: 100, contains: codes.map((code) => ({ code })) },
+        },
+        note: `${rules} Only 30 options are listed.`,
+        options: codes.slice(0, 30),
+      },
+      {
         name: "an expansion that cannot be read",
         fields: { ...concepts("r"), expansion: { contains: [null] } },
         note: rules,
@@ -797,6 +870,43 @@ describe("questionnaire overview", () => {
         options,
       });
     });
+  });
+
+  it("shows an item of any type and a condition with any value", () => {
+    const { container } = render(
+      <QuestionnaireOverview
+        questionnaire={
+          {
+            ...questionnaire,
+            item: [
+              { linkId: "a", type: "__proto__", text: "A" },
+              {
+                linkId: "b",
+                type: "open-choice",
+                text: "B",
+                enableWhen: [
+                  {
+                    question: "a",
+                    operator: "=",
+                    answerReference: { display: {} },
+                  },
+                ],
+              },
+            ],
+          } as unknown as Questionnaire
+        }
+        uiLocale="de"
+      />,
+    );
+    const types = [...container.querySelectorAll<HTMLElement>(".sr-only")];
+    expect(
+      types
+        .filter(({ textContent }) => /__proto__|Open choice/i.test(textContent))
+        .map(({ textContent, lang }) => [textContent, lang]),
+    ).toEqual([
+      ["__proto__", ""],
+      ["Open choice", "en"],
+    ]);
   });
 
   it("explains what keeps malformed input from being shown", () => {

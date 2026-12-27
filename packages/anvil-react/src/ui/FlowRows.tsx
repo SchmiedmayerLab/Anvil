@@ -422,9 +422,12 @@ const itemView = (
   { t, locale, reader, untranslated, itemWarnings }: FlowRowsOptions,
 ) => {
   const { item } = row;
-  const Icon = typeIcons[item.data.type] ?? FileText;
-  const typeLabel =
-    typeLabels[item.data.type] ?? textOf(item.data.type) ?? t("item");
+  const { type } = item.data;
+  const isKnown = Object.hasOwn(typeLabels, type);
+  const Icon = (isKnown ? typeIcons[type] : undefined) ?? FileText;
+  const typeLabel = (isKnown ? typeLabels[type] : textOf(type)) ?? t("item");
+  // The names of the types are English in every language of the page.
+  const typeLang = isKnown ? "en" : undefined;
   const title = readerText(item.data.text, item.data._text, reader);
   const prefix = readerText(item.data.prefix, item.data._prefix, reader);
   const linkId = textOf(item.data.linkId);
@@ -470,7 +473,11 @@ const itemView = (
       <span className="anvil-row-icon">
         <Icon size={15} aria-hidden="true" />
       </span>
-      {title.text && <span className="sr-only">{typeLabel}</span>}
+      {title.text && (
+        <span className="sr-only" lang={typeLang}>
+          {typeLabel}
+        </span>
+      )}
       <span className="anvil-flow-text" title={title.text}>
         {prefix.text && (
           <span className="anvil-row-prefix">
@@ -479,7 +486,10 @@ const itemView = (
         )}
         {title.text ?
           <Localized text={title} />
-        : <span className="anvil-muted">{typeLabel}</span>}
+        : <span className="anvil-muted" lang={typeLang}>
+            {typeLabel}
+          </span>
+        }
       </span>
       {notes && (
         <span className="anvil-flow-note anvil-sev-warning">

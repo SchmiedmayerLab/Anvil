@@ -17,12 +17,12 @@ import {
   isObject,
   type ItemData,
   objectsOf,
-  type PreviewAnswer,
   type QuestionnaireAnswerOption,
   resolveValueSet,
   UCUM_SYSTEM,
   type ValueSet,
   valueSetCodings,
+  valuesEqual,
   type ValueSetExpansionEntry,
   type ValueSetInclude,
 } from "@schmiedmayerlab/anvil-core";
@@ -65,7 +65,7 @@ const usesOptions = (item: ItemData): boolean => {
     case "quantity":
       return false;
     case "boolean":
-      return item.repeats === true;
+      return !!item.repeats;
     case "integer":
     case "decimal":
       return !hasItemControl(item, "slider");
@@ -163,23 +163,29 @@ const isExpansion = ({ expansion }: ValueSet): boolean =>
 
 /** How many codes an expansion states, and whether the list can differ from its options. */
 const expansionExtent = (valueSet: ValueSet) => {
-  const { offset, total, parameter } = valueSet.expansion ?? {};
+  const { offset, total: declared, parameter } = valueSet.expansion ?? {};
+  const total = count(declared);
   const entries = expansionEntries(valueSet);
   const stated = entries.length;
+  const isPage =
+    (count(offset) ?? 0) > 0 ||
+    listOf(parameter).some(
+      (entry) =>
+        isObject(entry) && (entry.name === "offset" || entry.name === "count"),
+    );
   return {
     stated,
-    total: Math.max(stated, count(total) ?? 0),
+    // A page without the total number of codes does not say how many there are.
+    total:
+      total === undefined && isPage ? undefined : Math.max(stated, total ?? 0),
     isOpen:
-      [offset, total].some(
+      (isPage && total === undefined) ||
+      [offset, declared].some(
         (value) => value !== undefined && count(value) === undefined,
       ) ||
       (count(offset) ?? 0) > 0 ||
-      objectsOf<{ name?: unknown }>(parameter).some(
-        ({ name }) =>
-          name === "filter" ||
-          name === "offset" ||
-          // A page without the total number of codes can be one of several.
-          (name === "count" && count(total) === undefined),
+      listOf(parameter).some(
+        (entry) => isObject(entry) && entry.name === "filter",
       ) ||
       objectsOf<ValueSetExpansionEntry>(entries).some(
         ({ abstract, inactive }) => abstract === true || inactive === true,
@@ -199,8 +205,9 @@ const extentOf = (valueSet: ValueSet) => {
     stated,
     total: stated,
     isOpen:
-      // An expansion that cannot be read, which leaves the codes of `compose`.
+      // An expansion without readable codes, which leaves those of `compose`.
       listOf(expansion?.contains).length > 0 ||
+      (expansion?.total !== undefined && expansion.total !== stated) ||
       listOf(compose?.exclude).length > 0 ||
       objectsOf<ValueSetInclude>(includes).some(
         ({ concept, filter, valueSet }) =>
@@ -222,7 +229,8 @@ const readerOf = (
 
 interface Offer {
   options: Option[];
-  total: number;
+  /** How many options there are; undefined when the value set does not say. */
+  total: number | undefined;
   notes: string[];
 }
 
@@ -234,42 +242,34 @@ interface Context {
   locale: string;
 }
 
-const sameValue = (
-  left: Pick<PreviewAnswer, "type" | "value">,
-  right: Pick<PreviewAnswer, "type" | "value">,
-): boolean => {
-  if (left.type !== right.type) return false;
-  if (left.type !== "Coding" || !isObject(left.value) || !isObject(right.value))
-    return left.value === right.value;
-  return (
-    left.value.code === right.value.code &&
-    left.value.system === right.value.system
-  );
-};
-
-/** The answers a question starts with, and which of its options they are. */
-const startingAnswers = ({ item, document, reader }: Context) => {
-  const entries = initialAnswerEntries(item, document.root);
-  const isStarting = (option: object) => {
-    const value = getChoice(option, "value");
-    return entries.filter(
-      ({ source, answer }) =>
-        source === option || (value !== undefined && sameValue(answer, value)),
-    );
-  };
-  return {
-    includes: (option: object) => isStarting(option).length > 0,
-    /** The starting answers that are none of the options. */
-    besides: (options: readonly object[]): Option[] => {
-      const found = new Set(options.flatMap(isStarting));
-      return entries
-        .filter((entry) => !found.has(entry))
-        .flatMap(({ source }) => {
-          const text = readOption({ ...source }, reader);
-          return text ? [{ ...text, preselected: true }] : [];
-        });
-    },
-  };
+/** Which of the options a question starts with, as Preview selects them, and its other starting answers. */
+const startingAnswers = (
+  options: readonly object[],
+  { item, document, reader, t }: Context,
+) => {
+  const selected = new Set<object>();
+  const others: Option[] = [];
+  for (const { source, answer } of initialAnswerEntries(item, document.root)) {
+    const equal = options.filter((option) => {
+      const value = getChoice(option, "value");
+      return (
+        value?.type === answer.type &&
+        valuesEqual(answer.type, answer.value, value.value)
+      );
+    });
+    // A question with one answer selects the first of equal options.
+    for (const option of item.repeats ? equal : equal.slice(0, 1))
+      selected.add(option);
+    if (equal.length === 0)
+      others.push({
+        ...(readOption({ ...source }, reader) ?? {
+          ...NO_DISPLAY,
+          text: t("startUnreadable"),
+        }),
+        preselected: true,
+      });
+  }
+  return { selected, others };
 };
 
 /** Says how many of the texts have no translation, as a sentence. */
@@ -288,17 +288,15 @@ const ownOffer = (
   context: Context,
 ): Offer => {
   const { item, reader, t } = context;
-  const starting = startingAnswers(context);
+  const starting = startingAnswers(own, context);
   const options = own.map((option, index): Option => ({
     ...(readOption(option, reader) ?? {
       ...NO_DISPLAY,
       text: t("optionUnreadable", { number: index + 1 }),
     }),
-    preselected: starting.includes(option),
+    preselected: starting.selected.has(option),
   }));
-  const others = starting
-    .besides(own)
-    .map((other) => ({ ...other, unlisted: true }));
+  const others = starting.others.map((other) => ({ ...other, unlisted: true }));
   const unreadable = options.filter(({ type }) => type === undefined).length;
   const notes: string[] = [];
   const reference: unknown = item.answerValueSet;
@@ -318,14 +316,16 @@ const valueSetOffer = (
   context: Context,
 ): Offer => {
   const { item, t, reader } = context;
-  const starting = startingAnswers(context);
   const codings = (valueSet ? valueSetCodings(valueSet) : []).map(
     (valueCoding) => ({ valueCoding }),
   );
+  const starting = startingAnswers(codings, context);
   const own = readerOf(valueSet, reader);
   const options = codings.flatMap((option): Option[] => {
     const text = readOption(option, own);
-    return text ? [{ ...text, preselected: starting.includes(option) }] : [];
+    return text ?
+        [{ ...text, preselected: starting.selected.has(option) }]
+      : [];
   });
   const { stated, total, isOpen } =
     valueSet ? extentOf(valueSet) : { stated: 0, total: 0, isOpen: false };
@@ -338,9 +338,10 @@ const valueSetOffer = (
       notes.push(t("codesUnreadable", { count: stated - options.length }));
     if (isOpen) notes.push(t("valueSetRules"));
   }
-  const others = starting
-    .besides(codings)
-    .map((other) => ({ ...other, unlisted: stated > 0 }));
+  const others = starting.others.map((other) => ({
+    ...other,
+    unlisted: stated > 0,
+  }));
   // The row of the question counts its own texts, but not those of a value set.
   notes.push(...untranslatedNotes([title, ...options, ...others], context));
   return { options: [...options, ...others], total, notes };
@@ -348,7 +349,7 @@ const valueSetOffer = (
 
 /** A question without options of its own or a value set; it can still start with an answer. */
 const emptyOffer = (context: Context): Offer => {
-  const options = startingAnswers(context).besides([]);
+  const options = startingAnswers([], context).others;
   return {
     options,
     total: 0,
@@ -375,7 +376,11 @@ const distinguished = (options: readonly Option[]): Detail[][] => {
   const details = options.map((): Detail[] => []);
   const labels = () =>
     options.map(({ text }, index) =>
-      JSON.stringify([text, details[index]?.map((detail) => detail.text)]),
+      // As a page shows them, where white space has no length.
+      JSON.stringify([
+        text.replaceAll(/\s+/g, " "),
+        details[index]?.map((detail) => detail.text),
+      ]),
     );
   steps.forEach((step, level) => {
     const shown = labels();
@@ -419,9 +424,10 @@ export const OverviewOptions = (props: Context) => {
     fromValueSet ?
       resolveValueSet(document.root, item.answerValueSet)
     : undefined;
+  const titleKey = textOf(valueSet?.title) === undefined ? "name" : "title";
   const title = readerText(
-    valueSet?.title ?? valueSet?.name,
-    valueSet?.title === undefined ? valueSet?._name : valueSet._title,
+    valueSet?.[titleKey],
+    valueSet?.[`_${titleKey}`],
     readerOf(valueSet, reader),
   );
   let offer = emptyOffer;
@@ -442,7 +448,10 @@ export const OverviewOptions = (props: Context) => {
     : [],
   );
   const known = listed.filter(({ option }) => !option.unlisted).length;
-  if (known > 0 && known < total)
+  const isCut = options.length > listed.length;
+  if (total === undefined && isCut)
+    notes.push(t("optionsFirst", { count: known }));
+  else if (total !== undefined && known > 0 && known < total)
     notes.push(t("optionsListed", { listed: known, count: total }));
   if (
     listed.filter(({ option }) => option.preselected).length <

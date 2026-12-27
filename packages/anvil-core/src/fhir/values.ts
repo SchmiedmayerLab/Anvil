@@ -147,8 +147,10 @@ export const formatValue = (
       return `${q.value ?? ""} ${q.unit ?? q.code ?? ""}`.trim();
     }
     case "Reference": {
-      const r = value as { reference?: string; display?: string };
-      return r.display ?? r.reference ?? "";
+      const { display, reference } = value as Record<string, unknown>;
+      return (
+        [display, reference].find((text) => typeof text === "string") ?? ""
+      );
     }
     case "Attachment": {
       const a = value as { title?: string; url?: string; contentType?: string };
