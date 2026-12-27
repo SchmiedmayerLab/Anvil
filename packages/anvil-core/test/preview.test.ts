@@ -1115,9 +1115,9 @@ it.each<[string, Partial<QuestionnaireItem>, PreviewAnswer[], boolean]>([
       recorded: true,
       answers: ({ item }) => (item.data.linkId === "q" ? answers : undefined),
     });
-    const state = counts ? "enabled" : "disabled";
-    expect(first?.children.map((child) => child.state)).toEqual([state]);
-    expect(second?.state).toBe(state);
+    expect(second?.state).toBe(counts ? "enabled" : "disabled");
+    // Any answer has its questions beneath it, also one that does not count.
+    expect(first?.children[0]?.state).toBe("enabled");
     expect(first?.answers).toHaveLength(answers.length);
   },
 );

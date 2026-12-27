@@ -215,14 +215,11 @@ export const expectedAnswer = (
   return answer;
 };
 
-/** Whether the question can have an answer of this type: its own type, or one of its options' types. */
-export const takesAnswerType = (
-  item: QuestionnaireItem,
-  type: string,
-): boolean =>
+/** The types the question's answers can have: its own type, or those of its options. */
+export const answerTypesOf = (item: QuestionnaireItem): readonly string[] =>
   item.type === "choice" || item.type === "open-choice" ?
-    allowedEnableWhenAnswerTypes(item).some((allowed) => allowed === type)
-  : type === ITEM_TYPE_VALUE_TYPE[item.type];
+    allowedEnableWhenAnswerTypes(item)
+  : [ITEM_TYPE_VALUE_TYPE[item.type] ?? []].flat();
 
 export const matchesQuestion = (
   operator: EnableWhenOperator,
@@ -249,8 +246,12 @@ const compareQuantities = (
   // The form exports a code without a system as unit text, so only a system without a code
   // leaves its answer partly coded.
   const answerPartlyCoded =
-    hasPartialQuantityUnit(answer) &&
-    (recorded || (typeof answer.system === "string" && answer.system !== ""));
+    recorded ?
+      !hasCodedQuantityUnit(answer) &&
+      (answer.system !== undefined || answer.code !== undefined)
+    : hasPartialQuantityUnit(answer) &&
+      typeof answer.system === "string" &&
+      answer.system !== "";
   if (hasPartialQuantityUnit(expected) || answerPartlyCoded)
     return equality ? false : undefined;
   if (!finite(answer.value) || !finite(expected.value))

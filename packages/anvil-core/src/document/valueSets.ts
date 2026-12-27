@@ -6,8 +6,11 @@
 // SPDX-License-Identifier: MIT
 //
 
-import { getExtensions } from "../fhir/extensions";
-import type { Coding, Element, QuestionnaireAnswerOption } from "../fhir/types";
+import type {
+  Coding,
+  Extension,
+  QuestionnaireAnswerOption,
+} from "../fhir/types";
 import {
   findLocalReferences,
   localReference,
@@ -126,12 +129,10 @@ export const canMoveOptionsToValueSet = (item: ItemData): boolean => {
       (isObject(option.valueCoding) ||
         typeof option.valueString === "string") &&
       // A value set has no place for the weight of an option or for an exclusive one.
-      ![option, option.valueCoding].some(
-        (part) =>
-          isObject<Element>(part) &&
-          getExtensions(part, STANDARD_EXTENSIONS.itemWeight)
-            .concat(getExtensions(part, STANDARD_EXTENSIONS.optionExclusive))
-            .some(({ valueBoolean }) => valueBoolean !== false),
+      !JSON.stringify(option).includes(STANDARD_EXTENSIONS.itemWeight) &&
+      !objectsOf<Extension>(option.extension).some(
+        ({ url, valueBoolean }) =>
+          url === STANDARD_EXTENSIONS.optionExclusive && valueBoolean === true,
       ),
   );
 };

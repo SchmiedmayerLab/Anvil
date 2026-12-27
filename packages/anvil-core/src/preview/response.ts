@@ -19,9 +19,9 @@ import { FHIR_PATTERNS } from "../fhir/values";
 import { isObject } from "../json";
 import type { PreviewAnswer } from "../plugins/types";
 import {
+  answerTypesOf,
   isValidPreviewIntegerValue,
   isValidPreviewTemporalValue,
-  takesAnswerType,
 } from "./comparison";
 import type { PreviewOccurrence } from "./occurrences";
 import { recordedTime } from "./startingAnswers";
@@ -140,7 +140,7 @@ const responseAnswer = (
   item: ItemData,
   { type, value }: PreviewAnswer,
 ): ResponseAnswer | undefined => {
-  if (!takesAnswerType(item, type)) return undefined;
+  if (!answerTypesOf(item).includes(type)) return undefined;
 
   switch (type) {
     case "Boolean":

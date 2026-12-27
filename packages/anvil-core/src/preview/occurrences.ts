@@ -8,7 +8,7 @@
 
 import type { EditorItem } from "../document/model";
 import type { PreviewAnswer } from "../plugins/types";
-import { takesAnswerType } from "./comparison";
+import { answerTypesOf } from "./comparison";
 
 export interface PreviewInstance {
   /** Questionnaire definition path of the repeated group or enclosing question. */
@@ -139,6 +139,7 @@ export const expandOccurrences = (
     const isGroup = item.data.type === "group";
     const supplied = isGroup ? [] : (input.answers?.(location) ?? []);
     const limit = item.data.repeats === true ? supplied.length : 1;
+    const types = input.recorded ? answerTypesOf(item.data) : undefined;
     // A stored response can hold answers that do not count; they stay visible to the caller.
     const values = input.recorded ? supplied : supplied.slice(0, limit);
     const answers = values.map((answer, index) => ({
@@ -149,7 +150,7 @@ export const expandOccurrences = (
       .map((answer, answerIndex) => ({ answer, answerIndex }))
       .filter(
         ({ answer }) =>
-          (!input.recorded || takesAnswerType(item.data, answer.type)) &&
+          (!types || types.includes(answer.type)) &&
           input.isAnswerActive?.(location, answer) !== false,
       )
       .slice(0, limit);
