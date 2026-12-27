@@ -12,6 +12,7 @@ import {
   initialAnswerMap,
   initialAnswers,
   previewEnablement,
+  previewOccurrences,
   validateQuestionnaire,
   walkItems,
   type PreviewAnswer,
