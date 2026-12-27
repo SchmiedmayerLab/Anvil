@@ -54,6 +54,7 @@ export {
 export {
   initialAnswerEntries,
   type InitialAnswerEntry,
+  recordedTime,
 } from "./preview/startingAnswers";
 
 export {

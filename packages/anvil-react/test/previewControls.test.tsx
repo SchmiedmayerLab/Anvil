@@ -1235,6 +1235,29 @@ describe("preview inputs", () => {
     expect([shown("g"), shown("kg")]).toEqual([false, true]);
   });
 
+  it("selects an initial time option and matches it in the spelling Grove records", () => {
+    const { item, shown } = preview([
+      {
+        linkId: "q",
+        type: "choice",
+        answerOption: [
+          { valueTime: "12:00:00.100", initialSelected: true },
+          { valueTime: "13:00:00" },
+        ],
+      },
+      shownWhen("matches", {
+        question: "q",
+        operator: "=",
+        answerTime: "12:00:00.1",
+      }),
+    ]);
+    const [first] = within(item("q")).getAllByRole<HTMLInputElement>("radio");
+    expect(first?.getAttribute("aria-checked") ?? String(first?.checked)).toBe(
+      "true",
+    );
+    expect(shown("matches")).toBe(true);
+  });
+
   it("keeps blocked authored and stored quantities out of active enableWhen evidence", () => {
     const unit = (code: string) => ({
       url: UNIT_OPTION_URL,
@@ -1279,12 +1302,14 @@ describe("preview inputs", () => {
     ]);
     expect(store.text()).toBe(before);
     const localUid = uid("local");
-    act(() =>
-      store.update((doc) => {
-        const quantity = findItem(doc, localUid);
-        if (quantity) quantity.item.data.extension = [unit("g")];
-      }),
-    );
+    const setUnits = (extension: QuestionnaireItem["extension"]) =>
+      act(() =>
+        store.update((doc) => {
+          const quantity = findItem(doc, localUid);
+          if (quantity) quantity.item.data.extension = extension;
+        }),
+      );
+    setUnits([unit("g")]);
     const revised = store.text();
     expect(input("local").value).toBe("5");
     expect(input("local").disabled).toBe(true);
@@ -1292,6 +1317,9 @@ describe("preview inputs", () => {
       false,
       false,
     ]);
+    setUnits([{ url: UNIT_VALUE_SET_URL, valueCanonical: "urn:external" }]);
+    expect(shown("local-exists")).toBe(false);
+    setUnits([unit("g")]);
     change(within(item("local")).getByRole("combobox", { name: "Unit" }), "0");
     expect(input("local").disabled).toBe(false);
     expect([shown("local-exists"), shown("local-equals")]).toEqual([

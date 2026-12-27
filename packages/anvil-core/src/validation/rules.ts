@@ -31,7 +31,10 @@ import { resolveValueSet, valueSetCodings } from "../fhir/valueSets";
 import { isObject, objectsOf } from "../json";
 import { validValue } from "../preview/comparison";
 import { cyclicEnablement, enableExpression } from "../preview/logic";
-import { omittedStartingValues } from "../preview/startingAnswers";
+import {
+  omittedStartingValues,
+  recordedTime,
+} from "../preview/startingAnswers";
 import { checkContained } from "./contained";
 import {
   itemIssue,
@@ -333,7 +336,9 @@ const checkConditionAnswer = (
       const k = choiceKeys(o, "value")[0];
       return (
         k?.slice(5) === answerType &&
-        valuesEqual(answerType, o[k], ew[answerKey])
+        (answerType === "Time" ?
+          recordedTime(o[k]) === recordedTime(ew[answerKey])
+        : valuesEqual(answerType, o[k], ew[answerKey]))
       );
     });
     if (!match) {

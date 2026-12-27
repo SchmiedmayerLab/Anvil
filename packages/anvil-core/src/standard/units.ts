@@ -19,7 +19,7 @@ import {
   type ValueSet,
   type ValueSetConcept,
   type ValueSetInclude,
-  valueSetCodings,
+  composeCodings,
 } from "../fhir/valueSets";
 import { isObject, objectsOf } from "../json";
 import { type PreviewAnswer } from "../plugins/types";
@@ -140,7 +140,7 @@ const containedUnitChoices = (valueSet: ValueSet): Coding[] => {
     !explicitUnitClauses(exclude)
   )
     return [];
-  return valueSetCodings(valueSet).filter(
+  return composeCodings(valueSet).filter(
     (choice) =>
       !exclude.some(
         (clause) =>

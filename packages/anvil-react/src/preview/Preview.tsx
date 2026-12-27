@@ -371,7 +371,7 @@ export const Preview = ({
           if (saved) nextGroups.set(key, saved);
           return saved;
         },
-        isAnswerActive: ({ item }, answer) => {
+        isAnswerActive: ({ item, key }, answer) => {
           // Keep the draft visible in its input without applying it to branches.
           if (answer.type === "DateTime" || answer.type === "Time")
             return isValidPreviewTemporalValue(answer.type, answer.value);
@@ -382,8 +382,9 @@ export const Preview = ({
           // A unit without a number, such as the default unit of the question, is no answer.
           return (
             Number.isFinite(value.value) &&
-            // Without units to choose from, only a starting answer has a number.
-            (!units?.length ||
+            // A starting answer counts whatever units the control offers.
+            (!units ||
+              !nextOverrides.has(key) ||
               answerUnitIndex(units, item.data, value, doc.root) >= 0)
           );
         },

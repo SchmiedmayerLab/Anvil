@@ -292,25 +292,18 @@ const evaluateOccurrences = (
   // `undefined` marks a condition that cannot be evaluated, as in Grove; `{ open: true }` marks
   // one that Grove can evaluate but the flat answer map cannot.
   const rules = entries.map(({ occurrence }, index) =>
-    conditionsOf(occurrence.item.data).map((condition) => {
+    conditionsOf(occurrence.item.data).map((condition, position) => {
       if (!isObject<QuestionnaireEnableWhen>(condition)) return undefined;
       const found = conditionSource(condition, byLinkId);
       if (!found) return undefined;
-      const position =
-        Array.isArray(occurrence.item.data.enableWhen) ?
-          occurrence.item.data.enableWhen.indexOf(condition)
-        : -1;
-      const rule =
-        position < 0 ? found : (
-          {
-            ...found,
-            expected: exactExpected(
-              found.expected,
-              `${occurrence.path}.enableWhen[${String(position)}]`,
-              spelling,
-            ),
-          }
-        );
+      const rule = {
+        ...found,
+        expected: exactExpected(
+          found.expected,
+          `${occurrence.path}.enableWhen[${String(position)}]`,
+          spelling,
+        ),
+      };
       const uid = rule.source.uid;
       const sourceIndex = nearestOccurrence(
         entries,
@@ -457,7 +450,7 @@ const evaluateOccurrences = (
           );
       if (pending.length > 0) {
         expanded.add(current);
-        stack.push(...pending);
+        for (const dependency of pending) stack.push(dependency);
         continue;
       }
       stack.pop();

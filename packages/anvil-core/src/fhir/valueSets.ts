@@ -105,11 +105,8 @@ export const resolveValueSet = (
   return found && isValueSet(found.resource) ? found.resource : undefined;
 };
 
-/**
- * The codes a value set offers: its `compose.include` concepts (each with its
- * include's system), or, when it lists none, its `expansion`.
- */
-export const valueSetCodings = (vs: ValueSet): Coding[] => {
+/** The concepts of a value set's `compose.include`, each with its include's system. */
+export const composeCodings = (vs: ValueSet): Coding[] => {
   const out: Coding[] = [];
   for (const include of objectsOf<ValueSetInclude>(vs.compose?.include)) {
     for (const concept of objectsOf<ValueSetConcept>(include.concept)) {
@@ -125,7 +122,12 @@ export const valueSetCodings = (vs: ValueSet): Coding[] => {
       });
     }
   }
-  if (out.length > 0) return out;
+  return out;
+};
+
+/** The codes a value set offers: those of its `expansion`, or, when it lists none, of its `compose`. */
+export const valueSetCodings = (vs: ValueSet): Coding[] => {
+  const out: Coding[] = [];
   const visit = (entries: unknown) => {
     for (const entry of objectsOf<ValueSetExpansionEntry>(entries)) {
       if (typeof entry.code === "string" && entry.code) {
@@ -143,7 +145,7 @@ export const valueSetCodings = (vs: ValueSet): Coding[] => {
     }
   };
   visit(isObject(vs.expansion) ? vs.expansion.contains : undefined);
-  return out;
+  return out.length > 0 ? out : composeCodings(vs);
 };
 
 /** A name for a value set in pickers: its title, else its id. */

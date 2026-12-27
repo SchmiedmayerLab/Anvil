@@ -50,16 +50,27 @@ const isQuestionnaire = (path: string) =>
   (guideJSON(`${VALIDATOR}/${path}`) as { resourceType?: string })
     .resourceType === "Questionnaire";
 
+/** The core rules' findings for a condition without an outcome. */
+const REFUSED = new Set([
+  "anvil.enableWhen.answer-incomplete",
+  "anvil.enableWhen.answer-type",
+  "anvil.enableWhen.answer-unordered",
+  "anvil.enableWhen.answer-unreadable",
+  "anvil.enableWhen.quantity-comparator",
+  "anvil.enableWhen.unit-code-without-system",
+]);
+
 /** The guide's rules a questionnaire breaks; the core rules check its conditions. */
 const rules = (questionnaire: unknown) => {
   const refused = validateQuestionnaire(questionnaire).some(
-    ({ severity, message }) =>
-      severity === "error" && message.includes("cannot be evaluated: "),
+    ({ severity, code }) => severity === "error" && REFUSED.has(code),
   );
   return [
     ...validateGroveQuestionnaire(
       buildValidationContext(questionnaire as Questionnaire),
-    ).map(({ code }) => code),
+    ).map(({ severity, code }) =>
+      severity === "error" ? code : `${severity} ${code}`,
+    ),
     ...(refused ? ["qg-enable-condition-1"] : []),
   ];
 };

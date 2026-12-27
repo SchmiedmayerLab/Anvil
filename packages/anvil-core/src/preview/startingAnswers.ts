@@ -52,9 +52,18 @@ export const recordedTime = (value: unknown): unknown => {
   return digits ? `${clock}.${digits}` : clock;
 };
 
-/** The Coding of the one option that a Coding without a system names. */
-const optionCoding = (item: ItemData, value: unknown, root: Container) => {
-  if (!isObject(value) || value.system !== undefined) return value;
+/** Whether two strings are the same text, as Swift compares them. */
+const sameText = (a: unknown, b: unknown): boolean =>
+  typeof a === "string" && typeof b === "string" ?
+    a.normalize() === b.normalize()
+  : a === b;
+
+/** The Coding of the option it names; one without a system names the only option with its code. */
+const optionCoding = (
+  item: ItemData,
+  value: Record<string, unknown>,
+  root: Container,
+) => {
   const valueSet = root && resolveValueSet(root, item.answerValueSet);
   const options = [
     ...objectsOf<object>(item.answerOption).map(
@@ -63,10 +72,14 @@ const optionCoding = (item: ItemData, value: unknown, root: Container) => {
     ...(valueSet ? valueSetCodings(valueSet) : []),
   ]
     .filter(isObject)
-    .filter(({ code }) => code === value.code);
-  const [only] = options;
-  return only && options.length === 1 ?
-      { ...value, system: only.system }
+    .filter(
+      ({ system, code }) =>
+        sameText(code, value.code) &&
+        (value.system === undefined || sameText(system, value.system)),
+    );
+  const [option] = options;
+  return option && (value.system !== undefined || options.length === 1) ?
+      { ...value, system: option.system, code: option.code }
     : value;
 };
 
@@ -93,7 +106,9 @@ const startingAnswer = (
     case "Time":
       return { type, value: recordedTime(value) };
     case "Coding":
-      return { type, value: optionCoding(item, value, root) };
+      return isObject(value) && typeof value.code === "string" ?
+          { type, value: optionCoding(item, value, root) }
+        : undefined;
     default:
       return { type, value };
   }

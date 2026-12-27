@@ -631,6 +631,26 @@ describe("questionnaire rules", () => {
       "Questionnaire.item[2].enableWhen[0].answerCoding",
     ]);
   });
+
+  it("finds a time option whatever trailing zeros its fraction has", () => {
+    const condition = (answerTime: string) => ({
+      enableWhen: [{ question: "at", operator: "=" as const, answerTime }],
+    });
+    const issues = validateQuestionnaire(
+      questionnaire({
+        item: [
+          question("at", "choice", {
+            answerOption: [{ valueTime: "12:00:00.100" }],
+          }),
+          question("same", "string", condition("12:00:00.1")),
+          question("other", "string", condition("12:00:00.2")),
+        ],
+      }),
+    );
+    expect(paths(issues, "anvil.enableWhen.no-such-option")).toEqual([
+      "Questionnaire.item[2].enableWhen[0].answerTime",
+    ]);
+  });
 });
 
 describe("issue helpers", () => {

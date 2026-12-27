@@ -547,6 +547,61 @@ describe("enableWhen evaluation", () => {
     expect(start("urn:a", undefined)).toEqual([{ code }]);
   });
 
+  it("starts with the option of the value set's expansion, in the option's spelling", () => {
+    const start = (code: string | undefined, system?: string) =>
+      initialAnswers(
+        {
+          linkId: "x",
+          type: "choice",
+          answerValueSet: "#v",
+          initial: [{ valueCoding: { system, code, display: "A" } }],
+        },
+        {
+          contained: [
+            {
+              resourceType: "ValueSet",
+              id: "v",
+              compose: {
+                include: [{ system: "urn:a", concept: [{ code: "x" }] }],
+              },
+              expansion: {
+                contains: [
+                  { system: "urn:b", code: "x" },
+                  { system: "urn:b", code: "\u00e9" },
+                ],
+              },
+            },
+          ],
+        },
+      ).map(({ value }) => value);
+    expect(start("x")).toEqual([{ system: "urn:b", code: "x", display: "A" }]);
+    expect(start("e\u0301", "urn:b")).toEqual([
+      { system: "urn:b", code: "\u00e9", display: "A" },
+    ]);
+    expect(start(undefined)).toEqual([]);
+  });
+
+  it("evaluates an item with very many conditions", () => {
+    const { items } = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        {
+          linkId: "t",
+          type: "display",
+          enableBehavior: "any",
+          enableWhen: Array.from({ length: 130_000 }, () => ({
+            question: "s",
+            operator: "exists" as const,
+            answerBoolean: true,
+          })),
+        },
+        { linkId: "s", type: "boolean" },
+      ],
+    });
+    expect(at(previewOccurrences(items), 0).state).toBe("disabled");
+  });
+
   it("compares the time of an option as Grove records it", () => {
     const items = fromQuestionnaire({
       resourceType: "Questionnaire",
