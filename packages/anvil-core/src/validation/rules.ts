@@ -337,7 +337,7 @@ const checkConditionAnswer = (
       return (
         k?.slice(5) === answerType &&
         (answerType === "Time" ?
-          recordedTime(o[k]) === recordedTime(ew[answerKey])
+          recordedTime(o[k]) === ew[answerKey]
         : valuesEqual(answerType, o[k], ew[answerKey]))
       );
     });
