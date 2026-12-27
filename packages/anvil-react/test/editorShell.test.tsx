@@ -23,7 +23,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import {
   AnvilEditor,
   defaultPlugins,
@@ -667,6 +667,99 @@ describe("confirmation dialog", () => {
     clickOverlay();
     await afterTimers();
     expect(queryByRole("dialog")).toBeNull();
+  });
+
+  it("does not run a notice's action once the notice no longer applies", async () => {
+    const { store, doc } = setup();
+    rename(store, "One");
+    act(() => store.undo());
+    act(() => store.redo());
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    rename(store, "Two");
+    fireEvent.click(undo);
+    expect(doc().title).toBe("Two");
+  });
+
+  it("starts the views and lists anew with another store", () => {
+    const { store, rerender, queryByRole, getByRole } = setup();
+    const other = createEditorStore(q);
+    for (const each of [store, other]) rename(each, "Edited");
+    fireEvent.keyDown(getByRole("button", { name: /^Undo \(/ }), {
+      key: "ArrowDown",
+    });
+    expect(getByRole("menu", { name: "Undo history" })).toBeTruthy();
+    rerender(<AnvilEditor store={other} />);
+    expect(queryByRole("menu")).toBeNull();
+    expect(other.questionnaire().title).toBe("Edited");
+  });
+
+  it("shows questions of the current store only", async () => {
+    const answers: string[] = [];
+    let askLate = () => Promise.resolve();
+    const AskOnce = ({ name }: { name: string }) => {
+      const { confirm } = useEditor();
+      useLayoutEffect(() => {
+        const ask = (title: string) =>
+          confirm({ title, message: "" }).then((ok) => {
+            answers.push(`${title} ${String(ok)}`);
+          });
+        if (name === "first") askLate = () => ask("Late");
+        else void ask("New");
+      }, [confirm, name]);
+      return null;
+    };
+    const { rerender, getByRole, queryByRole } = setup(q, {
+      toolbar: { end: <AskOnce name="first" /> },
+    });
+    rerender(
+      <AnvilEditor
+        store={createEditorStore(q)}
+        toolbar={{ end: <AskOnce name="second" /> }}
+      />,
+    );
+    await settle();
+    await act(() => askLate());
+    expect(getByRole("dialog", { name: "New" })).toBeTruthy();
+    expect(queryByRole("dialog", { name: "Late" })).toBeNull();
+    expect(answers).toEqual(["Late false"]);
+  });
+
+  it("gives the focus back to its own outline, not to an editor inside its toolbar", async () => {
+    const AskThenDisable = () => {
+      const { confirm } = useEditor();
+      const [asked, setAsked] = useState(false);
+      return (
+        <button
+          type="button"
+          disabled={asked}
+          onClick={() => {
+            void confirm({ title: "Proceed?", message: "" });
+            setAsked(true);
+          }}
+        >
+          Ask once
+        </button>
+      );
+    };
+    const inner = createEditorStore({ ...q, title: "Inner" });
+    const { container, getByRole } = setup(q, {
+      toolbar: {
+        end: (
+          <>
+            <AnvilEditor store={inner} />
+            <AskThenDisable />
+          </>
+        ),
+      },
+    });
+    const ask = getByRole("button", { name: "Ask once" });
+    ask.focus();
+    fireEvent.click(ask);
+    fireEvent.click(buttonIn(getByRole("dialog"), "Cancel"));
+    await afterTimers();
+    expect(document.activeElement?.closest(".anvil-editor")).toBe(
+      query(container, ".anvil-editor"),
+    );
   });
 
   it("ends questions and notices of a store that the host replaces", async () => {

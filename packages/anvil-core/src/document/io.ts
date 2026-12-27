@@ -89,7 +89,7 @@ const ROOT_LISTS = [
   "modifierExtension",
   "code",
 ] as const;
-const ROOT_TEXTS = ["id", "url", "version", "name", "title"] as const;
+const ROOT_TEXTS = ["id", "url", "name", "title"] as const;
 
 /**
  * Why the editor cannot open a Questionnaire item as it is (wrong JSON shapes
@@ -137,10 +137,10 @@ export const describeShapeProblem = (
   if (value.resourceType !== "Questionnaire") {
     const { resourceType } = value;
     const stated =
-      typeof resourceType === "string" ? resourceType : (
-        JSON.stringify(resourceType)
-      );
-    return `${where} has resourceType "${stated}", expected "Questionnaire"`;
+      typeof resourceType === "string" ?
+        `"${resourceType}"`
+      : `of type ${typeof resourceType}`;
+    return `${where} has resourceType ${stated}, expected "Questionnaire"`;
   }
   for (const key of ROOT_LISTS) {
     const problem = checkList(value[key], `${where}.${key}`);

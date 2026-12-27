@@ -104,7 +104,12 @@ describe("controls for plugin fields", () => {
   it("edits a JSON value outside an editor and rejects numbers that would lose precision", () => {
     const changes: unknown[] = [];
     const { container, getByText } = render(
-      <JsonValueInput value={{ a: 1 }} onChange={(v) => changes.push(v)} />,
+      <JsonValueInput
+        value={{ a: 1 }}
+        onChange={(v) => {
+          changes.push(v);
+        }}
+      />,
     );
     const input = query(container, "textarea");
     fireEvent.change(input, { target: { value: '{"a": 2.50}' } });

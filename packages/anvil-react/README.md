@@ -16,7 +16,7 @@ It is built on [`@schmiedmayerlab/anvil-core`](../anvil-core), which holds the d
 ## Installation
 
 ```bash
-npm install @schmiedmayerlab/anvil-core @schmiedmayerlab/anvil-react @schmiedmayerlab/grove-design-system
+npm install @schmiedmayerlab/anvil-core @schmiedmayerlab/anvil-react @schmiedmayerlab/grove-design-system@0.2.0-alpha.3
 npm install --save-dev tailwindcss @tailwindcss/vite
 ```
 
