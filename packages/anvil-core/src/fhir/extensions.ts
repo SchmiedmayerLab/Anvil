@@ -6,7 +6,7 @@
 // SPDX-License-Identifier: MIT
 //
 
-import { objectsOf } from "../json";
+import { isObject, objectsOf } from "../json";
 import type { Element, Extension } from "./types";
 import { choiceKeys } from "./values";
 
@@ -27,6 +27,17 @@ export const getExtensions = (
   objectsOf<Extension>(el?.extension).filter(
     (extension) => extension.url === url,
   );
+
+/** Whether any element of a JSON value carries an extension with the given URL. */
+export const carriesExtension = (node: unknown, url: string): boolean => {
+  if (Array.isArray(node))
+    return node.some((child) => carriesExtension(child, url));
+  if (!isObject(node)) return false;
+  return (
+    getExtension(node, url) !== undefined ||
+    Object.values(node).some((child) => carriesExtension(child, url))
+  );
+};
 
 /** The `value[x]` of the first extension with the given URL. */
 export const getExtensionValue = <T = unknown>(
