@@ -132,11 +132,22 @@ const codingOf = (
     ]
   : [];
 
-const expandedCodings = (entries: unknown): Coding[] =>
-  objectsOf<ValueSetExpansionEntry>(entries).flatMap((entry) => [
-    ...codingOf(entry, entry.system),
-    ...expandedCodings(entry.contains),
-  ]);
+/** Every entry of an expansion in document order, nested levels included, as the JSON holds it. */
+export const expansionEntries = ({ expansion }: ValueSet): unknown[] => {
+  const listed = (contains: unknown): unknown[] =>
+    contains === undefined ? [] : [contains].flat();
+  const entries: unknown[] = [];
+  // Without recursion, so imported JSON of any depth can be read.
+  const open = listed(expansion?.contains).toReversed();
+  while (open.length > 0) {
+    const entry = open.pop();
+    entries.push(entry);
+    if (isObject<ValueSetExpansionEntry>(entry))
+      for (const nested of listed(entry.contains).toReversed())
+        open.push(nested);
+  }
+  return entries;
+};
 
 /** The codes of a value set's `compose.include` concepts, each with its include's system. */
 export const composedCodings = ({ compose }: ValueSet): Coding[] =>
@@ -152,7 +163,9 @@ export const composedCodings = ({ compose }: ValueSet): Coding[] =>
  */
 export const valueSetCodings = (vs: ValueSet): Coding[] =>
   isObject(vs.expansion) && objectsOf(vs.expansion.contains).length > 0 ?
-    expandedCodings(vs.expansion.contains)
+    objectsOf<ValueSetExpansionEntry>(expansionEntries(vs)).flatMap((entry) =>
+      codingOf(entry, entry.system),
+    )
   : composedCodings(vs);
 
 /** A name for a value set in pickers: its title, else its id. */

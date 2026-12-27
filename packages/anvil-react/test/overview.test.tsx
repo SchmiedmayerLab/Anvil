@@ -354,6 +354,9 @@ describe("questionnaire overview", () => {
         { valueString: " " },
         { valueReference: { display: {} } },
         { valueQuantity: {} },
+        { valueInteger: "Often" },
+        { valueDate: 42 },
+        { valueCoding: { code: 123, display: "Yes" } },
         { valueString: "Yes", valueCoding: { code: "n" } },
       ];
       expect(optionsOf({ answerOption }).options).toEqual(
@@ -385,6 +388,67 @@ describe("questionnaire overview", () => {
           colors(concepts("r", "g")),
         ),
       ).toEqual({ notes: [source], options: ["r", "g (preselected)"] });
+    });
+
+    it("keep a starting answer that no option states", () => {
+      const initial = [{ valueCoding: { system, code: "b", display: "Blue" } }];
+      const blue = "Blue (b, preselected, not in this list)";
+      expect(
+        optionsOf({ ...fromSet, initial }, colors(concepts("r"))).options,
+      ).toEqual(["r", blue]);
+      expect(
+        optionsOf({ initial, answerOption: [{ valueCoding: { code: "r" } }] })
+          .options,
+      ).toEqual(["r", blue]);
+    });
+
+    it("are not preselected where the question starts without them", () => {
+      expect(
+        optionsOf({
+          type: "integer",
+          answerOption: [{ valueInteger: 2, initialSelected: true }],
+        }).options,
+      ).toEqual(["2"]);
+    });
+
+    it("tell apart different answers with the same translation", () => {
+      expect(
+        optionsOf(
+          {
+            answerOption: ["Rarely", "Sometimes"].map((valueString) => ({
+              valueString,
+              _valueString: german("Selten"),
+            })),
+          },
+          { language: "de" },
+        ).options,
+      ).toEqual(["Selten (Rarely)", "Selten (Sometimes)"]);
+    });
+
+    it("read a value set in its own language", () => {
+      const { notes, options } = optionsOf(fromSet, {
+        ...colors({
+          language: "de",
+          title: "Farben",
+          _title: undefined,
+          compose: {
+            include: [{ system, concept: [{ code: "g", display: "Gelb" }] }],
+          },
+        }),
+        language: "de",
+      });
+      expect(notes).toEqual(["Options from the value set Farben, #colors"]);
+      expect(options).toEqual(["Gelb (g)"]);
+    });
+
+    it("read an expansion of any depth", () => {
+      let entry: Record<string, unknown> = { code: "inner" };
+      for (let level = 0; level < 20_000; level += 1)
+        entry = { code: "r", contains: [entry] };
+      expect(
+        optionsOf(fromSet, colors({ expansion: { contains: [entry] } }))
+          .notes[1],
+      ).toContain("30 of 20,001 options are listed.");
     });
 
     it("say that texts of a value set have no translation", () => {
@@ -442,6 +506,34 @@ describe("questionnaire overview", () => {
         options: ["p", "r"],
       },
       {
+        name: "a filtered expansion",
+        fields: {
+          expansion: {
+            parameter: [{ name: "filter", valueString: "r" }],
+            contains: [{ code: "r" }],
+          },
+        },
+        note: rules,
+        options: ["r"],
+      },
+      {
+        name: "a later page of unknown length",
+        fields: { expansion: { offset: 10, contains: [{ code: "r" }] } },
+        note: `${rules} 1 of 11 options are listed.`,
+        options: ["r"],
+      },
+      {
+        name: "malformed parts",
+        fields: {
+          compose: {
+            include: [{ system, concept: [{ code: "r" }] }, null],
+            exclude: { system },
+          },
+        },
+        note: `Codes of the value set that cannot be read: 1. ${rules} 1 of 2 options are listed.`,
+        options: ["r"],
+      },
+      {
         name: "a page of an expansion",
         fields: {
           expansion: { offset: 10, total: 200, contains: [{ code: "r" }] },
@@ -452,23 +544,25 @@ describe("questionnaire overview", () => {
       {
         name: "unreadable codes",
         fields: concepts("r", 42),
-        note: "Codes of the value set that cannot be read: 1.",
+        note: "Codes of the value set that cannot be read: 1. 1 of 2 options are listed.",
         options: ["r"],
       },
       {
         name: "many codes",
         fields: concepts(...codes),
         note: "31 of 40 options are listed.",
+        initial: [{ valueCoding: { system, code: "c35" } }],
         options: [...codes.slice(0, 30), "c35 (preselected)"],
       },
-    ])("explain a value set with $name", ({ fields, note, options }) => {
-      expect(
-        optionsOf(
-          { ...fromSet, initial: [{ valueCoding: { system, code: "c35" } }] },
-          colors(fields),
-        ),
-      ).toEqual({ notes: [source, note], options });
-    });
+    ])(
+      "explain a value set with $name",
+      ({ fields, note, initial, options }) => {
+        expect(optionsOf({ ...fromSet, initial }, colors(fields))).toEqual({
+          notes: [source, note],
+          options,
+        });
+      },
+    );
 
     it.each([
       {
@@ -489,9 +583,21 @@ describe("questionnaire overview", () => {
         options: [],
       },
       {
-        name: "no question",
-        item: { type: "display", answerOption: [{ valueString: "Yes" }] },
-        notes: ["This item has answer options, although it is not a question."],
+        name: "a type that uses none",
+        item: { type: "boolean", answerOption: [{ valueString: "Yes" }] },
+        notes: ["This item has answer options that its type does not use."],
+        options: [],
+      },
+      {
+        name: "a value set that its type does not use",
+        item: { ...fromSet, type: "string" },
+        notes: ["This item has answer options that its type does not use."],
+        options: [],
+      },
+      {
+        name: "no options",
+        item: { answerOption: [] },
+        notes: ["No answer options yet."],
         options: [],
       },
     ])("explain an item with $name", ({ item, notes, options }) => {

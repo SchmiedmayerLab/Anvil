@@ -123,7 +123,8 @@ const en = {
   answerOptions: "Answer options",
   optionsFrom: "Options from the value set",
   optionUnreadable: "Option {number} cannot be read",
-  optionsUnused: "This item has answer options, although it is not a question.",
+  optionsUnused: "This item has answer options that its type does not use.",
+  optionUnlisted: "not in this list",
   optionsTwice:
     "The question also names a value set. Only one of the two is allowed.",
   optionsListed: "{listed} of {count} options are listed.",
@@ -366,7 +367,8 @@ const de: typeof en = {
   optionsFrom: "Optionen aus der Wertemenge",
   optionUnreadable: "Option {number} ist nicht lesbar",
   optionsUnused:
-    "Dieses Element hat Antwortoptionen, obwohl es keine Frage ist.",
+    "Dieses Element hat Antwortoptionen, die sein Typ nicht verwendet.",
+  optionUnlisted: "nicht in dieser Liste",
   optionsTwice:
     "Die Frage nennt auch eine Wertemenge. Nur eines von beiden ist erlaubt.",
   optionsListed: "{listed} von {count} Optionen sind aufgeführt.",
