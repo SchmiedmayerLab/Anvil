@@ -50,7 +50,8 @@ export interface PreviewOccurrenceInput {
    * Whether the answers come from a stored QuestionnaireResponse. Conditions then compare with
    * them as they are: an expression of a question no longer changes its answer, and no unit or
    * system is added from the questionnaire. An answer of a type that the question does not take,
-   * or one after the first of a question that does not repeat, does not count.
+   * or one after the first of a question that does not repeat, does not count, and neither do
+   * the answers beneath it.
    */
   recorded?: boolean;
 }
@@ -91,6 +92,8 @@ interface IndexedOccurrence {
 
 interface Container {
   parent?: number;
+  /** Beneath a question without an answer that counts, so a stored response has no answers here. */
+  unanswered?: boolean;
   answerIndex?: number;
   key: string;
   instance: readonly PreviewInstance[];
@@ -116,7 +119,10 @@ export const expandOccurrences = (
       const location = { item, path, key, instance };
       if (item.data.type !== "group" || item.data.repeats !== true)
         return [append(location, container)];
-      const supplied = input.groupInstances?.(location);
+      const supplied =
+        input.recorded && container.unanswered ?
+          undefined
+        : input.groupInstances?.(location);
       const ids = supplied?.length ? supplied : [initialGroupKey];
       return ids.map((id, index) =>
         append(
@@ -137,7 +143,11 @@ export const expandOccurrences = (
   ): PreviewOccurrence => {
     const { item, path, key, instance } = location;
     const isGroup = item.data.type === "group";
-    const supplied = isGroup ? [] : (input.answers?.(location) ?? []);
+    const { unanswered } = container;
+    const supplied =
+      isGroup || (input.recorded && unanswered) ?
+        []
+      : (input.answers?.(location) ?? []);
     const limit = item.data.repeats === true ? supplied.length : 1;
     const types = input.recorded ? answerTypesOf(item.data) : undefined;
     // A stored response can hold answers that do not count; they stay visible to the caller.
@@ -178,6 +188,7 @@ export const expandOccurrences = (
           key: location.group ? key : container.key,
           path,
           instance,
+          unanswered,
         });
       } else {
         // A question with no answer still places its children in an answerless container.
@@ -192,6 +203,7 @@ export const expandOccurrences = (
             return place(item.children, {
               parent: index,
               answerIndex,
+              unanswered: unanswered === true || !answer,
               key: `${key}@${scope}`,
               path,
               instance: [...instance, { path, index: answerIndex }],

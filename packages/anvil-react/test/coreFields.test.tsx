@@ -959,6 +959,14 @@ describe("value set fields", () => {
     expect(setup(listed).field("core.q.valueSets").textContent).toContain(
       "offers its precomputed expansion",
     );
+    (listed.contained as unknown[])[0] = {
+      ...(listed.contained?.[0] as object),
+      expansion: { contains: [{ abstract: true, display: "Categories" }] },
+    };
+    cleanup();
+    expect(setup(listed).field("core.q.valueSets").textContent).not.toContain(
+      "offers its precomputed expansion",
+    );
     expect(field("core.q.valueSets").textContent).toContain(
       "1 other contained resource (edit in the questionnaire JSON).",
     );

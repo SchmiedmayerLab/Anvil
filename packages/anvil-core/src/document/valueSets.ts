@@ -6,6 +6,7 @@
 // SPDX-License-Identifier: MIT
 //
 
+import { carriesExtension } from "../fhir/extensions";
 import type {
   Coding,
   Extension,
@@ -129,7 +130,7 @@ export const canMoveOptionsToValueSet = (item: ItemData): boolean => {
       (isObject(option.valueCoding) ||
         typeof option.valueString === "string") &&
       // A value set has no place for the weight of an option or for an exclusive one.
-      !JSON.stringify(option).includes(STANDARD_EXTENSIONS.itemWeight) &&
+      !carriesExtension(option, STANDARD_EXTENSIONS.itemWeight) &&
       !objectsOf<Extension>(option.extension).some(
         ({ url, valueBoolean }) =>
           url === STANDARD_EXTENSIONS.optionExclusive && valueBoolean === true,

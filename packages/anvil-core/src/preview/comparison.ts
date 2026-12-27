@@ -246,12 +246,8 @@ const compareQuantities = (
   // The form exports a code without a system as unit text, so only a system without a code
   // leaves its answer partly coded.
   const answerPartlyCoded =
-    recorded ?
-      !hasCodedQuantityUnit(answer) &&
-      (answer.system !== undefined || answer.code !== undefined)
-    : hasPartialQuantityUnit(answer) &&
-      typeof answer.system === "string" &&
-      answer.system !== "";
+    hasPartialQuantityUnit(answer) &&
+    (recorded || (typeof answer.system === "string" && answer.system !== ""));
   if (hasPartialQuantityUnit(expected) || answerPartlyCoded)
     return equality ? false : undefined;
   if (!finite(answer.value) || !finite(expected.value))

@@ -228,8 +228,8 @@ const omission = (
       (part) => part !== undefined,
     );
     const parts = [
-      ...(stated.comparator === undefined ? [] : ["comparator"]),
-      ...(hasUnit && !quantityUnitsMatch(stated, value) ? ["unit"] : []),
+      ...(stated.comparator === undefined ? [] : ["the comparator"]),
+      ...(hasUnit && !quantityUnitsMatch(stated, value) ? ["the unit"] : []),
     ];
     return parts.length > 0 ? parts.join(" and ") : undefined;
   }
@@ -238,7 +238,7 @@ const omission = (
   return (
       type === "DateTime" && typeof stated === "string" && /\.\d/.test(stated)
     ) ?
-      "fraction of a second"
+      "the fraction of a second"
     : undefined;
 };
 
@@ -297,7 +297,7 @@ export const omittedStartingValues = (
         if (answer && !part) return [];
         const message =
           part ?
-            `Grove starts without the ${part} of this starting value, and so does Preview.`
+            `Grove starts without ${part} of this starting value, and so does Preview.`
           : "Grove does not use this starting value, and neither does Preview.";
         return [{ path: `${name}[${index}]`, message }];
       },

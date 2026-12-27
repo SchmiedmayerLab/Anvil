@@ -459,6 +459,15 @@ describe("moving answer options into a shared value set", () => {
       canMoveOptionsToValueSet({
         linkId: "i",
         type: "choice",
+        answerOption: [
+          { valueCoding: { code: "weight", display: extension[0]?.url } },
+        ],
+      }),
+    ).toBe(true);
+    expect(
+      canMoveOptionsToValueSet({
+        linkId: "i",
+        type: "choice",
         answerOption: [{ valueInteger: 1 }],
       }),
     ).toBe(false);
