@@ -859,6 +859,11 @@ describe("enableWhen evaluation", () => {
       },
       { linkId: "l", type: "time", initial: [{ valueTime: "12:00:00.10" }] },
       { linkId: "m", type: "time", initial: [{ valueTime: "12:00:00.1" }] },
+      {
+        linkId: "n",
+        type: "choice",
+        answerOption: [{ valueTime: "12:00:00.100", initialSelected: true }],
+      },
     ];
     const refused =
       "Grove cannot open a questionnaire with this starting value.";
@@ -896,6 +901,11 @@ describe("enableWhen evaluation", () => {
       [
         "warning",
         "Questionnaire.item[11].initial[0]",
+        "Grove starts without part of the fraction of a second of this starting value, and so does Preview.",
+      ],
+      [
+        "warning",
+        "Questionnaire.item[13].answerOption[0]",
         "Grove starts without part of the fraction of a second of this starting value, and so does Preview.",
       ],
     ]);
@@ -1178,6 +1188,35 @@ it("reads no stored answer beneath one that does not count", () => {
     answers: [],
   });
   expect(why?.state).toBe("disabled");
+});
+
+it("accepts any text as the key of an answer or a group", () => {
+  const { items } = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      {
+        linkId: "q",
+        type: "string",
+        item: [
+          {
+            linkId: "g",
+            type: "group",
+            repeats: true,
+            item: [{ linkId: "note", type: "string" }],
+          },
+        ],
+      },
+    ],
+  });
+  const [q] = previewOccurrences(items, {
+    groupInstances: () => ["\udc00"],
+    answers: ({ item }) =>
+      item.data.linkId === "q" ?
+        [{ type: "String", value: "a", key: "\ud800" }]
+      : undefined,
+  });
+  expect(q?.children[0]?.children[0]?.state).toBe("enabled");
 });
 
 it("equals no quantity with a condition whose system is empty", () => {

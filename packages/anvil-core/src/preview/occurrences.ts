@@ -102,6 +102,10 @@ interface Container {
 
 const initialGroupKey = "first";
 
+/** An identifier as part of a key; one that is not well-formed text cannot be encoded for a URI. */
+const keyPart = (id: string): string =>
+  encodeURIComponent(id.replaceAll(/\p{Surrogate}/gu, "\uFFFD"));
+
 export const expandOccurrences = (
   items: readonly EditorItem[],
   input: PreviewOccurrenceInput,
@@ -128,7 +132,7 @@ export const expandOccurrences = (
         append(
           {
             ...location,
-            key: `${key}:${encodeURIComponent(id)}`,
+            key: `${key}:${keyPart(id)}`,
             instance: [...instance, { path, index }],
             group: { key, id, index, count: ids.length },
           },
@@ -198,8 +202,7 @@ export const expandOccurrences = (
           : [{ answer: undefined, answerIndex: 0 }];
         occurrence.children = childContexts.flatMap(
           ({ answer, answerIndex }) => {
-            const scope =
-              answer ? `answer:${encodeURIComponent(answer.key)}` : "empty";
+            const scope = answer ? `answer:${keyPart(answer.key)}` : "empty";
             return place(item.children, {
               parent: index,
               answerIndex,
