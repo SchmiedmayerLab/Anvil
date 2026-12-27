@@ -24,7 +24,6 @@ import {
   type Quantity,
   type ItemData,
   type PreviewAnswer,
-  resolveValueSet,
   unitChoices,
   valuesEqual,
   walkItems,
@@ -74,8 +73,7 @@ const reconcileOverrides = (
   const restrictToOptions =
     item.type === "choice" ||
     item.type === "open-choice" ||
-    (item.answerOption?.length ?? 0) > 0 ||
-    resolveValueSet(document.root, item.answerValueSet) !== undefined;
+    (item.answerOption?.length ?? 0) > 0;
   const valid = overrides.filter((answer) => {
     if (!types.some((type) => type === answer.type)) return false;
     if (answer[fromOption]) return matchesOption(answer, entries);

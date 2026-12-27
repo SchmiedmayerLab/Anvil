@@ -2043,6 +2043,35 @@ it("follows an edit that changes only the digits of a condition", () => {
   expect(shown()).toBe(false);
 });
 
+it("keeps the text of a string question that names a value set", () => {
+  const store = createEditorStore({
+    resourceType: "Questionnaire",
+    status: "draft",
+    contained: [
+      {
+        resourceType: "ValueSet",
+        id: "colors",
+        compose: { include: [{ system: "urn:c", concept: [{ code: "red" }] }] },
+      },
+    ],
+    item: [
+      {
+        linkId: "color",
+        type: "string",
+        text: "Color",
+        answerValueSet: "#colors",
+      },
+    ],
+  });
+  const { getByRole, container } = render(<AnvilEditor store={store} />);
+  fireEvent.click(getByRole("button", { name: "Preview" }));
+  const input = within(
+    query(container, ".anvil-preview") as HTMLElement,
+  ).getByRole<HTMLInputElement>("textbox", { name: "Color" });
+  fireEvent.change(input, { target: { value: "red" } });
+  expect(input.value).toBe("red");
+});
+
 it("starts with the edited text of a unit without a system", () => {
   const unit = (display: string) => [
     { url: UNIT_OPTION_URL, valueCoding: { code: "scoop", display } },

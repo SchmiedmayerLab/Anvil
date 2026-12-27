@@ -942,6 +942,45 @@ describe("enableWhen evaluation", () => {
   });
 });
 
+it("leaves a condition open when the starting answer was read without the value set", () => {
+  const questionnaire = {
+    resourceType: "Questionnaire",
+    status: "draft",
+    contained: [
+      {
+        resourceType: "ValueSet",
+        id: "colors",
+        compose: { include: [{ system: "urn:c", concept: [{ code: "red" }] }] },
+      },
+    ],
+    item: [
+      {
+        linkId: "color",
+        type: "choice",
+        answerValueSet: "#colors",
+        initial: [{ valueCoding: { code: "red" } }],
+      },
+      {
+        linkId: "why",
+        type: "string",
+        enableWhen: [
+          {
+            question: "color",
+            operator: "=",
+            answerCoding: { system: "urn:c", code: "red" },
+          },
+        ],
+      },
+    ],
+  } as Questionnaire;
+  const { items, root } = fromQuestionnaire(questionnaire);
+  const why = items[1]?.uid ?? "";
+  const stateWith = (answers: ReturnType<typeof initialAnswerMap>) =>
+    previewEnablement(items, answers, root).get(why);
+  expect(stateWith(initialAnswerMap(items, {}))).toBe("notEvaluated");
+  expect(stateWith(initialAnswerMap(items, root))).toBe("enabled");
+});
+
 it("keeps cyclic items hidden even when their defaults satisfy each other", () => {
   const items = fromQuestionnaire({
     resourceType: "Questionnaire",

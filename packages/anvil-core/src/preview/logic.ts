@@ -11,7 +11,7 @@ import { walkItems } from "../document/tree";
 import { allowedEnableWhenAnswerTypes } from "../fhir/constants";
 import { getExtension } from "../fhir/extensions";
 import type { QuestionnaireEnableWhen } from "../fhir/types";
-import { resolveValueSet } from "../fhir/valueSets";
+import { resolveValueSet, valueSetCodings } from "../fhir/valueSets";
 import { isObject } from "../json";
 import { readDocument, type SourceNode } from "../json/reader";
 import type { PreviewAnswer } from "../plugins/types";
@@ -92,7 +92,8 @@ const isAnswerUnknown = (item: ItemData, answered: boolean): boolean =>
   (!answered && hasExpression(item, "initialExpression"));
 
 /**
- * Whether Grove may record the answer differently because of a value set that is not known here.
+ * Whether Grove may record the answer differently because of a value set that is not known here
+ * or was not known when the answer was read.
  * A Coding takes the system and the Unicode form of the option it names, and a Quantity takes the
  * only unit of its question.
  */
@@ -106,13 +107,20 @@ const isRecordingOpen = (
     return (
       root === undefined && getExtension(item, UNIT_VALUE_SET_URL) !== undefined
     );
+  if (type !== "Coding" || typeof item.answerValueSet !== "string")
+    return false;
+  const valueSet = resolveValueSet(root ?? {}, item.answerValueSet);
+  if (valueSet)
+    return (
+      value.system === undefined &&
+      valueSetCodings(valueSet).some(
+        ({ system, code }) => system !== undefined && code === value.code,
+      )
+    );
   return (
-    type === "Coding" &&
-    typeof item.answerValueSet === "string" &&
-    (value.system === undefined ||
-      // Only a character outside ASCII has other forms in practice.
-      (typeof value.code === "string" && /[^ -~]/.test(value.code))) &&
-    !resolveValueSet(root ?? {}, item.answerValueSet)
+    value.system === undefined ||
+    // Only a character outside ASCII has other forms in practice.
+    (typeof value.code === "string" && /[^ -~]/.test(value.code))
   );
 };
 
