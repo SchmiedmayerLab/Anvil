@@ -312,8 +312,10 @@ export const Preview = ({
     groups: new Map<string, string[]>(),
     defaults: new Map<string, readonly DefaultAnswer[]>(),
   }));
-  const locale = previewLocale(language) ?? previewLocale(doc.root.language);
-  const title = previewText(doc.root.title, doc.root._title, locale);
+  // The source is shown as written, also when a translation into its language exists.
+  const translation = previewLocale(language);
+  const locale = translation ?? previewLocale(doc.root.language);
+  const title = previewText(doc.root.title, doc.root._title, translation);
   const languages = useMemo(() => {
     const tags = new Set(translationLanguages(doc.root._title));
     const add = (metadata: unknown) => {
@@ -541,7 +543,7 @@ export const Preview = ({
             changeGroup={changeGroup}
             showDisabled={showDisabled}
             depth={0}
-            locale={locale}
+            locale={translation}
           />
         ))}
       </form>

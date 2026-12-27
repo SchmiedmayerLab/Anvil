@@ -1580,6 +1580,33 @@ it("marks a preview in the selected questionnaire language and uses translated l
   expect(store.text()).toBe(source);
 });
 
+it("shows the source as written beside a translation into its language", () => {
+  const { store, item } = preview(
+    [
+      {
+        linkId: "color",
+        type: "string",
+        text: "Favorite color",
+        _text: {
+          extension: [
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/translation",
+              extension: [
+                { url: "lang", valueCode: "en" },
+                { url: "content", valueString: "Favourite colour" },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+    { extra: { language: "en-US" } },
+  );
+  expect(item("color").textContent).toContain("Favorite color");
+  act(() => store.setLanguage("en"));
+  expect(item("color").textContent).toContain("Favourite colour");
+});
+
 it("hides an unevaluated SDC expression instead of treating it as unconditional", () => {
   const { shown } = preview([
     {
@@ -2017,7 +2044,7 @@ it("does not automatically select one of two Arabic autocomplete labels", () => 
       },
     ],
   });
-  const { input, change, shown, getByRole } = preview(
+  const { store, input, change, shown, getByRole } = preview(
     [
       {
         linkId: "autocomplete",
@@ -2054,8 +2081,9 @@ it("does not automatically select one of two Arabic autocomplete labels", () => 
         answerCoding: { system: "urn:colors-b", code: "r" },
       }),
     ],
-    { standard: true, extra: { language: "ar" } },
+    { standard: true, extra: { language: "en" } },
   );
+  act(() => store.setLanguage("ar"));
   const combo = input("autocomplete");
   act(() => combo.focus());
   change(combo, "أحمر");
