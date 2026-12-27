@@ -665,3 +665,15 @@ describe("standard extension helpers", () => {
     ).toBeNull();
   });
 });
+
+it("finds the first option whose unit code is the same text", () => {
+  const item: QuestionnaireItem = {
+    linkId: "q",
+    type: "quantity",
+    extension: [
+      unitOption({ system: "urn:a", code: "\u00e9" }),
+      unitOption({ system: "urn:b", code: "e\u0301" }),
+    ],
+  };
+  expect(answerQuantityUnit(item, "e\u0301").system).toBe("urn:a");
+});

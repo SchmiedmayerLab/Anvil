@@ -11,6 +11,7 @@ import { walkItems } from "../document/tree";
 import { allowedEnableWhenAnswerTypes } from "../fhir/constants";
 import { getExtension } from "../fhir/extensions";
 import type { QuestionnaireEnableWhen } from "../fhir/types";
+import { resolveValueSet } from "../fhir/valueSets";
 import { isObject } from "../json";
 import { readDocument, type SourceNode } from "../json/reader";
 import type { PreviewAnswer } from "../plugins/types";
@@ -82,6 +83,21 @@ const hasExpression = (
 const isAnswerUnknown = (item: ItemData, answered: boolean): boolean =>
   hasExpression(item, "calculatedExpression") ||
   (!answered && hasExpression(item, "initialExpression"));
+
+/**
+ * Whether Grove may complete the answer from a value set that is not in the questionnaire: a
+ * Coding without a system names the only option with its code.
+ */
+const isCodingOpen = (
+  item: ItemData,
+  { type, value }: PreviewAnswer,
+  root: Container,
+): boolean =>
+  type === "Coding" &&
+  isObject(value) &&
+  value.system === undefined &&
+  typeof item.answerValueSet === "string" &&
+  !resolveValueSet(root ?? {}, item.answerValueSet);
 
 const conditionsOf = (item: ItemData): unknown[] =>
   Array.isArray(item.enableWhen) ? item.enableWhen : [];
@@ -329,7 +345,13 @@ const evaluateOccurrences = (
       )
         return { open: true } as const;
       // Grove answers such a question itself, with a value that is unknown here.
-      if (isAnswerUnknown(source.item.data, activeAnswers.some(isAnswer)))
+      if (
+        isAnswerUnknown(source.item.data, activeAnswers.some(isAnswer)) ||
+        (condition.operator !== "exists" &&
+          activeAnswers.some((answer) =>
+            isCodingOpen(source.item.data, answer, input.root),
+          ))
+      )
         return {
           source,
           sourceIndex,

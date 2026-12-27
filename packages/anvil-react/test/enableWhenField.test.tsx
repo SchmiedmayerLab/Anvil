@@ -121,6 +121,27 @@ describe("enableWhen field", () => {
     expect(exported().enableBehavior).toBeUndefined();
   });
 
+  it("compares with the time of an option as Grove records it", () => {
+    const { getByRole, exported, row, select } = setup(
+      { linkId: "t", type: "string" },
+      [
+        {
+          linkId: "when",
+          type: "choice",
+          answerOption: [
+            { valueTime: "12:00:00.100" },
+            { valueTime: "13:00:00" },
+          ],
+        },
+      ],
+    );
+    fireEvent.click(getByRole("button", { name: "Add condition" }));
+    expect(exported().enableWhen).toEqual([
+      { question: "when", operator: "=", answerTime: "12:00:00.1" },
+    ]);
+    expect(select(row(0), "Answer").value).toBe("0");
+  });
+
   it("offers only questions with a linkId and shortens long labels", () => {
     const { row, select } = setup({
       linkId: "t",

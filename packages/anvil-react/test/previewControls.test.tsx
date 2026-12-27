@@ -785,8 +785,8 @@ describe("preview inputs", () => {
     expect(shown("answered")).toBe(false);
   });
 
-  it("keeps an authored dateTime offset and excludes incomplete edits from conditions", () => {
-    const initial = "2026-07-01T00:59:60+01:00";
+  it("keeps a typed dateTime offset and excludes incomplete edits from conditions", () => {
+    const initial = "2026-06-30";
     const { change, getByRole, shown, store } = preview([
       {
         linkId: "observed",
@@ -819,9 +819,13 @@ describe("preview inputs", () => {
     const input = () =>
       getByRole("textbox", { name: "Observed date and time" });
     expect(input()).toHaveProperty("value", initial);
-    // A leap second precedes the next second.
     expect(shown("before")).toBe(true);
     expect(shown("answered")).toBe(true);
+    const typed = "2026-07-01T00:59:60+01:00";
+    change(input(), typed);
+    expect(input()).toHaveProperty("value", typed);
+    // A leap second precedes the next second.
+    expect(shown("before")).toBe(true);
     change(input(), "2026-07-01T01:00");
     expect(input()).toHaveProperty("value", "2026-07-01T01:00");
     expect(input().getAttribute("aria-invalid")).toBe("true");
@@ -840,7 +844,6 @@ describe("preview inputs", () => {
     expect(shown("answered")).toBe(true);
     fireEvent.click(getByRole("button", { name: "Reset answers" }));
     expect(input()).toHaveProperty("value", initial);
-    // A leap second precedes the next second.
     expect(shown("before")).toBe(true);
     expect(shown("answered")).toBe(true);
     expect(store.text()).toBe(source);

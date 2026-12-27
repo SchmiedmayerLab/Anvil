@@ -212,6 +212,12 @@ export const hasPartialQuantityUnit = (quantity: Record<string, unknown>) =>
 export const hasCodedQuantityUnit = (quantity: Record<string, unknown>) =>
   isCoded(recordedUnit(quantity));
 
+/** Whether two strings are the same text, as Swift compares them. */
+export const sameText = (a: unknown, b: unknown): boolean =>
+  typeof a === "string" && typeof b === "string" ?
+    a.normalize() === b.normalize()
+  : a === b;
+
 /**
  * Whether two Quantities use the same unit, as Grove decides: coded units by system and
  * code, units without a system by their exact text, also when both have none. A coded
