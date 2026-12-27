@@ -604,7 +604,18 @@ describe("standard previews", () => {
           ],
         },
         { linkId: "dec", type: "decimal", extension: [control("slider")] },
-        { linkId: "whole", type: "integer", extension: [control("slider")] },
+        {
+          linkId: "whole",
+          type: "integer",
+          extension: [
+            control("slider"),
+            // Imported JSON can hold a value of another type.
+            {
+              url: STANDARD_EXTENSIONS.sliderStepValue,
+              valueQuantity: { toString: 0 } as object,
+            },
+          ],
+        },
       ]),
     );
     const range = (linkId: string) =>

@@ -11,8 +11,19 @@
 // is the only place that follows Grove instead of the guide.
 
 import type { ItemData } from "../document/model";
-import { choiceKeys, getChoice, quantityUnitsMatch } from "../fhir/values";
-import { resolveValueSet, valueSetCodings } from "../fhir/valueSets";
+import type { Coding } from "../fhir/types";
+import {
+  choiceKeys,
+  getChoice,
+  quantityUnitsMatch,
+  sameText,
+} from "../fhir/values";
+import {
+  resolveValueSet,
+  type ValueSet,
+  valueSetCodings,
+  type ValueSetExpansionEntry,
+} from "../fhir/valueSets";
 import { isObject, objectsOf } from "../json";
 import type { PreviewAnswer } from "../plugins/types";
 import { answerQuantityUnit } from "../standard/units";
@@ -31,9 +42,10 @@ export interface InitialAnswerEntry {
 const localDateTime = (value: unknown): unknown => {
   if (!isValidPreviewTemporalValue("DateTime", value) || !value.includes("T"))
     return value;
-  const date = new Date(value);
-  // Such as a leap second, which a Date cannot hold.
-  if (Number.isNaN(date.getTime())) return value;
+  // An instant has no leap second; the answer records the second after it.
+  const isLeapSecond = value.includes(":60");
+  const date = new Date(value.replace(":60", ":59"));
+  if (isLeapSecond) date.setSeconds(date.getSeconds() + 1);
   const offset = -Math.round(date.getTimezoneOffset());
   const local = new Date(date.getTime() + offset * 60_000)
     .toISOString()
@@ -52,11 +64,21 @@ export const recordedTime = (value: unknown): unknown => {
   return digits ? `${clock}.${digits}` : clock;
 };
 
-/** Whether two strings are the same text, as Swift compares them. */
-const sameText = (a: unknown, b: unknown): boolean =>
-  typeof a === "string" && typeof b === "string" ?
-    a.normalize() === b.normalize()
-  : a === b;
+/** The codes Grove offers from a value set: it reads the first level of an expansion only. */
+const offeredCodings = (valueSet: ValueSet): Coding[] =>
+  valueSetCodings(
+    isObject(valueSet.expansion) ?
+      {
+        ...valueSet,
+        expansion: {
+          ...valueSet.expansion,
+          contains: objectsOf<ValueSetExpansionEntry>(
+            valueSet.expansion.contains,
+          ).map((entry) => ({ ...entry, contains: undefined })),
+        },
+      }
+    : valueSet,
+  );
 
 /** The Coding of the option it names; one without a system names the only option with its code. */
 const optionCoding = (
@@ -69,7 +91,7 @@ const optionCoding = (
     ...objectsOf<object>(item.answerOption).map(
       (option) => getChoice(option, "value")?.value,
     ),
-    ...(valueSet ? valueSetCodings(valueSet) : []),
+    ...(valueSet ? offeredCodings(valueSet) : []),
   ]
     .filter(isObject)
     .filter(

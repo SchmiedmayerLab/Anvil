@@ -582,6 +582,84 @@ describe("enableWhen evaluation", () => {
     expect(start(undefined)).toEqual([]);
   });
 
+  it("reads the first level of an expansion, as Grove does", () => {
+    const [answer] = initialAnswers(
+      {
+        linkId: "x",
+        type: "choice",
+        answerValueSet: "#v",
+        initial: [{ valueCoding: { code: "x" } }],
+      },
+      {
+        contained: [
+          {
+            resourceType: "ValueSet",
+            id: "v",
+            expansion: {
+              contains: [
+                {
+                  system: "urn:a",
+                  code: "x",
+                  contains: [{ system: "urn:b", code: "x" }],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    );
+    expect(answer?.value).toEqual({ system: "urn:a", code: "x" });
+  });
+
+  it.each([
+    ["=", "notEvaluated"],
+    ["exists", "enabled"],
+  ] as const)(
+    "leaves a code without a system open for an external value set, %s",
+    (operator, state) => {
+      const items = fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        item: [
+          {
+            linkId: "a",
+            type: "choice",
+            answerValueSet: "https://example.org/colors",
+            initial: [{ valueCoding: { code: "red" } }],
+          },
+          {
+            linkId: "b",
+            type: "display",
+            enableWhen: [
+              {
+                question: "a",
+                operator,
+                ...(operator === "exists" ?
+                  { answerBoolean: true }
+                : { answerCoding: { system: "urn:colors", code: "red" } }),
+              },
+            ],
+          },
+        ],
+      }).items;
+      expect(
+        previewEnablement(items, initialAnswerMap(items)).get(at(items, 1).uid),
+      ).toBe(state);
+    },
+  );
+
+  it("starts a dateTime with a leap second at the next second", () => {
+    const start = (valueDateTime: string) =>
+      initialAnswers({
+        linkId: "x",
+        type: "dateTime",
+        initial: [{ valueDateTime }],
+      });
+    expect(start("2016-12-31T23:59:60Z")).toEqual(
+      start("2017-01-01T00:00:00Z"),
+    );
+  });
+
   it("evaluates an item with very many conditions", () => {
     const { items } = fromQuestionnaire({
       resourceType: "Questionnaire",
