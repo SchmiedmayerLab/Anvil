@@ -153,6 +153,24 @@ describe("standard extension validation", () => {
     );
   });
 
+  it.each([
+    { min: "2026-05-01T10:00:00+02:00", max: "2026-05-01T09:00:00Z", count: 0 },
+    { min: "2026-05-01T09:00:00Z", max: "2026-05-01T10:00:00+02:00", count: 1 },
+  ])(
+    "orders dateTime limits as instants: $min, $max",
+    ({ min, max, count }) => {
+      const issues = validate({
+        linkId: "visit",
+        type: "dateTime",
+        extension: [
+          { url: STANDARD_EXTENSIONS.minValue, valueDateTime: min },
+          { url: STANDARD_EXTENSIONS.maxValue, valueDateTime: max },
+        ],
+      });
+      expect(found(issues, "std.limit")).toHaveLength(count);
+    },
+  );
+
   it("names the item type of a mismatched limit with its article", () => {
     const issues = validate({
       linkId: "weight",
@@ -359,7 +377,7 @@ it("warns when a condition compares coded units with a quantity the question can
     {
       linkId: "plain",
       type: "display",
-      // Only one of system and code equals no answer, also on a question without coded units.
+      // The core rules report a code without a system.
       enableWhen: [condition({ value: 80, code: "kg" }, "free")],
     },
     {
@@ -370,7 +388,6 @@ it("warns when a condition compares coded units with a quantity the question can
         condition({ value: 80, unit: "kg" }),
         condition({ value: 80, ...unit }),
         condition({ value: 80 }, "free"),
-        // A code without a system is not a coded unit, also where the question offers it.
         condition({ value: 80, code: "kg" }),
         condition({ value: 80, system: UCUM_SYSTEM }),
         condition({ value: 12, code: "stone" }, "mass"),
@@ -379,12 +396,8 @@ it("warns when a condition compares coded units with a quantity the question can
     },
   );
   expect(found(issues, "std.unit.condition")).toEqual([
-    "std.unit.condition Questionnaire.item[3].enableWhen[0].answerQuantity",
     "std.unit.condition Questionnaire.item[4].enableWhen[0].answerQuantity",
-    "std.unit.condition Questionnaire.item[4].enableWhen[3].answerQuantity",
     "std.unit.condition Questionnaire.item[4].enableWhen[4].answerQuantity",
-    "std.unit.condition Questionnaire.item[4].enableWhen[5].answerQuantity",
-    "std.unit.condition Questionnaire.item[4].enableWhen[6].answerQuantity",
   ]);
 });
 

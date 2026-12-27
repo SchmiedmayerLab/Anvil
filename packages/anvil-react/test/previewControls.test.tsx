@@ -710,7 +710,9 @@ describe("preview inputs", () => {
     // FHIR dates can be partial, which a date picker cannot show or produce.
     expect(input("date").type).toBe("text");
     expect(input("month").value).toBe("2024-05");
-    expect(input("dateTime").value).toBe("2026-01-02T03:04:05Z");
+    expect(Date.parse(input("dateTime").value)).toBe(
+      Date.parse("2026-01-02T03:04:05Z"),
+    );
     expect(input("text", "textarea").maxLength).toBe(20);
     const cases: Array<[string, string, string?]> = [
       ["integer", "4"],
@@ -1126,7 +1128,51 @@ describe("preview inputs", () => {
     ).toBeNull();
   });
 
-  it("requires an explicit selection for an initial value with a different fixed unit identity", () => {
+  it("shows no follow-up for a default unit without a value", () => {
+    const { change, input, shown } = preview([
+      {
+        linkId: "weight",
+        type: "quantity",
+        initial: [{ valueQuantity: { unit: "kg" } }],
+        item: [{ linkId: "detail", type: "string", text: "Details" }],
+      },
+    ]);
+    expect(shown("detail")).toBe(false);
+    change(input("weight"), "3");
+    expect(shown("detail")).toBe(true);
+  });
+
+  it.each(["display", "display-non-empty"])(
+    "hides items with the usage mode %s",
+    (valueCode) => {
+      const { item } = preview(
+        [
+          {
+            linkId: "review",
+            type: "string",
+            text: "Review",
+            extension: [{ url: STANDARD_EXTENSIONS.usageMode, valueCode }],
+          },
+          {
+            linkId: "both",
+            type: "string",
+            text: "Both",
+            extension: [
+              {
+                url: STANDARD_EXTENSIONS.usageMode,
+                valueCode: "capture-display",
+              },
+            ],
+          },
+        ],
+        { standard: true },
+      );
+      expect(item("review").textContent).toBe("");
+      expect(item("both").textContent).toContain("Both");
+    },
+  );
+
+  it("records an initial value in the fixed unit of its question", () => {
     const { change, input, item, shown } = preview([
       {
         linkId: "q",
@@ -1162,15 +1208,67 @@ describe("preview inputs", () => {
         },
       }),
     ]);
-    expect(shown("matches")).toBe(false);
-    expect(input("q").disabled).toBe(true);
-    const select = within(item("q")).getByRole<HTMLSelectElement>("combobox", {
-      name: "Unit",
-    });
-    expect(select.value).toBe("");
-    change(select, "0");
     expect(shown("matches")).toBe(true);
     expect(input("q").disabled).toBe(false);
+    expect(
+      within(item("q")).queryByRole("combobox", { name: "Unit" }),
+    ).toBeNull();
+    change(input("q"), "6");
+    expect(shown("matches")).toBe(false);
+  });
+
+  it("starts a quantity with several units in the first one, which counts as not chosen", () => {
+    const { change, input, item, shown } = preview([
+      {
+        linkId: "q",
+        type: "quantity",
+        initial: [
+          { valueQuantity: { value: 5, system: UCUM_SYSTEM, code: "kg" } },
+        ],
+        extension: ["g", "kg"].map((code) => ({
+          url: UNIT_OPTION_URL,
+          valueCoding: { system: UCUM_SYSTEM, code },
+        })),
+      },
+      ...["g", "kg"].map((code) =>
+        shownWhen(code, {
+          question: "q",
+          operator: "=",
+          answerQuantity: { value: 5, system: UCUM_SYSTEM, code },
+        }),
+      ),
+    ]);
+    const unit = within(item("q")).getByRole<HTMLSelectElement>("combobox", {
+      name: "Unit",
+    });
+    expect(input("q").value).toBe("5");
+    expect(unit.value).toBe("0");
+    expect([shown("g"), shown("kg")]).toEqual([false, false]);
+    change(unit, "1");
+    expect([shown("g"), shown("kg")]).toEqual([false, true]);
+  });
+
+  it("selects an initial time option and matches it in the spelling Grove records", () => {
+    const { item, shown } = preview([
+      {
+        linkId: "q",
+        type: "choice",
+        answerOption: [
+          { valueTime: "12:00:00.100", initialSelected: true },
+          { valueTime: "13:00:00" },
+        ],
+      },
+      shownWhen("matches", {
+        question: "q",
+        operator: "=",
+        answerTime: "12:00:00.1",
+      }),
+    ]);
+    const [first] = within(item("q")).getAllByRole<HTMLInputElement>("radio");
+    expect(first?.getAttribute("aria-checked") ?? String(first?.checked)).toBe(
+      "true",
+    );
+    expect(shown("matches")).toBe(true);
   });
 
   it("keeps blocked authored and stored quantities out of active enableWhen evidence", () => {
@@ -1205,8 +1303,9 @@ describe("preview inputs", () => {
     const before = store.text();
     expect(input("external").value).toBe("5");
     expect(input("external").disabled).toBe(true);
+    // Grove keeps the number of a starting answer also where it offers no unit.
     expect([shown("external-exists"), shown("external-equals")]).toEqual([
-      false,
+      true,
       false,
     ]);
     change(input("local"), "5");
@@ -1216,12 +1315,14 @@ describe("preview inputs", () => {
     ]);
     expect(store.text()).toBe(before);
     const localUid = uid("local");
-    act(() =>
-      store.update((doc) => {
-        const quantity = findItem(doc, localUid);
-        if (quantity) quantity.item.data.extension = [unit("g")];
-      }),
-    );
+    const setUnits = (extension: QuestionnaireItem["extension"]) =>
+      act(() =>
+        store.update((doc) => {
+          const quantity = findItem(doc, localUid);
+          if (quantity) quantity.item.data.extension = extension;
+        }),
+      );
+    setUnits([unit("g")]);
     const revised = store.text();
     expect(input("local").value).toBe("5");
     expect(input("local").disabled).toBe(true);
@@ -1229,6 +1330,9 @@ describe("preview inputs", () => {
       false,
       false,
     ]);
+    setUnits([{ url: UNIT_VALUE_SET_URL, valueCanonical: "urn:external" }]);
+    expect(shown("local-exists")).toBe(false);
+    setUnits([unit("g")]);
     change(within(item("local")).getByRole("combobox", { name: "Unit" }), "0");
     expect(input("local").disabled).toBe(false);
     expect([shown("local-exists"), shown("local-equals")]).toEqual([
@@ -1304,13 +1408,13 @@ describe("preview inputs", () => {
         text: "Reason",
         repeats: true,
         readOnly: true,
-        initial: [{ valueString: "First" }, { valueString: "Second" }],
+        initial: [{ valueString: "First" }],
       },
     ]);
     const source = store.text();
     const question = within(item("r"));
     const remove = question.getByRole<HTMLButtonElement>("button", {
-      name: "Remove answer Reason Answer 2",
+      name: "Remove answer Reason Answer 1",
     });
     expect(remove.disabled).toBe(true);
     fireEvent.click(remove);
@@ -1318,7 +1422,7 @@ describe("preview inputs", () => {
       question
         .getAllByRole<HTMLInputElement>("textbox")
         .map((input) => input.value),
-    ).toEqual(["First", "Second", ""]);
+    ).toEqual(["First", ""]);
     expect(store.text()).toBe(source);
   });
 
@@ -1741,14 +1845,17 @@ it("keeps default follow-ups with semantic choices across reorder, removal, and 
   expect(values()).toEqual(["explicit second note"]);
 });
 
-it("preserves the surviving source among identical typed defaults", () => {
+it("preserves the surviving source among identical selected options", () => {
   const { store, root, uid } = preview([
     {
       linkId: "same",
-      type: "string",
+      type: "choice",
       text: "Repeated",
       repeats: true,
-      initial: [{ valueString: "same" }, { valueString: "same" }],
+      answerOption: [
+        { valueString: "same", initialSelected: true },
+        { valueString: "same", initialSelected: true },
+      ],
       item: [
         {
           linkId: "duplicate-note",
@@ -1764,7 +1871,7 @@ it("preserves the surviving source among identical typed defaults", () => {
   fireEvent.change(at(notes(), 1), { target: { value: "second" } });
   act(() =>
     store.updateItem(uid("same"), (item) => {
-      item.initial?.shift();
+      item.answerOption?.shift();
     }),
   );
   expect(notes().map((note) => note.value)).toEqual(["second"]);

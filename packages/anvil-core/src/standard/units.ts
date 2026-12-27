@@ -19,7 +19,7 @@ import {
   type ValueSet,
   type ValueSetConcept,
   type ValueSetInclude,
-  valueSetCodings,
+  composeCodings,
 } from "../fhir/valueSets";
 import { isObject, objectsOf } from "../json";
 import { type PreviewAnswer } from "../plugins/types";
@@ -140,7 +140,7 @@ const containedUnitChoices = (valueSet: ValueSet): Coding[] => {
     !explicitUnitClauses(exclude)
   )
     return [];
-  return valueSetCodings(valueSet).filter(
+  return composeCodings(valueSet).filter(
     (choice) =>
       !exclude.some(
         (clause) =>
@@ -310,7 +310,8 @@ export const unitChoices = (
 
 /**
  * The choice an answer's unit uses, as Grove records a chosen unit: the first choice whose
- * recorded unit is the answer's. Otherwise -1.
+ * recorded unit is the answer's. A starting answer records no chosen unit when the question
+ * offers several, and Grove then shows the first. Otherwise -1.
  */
 export const answerUnitIndex = (
   choices: readonly Coding[],
@@ -319,6 +320,15 @@ export const answerUnitIndex = (
   root?: { contained?: unknown },
 ): number => {
   if (!isObject(value)) return -1;
+  const open = answerQuantityUnit(item, undefined, root);
+  if (
+    choices.length > 1 &&
+    [open, value].every(
+      (unit) => unit.system === undefined && unit.code === undefined,
+    ) &&
+    open.unit === value.unit
+  )
+    return 0;
   return choices.findIndex((choice) => {
     const unit = answerQuantityUnit(item, choice.code, root);
     return (
@@ -369,7 +379,7 @@ const unitOptionIssues = (v: ItemVisit): ValidationIssue[] => {
       );
       continue;
     }
-    const key = `${c.system ?? ""}|${c.code}`;
+    const key = JSON.stringify([c.system, c.code]);
     if (seen.has(key))
       issues.push(
         itemIssue(
@@ -438,17 +448,26 @@ const conditionUnitIssues = (ctx: ValidationContext): ValidationIssue[] => {
             ctx.itemsByLinkId.get(question)?.[0]?.item
           : undefined;
         if (!isObject(bound)) return [];
-        // A Quantity with only one of system and code equals no answer, whatever the question.
+        const issue = (message: string) => [
+          itemIssue(
+            v,
+            "warning",
+            "std.unit.condition",
+            message,
+            `enableWhen[${i}].answerQuantity`,
+          ),
+        ];
+        // The core rules report a comparator and a code without a system.
+        if (
+          bound.comparator !== undefined ||
+          (textOf(bound.code) !== undefined &&
+            textOf(bound.system) === undefined)
+        )
+          return [];
         if (hasPartialQuantityUnit(bound))
-          return [
-            itemIssue(
-              v,
-              "warning",
-              "std.unit.condition",
-              "The quantity has only one of a unit system and code, so it equals no answer",
-              `enableWhen[${i}].answerQuantity`,
-            ),
-          ];
+          return issue(
+            "The quantity has a unit system without a code, so it equals no answer",
+          );
         if (!source || hasCodedQuantityUnit(bound)) return [];
         return [
           itemIssue(

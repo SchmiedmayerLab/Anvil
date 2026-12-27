@@ -8,13 +8,13 @@
 
 import {
   allowedEnableWhenAnswerTypes,
-  isItemType,
   isQuestionType,
   operatorsForAnswerType,
 } from "../fhir/constants";
 import type {
   EnableWhenOperator,
   QuestionnaireEnableWhen,
+  QuestionnaireItem,
   ValueType,
 } from "../fhir/types";
 import {
@@ -159,7 +159,8 @@ const optionalStrings = (value: Record<string, unknown>, keys: string[]) =>
     (key) => value[key] === undefined || typeof value[key] === "string",
   );
 
-const validValue = ({ type, value }: PreviewAnswer): boolean => {
+/** Whether a value is one its type allows and Preview can read. */
+export const validValue = ({ type, value }: PreviewAnswer): boolean => {
   if (type === "Boolean") return typeof value === "boolean";
   if (type === "String") return typeof value === "string";
   if (type === "Integer") return isValidPreviewIntegerValue(value);
@@ -197,29 +198,32 @@ export const expectedAnswer = (
     if (answer.type === "Reference" && answer.value.reference === undefined)
       return;
     if (answer.type === "Quantity") {
-      if (!finite(answer.value.value)) return;
-      // Grove ignores a comparator on the condition's Quantity. An ordered bound without a
-      // coded unit compares with no answer, but still decides while the question has none.
-      const value = { ...answer.value };
-      delete value.comparator;
-      return { type: answer.type, value };
+      // A comparator states a bound, not a value, and a unit code needs its system, so the
+      // guide cannot evaluate such a condition.
+      const { system } = answer.value;
+      if (
+        !finite(answer.value.value) ||
+        answer.value.comparator !== undefined ||
+        (answer.value.code !== undefined &&
+          (typeof system !== "string" || system === ""))
+      )
+        return;
+      return answer;
     }
   }
   return answer;
 };
 
-/** The answer types a condition compares with for a question of `type`. */
-export const conditionTypes = (type: string): readonly string[] =>
-  isItemType(type) ? allowedEnableWhenAnswerTypes(type) : [];
-
 export const matchesQuestion = (
   operator: EnableWhenOperator,
   expected: PreviewAnswer,
-  type: string,
+  question: QuestionnaireItem,
 ): boolean => {
-  if (!isItemType(type) || !isQuestionType(type)) return false;
+  if (!isQuestionType(question.type)) return false;
   if (operator === "exists") return true;
-  return conditionTypes(type).includes(expected.type);
+  return allowedEnableWhenAnswerTypes(question).some(
+    (type) => type === expected.type,
+  );
 };
 
 const compareQuantities = (
@@ -228,6 +232,8 @@ const compareQuantities = (
   expected: Record<string, unknown>,
   text?: string,
 ): Truth => {
+  // An answer with a comparator states a bound, so no comparison with it has an outcome.
+  if (answer.comparator !== undefined) return undefined;
   const equality = operator === "=" || operator === "!=";
   // An answer's code without a system is exported as unit text, so only a system without a
   // code leaves an answer partly coded.
@@ -356,11 +362,14 @@ export const combine = (values: readonly Truth[], any: boolean): Truth => {
   return values.includes(undefined) ? undefined : !any;
 };
 
-/** Whether an answer counts as a response: a Quantity needs a value, as in Grove. */
-export const hasValue = (answer: PreviewAnswer): boolean =>
-  answer.type !== "Quantity" ||
-  !isObject(answer.value) ||
-  finite(answer.value.value);
+/** Whether an entry counts as an answer, also without a value: a Quantity that states only a unit does not. */
+export const isAnswer = (answer: PreviewAnswer): boolean =>
+  answer.type !== "Quantity" || hasValue(answer);
+
+/** Whether an answer has a value to compare: a Quantity needs a number, as in Grove. */
+const hasValue = ({ type, value }: PreviewAnswer): boolean =>
+  value !== undefined &&
+  (type !== "Quantity" || !isObject(value) || finite(value.value));
 
 /**
  * How a condition's operator holds for a question's answers, as Grove's `satisfy` decides:
@@ -371,7 +380,7 @@ export const answerOutcome = (
   operator: EnableWhenOperator,
   expected: PreviewAnswer,
   answers: readonly PreviewAnswer[],
-  /** The answer types of the question, from {@link conditionTypes}. */
+  /** The answer types of the question, from {@link allowedEnableWhenAnswerTypes}. */
   answerTypes: readonly string[] = [],
 ): Truth => {
   // A Quantity answer without a value is no answer, as in Grove.
@@ -386,11 +395,3 @@ export const answerOutcome = (
   else if (outcomes.includes(undefined)) result = undefined;
   return operator === "!=" && result !== undefined ? !result : result;
 };
-
-/** {@link answerOutcome}. */
-export const compareAnswers = (
-  operator: EnableWhenOperator,
-  expected: PreviewAnswer,
-  answers: readonly PreviewAnswer[],
-  answerTypes: readonly string[] = [],
-): Truth => answerOutcome(operator, expected, answers, answerTypes);

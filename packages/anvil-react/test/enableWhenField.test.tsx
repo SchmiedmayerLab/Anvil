@@ -193,7 +193,7 @@ describe("enableWhen field", () => {
     ]);
   });
 
-  it("starts a condition on a choice with string options as a Coding", () => {
+  it("starts a condition on a choice with string options from its first option", () => {
     const { getByRole, exported } = setup({ linkId: "t", type: "string" }, [
       {
         linkId: "mood",
@@ -203,9 +203,8 @@ describe("enableWhen field", () => {
       },
     ]);
     fireEvent.click(getByRole("button", { name: "Add condition" }));
-    // A choice condition compares only Codings, so a string condition would have no outcome.
     expect(exported().enableWhen).toEqual([
-      { question: "mood", operator: "=", answerCoding: { code: "" } },
+      { question: "mood", operator: "=", answerString: "Calm" },
     ]);
   });
 
@@ -218,6 +217,54 @@ describe("enableWhen field", () => {
         .disabled,
     ).toBe(true);
     expect(field().textContent).toContain("Always shown.");
+  });
+
+  it("offers only exists on a question without comparable answers", () => {
+    const { exported, row, select, change } = setup({
+      linkId: "t",
+      type: "string",
+      enableWhen: [
+        { question: "color", operator: "=", answerCoding: { code: "red" } },
+      ],
+    });
+    change(select(row(0), "Condition 1 question"), "file");
+    expect(exported().enableWhen).toEqual([
+      { question: "file", operator: "exists", answerBoolean: true },
+    ]);
+    const operators = select(row(0), "Condition 1 operator");
+    expect([...operators.options].map(({ value }) => value)).toEqual([
+      "exists",
+    ]);
+  });
+
+  it("compares with the first option after exists, and offers no Reference option", () => {
+    const { exported, row, select, change } = setup(
+      {
+        linkId: "t",
+        type: "string",
+        enableWhen: [
+          { question: "mixed", operator: "exists", answerBoolean: true },
+        ],
+      },
+      [
+        {
+          linkId: "mixed",
+          type: "choice",
+          text: "Mixed",
+          answerOption: [
+            { valueInteger: 3 },
+            { valueReference: { reference: "Patient/1" } },
+          ],
+        },
+      ],
+    );
+    change(select(row(0), "Condition 1 operator"), "=");
+    expect(exported().enableWhen).toEqual([
+      { question: "mixed", operator: "=", answerInteger: 3 },
+    ]);
+    expect(
+      [...select(row(0), "Answer").options].map(({ value }) => value),
+    ).toEqual(["0"]);
   });
 
   it("adapts the operator and answer when the question changes", () => {
@@ -351,6 +398,28 @@ describe("enableWhen field", () => {
       code: "red",
       display: "Red",
     });
+  });
+
+  it("compares by equality after choosing an option without an order", () => {
+    const { exported, row, select, change } = setup(
+      {
+        linkId: "t",
+        type: "string",
+        enableWhen: [{ question: "q", operator: ">", answerInteger: 1 }],
+      },
+      [
+        {
+          linkId: "q",
+          type: "choice",
+          text: "Amount",
+          answerOption: [{ valueInteger: 1 }, { valueString: "Other" }],
+        },
+      ],
+    );
+    change(select(row(0), "Answer"), "1");
+    expect(exported().enableWhen).toEqual([
+      { question: "q", operator: "=", answerString: "Other" },
+    ]);
   });
 
   it("marks an answer that is not an option", () => {

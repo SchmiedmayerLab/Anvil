@@ -45,14 +45,17 @@ export { isValidPreviewTemporalValue } from "./preview/comparison";
 export {
   computeEnabled,
   enableExpression,
-  initialAnswerEntries,
   initialAnswers,
-  type InitialAnswerEntry,
   initialAnswerMap,
   type AnswerMap,
   previewEnablement,
   previewOccurrences,
 } from "./preview/logic";
+export {
+  initialAnswerEntries,
+  type InitialAnswerEntry,
+  recordedTime,
+} from "./preview/startingAnswers";
 
 export {
   type PreviewEnablement,
