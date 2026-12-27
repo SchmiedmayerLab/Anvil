@@ -288,6 +288,25 @@ describe("undo and redo shortcuts", () => {
     ]);
   });
 
+  it("apply to the inner editor whose field took the focus when both appeared", () => {
+    const inner = createEditorStore(q);
+    const { store, doc, getByLabelText } = setup(q, {
+      toolbar: {
+        end: (
+          <AnvilEditor
+            store={inner}
+            toolbar={{ end: <input aria-label="Search" autoFocus /> }}
+          />
+        ),
+      },
+    });
+    for (const each of [store, inner]) rename(each, "Edited");
+    getByLabelText("Search").blur();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(doc().title).toBe("Edited");
+    expect(inner.questionnaire().title).not.toBe("Edited");
+  });
+
   it("follow a change that a notice undid or redid", () => {
     const [first, second] = [setup(), setup()];
     for (const { store } of [first, second]) rename(store, "Edited");
@@ -419,10 +438,14 @@ describe("toolbar", () => {
 });
 
 describe("history menus", () => {
-  const history = (utils: ReturnType<typeof setup>, kind: "Undo" | "Redo") =>
+  const history = (
+    { container }: { container: HTMLElement },
+    kind: "Undo" | "Redo",
+  ) =>
     defined(
-      utils.getByRole("button", { name: new RegExp(`^${kind} \\(`) })
-        .parentElement,
+      within(container).getByRole("button", {
+        name: new RegExp(`^${kind} \\(`),
+      }).parentElement,
       "the history control",
     );
 
@@ -467,6 +490,48 @@ describe("history menus", () => {
     expect(menus()).toEqual(["Redo history"]);
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(menus()).toEqual([]);
+  });
+
+  it("leaves Escape to the host when the focus is outside the editor", () => {
+    const utils = setup();
+    rename(utils.store, "One");
+    const field = document.createElement("input");
+    document.body.append(field);
+    try {
+      field.focus();
+      fireEvent.mouseEnter(history(utils, "Undo"));
+      expect(utils.getByRole("menu")).toBeTruthy();
+      expect(fireEvent.keyDown(field, { key: "Escape" })).toBe(true);
+      expect(utils.queryByRole("menu")).toBeNull();
+      fireEvent.mouseEnter(history(utils, "Undo"));
+      const tree = utils.getByRole("tree");
+      expect(fireEvent.keyDown(tree, { key: "Escape" })).toBe(false);
+      expect(utils.queryByRole("menu")).toBeNull();
+    } finally {
+      field.remove();
+    }
+  });
+
+  it("takes the focus back only when the focused step disappears", () => {
+    const [first, second] = [setup(), setup()];
+    rename(first.store, "One");
+    rename(first.store, "Two");
+    rename(second.store, "Edited");
+    const undo = history(first, "Undo");
+    (query(undo, "button") as HTMLElement).focus();
+    fireEvent.keyDown(undo, { key: "ArrowDown" });
+    fireEvent.keyDown(undo, { key: "End" });
+    fireEvent.click(document.activeElement as HTMLElement);
+    const redo = query(history(first, "Redo"), "button") as HTMLElement;
+    expect(document.activeElement).toBe(redo);
+    fireEvent.click(redo);
+    redo.blur();
+    fireEvent.pointerDown(within(second.container).getByRole("tree"));
+    fireEvent.mouseEnter(undo);
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(first.doc().title).toBe("One");
+    expect(second.doc().title).not.toBe("Edited");
   });
 
   it("keeps the focus when a shortcut removes the focused step", () => {
@@ -602,6 +667,24 @@ describe("confirmation dialog", () => {
     clickOverlay();
     await afterTimers();
     expect(queryByRole("dialog")).toBeNull();
+  });
+
+  it("ends questions and notices of a store that the host replaces", async () => {
+    const { store, getByRole, queryByRole, rerender, notices } = setup(q, {
+      toolbar: { end: <Ask /> },
+    });
+    rename(store, "Edited");
+    act(() => store.undo());
+    await expect.poll(notices).toContain("Undid");
+    fireEvent.click(getByRole("button", { name: /^Ask/ }));
+    getByRole("dialog", { name: "Proceed?" });
+    rerender(
+      <AnvilEditor store={createEditorStore(q)} toolbar={{ end: <Ask /> }} />,
+    );
+    await settle();
+    expect(queryByRole("dialog")).toBeNull();
+    expect(getByRole("button", { name: /^Ask/ }).textContent).toBe("Ask false");
+    await expect.poll(notices).toBe("");
   });
 
   it("keeps a dialog open on a click outside when asked to", async () => {

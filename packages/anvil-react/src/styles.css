@@ -703,7 +703,7 @@
   min-height: 0;
 }
 
-.anvil-json-panel > .anvil-issue-messages {
+.anvil-json-panel > [role="alert"] {
   padding: 6px 12px;
 }
 

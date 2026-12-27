@@ -69,13 +69,24 @@ const router = { Link: (props: ComponentProps<"a">) => <a {...props} /> };
 export const EmbeddedEditor = ({ store }: { store: EditorStore }) => {
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   return (
-    <div ref={setRoot} style={{ height: "40rem" }}>
+    <div ref={setRoot} className="embedded-editor">
       <GroveProvider router={router} root={root} colorScheme="system">
         <AnvilEditor store={store} />
       </GroveProvider>
     </div>
   );
 };
+```
+
+Give the editor a height where its panes are side by side.
+Below 861 pixels they are stacked, and the editor takes the height of its content:
+
+```css
+@media (min-width: 861px) {
+  .embedded-editor {
+    height: 40rem;
+  }
+}
 ```
 
 Without `root`, `GroveProvider` themes the whole page.

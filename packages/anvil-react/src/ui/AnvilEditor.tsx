@@ -151,12 +151,12 @@ export const AnvilEditor = ({
   // The editor's own toaster, so a host's Grove toaster neither repeats nor swallows its notices.
   // Unique across React roots, unlike useId, so two editors on one page keep their notices apart.
   const [toasterId] = useState(() => `anvil-notices-${++toasterCount}`);
-  // The notice shown for each key; a new notice with that key replaces it.
-  const keyedRef = useRef(new Map<string, string | number>());
-  const dismiss = useCallback((key: string) => {
-    const shown = keyedRef.current.get(key);
+  // The notices shown, by key or else by id; a new notice with a key replaces the one before it.
+  const noticesRef = useRef(new Map<string | number, string | number>());
+  const dismiss = useCallback((key: string | number) => {
+    const shown = noticesRef.current.get(key);
     if (shown !== undefined) toast.dismiss(shown);
-    keyedRef.current.delete(key);
+    noticesRef.current.delete(key);
   }, []);
   const notify = useCallback(
     (kind: NoticeKind, message: string, options: NoticeOptions = {}) => {
@@ -168,7 +168,7 @@ export const AnvilEditor = ({
         duration: noticeDuration(kind, options),
         action: action && { label: action.label, onClick: action.run },
       });
-      if (key !== undefined) keyedRef.current.set(key, id);
+      noticesRef.current.set(key ?? id, id);
     },
     [toasterId, dismiss],
   );
@@ -184,11 +184,19 @@ export const AnvilEditor = ({
       }),
     [],
   );
-  const settleConfirm = (ok: boolean) => {
+  const settleConfirm = useCallback((ok: boolean) => {
     pendingConfirmRef.current?.(ok);
     pendingConfirmRef.current = null;
     setConfirmation(null);
-  };
+  }, []);
+  // Notices and questions act on the store they came from, so they end with it.
+  useEffect(() => {
+    const notices = noticesRef.current;
+    return () => {
+      for (const key of [...notices.keys()]) dismiss(key);
+      settleConfirm(false);
+    };
+  }, [store, dismiss, settleConfirm]);
   const context = useMemo(
     () => ({ store, registry, notify, confirm, externalIssues }),
     [store, registry, notify, confirm, externalIssues],
@@ -324,7 +332,10 @@ const EditorLayout = ({
     const root = rootRef.current;
     if (!root) return undefined;
     // A field of the toolbar can have taken the focus before.
-    if (root.contains(document.activeElement)) editors.push(root);
+    if (
+      document.activeElement?.closest<HTMLDivElement>(".anvil-editor") === root
+    )
+      editors.push(root);
     else editors.unshift(root);
     return () => {
       editors.splice(editors.indexOf(root), 1);
@@ -420,17 +431,21 @@ const Toolbar = ({
   // One list at a time, opened by the pointer or the keyboard.
   const [history, setHistory] = useState<HistoryKind | null>(null);
   if (history && !(history === "undo" ? canUndo : canRedo)) setHistory(null);
+  const editorRoot = use(EditorRootContext);
   useEffect(() => {
     if (!history) return undefined;
     // The pointer can open a list while the focus is elsewhere.
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      event.preventDefault();
       setHistory(null);
+      // With the focus outside this editor, the key is also for the host.
+      const target = event.target instanceof Element ? event.target : null;
+      const editor = target?.closest<HTMLDivElement>(".anvil-editor");
+      if (editor && editor === editorRoot?.current) event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [history]);
+  }, [history, editorRoot]);
   const title = useEditorState(
     (s) => s.document.root.title ?? s.document.root.name,
   );
@@ -618,12 +633,15 @@ const HistoryButton = ({
   const focusFirstRef = useRef(false);
   // Set by a chosen step: focus the button again, or the other one when no step is left.
   const focusButtonRef = useRef(false);
-  const inListRef = useRef(false);
+  const focusedEntryRef = useRef<HTMLElement>(null);
   useEffect(() => {
     // A shortcut can remove the step that had the focus.
-    if (inListRef.current && document.activeElement === document.body) {
+    if (focusedEntryRef.current?.isConnected === false) {
+      focusedEntryRef.current = null;
       const last = entries().at(-1);
-      if (last) last.focus();
+      if (document.activeElement !== document.body)
+        focusButtonRef.current = false;
+      else if (last) last.focus();
       else focusButtonRef.current = true;
     }
     if (focusButtonRef.current) {
@@ -690,10 +708,12 @@ const HistoryButton = ({
           setOpen(false);
       }}
       onFocus={(event) => {
-        inListRef.current = event.target.role === "menuitem";
+        const { target } = event;
+        focusedEntryRef.current =
+          target.getAttribute("role") === "menuitem" ? target : null;
       }}
       onBlur={(event) => {
-        inListRef.current = false;
+        focusedEntryRef.current = null;
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
       onKeyDown={onKeyDown}
