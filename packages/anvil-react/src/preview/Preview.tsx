@@ -404,7 +404,7 @@ export const Preview = ({
           declaredUnits.set(uid, unitChoices(data, doc));
         if (enableExpression(data)) hasExpressions = true;
         const entries = identifyDefaults(
-          initialAnswerEntries(data),
+          initialAnswerEntries(data, doc.root),
           defaults.get(uid),
         );
         if (entries.length) nextDefaults.set(uid, entries);
@@ -420,7 +420,7 @@ export const Preview = ({
           if (saved) nextGroups.set(key, saved);
           return saved;
         },
-        isAnswerActive: ({ item }, answer) => {
+        isAnswerActive: ({ item, key }, answer) => {
           // Keep the draft visible in its input without applying it to branches.
           if (
             answer.type === "Date" ||
@@ -429,13 +429,16 @@ export const Preview = ({
           )
             return isValidPreviewTemporalValue(answer.type, answer.value);
           const units = declaredUnits.get(item.uid);
-          if (!units) return true;
-          const value = answer.value;
+          const { value } = answer;
+          if (answer.type !== "Quantity" || !isObject<Quantity>(value))
+            return !units;
+          // A unit without a number, such as the default unit of the question, is no answer.
           return (
-            answer.type === "Quantity" &&
-            isObject<Quantity>(value) &&
             Number.isFinite(value.value) &&
-            answerUnitIndex(units, item.data, value, doc.root) >= 0
+            // A starting answer counts whatever units the control offers.
+            (!units ||
+              !nextOverrides.has(key) ||
+              answerUnitIndex(units, item.data, value, doc.root) >= 0)
           );
         },
         answers: ({ item, key }) => {

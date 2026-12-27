@@ -11,6 +11,7 @@ import {
   previewEnablement,
   type PreviewAnswer,
   type Questionnaire,
+  type QuestionnaireItem,
 } from "../src";
 import { guideJSON } from "./guide/files";
 import { at } from "./helpers";
@@ -110,4 +111,77 @@ describe("grove-fhir enableWhen comparison cases", () => {
       STATES[String(testCase.expected) as keyof typeof STATES],
     );
   });
+});
+
+interface ResponseItem {
+  linkId: string;
+  answer?: Array<Record<string, unknown> & { item?: ResponseItem[] }>;
+  item?: ResponseItem[];
+}
+
+interface EnablementCase {
+  id: string;
+  items: QuestionnaireItem[];
+  responseItems: ResponseItem[];
+  enabled: Record<string, boolean | null>;
+}
+
+const { enablementCases } = guideJSON(
+  "questionnaire/fixtures/pairs/cases.json",
+) as { enablementCases: EnablementCase[] };
+
+/** The answers of a response by linkId; every linkId of a case has one occurrence. */
+const responseAnswers = (
+  items: readonly ResponseItem[],
+  answers = new Map<string, PreviewAnswer[]>(),
+) => {
+  for (const { linkId, answer = [], item = [] } of items) {
+    answers.set(linkId, [
+      ...(answers.get(linkId) ?? []),
+      // An answer without a value still counts as an answer.
+      ...answer.map((element) =>
+        Object.keys(element).some((key) => key.startsWith("value")) ?
+          choiceOf(element, "value")
+        : { type: "", value: undefined },
+      ),
+    ]);
+    responseAnswers(item, answers);
+    for (const { item: nested = [] } of answer)
+      responseAnswers(nested, answers);
+  }
+  return answers;
+};
+
+describe("grove-fhir enablement cases", () => {
+  it("reads the cases from the pinned revision", () => {
+    expect(enablementCases.length).toBeGreaterThan(0);
+  });
+
+  it.each(enablementCases)(
+    "$id",
+    ({ items: definition, responseItems, enabled }) => {
+      const { items } = fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        item: definition,
+      });
+      const states = previewEnablement(items, responseAnswers(responseItems));
+      const byLinkId: Record<string, string | undefined> = {};
+      const visit = (list: typeof items) => {
+        for (const item of list) {
+          byLinkId[item.data.linkId] = states.get(item.uid);
+          visit(item.children);
+        }
+      };
+      visit(items);
+      expect(byLinkId).toEqual(
+        Object.fromEntries(
+          Object.entries(enabled).map(([linkId, state]) => [
+            linkId,
+            STATES[String(state) as keyof typeof STATES],
+          ]),
+        ),
+      );
+    },
+  );
 });

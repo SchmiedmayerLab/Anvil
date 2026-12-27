@@ -19,6 +19,7 @@ import {
   getExtensionValue,
   getItemControl,
   hasItemControl,
+  isHiddenDuringCapture,
   issueIsAt,
   ITEM_CONTROL_SYSTEM,
   type ItemData,
@@ -541,8 +542,7 @@ export const standardExtensionsPlugin = definePlugin({
     // Last entry wins: hidden items are hidden whatever else matches.
     {
       id: "std.hidden",
-      matches: (item) =>
-        getExtensionValue(item, STANDARD_EXTENSIONS.hidden, "Boolean") === true,
+      matches: (item) => isHiddenDuringCapture(item),
       component: () => null,
       replacesItem: true,
     },

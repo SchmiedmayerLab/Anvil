@@ -8,20 +8,18 @@
 
 import type { EditorItem, ItemData } from "../document/model";
 import { walkItems } from "../document/tree";
+import { allowedEnableWhenAnswerTypes } from "../fhir/constants";
 import { getExtension } from "../fhir/extensions";
 import type { QuestionnaireEnableWhen } from "../fhir/types";
-import { getChoice } from "../fhir/values";
 import { isObject } from "../json";
 import { readDocument, type SourceNode } from "../json/reader";
 import type { PreviewAnswer } from "../plugins/types";
 import { recordedQuantityAnswer } from "../standard/units";
 import {
   answerOutcome,
-  conditionTypes,
   combine,
-  compareAnswers,
-  hasValue,
   expectedAnswer,
+  isAnswer,
   matchesQuestion,
 } from "./comparison";
 import {
@@ -32,42 +30,29 @@ import {
   type PreviewOccurrenceCondition,
   type PreviewOccurrenceInput,
 } from "./occurrences";
+import {
+  type Container,
+  initialAnswerEntries,
+  recordedTime,
+} from "./startingAnswers";
 
 /** Preview answers by linkId. */
 export type AnswerMap = ReadonlyMap<string, PreviewAnswer[]>;
 
-export interface InitialAnswerEntry {
-  answer: PreviewAnswer;
-  /** The original `initial` or `answerOption` element. */
-  source: object;
-}
-
-/** The default answers and their authored elements, in document order. */
-export const initialAnswerEntries = (item: ItemData): InitialAnswerEntry[] => {
-  const read = (source: unknown): InitialAnswerEntry[] => {
-    if (!isObject(source)) return [];
-    const value = getChoice(source, "value");
-    return value ?
-        [{ answer: { type: value.type, value: value.value }, source }]
-      : [];
-  };
-  const selected = (Array.isArray(item.answerOption) ? item.answerOption : [])
-    .filter((option) => isObject(option) && option.initialSelected === true)
-    .flatMap(read);
-  if (selected.length > 0) return selected;
-  return (Array.isArray(item.initial) ? item.initial : []).flatMap(read);
-};
-
-/** Answers an item starts with: its `initial` values, or its initially selected options. */
-export const initialAnswers = (item: ItemData): PreviewAnswer[] =>
-  initialAnswerEntries(item).map(({ answer }) => answer);
+/** The answers of {@link initialAnswerEntries}. */
+export const initialAnswers = (
+  item: ItemData,
+  root?: Container,
+): PreviewAnswer[] =>
+  initialAnswerEntries(item, root).map(({ answer }) => answer);
 
 export const initialAnswerMap = (
   items: readonly EditorItem[],
+  root?: Container,
 ): Map<string, PreviewAnswer[]> => {
   const map = new Map<string, PreviewAnswer[]>();
   walkItems(items, (item) => {
-    const answers = initialAnswers(item.data);
+    const answers = initialAnswers(item.data, root);
     if (answers.length > 0 && item.data.linkId)
       map.set(item.data.linkId, answers);
   });
@@ -80,44 +65,26 @@ const ENABLE_EXPRESSION =
 export const enableExpression = (item: ItemData) =>
   getExtension(item, ENABLE_EXPRESSION);
 
-const ITEM_CONTROL =
-  "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl";
+const hasExpression = (
+  item: ItemData,
+  name: "calculatedExpression" | "initialExpression",
+): boolean =>
+  getExtension(
+    item,
+    `http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-${name}`,
+  ) !== undefined;
 
 /**
- * Whether an item is the help text of the question directly above it. Grove shows a display item
- * whose first itemControl code is `help` or `help-button`, in any code system, as the footer of
- * that question: it follows the question's state, and its own conditions are never evaluated.
+ * Whether an expression, which Preview does not evaluate, decides the item's answer: an initial
+ * expression while there is none, and a calculated expression always, because Grove replaces the
+ * answer with each new result.
  */
-export const isQuestionHelp = (
-  item: ItemData,
-  parent: ItemData | undefined,
-): boolean => {
-  if (
-    item.type !== "display" ||
-    !parent ||
-    parent.type === "group" ||
-    parent.type === "display"
-  )
-    return false;
-  const control = getExtension(item, ITEM_CONTROL)?.valueCodeableConcept;
-  const codings =
-    isObject(control) && Array.isArray(control.coding) ?
-      (control.coding as unknown[])
-    : [];
-  const [coding] = codings;
-  return (
-    isObject(coding) &&
-    (coding.code === "help" || coding.code === "help-button")
-  );
-};
+const isAnswerUnknown = (item: ItemData, answered: boolean): boolean =>
+  hasExpression(item, "calculatedExpression") ||
+  (!answered && hasExpression(item, "initialExpression"));
 
-const conditionsOf = (
-  item: ItemData,
-  parent: ItemData | undefined,
-): unknown[] =>
-  Array.isArray(item.enableWhen) && !isQuestionHelp(item, parent) ?
-    item.enableWhen
-  : [];
+const conditionsOf = (item: ItemData): unknown[] =>
+  Array.isArray(item.enableWhen) ? item.enableWhen : [];
 
 /**
  * Whether an item's enableBehavior leaves its enablement undefined: FHIR R4 requires `all` or
@@ -130,9 +97,6 @@ export const invalidBehavior = (item: ItemData): boolean => {
     : behavior !== "any" && behavior !== "all";
 };
 
-/** The questionnaire that holds the items, for the unit value sets it contains. */
-type Container = { contained?: unknown } | undefined;
-
 const conditionSource = (
   condition: QuestionnaireEnableWhen,
   byLinkId: ReadonlyMap<string, EditorItem | null>,
@@ -142,7 +106,7 @@ const conditionSource = (
   return (
       source &&
         expected &&
-        matchesQuestion(condition.operator, expected, source.data.type)
+        matchesQuestion(condition.operator, expected, source.data)
     ) ?
       { source, expected }
     : undefined;
@@ -218,7 +182,7 @@ export const cyclicEnablement = (items: readonly EditorItem[]): Set<string> => {
   walkItems(items, (item, parent) => {
     const sources = parent ? [parent.uid] : [];
     // As in the guide, only a condition with an outcome for its question creates a dependency.
-    for (const condition of conditionsOf(item.data, parent?.data)) {
+    for (const condition of conditionsOf(item.data)) {
       const valid =
         isObject<QuestionnaireEnableWhen>(condition) &&
         conditionSource(condition, byLinkId);
@@ -284,6 +248,16 @@ const exactExpected = (
     : expected;
 };
 
+/** The answer Grove compares: a quantity in the unit it records, and the time of an option. */
+const recordedAnswer = (
+  item: ItemData,
+  answer: PreviewAnswer,
+  root: Container,
+): PreviewAnswer =>
+  answer.type === "Time" && item.type !== "time" ?
+    { type: "Time", value: recordedTime(answer.value) }
+  : recordedQuantityAnswer(item, answer, root);
+
 /** Evaluate each item occurrence with answers in questionnaire document order. */
 export const previewOccurrences = (
   items: readonly EditorItem[],
@@ -317,29 +291,19 @@ const evaluateOccurrences = (
   const spelling = decimalSpelling(input.source);
   // `undefined` marks a condition that cannot be evaluated, as in Grove; `{ open: true }` marks
   // one that Grove can evaluate but the flat answer map cannot.
-  const rules = entries.map(({ occurrence, parent }, index) =>
-    conditionsOf(
-      occurrence.item.data,
-      parent === undefined ? undefined : entries[parent]?.occurrence.item.data,
-    ).map((condition) => {
+  const rules = entries.map(({ occurrence }, index) =>
+    conditionsOf(occurrence.item.data).map((condition, position) => {
       if (!isObject<QuestionnaireEnableWhen>(condition)) return undefined;
       const found = conditionSource(condition, byLinkId);
       if (!found) return undefined;
-      const position =
-        Array.isArray(occurrence.item.data.enableWhen) ?
-          occurrence.item.data.enableWhen.indexOf(condition)
-        : -1;
-      const rule =
-        position < 0 ? found : (
-          {
-            ...found,
-            expected: exactExpected(
-              found.expected,
-              `${occurrence.path}.enableWhen[${String(position)}]`,
-              spelling,
-            ),
-          }
-        );
+      const rule = {
+        ...found,
+        expected: exactExpected(
+          found.expected,
+          `${occurrence.path}.enableWhen[${String(position)}]`,
+          spelling,
+        ),
+      };
       const uid = rule.source.uid;
       const sourceIndex = nearestOccurrence(
         entries,
@@ -364,19 +328,27 @@ const evaluateOccurrences = (
         occurrence.instance.some(({ path }) => path === source.path)
       )
         return { open: true } as const;
+      // Grove answers such a question itself, with a value that is unknown here.
+      if (isAnswerUnknown(source.item.data, activeAnswers.some(isAnswer)))
+        return {
+          source,
+          sourceIndex,
+          activeAnswers,
+          withoutAnswer: answerOutcome(condition.operator, rule.expected, []),
+          withAnswer: undefined,
+        };
       return {
         source,
         sourceIndex,
         activeAnswers,
-        withoutAnswer: compareAnswers(condition.operator, rule.expected, []),
-        // Grove compares an answer in the unit it records for it.
+        withoutAnswer: answerOutcome(condition.operator, rule.expected, []),
         withAnswer: answerOutcome(
           condition.operator,
           rule.expected,
           activeAnswers.map((answer) =>
-            recordedQuantityAnswer(source.item.data, answer, input.root),
+            recordedAnswer(source.item.data, answer, input.root),
           ),
-          conditionTypes(source.item.data.type),
+          allowedEnableWhenAnswerTypes(source.item.data),
         ),
       };
     }),
@@ -413,15 +385,18 @@ const evaluateOccurrences = (
     const parentState = parent === undefined ? "enabled" : stateAt(parent);
     if (parentState === "disabled") return "disabled";
     const container = parent === undefined ? undefined : entries[parent];
-    if (isQuestionHelp(occurrence.item.data, container?.occurrence.item.data))
-      return parentState;
-    // An item beneath a question is shown only once that question has an answer.
+    // A question or group beneath a question belongs to one of its answers, so it is shown
+    // only once that question has an answer, also one without a value. A display item
+    // annotates the question itself, such as help text, and needs no answer.
     if (
       container &&
       container.occurrence.item.data.type !== "group" &&
-      !container.activeAnswers.some(hasValue)
+      occurrence.item.data.type !== "display" &&
+      !container.activeAnswers.some(isAnswer)
     )
-      return "disabled";
+      return isAnswerUnknown(container.occurrence.item.data, false) ?
+          "notEvaluated"
+        : "disabled";
     const { item } = occurrence;
     // An item whose enablement depends on itself cannot be evaluated.
     if (cyclic.has(item.uid)) return "notEvaluated";
@@ -475,7 +450,7 @@ const evaluateOccurrences = (
           );
       if (pending.length > 0) {
         expanded.add(current);
-        stack.push(...pending);
+        for (const dependency of pending) stack.push(dependency);
         continue;
       }
       stack.pop();

@@ -10,6 +10,7 @@ import {
   buildValidationContext,
   type Questionnaire,
   validateGroveQuestionnaire,
+  validateQuestionnaire,
 } from "../src";
 import { guideJSON } from "./guide/files";
 
@@ -28,8 +29,9 @@ interface InvalidCase {
 }
 
 const VALIDATOR = "questionnaire/fixtures/validator";
-const { valid, invalid } = guideJSON(`${VALIDATOR}/cases.json`) as {
+const { valid, warnings, invalid } = guideJSON(`${VALIDATOR}/cases.json`) as {
   valid: string[];
+  warnings: Array<InvalidCase & { expectedPath: string }>;
   invalid: InvalidCase[];
 };
 const { temporalBoundCases } = guideJSON(
@@ -48,10 +50,30 @@ const isQuestionnaire = (path: string) =>
   (guideJSON(`${VALIDATOR}/${path}`) as { resourceType?: string })
     .resourceType === "Questionnaire";
 
-const rules = (questionnaire: unknown) =>
-  validateGroveQuestionnaire(
-    buildValidationContext(questionnaire as Questionnaire),
-  ).map(({ code }) => code);
+/** The core rules' findings for a condition without an outcome. */
+const REFUSED = new Set([
+  "anvil.enableWhen.answer-incomplete",
+  "anvil.enableWhen.answer-type",
+  "anvil.enableWhen.answer-unordered",
+  "anvil.enableWhen.answer-unreadable",
+  "anvil.enableWhen.quantity-comparator",
+  "anvil.enableWhen.unit-code-without-system",
+]);
+
+/** The guide's rules a questionnaire breaks; the core rules check its conditions. */
+const rules = (questionnaire: unknown) => {
+  const refused = validateQuestionnaire(questionnaire).some(
+    ({ severity, code }) => severity === "error" && REFUSED.has(code),
+  );
+  return [
+    ...validateGroveQuestionnaire(
+      buildValidationContext(questionnaire as Questionnaire),
+    ).map(({ severity, code }) =>
+      severity === "error" ? code : `${severity} ${code}`,
+    ),
+    ...(refused ? ["qg-enable-condition-1"] : []),
+  ];
+};
 
 /** Applies an RFC 6902 operation, as the guide's cases use them. */
 const apply = (document: unknown, { op, path, from, value }: Mutation) => {
@@ -92,7 +114,49 @@ describe("grove-fhir validator cases", () => {
   });
 
   it.each(questionnaires)("accepts %s", (path) => {
-    expect(rules(guideJSON(`${VALIDATOR}/${path}`))).toEqual([]);
+    const questionnaire = guideJSON(`${VALIDATOR}/${path}`);
+    expect(rules(questionnaire)).toEqual([]);
+    expect(
+      validateQuestionnaire(questionnaire).filter(
+        ({ severity }) => severity === "error",
+      ),
+    ).toEqual([]);
+  });
+
+  it.each(warnings)(
+    "warns with $expectedRule for $id",
+    ({ base, mutation, expectedRule, expectedPath }) => {
+      const document = guideJSON(`${VALIDATOR}/${base}`);
+      for (const step of Array.isArray(mutation) ? mutation : [mutation])
+        apply(document, step);
+      const issues = validateGroveQuestionnaire(
+        buildValidationContext(document as Questionnaire),
+      );
+      expect(
+        issues.map(({ severity, code, path }) => ({ severity, code, path })),
+      ).toEqual([
+        { severity: "warning", code: expectedRule, path: expectedPath },
+      ]);
+    },
+  );
+
+  it("names the item of a UCUM display", () => {
+    const coding = {
+      system: "http://unitsofmeasure.org",
+      code: "kg",
+      display: "kilogram",
+    };
+    const item = { linkId: "weight", type: "choice", code: [coding] };
+    const issues = validateGroveQuestionnaire(
+      buildValidationContext({
+        resourceType: "Questionnaire",
+        status: "draft",
+        item: [{ linkId: "group", type: "group", item: [item] }],
+      } as Questionnaire),
+    );
+    expect(issues.find(({ code }) => code === "qg-ucum-display-1")).toEqual(
+      expect.objectContaining({ itemPath: [0, 0], linkId: "weight" }),
+    );
   });
 
   it.each(invalid.filter(({ base }) => isQuestionnaire(base)))(
@@ -121,6 +185,16 @@ const localCases: InvalidCase[] = [
     base: "valid/questionnaire-expressions.json",
     expectedRule: "qg-target-constraint-key",
     mutation: { op: "copy", from: "/extension/2", path: "/extension/-" },
+  },
+  {
+    id: "questionnaire-quantity-bound-with-comparator",
+    base: "valid/questionnaire-typed-constraints.json",
+    expectedRule: "qg-quantity-comparator-1",
+    mutation: {
+      op: "add",
+      path: "/item/1/extension/1/valueQuantity/comparator",
+      value: "<",
+    },
   },
   {
     id: "questionnaire-quantity-bound-unit",
@@ -244,4 +318,34 @@ describe("grove-fhir temporal bound cases", () => {
       );
     },
   );
+});
+
+it("checks an item whose type is no string", () => {
+  const item = { linkId: "q", type: { toString: null }, text: "Pick" };
+  const document = {
+    ...(guideJSON(
+      `${VALIDATOR}/${String(valid.find(isQuestionnaire))}`,
+    ) as object),
+    item: [item],
+  };
+  expect(() => rules(document)).not.toThrow();
+});
+
+it.each([
+  { versions: [null, "2"], refused: true },
+  { versions: ["1", "2"], refused: false },
+])("reads the contained versions $versions", ({ versions, refused }) => {
+  const document = {
+    ...(guideJSON(
+      `${VALIDATOR}/${String(valid.find(isQuestionnaire))}`,
+    ) as object),
+    contained: versions.map((version, index) => ({
+      resourceType: "ValueSet",
+      id: `v${String(index)}`,
+      status: "active",
+      url: "https://example.org/v",
+      version,
+    })),
+  };
+  expect(rules(document).includes("qg-contained-value-set-1")).toBe(refused);
 });

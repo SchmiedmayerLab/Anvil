@@ -899,7 +899,7 @@ it.each([
     coding: { system: "urn:other", code: "mm[Hg]" },
   },
 ])(
-  "requires confirmation for $label and keeps the incompatible initial value out of branching",
+  "requires confirmation for $label and warns that the initial value starts without its unit",
   ({ component, coding }) => {
     const oldValue = { ...coding, value: 5 };
     const question: QuestionnaireItem = {
@@ -971,12 +971,14 @@ it.each([
     });
     const preview = input.closest<HTMLElement>(".anvil-preview");
     if (!preview) throw new Error("Expected a visible Preview");
-    expect(within(preview).queryByText("Branch uses a quantity")).toBeNull();
-    expect(input.disabled).toBe(true);
-    const edited = store.text();
-    choose("Unit", "0");
+    // As in Grove, the number starts in the question's unit; validation names the omitted unit.
+    expect(input.value).toBe("5");
     expect(within(preview).getByText("Branch uses a quantity")).toBeTruthy();
-    expect(store.text()).toBe(edited);
+    expect(
+      validateQuestionnaire(exported()).filter(
+        ({ code }) => code === "anvil.initial.not-used",
+      ),
+    ).toHaveLength(1);
   },
 );
 

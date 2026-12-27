@@ -148,10 +148,10 @@ export const composedCodings = ({ compose }: ValueSet): Coding[] =>
 
 /**
  * The codes a value set offers, with the translations of their displays: those of its
- * `expansion`, nested levels included, when it has one, otherwise those of its `compose`.
+ * `expansion`, nested levels included, when it lists any, otherwise those of its `compose`.
  */
 export const valueSetCodings = (vs: ValueSet): Coding[] =>
-  isObject(vs.expansion) && Object.keys(vs.expansion).length > 0 ?
+  isObject(vs.expansion) && objectsOf(vs.expansion.contains).length > 0 ?
     expandedCodings(vs.expansion.contains)
   : composedCodings(vs);
 

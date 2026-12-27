@@ -210,6 +210,14 @@ const checkResource = (
   } else {
     checkContainedId(id, name, isReferenced(id), idCounts.get(id) ?? 0, root);
   }
+  for (const name of ["url", "version"])
+    if (resource[name] !== undefined && typeof resource[name] !== "string")
+      root(
+        "error",
+        "anvil.contained.canonical",
+        `The ${name} of a contained resource must be a string`,
+        name,
+      );
   if (resource.contained !== undefined)
     root(
       "error",

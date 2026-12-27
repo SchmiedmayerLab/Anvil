@@ -69,9 +69,14 @@ test("capture the documentation screenshots", async ({
     });
     expect(await page.evaluate(() => window.devicePixelRatio)).toBe(1);
     await page.mouse.move(0, 0);
-    // Notices leave the screenshots; the toaster removes them after a short animation.
-    const dismiss = page.getByRole("button", { name: "Close toast" });
-    while ((await dismiss.count()) > 0) await dismiss.first().click();
+    // Notices leave the screenshots; the toaster removes them after a short animation. A notice
+    // that is already leaving cannot take a pointer click, so all close in one step.
+    await page
+      .getByRole("button", { name: "Close toast" })
+      .evaluateAll((buttons) => {
+        for (const button of buttons)
+          if (button instanceof HTMLElement) button.click();
+      });
     await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
     for (const appearance of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: appearance });

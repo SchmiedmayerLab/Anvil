@@ -20,6 +20,7 @@ import {
   type PreviewAnswer,
   resolveValueSet,
   valuesEqual,
+  recordedTime,
   valueSetCodings,
 } from "@schmiedmayerlab/anvil-core";
 import { Button } from "@schmiedmayerlab/grove-design-system/components/Button";
@@ -86,7 +87,10 @@ export const optionEntries = (
           label === undefined || label === "" ?
             t("option", { number: i + 1 })
           : label,
-        answer: { type: v.type, value: v.value },
+        answer: {
+          type: v.type,
+          value: v.type === "Time" ? recordedTime(v.value) : v.value,
+        },
       },
     ];
   });
