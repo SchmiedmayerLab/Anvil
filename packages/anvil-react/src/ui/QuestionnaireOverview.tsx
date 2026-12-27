@@ -13,7 +13,7 @@ import {
   type Questionnaire,
 } from "@schmiedmayerlab/anvil-core";
 import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
-import { useId, useMemo } from "react";
+import { type ReactNode, useId, useMemo } from "react";
 import {
   languageName,
   previewLocale,
@@ -28,6 +28,7 @@ import {
   untranslatedNote,
 } from "./FlowRows";
 import { type UiKey, uiText } from "./locale";
+import { OverviewOptions } from "./OverviewOptions";
 
 export interface QuestionnaireOverviewProps {
   questionnaire: Questionnaire;
@@ -65,14 +66,23 @@ const nest = (views: readonly FlowRowView[]): Entry[] => {
   return roots;
 };
 
-const Rows = ({ entries }: { entries: readonly Entry[] }) => (
+const Rows = ({
+  entries,
+  optionsOf,
+}: {
+  entries: readonly Entry[];
+  optionsOf: (view: FlowRowView) => ReactNode;
+}) => (
   <ol role="list">
     {entries.map(({ view, children }) => (
       <li key={view.key}>
         <div className={view.className} style={view.style}>
           {view.content}
+          {optionsOf(view)}
         </div>
-        {children.length > 0 && <Rows entries={children} />}
+        {children.length > 0 && (
+          <Rows entries={children} optionsOf={optionsOf} />
+        )}
       </li>
     ))}
   </ol>
@@ -82,7 +92,7 @@ const textOf = (value: unknown): string | undefined =>
   typeof value === "string" && value !== "" ? value : undefined;
 
 /**
- * A read-only view of a questionnaire's items and conditions for reviewers and for print.
+ * A read-only view of a questionnaire's items, answer options and conditions for reviewers and for print.
  * It needs no editor and shows only the questionnaire, never answers.
  */
 export const QuestionnaireOverview = (props: QuestionnaireOverviewProps) => {
@@ -165,7 +175,19 @@ const Overview = ({
       <p>{[counts, ...findings].join(" ")}</p>
       <p>{t("overviewLegend")}</p>
       {entries.length > 0 ?
-        <Rows entries={entries} />
+        <Rows
+          entries={entries}
+          optionsOf={({ row }) =>
+            row.kind === "item" && (
+              <OverviewOptions
+                item={row.item.data}
+                document={doc}
+                reader={reader}
+                t={t}
+              />
+            )
+          }
+        />
       : <p>{t("noItems")}</p>}
     </section>
   );

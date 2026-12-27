@@ -8,6 +8,7 @@
 
 import {
   type Questionnaire,
+  type QuestionnaireItem,
   translationExtensionUrl,
 } from "@schmiedmayerlab/anvil-core";
 import { cleanup, render, within } from "@testing-library/react";
@@ -79,7 +80,7 @@ const questionnaire = {
 
 /** What a screen reader reads for each entry, with the nesting level of its list. */
 const spoken = (container: HTMLElement) =>
-  [...container.querySelectorAll("li")].map((entry) => {
+  [...container.querySelectorAll("ol > li")].map((entry) => {
     let level = 0;
     for (
       let list = entry.closest("ol");
@@ -89,7 +90,9 @@ const spoken = (container: HTMLElement) =>
       level += 1;
     const row = entry.querySelector(":scope > .anvil-flow-row");
     const parts = [...(row?.children ?? [])].filter(
-      (part) => part.getAttribute("aria-hidden") !== "true",
+      (part) =>
+        part.getAttribute("aria-hidden") !== "true" &&
+        !part.classList.contains("anvil-overview-options"),
     );
     return `${level} ${parts
       .map((part) => part.textContent)
@@ -229,6 +232,123 @@ describe("questionnaire overview", () => {
       />,
     );
     expect(container.textContent).not.toMatch(/without a translation|No trans/);
+  });
+
+  it("lists the answer options in the reader's language", () => {
+    const { getByRole, rerender } = render(
+      <QuestionnaireOverview questionnaire={questionnaire} />,
+    );
+    const options = (name: string) =>
+      within(getByRole("list", { name }))
+        .getAllByRole("listitem")
+        .map((option) => [
+          option.textContent,
+          option.querySelector<HTMLElement>("[lang]")?.lang,
+        ]);
+    expect(options("Answer options")).toEqual([
+      ["Yes (y)", "en"],
+      ["No (n)", "en"],
+    ]);
+    rerender(
+      <QuestionnaireOverview
+        questionnaire={questionnaire}
+        language="de"
+        uiLocale="de"
+      />,
+    );
+    expect(options("Antwortoptionen")).toEqual([
+      ["Ja (y)", "de"],
+      ["No (n)", "en"],
+    ]);
+  });
+
+  it("lists options that are no codings", () => {
+    const { getByRole } = render(
+      <QuestionnaireOverview
+        questionnaire={{
+          ...questionnaire,
+          item: [
+            {
+              linkId: "a",
+              type: "open-choice",
+              answerOption: [
+                { valueString: "Often", _valueString: german("Oft") },
+                { valueInteger: 3 },
+                { valueDate: "2026-01-01" },
+                {},
+              ] as QuestionnaireItem["answerOption"],
+            },
+          ],
+        }}
+        language="de"
+      />,
+    );
+    expect(
+      within(getByRole("list", { name: "Answer options" }))
+        .getAllByRole("listitem")
+        .map(({ textContent }) => textContent),
+    ).toEqual(["Oft", "3", "2026-01-01", "Option 4"]);
+  });
+
+  it.each([
+    {
+      name: "names a value set that the questionnaire does not contain",
+      reference: "http://example.org/ValueSet/countries",
+      compose: undefined,
+      note: "Options from the value set http://example.org/ValueSet/countries, which the questionnaire does not list.",
+      listed: 0,
+    },
+    {
+      name: "lists the codes of a contained value set",
+      reference: "#colors",
+      compose: { include: [{ system, concept: [{ code: "r" }] }] },
+      note: "Options from the value set Colors (#colors).",
+      listed: 1,
+    },
+    {
+      name: "says when a value set can offer other codes",
+      reference: "#colors",
+      compose: {
+        include: [{ system, concept: [{ code: "r" }] }, { system: "urn:all" }],
+      },
+      note: "Options from the value set Colors (#colors). The value set can offer other options than those listed here.",
+      listed: 1,
+    },
+    {
+      name: "cuts a long list and states its length",
+      reference: "#colors",
+      compose: {
+        include: [
+          {
+            system,
+            concept: Array.from({ length: 31 }, (_, i) => ({
+              code: `c${String(i)}`,
+            })),
+          },
+        ],
+      },
+      note: "Options from the value set Colors (#colors). The first 30 of 31 options are listed.",
+      listed: 30,
+    },
+  ])("$name", ({ reference, compose, note, listed }) => {
+    const { getByText, container } = render(
+      <QuestionnaireOverview
+        questionnaire={{
+          ...questionnaire,
+          contained: [
+            {
+              resourceType: "ValueSet",
+              id: "colors",
+              title: "Colors",
+              compose,
+            },
+          ],
+          item: [{ linkId: "a", type: "choice", answerValueSet: reference }],
+        }}
+      />,
+    );
+    expect(getByText(note)).toBeTruthy();
+    expect(container.querySelectorAll("ul > li")).toHaveLength(listed);
   });
 
   it("explains what keeps malformed input from being shown", () => {

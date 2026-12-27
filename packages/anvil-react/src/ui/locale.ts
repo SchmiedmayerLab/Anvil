@@ -120,6 +120,13 @@ const en = {
   itemExpression: "Has an expression that is not evaluated",
   rootExpression:
     "The questionnaire itself has an expression that is not evaluated.",
+  answerOptions: "Answer options",
+  valueSetOptions: "Options from the value set {name}.",
+  valueSetUnlisted:
+    "Options from the value set {name}, which the questionnaire does not list.",
+  valueSetPartial:
+    "The value set can offer other options than those listed here.",
+  optionsListed: "The first {listed} of {count} options are listed.",
   overviewIncomplete: "The analysis is incomplete",
   overviewIncompleteText:
     "The marked items and conditions could not be evaluated fully. When items appear can differ from what this graph shows.",
@@ -348,6 +355,13 @@ const de: typeof en = {
   itemExpression: "Hat einen Ausdruck, der nicht ausgewertet wird",
   rootExpression:
     "Der Fragebogen selbst hat einen Ausdruck, der nicht ausgewertet wird.",
+  answerOptions: "Antwortoptionen",
+  valueSetOptions: "Optionen aus der Wertemenge {name}.",
+  valueSetUnlisted:
+    "Optionen aus der Wertemenge {name}, die der Fragebogen nicht aufführt.",
+  valueSetPartial:
+    "Die Wertemenge kann andere Optionen enthalten als hier aufgeführt.",
+  optionsListed: "Aufgeführt sind die ersten {listed} von {count} Optionen.",
   overviewIncomplete: "Die Auswertung ist unvollständig",
   overviewIncompleteText:
     "Die markierten Elemente und Bedingungen konnten nicht vollständig ausgewertet werden. Wann Elemente erscheinen, kann von dieser Darstellung abweichen.",

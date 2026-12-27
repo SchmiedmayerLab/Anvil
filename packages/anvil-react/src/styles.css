@@ -1119,6 +1119,29 @@
   flex: 0 1 auto;
 }
 
+/* Below the question's text, beside its icon. */
+.anvil-overview-options {
+  flex: 1 0 100%;
+  min-width: 0;
+  padding-left: 21px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.anvil-overview .anvil-overview-options p {
+  margin: 0;
+  color: var(--color-muted-foreground);
+}
+
+.anvil-overview-options ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* Paper is white, whatever theme the page uses. */
 @media print {
   .anvil-overview {
