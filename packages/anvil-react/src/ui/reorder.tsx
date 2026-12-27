@@ -95,6 +95,7 @@ export const useReorder = <T extends HTMLElement = HTMLOListElement>(
     },
     onDragEnd: () => setDrag(null),
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+      if (event.defaultPrevented) return;
       const targets: Record<string, number> = {
         ArrowUp: index - 1,
         ArrowDown: index + 1,

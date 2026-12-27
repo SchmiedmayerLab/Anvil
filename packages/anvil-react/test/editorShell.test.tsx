@@ -261,6 +261,43 @@ describe("undo and redo shortcuts", () => {
     expect(first.doc().title).not.toBe("One");
   });
 
+  it("apply without focus to the editor used last that is still on the page", () => {
+    const [first, second, third] = [setup(), setup(), setup()];
+    for (const { store } of [first, second, third]) rename(store, "Edited");
+    for (const { container } of [second, third])
+      fireEvent.pointerDown(within(container).getByRole("tree"));
+    third.unmount();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect([first, second].map(({ doc }) => doc().title)).toEqual([
+      "Edited",
+      expect.not.stringMatching("Edited"),
+    ]);
+  });
+
+  it("follow a change that a notice undid or redid", () => {
+    const [first, second] = [setup(), setup()];
+    for (const { store } of [first, second]) rename(store, "Edited");
+    fireEvent.pointerDown(within(first.container).getByRole("tree"));
+    act(() => second.store.undo());
+    act(() => second.store.redo());
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(first.doc().title).toBe("Edited");
+    expect(second.doc().title).not.toBe("Edited");
+  });
+
+  it("leave a key without a step to undo, or one that the host handled, alone", () => {
+    const { store, doc } = setup();
+    const press = () =>
+      fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(press()).toBe(true);
+    rename(store, "Edited");
+    const handle = (event: Event) => event.preventDefault();
+    window.addEventListener("keydown", handle, { capture: true });
+    press();
+    window.removeEventListener("keydown", handle, { capture: true });
+    expect(doc().title).toBe("Edited");
+  });
+
   it("apply in the editor but not in text fields or outside it", () => {
     const outside = document.createElement("button");
     document.body.append(outside);
@@ -356,7 +393,16 @@ describe("history menus", () => {
     (query(undo, "button") as HTMLElement).focus();
     fireEvent.mouseEnter(undo);
     fireEvent.keyDown(undo, { key: "ArrowDown" });
-    expect(document.activeElement).toBe(utils.getByRole("menuitem"));
+    const entry = utils.getByRole("menuitem");
+    expect(document.activeElement).toBe(entry);
+    // The list stays while the keyboard is in it.
+    fireEvent.mouseLeave(undo);
+    expect(document.activeElement).toBe(entry);
+    // No step is left to undo, so the focus goes to Redo.
+    fireEvent.click(entry);
+    expect(document.activeElement).toBe(
+      query(history(utils, "Redo"), "button"),
+    );
   });
 
   it("lists the steps, moves through them with the keyboard and goes back to one", () => {

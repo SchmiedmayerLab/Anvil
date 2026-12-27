@@ -69,6 +69,12 @@ describe("import", () => {
     if (!result.ok) expect(result.error).toMatch(/line 3/);
   });
 
+  it("refuses a resource type that is not a string", () => {
+    expect(
+      parseQuestionnaireJson('{"resourceType":{"toString":1}}'),
+    ).toMatchObject({ ok: false });
+  });
+
   it("extracts Questionnaires from a Bundle", () => {
     const bundle = {
       resourceType: "Bundle",

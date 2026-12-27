@@ -48,14 +48,27 @@ Menus and dialogs render into `document.body`, or into the `root` element of the
 To embed the editor in a part of a page with its own theme, pass that part as `root`:
 
 ```tsx
-const [root, setRoot] = useState<HTMLDivElement | null>(null);
+import type { EditorStore } from "@schmiedmayerlab/anvil-core";
+import { AnvilEditor } from "@schmiedmayerlab/anvil-react";
+import { GroveProvider } from "@schmiedmayerlab/grove-design-system/GroveProvider";
+import { type ComponentProps, useState } from "react";
 
-<div ref={setRoot}>
-  <GroveProvider router={router} root={root} colorScheme="system">
-    <AnvilEditor store={store} />
-  </GroveProvider>
-</div>;
+// Without a router, links are plain anchors.
+const router = { Link: (props: ComponentProps<"a">) => <a {...props} /> };
+
+export const EmbeddedEditor = ({ store }: { store: EditorStore }) => {
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  return (
+    <div ref={setRoot} style={{ height: "40rem" }}>
+      <GroveProvider router={router} root={root} colorScheme="system">
+        <AnvilEditor store={store} />
+      </GroveProvider>
+    </div>
+  );
+};
 ```
+
+Without `root`, `GroveProvider` themes the whole page.
 
 The provider sets the theme's variables and colors as inline styles on this element, so give it an element of its own.
 An element that clips its content or has a CSS transform also clips or moves the menus inside it.

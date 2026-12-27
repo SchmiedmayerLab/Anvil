@@ -135,7 +135,12 @@ export const describeShapeProblem = (
 ): string | undefined => {
   if (!isObject(value)) return `${where} is not a JSON object`;
   if (value.resourceType !== "Questionnaire") {
-    return `${where} has resourceType "${String(value.resourceType)}", expected "Questionnaire"`;
+    const { resourceType } = value;
+    const stated =
+      typeof resourceType === "string" ? resourceType : (
+        JSON.stringify(resourceType)
+      );
+    return `${where} has resourceType "${stated}", expected "Questionnaire"`;
   }
   for (const key of ROOT_LISTS) {
     const problem = checkList(value[key], `${where}.${key}`);

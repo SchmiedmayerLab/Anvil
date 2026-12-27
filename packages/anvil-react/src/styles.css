@@ -1159,7 +1159,7 @@ fieldset.anvil-pv-item {
   animation-name: anvil-flash-row;
 }
 
-/* Undo / redo history, shown on hover or focus of the buttons. */
+/* Undo / redo history, shown on hover of the buttons or with ↓. */
 .anvil-history {
   position: relative;
   display: inline-flex;
