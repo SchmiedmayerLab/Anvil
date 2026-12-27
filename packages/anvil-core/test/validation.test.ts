@@ -38,6 +38,48 @@ describe("validateQuestionnaire", () => {
     expect(codes(validateQuestionnaire("nope"))).toEqual([
       "anvil.not-a-resource",
     ]);
+    expect(
+      codes(validateQuestionnaire({ resourceType: { toString: null } })),
+    ).toEqual(["anvil.resource-type"]);
+  });
+
+  it("reports JSON that nests too deeply", () => {
+    const nested = JSON.parse(
+      `${'{"item":['.repeat(3000)}${"]}".repeat(3000)}`,
+    ) as object;
+    expect(
+      codes(
+        validateQuestionnaire({ resourceType: "Questionnaire", ...nested }),
+      ),
+    ).toEqual(["anvil.nesting"]);
+    expect(codes(validateQuestionnaire({ resourceType: nested }))).toEqual([
+      "anvil.nesting",
+    ]);
+  });
+
+  it("requires the value of a linkId and of a condition's question", () => {
+    const element = { id: "x" };
+    const issues = validateQuestionnaire(
+      withItems(
+        { _linkId: element, type: "string", text: "Name" },
+        {
+          linkId: "t",
+          type: "string",
+          text: "Details",
+          enableWhen: [
+            { _question: element, operator: "=", answerString: "yes" },
+          ],
+        },
+      ),
+    );
+    expect(
+      issues.flatMap(({ severity, code, path }) =>
+        severity === "error" ? [`${code} ${path}`] : [],
+      ),
+    ).toEqual([
+      "anvil.structure.required Questionnaire.item[0].linkId",
+      "anvil.structure.required Questionnaire.item[1].enableWhen[0].question",
+    ]);
   });
 
   it("checks structure: required elements, types, codes, unknown elements", () => {
@@ -208,7 +250,7 @@ describe("validateQuestionnaire", () => {
         "que-7",
         "anvil.enableWhen.unknown-question",
         "anvil.enableWhen.answer-type",
-        "anvil.enableWhen.operator",
+        "anvil.enableWhen.answer-unordered",
         "anvil.enableWhen.no-such-option",
         "anvil.enableWhen.not-a-question",
       ]),

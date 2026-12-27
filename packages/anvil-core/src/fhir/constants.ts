@@ -6,11 +6,15 @@
 // SPDX-License-Identifier: MIT
 //
 
+import { objectsOf } from "../json";
 import type {
   EnableWhenOperator,
+  QuestionnaireAnswerOption,
+  QuestionnaireItem,
   QuestionnaireItemType,
   ValueType,
 } from "./types";
+import { getChoice } from "./values";
 
 export const QUESTIONNAIRE_ITEM_TYPES: readonly QuestionnaireItemType[] = [
   "group",
@@ -185,15 +189,44 @@ export const allowedInitialTypes = (
   }
 };
 
+/** The option types a choice question's answers and conditions can have; a reference adds none. */
+const CHOICE_ANSWER_TYPES: readonly ValueType[] = [
+  "Coding",
+  "String",
+  "Integer",
+  "Date",
+  "Time",
+];
+
 /**
- * The `enableWhen.answer[x]` types a condition on a question of the given type compares with, as
- * the Grove FHIR guide compares them: those of the question's answers, with integers and decimals
- * together. A condition of another type has no outcome.
+ * The answer types of a choice or open-choice question: those its options use, Coding for a value
+ * set or without either, and String for the free text of an open-choice question.
+ */
+const choiceAnswerTypes = (question: Question): ValueType[] => {
+  const used = new Set(
+    objectsOf<QuestionnaireAnswerOption>(question.answerOption).flatMap(
+      (option) => getChoice(option, "value")?.type ?? [],
+    ),
+  );
+  if (question.answerValueSet || used.size === 0) used.add("Coding");
+  if (question.type === "open-choice") used.add("String");
+  return CHOICE_ANSWER_TYPES.filter((type) => used.has(type));
+};
+
+type Question = Pick<
+  QuestionnaireItem,
+  "type" | "answerOption" | "answerValueSet"
+>;
+
+/**
+ * The `enableWhen.answer[x]` types a condition on the given question compares with, as the Grove
+ * FHIR guide compares them: those of the question's answers, with the integers and decimals of
+ * number questions together. A condition of another type has no outcome.
  */
 export const allowedEnableWhenAnswerTypes = (
-  type: QuestionnaireItemType,
+  question: Question,
 ): ValueType[] => {
-  switch (type) {
+  switch (question.type) {
     case "boolean":
       return ["Boolean"];
     case "decimal":
@@ -210,9 +243,8 @@ export const allowedEnableWhenAnswerTypes = (
     case "text":
       return ["String"];
     case "choice":
-      return ["Coding"];
     case "open-choice":
-      return ["Coding", "String"];
+      return choiceAnswerTypes(question);
     case "quantity":
       return ["Quantity"];
     default:

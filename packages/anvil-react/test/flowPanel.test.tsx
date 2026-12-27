@@ -122,7 +122,7 @@ it("localizes Flow statuses and keeps core and current host findings in their su
   const notes = (name: RegExp) =>
     tree.getByRole("treeitem", { name }).querySelector(".anvil-flow-note");
   const coreMessage =
-    '"later" is a string question, so a condition comparing it with Integer has no outcome';
+    "The condition on item 'quit' about question 'later' cannot be evaluated: its answer has a type that does not fit the question. Compare it with answerString.";
   expect(
     notes(/later = 3/)
       ?.getAttribute("title")
@@ -195,7 +195,7 @@ describe("flow panel", () => {
     ).toBeTruthy();
     expect(
       tree.getByRole("treeitem", {
-        name: /Operator ">" cannot compare Coding values/,
+        name: /its operator needs an order that its answer type does not have/,
       }),
     ).toBeTruthy();
   });
@@ -271,7 +271,7 @@ describe("flow panel", () => {
       "Integer, Packs per day, linkId packs, 1 condition depends on it",
       "Boolean, Tried to quit?, linkId quit",
       "when packs ≥ 1",
-      'or later = 3, Refers to a later item, "later" is a string question, so a condition comparing it with Integer has no outcome',
+      "or later = 3, Refers to a later item, The condition on item 'quit' about question 'later' cannot be evaluated: its answer has a type that does not fit the question. Compare it with answerString.",
       "String, Ghost question, linkId ghost, Unevaluated",
       "when gone = “x”, No item has this linkId",
       "String, Anything else?, linkId later, 1 condition depends on it",
@@ -290,7 +290,7 @@ describe("flow panel", () => {
     ]);
     // The finding the status does not cover is visible, not only a tooltip.
     expect(rows[6]?.textContent).toBe(
-      'orlater = 3Refers to a later item; "later" is a string question, so a condition comparing it with Integer has no outcome',
+      "orlater = 3Refers to a later item; The condition on item 'quit' about question 'later' cannot be evaluated: its answer has a type that does not fit the question. Compare it with answerString.",
     );
     const flowTree = getByRole("tree", { name: "Questionnaire flow" });
     const summary = document.getElementById(
@@ -315,11 +315,9 @@ describe("flow panel", () => {
     expect(edges[0]?.getAttribute("class")).not.toMatch(
       /anvil-flow-edge-(later|warning|error|missing)/,
     );
-    // A later item: dashed, and the validation warning gives the color.
+    // A later item: dashed, and the validation error gives the color.
     expect(edges[2]?.getAttribute("class")).toContain("anvil-flow-edge-later");
-    expect(edges[2]?.getAttribute("class")).toContain(
-      "anvil-flow-edge-warning",
-    );
+    expect(edges[2]?.getAttribute("class")).toContain("anvil-flow-edge-error");
     // The condition on the missing "gone" has a stub in the error color.
     expect(edges[3]?.getAttribute("class")).toContain(
       "anvil-flow-edge-missing",

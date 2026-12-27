@@ -9,16 +9,18 @@
 import type { EnableWhenOperator } from "../fhir/types";
 import { isObject } from "../json";
 import { answerOutcome } from "../preview/comparison";
+import { isHiddenDuringCapture } from "../standard/extensions";
 import {
   UCUM_SYSTEM,
   UNIT_OPTION_URL,
   UNIT_URL,
   UNIT_VALUE_SET_URL,
 } from "../standard/units";
-import type {
-  ValidationContext,
-  ValidationIssue,
-  Validator,
+import {
+  itemPathOf,
+  type ValidationContext,
+  type ValidationIssue,
+  type Validator,
 } from "../validation/types";
 
 /**
@@ -52,6 +54,11 @@ const URLS = {
   mimeType: `${SD}/mimeType`,
   maxSize: `${SD}/maxSize`,
   styleSensitive: `${SD}/rendering-styleSensitive`,
+  regex: `${SD}/regex`,
+  itemWeight: `${SD}/itemWeight`,
+  sliderStep: `${SD}/questionnaire-sliderStepValue`,
+  choiceOrientation: `${SD}/questionnaire-choiceOrientation`,
+  openLabel: `${SDC}/sdc-questionnaire-openLabel`,
   translation: `${SD}/translation`,
 };
 const UCUM = UCUM_SYSTEM;
@@ -211,6 +218,38 @@ const ordered = (type: string, minimum: unknown, maximum: unknown): boolean => {
     low.code === high.code &&
     low.value <= high.value
   );
+};
+
+/** The path of every UCUM coding, expansion entry or include concept whose display is not its code. */
+const ucumDisplays = (node: unknown, path: string, member = ""): string[] => {
+  if (Array.isArray(node))
+    return node.flatMap((child, index) =>
+      ucumDisplays(child, `${path}[${String(index)}]`, member),
+    );
+  if (!isObject(node)) return [];
+  const coded: Array<[entry: unknown, path: string]> = [];
+  if (node.system === UCUM) {
+    coded.push([node, path]);
+    if (member === "include" && Array.isArray(node.concept))
+      node.concept.forEach((concept: unknown, index) =>
+        coded.push([concept, `${path}.concept[${String(index)}]`]),
+      );
+  }
+  return [
+    ...coded.flatMap(([entry, at]) =>
+      (
+        isObject(entry) &&
+        entry.display &&
+        nonEmpty(entry.code) &&
+        entry.display !== entry.code
+      ) ?
+        [at]
+      : [],
+    ),
+    ...Object.entries(node).flatMap(([key, child]) =>
+      ucumDisplays(child, `${path}.${key}`, key),
+    ),
+  ];
 };
 
 /** Every element of a resource that carries a translation, depth first. */
@@ -507,6 +546,15 @@ const checkQuantityBounds = (item: Element, report: Report) => {
       "qg-quantity-1",
       "minQuantity and maxQuantity apply only to quantity items.",
     );
+  const comparator = bounds.some((bound) => {
+    const value = valueOf(bound)?.[1];
+    return isObject(value) && "comparator" in value;
+  });
+  if (comparator)
+    report(
+      "qg-quantity-comparator-1",
+      "Quantity bounds state a value without a comparator.",
+    );
   const ucum = bounds.every((bound) => {
     const value = valueOf(bound);
     return (
@@ -520,7 +568,7 @@ const checkQuantityBounds = (item: Element, report: Report) => {
       "qg-quantity-bound-unit",
       "Quantity bounds need a finite value and a UCUM system and code.",
     );
-  else if (low && high && !ordered("Quantity", low[1], high[1]))
+  else if (!comparator && low && high && !ordered("Quantity", low[1], high[1]))
     report(
       "qg-quantity-bounds-order",
       "The minimum quantity must use the maximum's unit and must not exceed it.",
@@ -565,6 +613,86 @@ const checkAttachment = (item: Element, report: Report) => {
     report("qg-attachment-size", "maxSize must be positive.");
 };
 
+const checkPresentation = (item: Element, report: Report) => {
+  const type = String(item.type);
+  if (
+    has(item, URLS.regex) &&
+    !["string", "text", "url", "open-choice"].includes(type)
+  )
+    report(
+      "qg-regex-1",
+      "A regex pattern applies only to string, text, url and open-choice items.",
+    );
+  if (has(item, URLS.sliderStep) && type !== "integer")
+    report("qg-presentation-1", "A slider step applies only to integer items.");
+  if (
+    has(item, URLS.choiceOrientation) &&
+    !["boolean", "choice", "open-choice"].includes(type)
+  )
+    report(
+      "qg-presentation-1",
+      "A choice orientation applies only to boolean, choice and open-choice items.",
+    );
+  if (has(item, URLS.openLabel) && type !== "open-choice")
+    report(
+      "qg-presentation-1",
+      "An open label applies only to open-choice items.",
+    );
+};
+
+/** Nobody can answer a hidden question, so only a value the questionnaire supplies completes it. */
+const checkHiddenRequired = (item: Element, report: Report) => {
+  if (
+    item.required === true &&
+    item.type !== "group" &&
+    !(Array.isArray(item.initial) && item.initial.length > 0) &&
+    !has(item, URLS.initialExpression) &&
+    !has(item, URLS.calculatedExpression)
+  )
+    report(
+      "qg-hidden-required-1",
+      "A hidden required question needs an initial value, an initial expression or a calculated expression.",
+    );
+};
+
+/** A canonical must name one contained ValueSet. */
+const checkContainedValueSets = (
+  contained: readonly unknown[],
+  report: Report,
+) => {
+  const versions = new Map<unknown, unknown[]>();
+  for (const resource of contained)
+    if (
+      isObject(resource) &&
+      resource.resourceType === "ValueSet" &&
+      resource.url
+    )
+      versions.set(resource.url, [
+        ...(versions.get(resource.url) ?? []),
+        resource.version ?? undefined,
+      ]);
+  for (const [url, stated] of versions)
+    if (
+      new Set(stated).size !== stated.length ||
+      (stated.length > 1 && stated.includes(undefined))
+    )
+      report(
+        "qg-contained-value-set-1",
+        `The contained value sets with the URL ${String(url)} need distinct versions.`,
+        "Questionnaire.contained",
+      );
+};
+
+/** Whether any element of a resource carries an extension with `url`. */
+const carries = (node: unknown, url: string): boolean => {
+  if (Array.isArray(node)) return node.some((child) => carries(child, url));
+  if (!isObject(node)) return false;
+  return (
+    extensionsOf(node, url).length > 0 ||
+    Object.values(node).some((child) => carries(child, url))
+  );
+};
+
 const checkOccurrences = (item: Element, report: Report) => {
   const minimum = firstValue(item, URLS.minOccurs)?.[1];
   const maximum = firstValue(item, URLS.maxOccurs)?.[1];
@@ -597,7 +725,39 @@ export const validateGroveQuestionnaire: Validator = ({
   const rootReport: Report = (code, message, path = "Questionnaire") =>
     issues.push({ severity: "error", code, message, path });
   checkRoot(root, rootReport);
+  const byPath = new Map(
+    items.map(({ item, itemPath }) => [itemPath.join("."), item]),
+  );
+  for (const path of ucumDisplays(root, "Questionnaire")) {
+    const itemPath = itemPathOf(path);
+    const linkId = itemPath && byPath.get(itemPath.join("."))?.linkId;
+    issues.push({
+      severity: "warning",
+      code: "qg-ucum-display-1",
+      message: "The display of a UCUM code is the code itself.",
+      path,
+      ...(itemPath && { itemPath }),
+      ...(nonBlank(linkId) && { linkId }),
+    });
+  }
+  const contained: unknown[] =
+    Array.isArray(root.contained) ? root.contained : [];
+  checkContainedValueSets(contained, rootReport);
+  contained.forEach((resource, index) => {
+    if (
+      isObject(resource) &&
+      resource.resourceType === "ValueSet" &&
+      carries(resource, URLS.itemWeight)
+    )
+      rootReport(
+        "qg-weight-1",
+        "Item weights belong on inline answer options, not in a contained ValueSet.",
+        `Questionnaire.contained[${String(index)}]`,
+      );
+  });
   checkExpressions(root, "Questionnaire", keys, rootReport);
+  // Items come in document order, so an enclosing item is seen before the items beneath it.
+  const hidden = new Set<string>();
   for (const visit of items) {
     const item = visit.item as unknown as Element;
     const report: Report = (code, message, path = visit.path) =>
@@ -609,6 +769,13 @@ export const validateGroveQuestionnaire: Validator = ({
         itemPath: visit.itemPath,
         ...(nonBlank(visit.item.linkId) && { linkId: visit.item.linkId }),
       });
+    if (
+      isHiddenDuringCapture(item) ||
+      hidden.has(visit.itemPath.slice(0, -1).join("."))
+    ) {
+      hidden.add(visit.itemPath.join("."));
+      checkHiddenRequired(item, report);
+    }
     checkForms(item, visit.path, report);
     checkExpressions(item, visit.path, keys, report);
     checkText(item, report);
@@ -617,6 +784,7 @@ export const validateGroveQuestionnaire: Validator = ({
     checkUnits(item, report);
     checkAttachment(item, report);
     checkOccurrences(item, report);
+    checkPresentation(item, report);
   }
   return issues;
 };

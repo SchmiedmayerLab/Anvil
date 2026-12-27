@@ -146,21 +146,27 @@ Use `previewOccurrences` to evaluate conditions that require instance-specific a
 
 Preview follows the comparison semantics of the [Grove FHIR Questionnaire guide](https://github.com/SchmiedmayerLab/grove-fhir) and Grove's rules for nested items, in dependency order.
 Several conditions without an `enableBehavior` are not evaluated, because FHIR R4 requires one; the guide's validator and Grove read a missing one as `all`.
-An item beneath a question is shown only once that question has an answer.
-A `display` item whose first `itemControl` code is `help` or `help-button`, directly beneath a question, is that question's help text: it follows the question's state, and its own conditions are not evaluated.
+A question or group beneath a question is shown only once that question has an answer, also one without a value.
+A `display` item beneath a question, such as help text or slider labels, annotates the question itself: it is shown whenever its question is shown and its own conditions hold, also before the question is answered.
 A disabled question contributes no answers to a condition.
 A condition on a question whose enablement is unknown decides only where the question's answers make no difference to its outcome.
-A condition compares with the answer types of its question: Coding for `choice`, Coding and string for `open-choice`, integer and decimal together for numbers, and the question's own type otherwise.
-Any other condition, such as a string condition on a `choice` question, has no outcome.
+A condition compares with the answer types of its question: the types of the options for `choice` and `open-choice`, Coding for a value set or a question without options, also string for `open-choice`, integer and decimal together for numbers, and the question's own type otherwise.
+Any other condition, such as a string condition on a `choice` question with coded options, has no outcome.
 `allowedEnableWhenAnswerTypes` returns these types; validation reports any other condition as `anvil.enableWhen.answer-type`, and the condition editor offers only these types.
 In an `open-choice` question, free text is not equal to a code, and a code is not equal to free text.
-Integers and decimals compare by their exact values.
+Integers and decimals compare by their exact values; an answer has the precision of a JavaScript number.
+A condition on a question with a `calculatedExpression`, or on an unanswered one with an `initialExpression`, is unknown, because Preview does not evaluate the expression that answers it.
+Preview starts with the answers Grove starts with: the initially selected options or the initial Codings of a choice question, and the first `initial` value of any other question.
+An initial Quantity is recorded in the unit of its question, and one without a value is no answer.
+An initial `dateTime` is read in the local time zone, in whole seconds.
+Validation warns with `anvil.initial.not-used` about a starting value that Grove leaves out or uses only in part.
 A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown.
 A fraction of a second keeps the precision it is written with, so the order of `12:00:00` and `12:00:00.0` is unknown.
 A leap second follows the second before it and precedes the next one.
 A `dateTime` without a time compares with the calendar day the other value states in its own offset.
 A Coding equals another when both have a code and their systems and codes are the same, character for character.
-A comparator on a Quantity is ignored, and a Quantity answer without a value counts as no answer.
+A Quantity with a `comparator` states a bound, not a value: a comparison with such an answer has no outcome, and a condition whose Quantity has one cannot be evaluated.
+A Quantity answer without a value counts as no answer for a condition.
 An item whose enablement depends on itself, through conditions with an outcome or through its enclosing items, cannot be evaluated.
 
 ### Preview Limits
@@ -194,7 +200,7 @@ A unit with a system but no code, such as a `questionnaire-unit` coding without 
 A Preview answer keeps the chosen unit code also without a system, and its response exports only the unit text, or the code as unit text, as Grove records it.
 `answerQuantityUnit` returns that unit, and `answerUnitIndex` finds the unit choice an answer uses, so options with the same code under different systems record the first one.
 An answer to a question that declares no unit keeps the unit it states, as the guide evaluates conditions against the response.
-A condition's Quantity with only one of a system and a code is neither coded nor uncoded, as the guide compares them: it equals no answer and orders none.
+A condition whose Quantity has a unit code without a system cannot be evaluated, and one with a system but no code equals no answer and orders none.
 Ordered conditions match only answers in the same coded unit, and an ordered condition without a coded unit is false while the question has no answer and unevaluated otherwise.
 With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit while its question offers a unit with both a system and a code.
 
@@ -215,8 +221,22 @@ The host sets the response metadata.
 
 `validateQuestionnaire(input, { validators })` checks structure (element names, cardinality, primitive formats), the Questionnaire invariants, contained resources and value sets, conditions and answer types, and common authoring mistakes.
 Each `ValidationIssue` has a `severity`, a stable `code`, a `message`, a FHIRPath-style `path` and, for item issues, the item's `itemPath` and `linkId`.
-`validateGroveQuestionnaire` is a validator for the static rules of the Grove Questionnaire profile, reported as errors with the keys of the profile's invariants, such as `qg-reference-1`.
+`validateGroveQuestionnaire` is a validator for the static rules of the Grove Questionnaire profile, reported with the keys of the profile's invariants, such as `qg-reference-1`: errors, and a warning for a UCUM code with another display.
 It leaves linkIds and `enableWhen` questions to the core rules.
+
+A condition that never has an outcome is an error, as in the guide's `qg-enable-condition-1`:
+
+| Code                                                    | Condition                                                            |
+| ------------------------------------------------------- | -------------------------------------------------------------------- |
+| `anvil.enableWhen.answer-type`, or `que-7` for `exists` | The answer type does not fit the question.                           |
+| `anvil.enableWhen.answer-unordered`                     | An order operator compares a boolean, a string or a Coding.          |
+| `anvil.enableWhen.answer-incomplete`                    | A Coding has no code, or a Quantity no value.                        |
+| `anvil.enableWhen.unit-code-without-system`             | A Quantity has a unit code without a system.                         |
+| `anvil.enableWhen.quantity-comparator`                  | A Quantity has a `comparator`.                                       |
+| `anvil.enableWhen.answer-unreadable`                    | The answer is not a valid value, such as a date that does not exist. |
+
+An answer type that does not fit only warns on a `reference` question and on a linkId that several items share; `que-2` reports the shared linkId as an error, and `validateGroveQuestionnaire` the `reference` question.
+The document stays editable, and a host decides with `isValid(issues)` whether it can be published.
 
 ## Flow
 
@@ -225,7 +245,7 @@ Its `rows` list every item in document order, each followed by its `enableWhen` 
 Each condition names the linkId it refers to, its operator and a readable answer, and has a `status`: `ok`, `missing` when no item has the linkId, `not-a-question` for a group or display item, `self`, or `later` when the item comes after the condition's own item.
 Each item row says how its conditions combine (`behavior`), which conditions refer to it (`dependents`), and whether any answers can enable it (`reachable`).
 An item is unreachable when one of its conditions can never hold (or, with `any`, none can), for example because it refers to a missing question, to another unreachable item, to an item inside the item itself, or compares in a way that never matches.
-Conditions that refer to each other in a cycle are unreachable unless initial answers enable them, and every item inside an unreachable group is unreachable too.
+Conditions that refer to each other in a cycle are not evaluated, also when initial answers satisfy them, and every item inside an unreachable group is unreachable too.
 Conditions that can each hold but contradict each other, such as `q = 1` and `q = 2` with `all`, are not detected.
 A condition's `evaluated` says whether it can be evaluated at all, and its `warnings` say when it can read another instance of a repeating item (`other-instance`) or compares with a coding without a system (`no-system`).
 An item row has `warnings` too, for a linkId that is missing or not unique, an unknown type, a coded answer option without a system, or an expression.

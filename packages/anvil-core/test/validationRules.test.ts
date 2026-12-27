@@ -12,11 +12,13 @@ import {
   containedValueSets,
   countIssues,
   findLocalReferences,
+  fromQuestionnaire,
   getExtensions,
   isValid,
   issueIsAt,
   itemFhirPath,
   operatorsForAnswerType,
+  previewEnablement,
   removeExtension,
   resolveContained,
   resolveValueSet,
@@ -26,10 +28,23 @@ import {
   valueSetCodings,
   valueSetLabel,
   type Element,
+  type Questionnaire,
   type ValidationIssue,
   type ValueSet,
 } from "../src";
 import { defined } from "../src/assert";
+import { guideJSON } from "./guide/files";
+import { at } from "./helpers";
+
+const { refusedConditionCases } = guideJSON(
+  "questionnaire/fixtures/pairs/cases.json",
+) as {
+  refusedConditionCases: Array<{
+    id: string;
+    items: unknown[];
+    refused: Array<{ linkId: string; question: string; reasons: string[] }>;
+  }>;
+};
 
 const questionnaire = (extra: Record<string, unknown>): unknown => ({
   resourceType: "Questionnaire",
@@ -521,9 +536,9 @@ describe("questionnaire rules", () => {
     expect(issues.filter((i) => i.code.startsWith("anvil.enableWhen"))).toEqual(
       [],
     );
-    expect(allowedEnableWhenAnswerTypes("group")).toEqual([]);
+    expect(allowedEnableWhenAnswerTypes({ type: "group" })).toEqual([]);
     // No question takes Reference answers, so a Reference condition has no outcome.
-    expect(allowedEnableWhenAnswerTypes("reference")).toEqual([]);
+    expect(allowedEnableWhenAnswerTypes({ type: "reference" })).toEqual([]);
     expect(operatorsForAnswerType("Quantity")).toContain(">=");
     expect(operatorsForAnswerType(undefined)).toEqual(["exists", "=", "!="]);
   });
@@ -631,11 +646,31 @@ describe("questionnaire rules", () => {
         ],
       }),
     );
-    expect(paths(issues, "anvil.enableWhen.operator")).toEqual([
-      "Questionnaire.item[1].enableWhen[0].operator",
+    expect(paths(issues, "anvil.enableWhen.answer-unordered")).toEqual([
+      "Questionnaire.item[1].enableWhen[0].answerCoding",
     ]);
     expect(paths(issues, "anvil.enableWhen.no-such-option")).toEqual([
       "Questionnaire.item[2].enableWhen[0].answerCoding",
+    ]);
+  });
+
+  it("finds a time option whatever trailing zeros its fraction has", () => {
+    const condition = (answerTime: string) => ({
+      enableWhen: [{ question: "at", operator: "=" as const, answerTime }],
+    });
+    const issues = validateQuestionnaire(
+      questionnaire({
+        item: [
+          question("at", "choice", {
+            answerOption: [{ valueTime: "12:00:00.100" }],
+          }),
+          question("same", "string", condition("12:00:00.1")),
+          question("other", "string", condition("12:00:00.2")),
+        ],
+      }),
+    );
+    expect(paths(issues, "anvil.enableWhen.no-such-option")).toEqual([
+      "Questionnaire.item[2].enableWhen[0].answerTime",
     ]);
   });
 });
@@ -803,5 +838,166 @@ describe("FHIR helpers", () => {
     expect(() => defined(undefined, "a value")).toThrow(
       "Expected a value to be defined",
     );
+  });
+});
+
+describe("conditions that cannot be evaluated", () => {
+  const REASONS: Record<string, string> = {
+    "its answer is not a valid value": "answer-unreadable",
+    "its answer has a type that does not fit the question": "answer-type",
+    "its operator needs an order that its answer type does not have":
+      "answer-unordered",
+    "its answer has no code or value to compare": "answer-incomplete",
+    "its unit has a code but no system": "unit-code-without-system",
+    "its quantity has a comparator": "quantity-comparator",
+  };
+  const refusals = (issues: readonly ValidationIssue[]) =>
+    issues.flatMap(({ severity, message }) => {
+      const match =
+        /^The condition on item '(.*)' about question '(.*)' cannot be evaluated: ([^.]*)\. ./.exec(
+          message,
+        );
+      return match ?
+          [
+            {
+              severity,
+              linkId: match[1],
+              question: match[2],
+              reason: REASONS[String(match[3])],
+            },
+          ]
+        : [];
+    });
+
+  it.each(refusedConditionCases)("$id", ({ items, refused }) => {
+    const issues = validateQuestionnaire(withItems(...items));
+    expect(refusals(issues)).toEqual(
+      refused.flatMap(({ linkId, question, reasons }) =>
+        reasons.map((reason) => ({
+          severity: "error",
+          linkId,
+          question,
+          reason,
+        })),
+      ),
+    );
+    expect(isValid(issues)).toBe(refused.length === 0);
+  });
+
+  const refusedFor = (condition: object, type = "quantity") =>
+    refusals(
+      validateQuestionnaire(
+        withItems(
+          { linkId: "q", type },
+          { linkId: "target", type: "string", enableWhen: [condition] },
+        ),
+      ),
+    ).map(({ reason }) => reason);
+
+  it("checks a condition whose question is missing", () => {
+    expect(
+      refusedFor({ question: "gone", operator: ">", answerCoding: {} }),
+    ).toEqual(["answer-unordered", "answer-incomplete"]);
+  });
+
+  it.each([
+    ["time", { answerTime: "23:59:60.5" }],
+    ["integer", { answerInteger: 2 ** 40 }],
+    ["choice", { answerCoding: { code: null } }],
+    ["choice", { answerCoding: { code: "a", system: 5 } }],
+    ["quantity", { answerQuantity: { value: null } }],
+    ["quantity", { answerQuantity: { value: "1" } }],
+    ["quantity", { answerQuantity: { value: 1, unit: 5 } }],
+  ])("refuses an unreadable answer on a %s question: %j", (type, answer) => {
+    expect(
+      refusedFor({ question: "q", operator: "=", ...answer }, type),
+    ).toEqual(["answer-unreadable"]);
+  });
+
+  it("evaluates every condition it accepts", () => {
+    const answers = [
+      { answerBoolean: true },
+      { answerString: "a" },
+      { answerString: 5 },
+      { answerInteger: 1 },
+      { answerInteger: 1.5 },
+      { answerDecimal: 1.5 },
+      { answerDate: "2026-02" },
+      { answerDate: "2026-02-30" },
+      { answerDateTime: "2026-02-01T10:00:00Z" },
+      { answerDateTime: "2026-06-30T23:59:60.5Z" },
+      { answerTime: "10:00:00" },
+      { answerTime: "25:00:00" },
+      { answerCoding: { code: "a" } },
+      { answerCoding: { display: "A" } },
+      { answerQuantity: { value: 1 } },
+      { answerQuantity: { value: 1, code: "kg" } },
+      { answerQuantity: { value: 1, comparator: "<" } },
+      { answerQuantity: { unit: "kg" } },
+      { answerQuantity: [] },
+    ];
+    const types = [
+      "boolean",
+      "decimal",
+      "integer",
+      "date",
+      "dateTime",
+      "time",
+      "string",
+      "text",
+      "url",
+      "choice",
+      "open-choice",
+      "attachment",
+      "quantity",
+    ];
+    for (const type of types)
+      for (const operator of ["exists", "=", "!=", ">", "<="])
+        for (const answer of answers) {
+          const questionnaire = withItems(
+            { linkId: "q", type },
+            {
+              linkId: "target",
+              type: "string",
+              enableWhen: [{ question: "q", operator, ...answer }],
+            },
+          ) as Questionnaire;
+          const { items } = fromQuestionnaire(questionnaire);
+          const evaluated =
+            previewEnablement(items, new Map(), questionnaire).get(
+              at(items, 1).uid,
+            ) !== "notEvaluated";
+          expect(
+            isValid(validateQuestionnaire(questionnaire)),
+            JSON.stringify([type, operator, answer]),
+          ).toBe(evaluated);
+        }
+  });
+
+  it.each([
+    [
+      "a linkId that several items share",
+      [
+        { linkId: "q", type: "date" },
+        { linkId: "q", type: "date" },
+      ],
+    ],
+    ["a reference question", [{ linkId: "q", type: "reference" }]],
+  ])("only warns about a condition on %s", (_name, sources) => {
+    const issues = validateQuestionnaire(
+      withItems(...sources, {
+        linkId: "target",
+        type: "string",
+        enableWhen: [{ question: "q", operator: "=", answerString: "x" }],
+      }),
+    );
+    expect(refusals(issues)).toEqual([
+      {
+        severity: "warning",
+        linkId: "target",
+        question: "q",
+        reason: "answer-type",
+      },
+    ]);
   });
 });

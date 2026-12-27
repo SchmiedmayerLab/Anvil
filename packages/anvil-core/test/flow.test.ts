@@ -736,70 +736,59 @@ it("never reaches an item beneath a display item", () => {
   expect(reachable(flow)).toEqual({ note: true, child: false });
 });
 
-it("gives help text beneath a question the question's state", () => {
+it("evaluates a display item's own conditions beneath a question", () => {
+  const helpControl = {
+    url: "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+    valueCodeableConcept: { coding: [{ code: "help" }] },
+  };
   const expression = {
     url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
     valueExpression: { language: "text/fhirpath", expression: "true" },
   };
-  const help = (linkId: string, code = "help"): QuestionnaireItem => ({
-    linkId,
-    type: "display",
-    enableWhen: [
-      {
-        question: "options",
-        operator: "=",
-        answerCoding: { code: "unlisted" },
-      },
-    ],
-    extension: [
-      {
-        url: "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
-        valueCodeableConcept: { coding: [{ code }] },
-      },
-      expression,
-    ],
-  });
+  const unlisted = {
+    question: "options",
+    operator: "=" as const,
+    answerCoding: { code: "unlisted" },
+  };
   const items: QuestionnaireItem[] = [
     {
       linkId: "options",
       type: "choice",
       answerOption: [{ valueCoding: { code: "listed" } }],
-      item: [help("shown"), help("flyover", "flyover")],
+      item: [
+        { linkId: "help", type: "display", extension: [helpControl] },
+        {
+          linkId: "impossible",
+          type: "display",
+          extension: [helpControl],
+          enableWhen: [unlisted],
+        },
+        { linkId: "gated", type: "display", extension: [expression] },
+      ],
     },
     {
       linkId: "never",
       type: "string",
-      enableWhen: [
-        {
-          question: "options",
-          operator: "=",
-          answerCoding: { code: "unlisted" },
-        },
+      enableWhen: [unlisted],
+      item: [
+        { linkId: "neverHelp", type: "display", extension: [helpControl] },
       ],
-      item: [help("hidden", "help-button")],
-    },
-    {
-      linkId: "gate",
-      type: "string",
-      extension: [expression],
-      item: [help("gated")],
     },
   ];
   expect(
     Object.fromEntries(
       itemRows(layout(items)).map((row) => [
         row.item.data.linkId,
-        [row.reachable, row.unresolved, row.expression, row.ancestorExpression],
+        [row.reachable, row.unresolved],
       ]),
     ),
   ).toEqual({
-    options: [true, false, false, false],
-    shown: [true, false, false, false],
-    flyover: [false, true, true, false],
-    never: [false, false, false, false],
-    hidden: [false, false, false, false],
-    gate: [false, true, true, false],
-    gated: [false, true, false, true],
+    options: [true, false],
+    help: [true, false],
+    impossible: [false, false],
+    gated: [false, true],
+    never: [false, false],
+    neverHelp: [false, false],
   });
   const unevaluated = validateQuestionnaire({
     resourceType: "Questionnaire",
@@ -807,8 +796,7 @@ it("gives help text beneath a question the question's state", () => {
     item: items,
   }).filter(({ code }) => code === "anvil.enableWhen.expression-unevaluated");
   expect(unevaluated.map(({ path }) => path)).toEqual([
-    "Questionnaire.item[0].item[1]",
-    "Questionnaire.item[2]",
+    "Questionnaire.item[0].item[2]",
   ]);
 });
 
@@ -882,7 +870,7 @@ it("propagates unresolved gates in either document direction and keeps decisive 
   });
 });
 
-it("never shows an ordered Quantity gate without a coded unit identity", () => {
+it("leaves a Quantity gate with a code but no system unresolved", () => {
   const flow = layout([
     { linkId: "weight", type: "quantity" },
     {
@@ -916,8 +904,8 @@ it("never shows an ordered Quantity gate without a coded unit identity", () => {
     itemRows(flow).map(({ reachable, unresolved }) => [reachable, unresolved]),
   ).toEqual([
     [true, false],
-    // No answer satisfies it, and it is false while the question is unanswered.
-    [false, false],
+    // The guide cannot evaluate a unit code without its system.
+    [false, true],
     [true, false],
   ]);
 });

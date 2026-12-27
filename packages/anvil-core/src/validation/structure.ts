@@ -342,7 +342,13 @@ class StructureChecker {
     const v = value[name];
     const p = `${path}.${name}`;
     if (v === undefined) {
-      if (el.min === 1 && value[`_${name}`] === undefined) {
+      // An id or extension on `_linkId` or `_question` names no item.
+      if (
+        el.min === 1 &&
+        (value[`_${name}`] === undefined ||
+          name === "linkId" ||
+          name === "question")
+      ) {
         this.add("error", "anvil.structure.required", p, `${p} is required`);
       }
       return;
