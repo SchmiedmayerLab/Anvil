@@ -104,7 +104,12 @@ const initialGroupKey = "first";
 
 /** An identifier as part of a key; one that is not well-formed text cannot be encoded for a URI. */
 const keyPart = (id: string): string =>
-  encodeURIComponent(id.replaceAll(/\p{Surrogate}/gu, "\uFFFD"));
+  encodeURIComponent(
+    id.replaceAll(
+      /\p{Surrogate}/gu,
+      (unit) => `\\u${unit.charCodeAt(0).toString(16)}`,
+    ),
+  );
 
 export const expandOccurrences = (
   items: readonly EditorItem[],

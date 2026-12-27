@@ -202,6 +202,37 @@ describe("contained resources", () => {
     ]);
   });
 
+  it("reads the units of a value set with an expansion and refuses a start outside the expansion", () => {
+    const system = "http://unitsofmeasure.org";
+    const contains = [{ display: "Mass", contains: [{ system, code: "kg" }] }];
+    const issuesWith = (expansion: unknown, code: string) =>
+      validateQuestionnaire(
+        questionnaire({
+          contained: [
+            valueSet("units", {
+              compose: { include: [{ system, concept: [{ code: "kg" }] }] },
+              expansion,
+            }),
+          ],
+          item: [
+            question("unit", "choice", {
+              answerValueSet: "#units",
+              initial: [{ valueCoding: { system, code } }],
+            }),
+          ],
+        }),
+      );
+    expect(
+      messages(
+        issuesWith({ contains: [{ display: "Mass" }] }, "kg"),
+        "anvil.valueSet.empty",
+      ),
+    ).toEqual([]);
+    expect(
+      messages(issuesWith({ contains }, "lb"), "anvil.initial.not-used"),
+    ).toEqual(["Grove cannot open a questionnaire with this starting value."]);
+  });
+
   it("reports answer value sets that point at other resource types", () => {
     const issues = validateQuestionnaire(
       questionnaire({

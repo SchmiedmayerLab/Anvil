@@ -255,6 +255,8 @@ const isRefused = (
   const valueSet = root && resolveValueSet(root, item.answerValueSet);
   return (
     objectsOf(item.answerOption).length > 0 ||
+    // Grove reads every entry of an expansion as an option, also one without a code.
+    objectsOf(valueSet?.expansion?.contains).length > 0 ||
     (valueSet !== undefined && offeredCodings(valueSet).length > 0)
   );
 };

@@ -1190,6 +1190,39 @@ it("reads no stored answer beneath one that does not count", () => {
   expect(why?.state).toBe("disabled");
 });
 
+it("compares the written fraction of a stored time and the shortened one of the form", () => {
+  const { items } = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      {
+        linkId: "time",
+        type: "choice",
+        answerOption: [{ valueTime: "12:00:00.10", initialSelected: true }],
+      },
+      {
+        linkId: "why",
+        type: "string",
+        enableWhen: [
+          { question: "time", operator: "=", answerTime: "12:00:00.1" },
+        ],
+      },
+    ],
+  });
+  const stateWith = (recorded: boolean) =>
+    previewOccurrences(items, {
+      recorded,
+      answers: ({ item }) =>
+        item.data.linkId === "time" ?
+          [{ type: "Time", value: "12:00:00.10" }]
+        : undefined,
+    })[1]?.state;
+  expect([stateWith(false), stateWith(true)]).toEqual([
+    "enabled",
+    "notEvaluated",
+  ]);
+});
+
 it("accepts any text as the key of an answer or a group", () => {
   const { items } = fromQuestionnaire({
     resourceType: "Questionnaire",
@@ -1198,6 +1231,7 @@ it("accepts any text as the key of an answer or a group", () => {
       {
         linkId: "q",
         type: "string",
+        repeats: true,
         item: [
           {
             linkId: "g",
@@ -1213,10 +1247,14 @@ it("accepts any text as the key of an answer or a group", () => {
     groupInstances: () => ["\udc00"],
     answers: ({ item }) =>
       item.data.linkId === "q" ?
-        [{ type: "String", value: "a", key: "\ud800" }]
+        [
+          { type: "String", value: "a", key: "\ud800" },
+          { type: "String", value: "b", key: "\ud801" },
+        ]
       : undefined,
   });
-  expect(q?.children[0]?.children[0]?.state).toBe("enabled");
+  expect(q?.children.map(({ state }) => state)).toEqual(["enabled", "enabled"]);
+  expect(new Set(q?.children.map(({ key }) => key)).size).toBe(2);
 });
 
 it("equals no quantity with a condition whose system is empty", () => {

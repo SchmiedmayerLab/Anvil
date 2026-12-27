@@ -15,6 +15,7 @@ import {
   findLocalReferences,
   objectsOf,
   VALUE_SET_STATUSES,
+  composeCodings,
   valueSetCodings,
   type ValueSet,
   type ValueSetConcept,
@@ -171,7 +172,10 @@ const checkContainedValueSet = (
     if (checkInclude(include, `compose.include[${j}]`, name, root))
       other = true;
   }
-  if (!other && valueSetCodings(resource as unknown as ValueSet).length === 0)
+  const valueSet = resource as unknown as ValueSet;
+  // Units come from `compose`, also when the options come from an expansion.
+  const codings = [...valueSetCodings(valueSet), ...composeCodings(valueSet)];
+  if (!other && codings.length === 0)
     root("warning", "anvil.valueSet.empty", `${name} has no codes yet`);
 };
 
