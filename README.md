@@ -98,7 +98,7 @@ The [Anvil Core README](packages/anvil-core/README.md) describes the store, impo
 ## Running the App
 
 The standalone app adds file import and export and keeps the current draft in the browser's local storage.
-It needs Node.js 24 and npm 12.
+It needs Node.js 24.15 or later and npm 12.
 Run these commands from the repository root.
 
 ```bash

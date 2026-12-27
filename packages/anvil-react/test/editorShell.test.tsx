@@ -245,6 +245,22 @@ describe("undo and redo shortcuts", () => {
     </>
   );
 
+  it("apply without focus to the editor used last", () => {
+    const first = setup();
+    const second = setup();
+    rename(first.store, "One");
+    rename(second.store, "Two");
+    const undo = () =>
+      fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    fireEvent.pointerDown(within(second.container).getByRole("tree"));
+    undo();
+    expect(second.doc().title).not.toBe("Two");
+    expect(first.doc().title).toBe("One");
+    fireEvent.pointerDown(within(first.container).getByRole("tree"));
+    undo();
+    expect(first.doc().title).not.toBe("One");
+  });
+
   it("apply in the editor but not in text fields or outside it", () => {
     const outside = document.createElement("button");
     document.body.append(outside);
@@ -332,6 +348,16 @@ describe("history menus", () => {
         .parentElement,
       "the history control",
     );
+
+  it("moves the focus into a list that hovering opened", () => {
+    const utils = setup();
+    rename(utils.store, "One");
+    const undo = history(utils, "Undo");
+    (query(undo, "button") as HTMLElement).focus();
+    fireEvent.mouseEnter(undo);
+    fireEvent.keyDown(undo, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(utils.getByRole("menuitem"));
+  });
 
   it("lists the steps, moves through them with the keyboard and goes back to one", () => {
     const utils = setup();

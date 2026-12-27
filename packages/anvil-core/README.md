@@ -20,7 +20,7 @@ It holds a questionnaire while it is edited, imports and exports it without losi
 npm install @schmiedmayerlab/anvil-core
 ```
 
-The package is ESM only and needs Node.js 24 or a current browser.
+The package is ESM only and needs Node.js 24.15 or later or a current browser.
 
 ## Usage
 
