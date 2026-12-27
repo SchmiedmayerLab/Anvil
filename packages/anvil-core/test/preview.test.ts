@@ -24,6 +24,7 @@ import {
   UNIT_OPTION_URL,
 } from "../src";
 import { defined } from "../src/assert";
+import { UNIT_VALUE_SET_URL } from "../src/standard/units";
 import parity from "./fixtures/grove-parity.json";
 import sample from "./fixtures/sample.json";
 import { at } from "./helpers";
@@ -612,11 +613,13 @@ describe("enableWhen evaluation", () => {
   });
 
   it.each([
-    ["=", "notEvaluated"],
-    ["exists", "enabled"],
+    [{ code: "red" }, "=", "notEvaluated"],
+    [{ code: "red" }, "exists", "enabled"],
+    [{ system: "urn:colors", code: "e\u0301" }, "=", "notEvaluated"],
+    [{ system: "urn:colors", code: "red" }, "=", "enabled"],
   ] as const)(
-    "leaves a code without a system open for an external value set, %s",
-    (operator, state) => {
+    "leaves a Coding open that an external value set can complete, %o %s",
+    (valueCoding, operator, state) => {
       const items = fromQuestionnaire({
         resourceType: "Questionnaire",
         status: "draft",
@@ -625,7 +628,7 @@ describe("enableWhen evaluation", () => {
             linkId: "a",
             type: "choice",
             answerValueSet: "https://example.org/colors",
-            initial: [{ valueCoding: { code: "red" } }],
+            initial: [{ valueCoding }],
           },
           {
             linkId: "b",
@@ -643,22 +646,108 @@ describe("enableWhen evaluation", () => {
         ],
       }).items;
       expect(
-        previewEnablement(items, initialAnswerMap(items)).get(at(items, 1).uid),
+        previewEnablement(items, initialAnswerMap(items, {})).get(
+          at(items, 1).uid,
+        ),
       ).toBe(state);
     },
   );
 
-  it("starts a dateTime with a leap second at the next second", () => {
+  it("leaves an answer in the unit of an unknown value set open", () => {
+    const system = "http://unitsofmeasure.org";
+    const root = {
+      contained: [
+        {
+          resourceType: "ValueSet",
+          id: "v",
+          compose: { include: [{ system, concept: [{ code: "kg" }] }] },
+        },
+      ],
+    };
+    const { items } = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        {
+          linkId: "a",
+          type: "quantity",
+          extension: [{ url: UNIT_VALUE_SET_URL, valueCanonical: "#v" }],
+          initial: [{ valueQuantity: { value: 5 } }],
+        },
+        {
+          linkId: "b",
+          type: "display",
+          enableWhen: [
+            {
+              question: "a",
+              operator: "=",
+              answerQuantity: { value: 5, system, code: "kg" },
+            },
+          ],
+        },
+      ],
+    });
+    const b = at(items, 1).uid;
+    expect(
+      previewEnablement(items, initialAnswerMap(items, root), root).get(b),
+    ).toBe("enabled");
+    expect(
+      previewEnablement(items, initialAnswerMap(items, undefined)).get(b),
+    ).toBe("notEvaluated");
+  });
+
+  it("starts an option once when two Codings name it", () => {
+    const item: QuestionnaireItem = {
+      linkId: "x",
+      type: "choice",
+      repeats: true,
+      answerOption: [{ valueCoding: { system: "urn:colors", code: "red" } }],
+      initial: [
+        { valueCoding: { code: "red" } },
+        { valueCoding: { system: "urn:colors", code: "red" } },
+      ],
+    };
+    expect(initialAnswers(item)).toEqual([
+      { type: "Coding", value: { system: "urn:colors", code: "red" } },
+    ]);
+  });
+
+  it("starts a dateTime at the second that Grove's instant falls into", () => {
     const start = (valueDateTime: string) =>
       initialAnswers({
         linkId: "x",
         type: "dateTime",
         initial: [{ valueDateTime }],
       });
-    expect(start("2016-12-31T23:59:60Z")).toEqual(
-      start("2017-01-01T00:00:00Z"),
+    const newYear = start("2017-01-01T00:00:00Z");
+    expect(start("2016-12-31T23:59:60Z")).toEqual(newYear);
+    expect(start("2016-12-31T23:59:60.0Z")).toEqual(newYear);
+    expect(start("2016-12-31T23:59:59.999999999Z")).toEqual(newYear);
+    expect(start("2016-12-31T23:59:59.999999Z")).toEqual(
+      start("2016-12-31T23:59:59Z"),
     );
   });
+
+  it.each([
+    ["America/Los_Angeles", "9999-12-31T23:59:59-14:00"],
+    ["America/Los_Angeles", "0001-01-01T00:00:00Z"],
+  ])(
+    "keeps a dateTime whose year in %s has no four digits, %s",
+    (zone, value) => {
+      vi.stubEnv("TZ", zone);
+      try {
+        expect(
+          initialAnswers({
+            linkId: "x",
+            type: "dateTime",
+            initial: [{ valueDateTime: value }],
+          }),
+        ).toEqual([{ type: "DateTime", value }]);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
 
   it("evaluates an item with very many conditions", () => {
     const { items } = fromQuestionnaire({
@@ -742,6 +831,11 @@ describe("enableWhen evaluation", () => {
         type: "dateTime",
         initial: [{ valueDateTime: "2026-01-01T01:00:00Z" }],
       },
+      {
+        linkId: "h",
+        type: "quantity",
+        initial: [{ valueQuantity: { value: 5, comparator: "<" } }],
+      },
     ];
     const omitted =
       "Grove does not use this starting value, and neither does Preview.";
@@ -766,6 +860,11 @@ describe("enableWhen evaluation", () => {
         "warning",
         "Questionnaire.item[5].initial[0]",
         "Grove starts without the fraction of a second of this starting value, and so does Preview.",
+      ],
+      [
+        "warning",
+        "Questionnaire.item[7].initial[0]",
+        "Grove starts without the comparator of this starting value, and so does Preview.",
       ],
     ]);
   });
@@ -810,6 +909,7 @@ describe("enableWhen evaluation", () => {
           { linkId: "", type: "string", initial: [{ valueString: "lost" }] },
         ],
       }).items,
+      {},
     );
     expect([...answers]).toEqual([
       ["name", [{ type: "String", value: "Ada" }]],
@@ -834,9 +934,9 @@ it("keeps cyclic items hidden even when their defaults satisfy each other", () =
       ],
     })),
   }).items;
-  expect(computeEnabled(items, initialAnswerMap(items)).size).toBe(0);
+  expect(computeEnabled(items, initialAnswerMap(items, {})).size).toBe(0);
   expect([
-    ...previewEnablement(items, initialAnswerMap(items)).values(),
+    ...previewEnablement(items, initialAnswerMap(items, {})).values(),
   ]).toEqual(["notEvaluated", "notEvaluated"]);
 });
 
@@ -853,7 +953,7 @@ it("propagates hidden answers through chains longer than twenty items", () => {
       ],
     })),
   }).items;
-  expect(computeEnabled(items, initialAnswerMap(items)).size).toBe(0);
+  expect(computeEnabled(items, initialAnswerMap(items, {})).size).toBe(0);
 });
 
 it("reports local findings on a cycle and an expression after validation", () => {
