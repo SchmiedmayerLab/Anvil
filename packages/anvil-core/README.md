@@ -102,6 +102,8 @@ Hosts can subscribe to store changes to implement persistence.
 `previewEnablement(items, answers, root, source)` returns `enabled`, `disabled`, or `notEvaluated` for each item UID.
 `computeEnabled` returns the UIDs of the enabled items.
 Both functions accept a flat answer list per linkId for callers that do not model occurrences, and the questionnaire root as an optional third argument.
+`initialAnswerMap(items, root)` returns the answers Preview starts with.
+Without the root, a condition on an answer that a contained value set completes is not evaluated.
 `previewOccurrences(items, input)` uses answer lists and group instances supplied by the caller, `input.root` for the questionnaire root, and `input.source` for its JSON text.
 With the text, conditions compare with the exact digits of their decimals, such as `80.00000000000000001`; without it, at JavaScript precision.
 It returns the item tree in display order with questionnaire definition paths, instance indexes, and the source occurrence of each evaluated condition.

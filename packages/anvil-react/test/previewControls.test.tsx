@@ -1721,6 +1721,26 @@ it("keeps follow-up answers with their selected choices and reads the whole ance
   );
 });
 
+it("keeps the answers beneath a question whose one answer changes", () => {
+  const { shown, getAllByLabelText } = preview([
+    {
+      linkId: "smokes",
+      type: "boolean",
+      item: [{ linkId: "daily", type: "boolean" }],
+    },
+    shownWhen("cigarettes", {
+      question: "daily",
+      operator: "=",
+      answerBoolean: true,
+    }),
+  ]);
+  fireEvent.click(at(getAllByLabelText("Yes"), 0));
+  fireEvent.click(at(getAllByLabelText("Yes"), 1));
+  expect(shown("cigarettes")).toBe(true);
+  fireEvent.click(at(getAllByLabelText("No"), 0));
+  expect(shown("cigarettes")).toBe(true);
+});
+
 it("selects and clears only the option with the same Coding system and code", () => {
   const { shown, getByLabelText } = preview([
     {
