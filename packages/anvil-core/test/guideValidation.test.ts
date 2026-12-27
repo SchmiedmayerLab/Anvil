@@ -58,6 +58,7 @@ const REFUSED = new Set([
   "anvil.enableWhen.answer-unreadable",
   "anvil.enableWhen.quantity-comparator",
   "anvil.enableWhen.unit-code-without-system",
+  "que-7",
 ]);
 
 /** The guide's rules a questionnaire breaks; the core rules check its conditions. */
