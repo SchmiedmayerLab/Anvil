@@ -90,11 +90,17 @@ export const identifyDefaults = (
         candidates[0]
       : undefined);
     if (old) used.add(old);
-    if (sourceMatch) return sourceMatch;
-    return {
+    const next = {
       ...entry,
       answer: { ...entry.answer, key: old?.answer.key ?? newUid() },
     };
+    // The text of a unit or a code can change while the answer stays the same.
+    return (
+        sourceMatch &&
+          JSON.stringify(sourceMatch.answer) === JSON.stringify(next.answer)
+      ) ?
+        sourceMatch
+      : next;
   });
   return (
       answers.length === previous.length &&

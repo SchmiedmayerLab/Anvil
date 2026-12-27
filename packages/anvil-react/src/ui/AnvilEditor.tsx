@@ -46,6 +46,7 @@ import {
   use,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -175,6 +176,59 @@ const noticeDuration = (kind: NoticeKind, options: NoticeOptions) => {
   return options.action ? 5000 : 3500;
 };
 
+/** Numbers the notices of all editors, so an id never names a notice of another toaster. */
+let noticeCount = 0;
+
+/** What an editor shows for one store: its notices and its open question. */
+interface Session {
+  /** Distinguishes the sessions of an editor, for the views that start anew with each store. */
+  id: number;
+  /** Set once the editor shows another store or is gone; later notices and questions are dropped. */
+  ended: boolean;
+  /** The id of each notice shown, by its key or else by the id. */
+  notices: Map<string, string>;
+  /** Answers the open question. */
+  answer?: (ok: boolean) => void;
+  dismiss: (key: string) => void;
+}
+
+let sessionCount = 0;
+
+const createSession = (): Session => {
+  const notices = new Map<string, string>();
+  return {
+    id: ++sessionCount,
+    ended: false,
+    notices,
+    dismiss: (key) => {
+      const shown = notices.get(key);
+      if (shown !== undefined) toast.dismiss(shown);
+      notices.delete(key);
+    },
+  };
+};
+
+/** Ends a session with its store or its editor. The first child, so the others can use the session on mount. */
+const SessionLifetime = ({
+  session,
+  onEnd,
+}: {
+  session: Session;
+  onEnd: () => void;
+}) => {
+  useLayoutEffect(() => {
+    session.ended = false;
+    return () => {
+      session.ended = true;
+      for (const key of [...session.notices.keys()]) session.dismiss(key);
+      session.answer?.(false);
+      session.answer = undefined;
+      onEnd();
+    };
+  }, [session, onEnd]);
+  return null;
+};
+
 /** The editor: toolbar, outline, inspector, and preview / JSON / flow / issues panel. */
 export const AnvilEditor = ({
   store,
@@ -197,52 +251,61 @@ export const AnvilEditor = ({
   // The editor's own toaster, so a host's Grove toaster neither repeats nor swallows its notices.
   // Unique across React roots, unlike useId, so two editors on one page keep their notices apart.
   const [toasterId] = useState(() => `anvil-notices-${++toasterCount}`);
-  // The notices shown, by key or else by id; a new notice with a key replaces the one before it.
-  const noticesRef = useRef(new Map<string | number, string | number>());
-  const dismiss = useCallback((key: string | number) => {
-    const shown = noticesRef.current.get(key);
-    if (shown !== undefined) toast.dismiss(shown);
-    noticesRef.current.delete(key);
-  }, []);
+  // Notices, questions and highlights belong to the store they came from and end with it.
+  const session = useMemo(createSession, [store]);
   const notify = useCallback(
     (kind: NoticeKind, message: string, options: NoticeOptions = {}) => {
-      const { action, key } = options;
-      if (key !== undefined) dismiss(key);
+      if (session.ended) return;
+      const { action } = options;
+      const id = `${toasterId}-${++noticeCount}`;
+      const key = options.key ?? id;
+      session.dismiss(key);
+      const forget = () => {
+        if (session.notices.get(key) === id) session.notices.delete(key);
+      };
       const show = kind === "info" ? toast : toast[kind];
-      const id = show(message, {
+      show(message, {
+        id,
         toasterId,
         duration: noticeDuration(kind, options),
-        action: action && { label: action.label, onClick: action.run },
+        action: action && {
+          label: action.label,
+          onClick: () => {
+            // A dismissed notice stays on the page while it fades out.
+            if (session.notices.get(key) === id) action.run();
+          },
+        },
+        onAutoClose: forget,
+        onDismiss: forget,
       });
-      noticesRef.current.set(key ?? id, id);
+      session.notices.set(key, id);
     },
-    [toasterId, dismiss],
+    [session, toasterId],
   );
   // One confirmation at a time; a new one answers an open one with "no".
-  const [confirmation, setConfirmation] = useState<ConfirmOptions | null>(null);
-  const pendingConfirmRef = useRef<((ok: boolean) => void) | null>(null);
+  const [question, setQuestion] = useState<{
+    session: Session;
+    options: ConfirmOptions;
+  } | null>(null);
   const confirm = useCallback(
     (options: ConfirmOptions) =>
       new Promise<boolean>((resolve) => {
-        pendingConfirmRef.current?.(false);
-        pendingConfirmRef.current = resolve;
-        setConfirmation(options);
+        if (session.ended) {
+          resolve(false);
+          return;
+        }
+        session.answer?.(false);
+        session.answer = resolve;
+        setQuestion({ session, options });
       }),
-    [],
+    [session],
   );
-  const settleConfirm = useCallback((ok: boolean) => {
-    pendingConfirmRef.current?.(ok);
-    pendingConfirmRef.current = null;
-    setConfirmation(null);
-  }, []);
-  // Notices and questions act on the store they came from, so they end with it.
-  useEffect(() => {
-    const notices = noticesRef.current;
-    return () => {
-      for (const key of [...notices.keys()]) dismiss(key);
-      settleConfirm(false);
-    };
-  }, [store, dismiss, settleConfirm]);
+  const settleConfirm = (ok: boolean) => {
+    session.answer?.(ok);
+    session.answer = undefined;
+    setQuestion(null);
+  };
+  const dropQuestion = useCallback(() => setQuestion(null), []);
   const context = useMemo(
     () => ({ store, registry, notify, confirm, externalIssues }),
     [store, registry, notify, confirm, externalIssues],
@@ -250,7 +313,9 @@ export const AnvilEditor = ({
 
   // After an undo or redo: select what changed, highlight it, and say what it was.
   const rootRef = useRef<HTMLDivElement>(null);
-  const [flash, setFlash] = useState<Flash | null>(null);
+  const [flash, setFlash] = useState<(Flash & { session: Session }) | null>(
+    null,
+  );
   useEffect(() => {
     let last = store.getState().lastHistoryMove?.id;
     let shown = store.getState().revision;
@@ -258,7 +323,7 @@ export const AnvilEditor = ({
       const { lastHistoryMove: move, revision } = store.getState();
       if (!move || move.id === last) {
         // Another change made the notice's undo or redo stand for that change.
-        if (revision !== shown) dismiss("history");
+        if (revision !== shown) session.dismiss("history");
         shown = revision;
         return;
       }
@@ -276,6 +341,7 @@ export const AnvilEditor = ({
       )
         store.select(focus.select);
       setFlash({
+        session,
         id: move.id,
         uid: focus.select,
         elements: focus.elements,
@@ -296,7 +362,7 @@ export const AnvilEditor = ({
         },
       });
     });
-  }, [store, registry, notify, dismiss]);
+  }, [store, registry, notify, session]);
 
   // Report document changes.
   const onChangeRef = useRef(onChange);
@@ -318,8 +384,10 @@ export const AnvilEditor = ({
     <UiLocaleContext value={ui}>
       <EditorProvider value={context}>
         <EditorRootContext value={rootRef}>
-          <FlashContext value={flash}>
+          <SessionLifetime session={session} onEnd={dropQuestion} />
+          <FlashContext value={flash?.session === session ? flash : null}>
             <EditorLayout
+              sessionId={session.id}
               rootRef={rootRef}
               toolbar={toolbar}
               showJsonPanel={showJsonPanel}
@@ -334,8 +402,11 @@ export const AnvilEditor = ({
             />
           </FlashContext>
           <Toaster id={toasterId} position="bottom-right" closeButton />
-          {confirmation && (
-            <ConfirmDialog options={confirmation} onSettle={settleConfirm} />
+          {question?.session === session && (
+            <ConfirmDialog
+              options={question.options}
+              onSettle={settleConfirm}
+            />
           )}
         </EditorRootContext>
       </EditorProvider>
@@ -350,13 +421,25 @@ interface SideState {
 
 /** The editors of the page; the last one was used last. */
 const editors: HTMLDivElement[] = [];
+const usedEditors = new WeakSet<HTMLDivElement>();
 
 const markUsed = (root: HTMLDivElement | null) => {
   const index = root ? editors.indexOf(root) : -1;
-  if (index >= 0) editors.push(...editors.splice(index, 1));
+  if (!root || index < 0) return;
+  editors.push(...editors.splice(index, 1));
+  usedEditors.add(root);
+};
+
+/** The editor that takes a shortcut while nothing has the focus: the one used last, or the only one. */
+const activeEditor = () => {
+  const last = editors.at(-1);
+  return last && (editors.length === 1 || usedEditors.has(last)) ?
+      last
+    : undefined;
 };
 
 const EditorLayout = ({
+  sessionId,
   rootRef,
   toolbar,
   showJsonPanel,
@@ -379,6 +462,7 @@ const EditorLayout = ({
   | "view"
   | "onViewChange"
 > & {
+  sessionId: number;
   rootRef: RefObject<HTMLDivElement | null>;
   showJsonPanel: boolean;
   sidePanels: readonly SidePanelDefinition[];
@@ -421,11 +505,11 @@ const EditorLayout = ({
     const root = rootRef.current;
     if (!root) return undefined;
     // A field of the toolbar can have taken the focus before.
+    editors.unshift(root);
     if (
       document.activeElement?.closest<HTMLDivElement>(".anvil-editor") === root
     )
-      editors.push(root);
-    else editors.unshift(root);
+      markUsed(root);
     return () => {
       editors.splice(editors.indexOf(root), 1);
     };
@@ -445,9 +529,9 @@ const EditorLayout = ({
         target === document.documentElement;
       // The innermost editor takes the key when one is inside another.
       const editor =
-        nowhere ?
-          editors.at(-1)
-        : target.closest<HTMLDivElement>(".anvil-editor");
+        nowhere ? activeEditor() : (
+          target.closest<HTMLDivElement>(".anvil-editor")
+        );
       if (!editor || editor !== rootRef.current || isTextEntry(target)) return;
       const { canUndo, canRedo } = store.getState();
       const key = event.key.toLowerCase();
@@ -469,6 +553,7 @@ const EditorLayout = ({
       onPointerDownCapture={() => markUsed(rootRef.current)}
     >
       <Toolbar
+        sessionId={sessionId}
         start={toolbar?.start}
         end={toolbar?.end}
         side={side}
@@ -486,7 +571,10 @@ const EditorLayout = ({
         )}
       >
         {shownView === "translations" ?
-          <PaneBoundary name="The translations">
+          <PaneBoundary
+            key={`translations-${sessionId}`}
+            name="The translations"
+          >
             <Translations
               onShowItem={(uid) => {
                 store.select(uid);
@@ -494,11 +582,7 @@ const EditorLayout = ({
                 // The outline renders on the next frame, and expands the item's ancestors on the one after.
                 requestAnimationFrame(() =>
                   requestAnimationFrame(() =>
-                    rootRef.current
-                      ?.querySelector<HTMLElement>(
-                        '[role="treeitem"][aria-selected="true"]',
-                      )
-                      ?.focus(),
+                    selectedRow(rootRef.current)?.focus(),
                   ),
                 );
               }}
@@ -508,10 +592,10 @@ const EditorLayout = ({
             />
           </PaneBoundary>
         : <>
-            <PaneBoundary name="The outline">
+            <PaneBoundary key={`outline-${sessionId}`} name="The outline">
               <Outline />
             </PaneBoundary>
-            <PaneBoundary name="The inspector">
+            <PaneBoundary key={`inspector-${sessionId}`} name="The inspector">
               <Inspector />
             </PaneBoundary>
           </>
@@ -534,6 +618,7 @@ const EditorLayout = ({
 };
 
 const Toolbar = ({
+  sessionId,
   start,
   end,
   side,
@@ -543,6 +628,7 @@ const Toolbar = ({
   onView,
   onToggleSide,
 }: {
+  sessionId: number;
   start: ReactNode;
   end: ReactNode;
   side: SideState;
@@ -556,6 +642,11 @@ const Toolbar = ({
   const canRedo = useEditorState((s) => s.canRedo);
   // One list at a time, opened by the pointer or the keyboard.
   const [history, setHistory] = useState<HistoryKind | null>(null);
+  const [historyOf, setHistoryOf] = useState(sessionId);
+  if (historyOf !== sessionId) {
+    setHistoryOf(sessionId);
+    setHistory(null);
+  }
   if (history && !(history === "undo" ? canUndo : canRedo)) setHistory(null);
   const editorRoot = use(EditorRootContext);
   useEffect(() => {
@@ -603,7 +694,7 @@ const Toolbar = ({
       <div className="anvil-toolbar-group">
         {(["undo", "redo"] as const).map((kind) => (
           <HistoryButton
-            key={kind}
+            key={`${kind}-${sessionId}`}
             kind={kind}
             enabled={kind === "undo" ? canUndo : canRedo}
             open={history === kind}
@@ -836,11 +927,11 @@ const HistoryButton = ({
       onMouseEnter={() => {
         // The other list stays while the keyboard is in it.
         const focused = document.activeElement;
-        if (
-          ref.current?.contains(focused) ||
-          !focused?.closest(".anvil-history-menu")
-        )
-          setOpen(true);
+        const isInOther =
+          !ref.current?.contains(focused) &&
+          ref.current?.parentElement?.contains(focused) &&
+          focused?.closest(".anvil-history-menu");
+        if (!isInOther) setOpen(true);
       }}
       onMouseLeave={() => {
         // The list stays while the keyboard is in it.
@@ -866,7 +957,13 @@ const HistoryButton = ({
         size="xs"
         className="size-7 px-0"
         disabled={!enabled}
-        onClick={() => (undo ? store.undo() : store.redo())}
+        onClick={(event) => {
+          // The last step disables the button, which then loses the focus.
+          focusButtonRef.current =
+            document.activeElement === event.currentTarget;
+          if (undo) store.undo();
+          else store.redo();
+        }}
       >
         {undo ?
           <Undo2 size={15} />
@@ -941,6 +1038,14 @@ const takesFocus = (element: HTMLElement | null | undefined): boolean => {
   return !!element && globalThis.document.activeElement === element;
 };
 
+/** The selected row of the editor's own outline, not of an editor inside its toolbar. */
+const selectedRow = (root: HTMLElement | null | undefined) =>
+  [
+    ...(root?.querySelectorAll<HTMLElement>(
+      '.anvil-outline [role="treeitem"][aria-selected="true"]',
+    ) ?? []),
+  ].find((row) => row.closest<HTMLElement>(".anvil-editor") === root);
+
 /** A modal dialog with a title and a close button, in the design system's style. */
 export const Dialog = ({
   title,
@@ -985,16 +1090,18 @@ export const Dialog = ({
           if (!closeOnOutsideClick) event.preventDefault();
         }}
         onCloseAutoFocus={(event) => {
+          // The focus has gone elsewhere since, such as into another editor, and stays there.
+          const { activeElement, body } = globalThis.document;
+          if (activeElement && activeElement !== body) {
+            event.preventDefault();
+            return;
+          }
           // Back to the control that opened the dialog, also when the dialog unmounts. When that
           // control cannot take the focus, such as an entry of a closed menu, to the selected row
           // of this editor's outline.
           if (
             openers.some(takesFocus) ||
-            takesFocus(
-              editorRoot?.current?.querySelector<HTMLElement>(
-                '.anvil-outline [role="treeitem"][aria-selected="true"]',
-              ),
-            )
+            takesFocus(selectedRow(editorRoot?.current))
           )
             event.preventDefault();
         }}

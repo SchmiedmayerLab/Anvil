@@ -2253,40 +2253,54 @@ it("keeps the text of a string question that names a value set", () => {
   expect(input.value).toBe("red");
 });
 
-it("starts with the edited text of a unit without a system", () => {
-  const unit = (display: string) => [
-    { url: UNIT_OPTION_URL, valueCoding: { code: "scoop", display } },
-  ];
-  const store = createEditorStore({
-    resourceType: "Questionnaire",
-    status: "draft",
-    item: [
+it.each([undefined, "urn:units"])(
+  "starts with the edited text of a unit with the system %s",
+  (system) => {
+    const unit = (display: string) => [
+      { url: UNIT_OPTION_URL, valueCoding: { system, code: "scoop", display } },
+    ];
+    const store = createEditorStore({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        {
+          linkId: "q",
+          type: "quantity",
+          text: "Amount",
+          extension: unit("small"),
+          initial: [{ valueQuantity: { value: 2 } }],
+        },
+      ],
+    });
+    const renderPreviewResult = vi.fn((_context: PreviewResultContext) => null);
+    const { getByRole } = render(
+      <AnvilEditor store={store} renderPreviewResult={renderPreviewResult} />,
+    );
+    fireEvent.click(getByRole("button", { name: "Preview" }));
+    const recorded = () => renderPreviewResult.mock.lastCall?.[0].items;
+    const answer = (text: string) => [
       {
         linkId: "q",
-        type: "quantity",
-        text: "Amount",
-        extension: unit("small"),
-        initial: [{ valueQuantity: { value: 2 } }],
+        answer: [
+          {
+            valueQuantity: {
+              value: 2,
+              unit: text,
+              ...(system && { system, code: "scoop" }),
+            },
+          },
+        ],
       },
-    ],
-  });
-  const renderPreviewResult = vi.fn((_context: PreviewResultContext) => null);
-  const { getByRole } = render(
-    <AnvilEditor store={store} renderPreviewResult={renderPreviewResult} />,
-  );
-  fireEvent.click(getByRole("button", { name: "Preview" }));
-  const recorded = () => renderPreviewResult.mock.lastCall?.[0].items;
-  const answer = (text: string) => [
-    { linkId: "q", answer: [{ valueQuantity: { value: 2, unit: text } }] },
-  ];
-  expect(recorded()).toEqual(answer("small"));
-  act(() =>
-    store.updateItem(at(store.getState().document.items, 0).uid, (item) => {
-      item.extension = unit("large");
-    }),
-  );
-  expect(recorded()).toEqual(answer("large"));
-});
+    ];
+    expect(recorded()).toEqual(answer("small"));
+    act(() =>
+      store.updateItem(at(store.getState().document.items, 0).uid, (item) => {
+        item.extension = unit("large");
+      }),
+    );
+    expect(recorded()).toEqual(answer("large"));
+  },
+);
 
 it("preserves the surviving source among identical selected options", () => {
   const { store, root, uid } = preview([

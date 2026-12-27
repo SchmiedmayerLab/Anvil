@@ -16,7 +16,7 @@ It is built on [`@schmiedmayerlab/anvil-core`](../anvil-core), which holds the d
 ## Installation
 
 ```bash
-npm install @schmiedmayerlab/anvil-core @schmiedmayerlab/anvil-react @schmiedmayerlab/grove-design-system
+npm install @schmiedmayerlab/anvil-core @schmiedmayerlab/anvil-react @schmiedmayerlab/grove-design-system@0.2.0-alpha.3
 npm install --save-dev tailwindcss @tailwindcss/vite
 ```
 
@@ -300,6 +300,7 @@ A field component receives `{ item, uid, document, update, registry }`.
 The `update` function takes an Immer recipe.
 For text inputs, pass `{ coalesce: someKey }` to group keystrokes into one undo step.
 Plugin fields can use the exported inspector controls, including `Field`, `TextInput`, and `ValueInput`.
+`JsonValueInput` shows the message of an error that its `onChange` throws.
 If a field throws, the editor displays an error in its place.
 
 For Attachment, Coding, Quantity, and Reference inputs, `ValueInput` passes the edited member name as the second argument to `onChange`.

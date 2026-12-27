@@ -61,9 +61,7 @@ export const FileActions = () => {
       try {
         store.load(text, { label: `Imported ${source}` });
       } catch (error) {
-        const message = messageOf(error);
-        notify("error", `Could not import ${source}: ${message}`);
-        return message;
+        return messageOf(error);
       }
       notify("success", `Imported ${source}`);
       return undefined;
@@ -71,13 +69,11 @@ export const FileActions = () => {
     [store, notify],
   );
 
+  /** Like `load`, for text that can also be a Bundle, from which the author then chooses. */
   const importText = useCallback(
     (text: string, source: string): string | undefined => {
       const result = parseQuestionnaireJson(text);
-      if (!result.ok) {
-        notify("error", `Could not import ${source}: ${result.error}`);
-        return result.error;
-      }
+      if (!result.ok) return result.error;
       const [first] = result.texts;
       if (first === undefined) return undefined;
       if (result.texts.length > 1) {
@@ -93,13 +89,15 @@ export const FileActions = () => {
       }
       return load(first, source);
     },
-    [load, notify],
+    [load],
   );
 
   const importFile = useCallback(
     async (file: File) => {
       try {
-        importText(await file.text(), file.name);
+        const problem = importText(await file.text(), file.name);
+        if (problem !== undefined)
+          notify("error", `Could not import ${file.name}: ${problem}`);
       } catch (error) {
         notify("error", `Could not read ${file.name}: ${messageOf(error)}`);
       }
@@ -110,10 +108,12 @@ export const FileActions = () => {
   useEffect(() => {
     const hasFiles = (event: DragEvent) =>
       event.dataTransfer?.types.includes("Files") ?? false;
+    // An open dialog asks about the current questionnaire, so a file cannot replace it meanwhile.
+    const isAsking = () => document.querySelector('[role="dialog"]') !== null;
     const onDragOver = (event: DragEvent) => {
       if (!hasFiles(event)) return;
       event.preventDefault();
-      setDropping(true);
+      setDropping(!isAsking());
     };
     const onDragLeave = (event: DragEvent) => {
       if (event.relatedTarget === null) setDropping(false);
@@ -123,7 +123,7 @@ export const FileActions = () => {
       event.preventDefault();
       setDropping(false);
       const file = event.dataTransfer?.files[0];
-      if (file) void importFile(file);
+      if (file && !isAsking()) void importFile(file);
     };
     window.addEventListener("dragover", onDragOver);
     window.addEventListener("dragleave", onDragLeave);
@@ -361,7 +361,7 @@ const ChooseDialog = ({
                 <span className="anvil-muted">
                   {[
                     q.url,
-                    q.version && `version ${q.version}`,
+                    typeof q.version === "string" && `version ${q.version}`,
                     `${q.item?.length ?? 0} item${q.item?.length === 1 ? "" : "s"}`,
                   ]
                     .filter(Boolean)

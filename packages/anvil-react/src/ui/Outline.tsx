@@ -318,6 +318,8 @@ export const Outline = () => {
   const [menuFor, setMenuFor] = useState<string | null>(null);
   // Whether the open context menu closed because of a press or focus outside it.
   const closedOutsideRef = useRef(false);
+  // The row pressed by touch or pen: null for the questionnaire, undefined after another pointer.
+  const pressedRef = useRef<string | null | undefined>(undefined);
   const treeRef = useRef<HTMLDivElement>(null);
   const rows = useMemo(
     () => visibleRows(doc.items, collapsed),
@@ -691,6 +693,11 @@ export const Outline = () => {
     ];
   };
 
+  /** The row under the pointer; elsewhere in the tree, the menu is for the questionnaire. */
+  const rowUid = ({ target }: { target: EventTarget }): string | null =>
+    (target as HTMLElement).closest<HTMLElement>('[role="treeitem"]')?.dataset
+      .uid ?? null;
+
   const rootIssues = root.filter((i) => i.severity !== "info");
   return (
     <nav className="anvil-outline" aria-label="Questionnaire outline">
@@ -699,21 +706,30 @@ export const Outline = () => {
         <AddItemMenu onPick={(t) => actions.addItem(store, t)} />
       </div>
       {/* Not modal, so a right-click on another row moves the menu there. */}
-      <ContextMenu modal={false}>
+      <ContextMenu
+        modal={false}
+        onOpenChange={(open) => {
+          // A long press can open the menu without a context menu event. The selection stays,
+          // because moving the focus to another row would close the menu.
+          if (open && pressedRef.current !== undefined)
+            setMenuFor(pressedRef.current);
+        }}
+      >
         <ContextMenuTrigger asChild>
           <div
             className="anvil-tree"
             role="tree"
             ref={treeRef}
             onKeyDown={onKeyDown}
+            onPointerDown={(event) => {
+              pressedRef.current =
+                event.pointerType === "mouse" ? undefined : rowUid(event);
+            }}
             onContextMenu={(event) => {
               // A right-click inside the portaled menu is not one on the tree.
               if (!event.currentTarget.contains(event.target as Node)) return;
-              // The menu is for the row under the pointer; elsewhere in the tree, for the questionnaire.
-              const row = (event.target as HTMLElement).closest<HTMLElement>(
-                '[role="treeitem"]',
-              );
-              const uid = row?.dataset.uid ?? null;
+              pressedRef.current = undefined;
+              const uid = rowUid(event);
               store.select(uid);
               setMenuFor(uid);
             }}

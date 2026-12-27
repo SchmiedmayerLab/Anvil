@@ -77,6 +77,7 @@ export {
   type ButtonProps,
   type CheckboxProps,
   type FieldProps,
+  type JsonValueInputProps,
   type NumberInputProps,
   type SelectOption,
   type SelectProps,

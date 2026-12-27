@@ -14,15 +14,12 @@ import {
 } from "@schmiedmayerlab/grove-fhir";
 import type { ZodType } from "zod";
 import type { ItemData } from "../document/model";
-import {
-  allowedEnableWhenAnswerTypes,
-  ITEM_TYPE_VALUE_TYPE,
-} from "../fhir/constants";
 import type { QuestionnaireResponseItem } from "../fhir/types";
 import { FHIR_PATTERNS } from "../fhir/values";
 import { isObject } from "../json";
 import type { PreviewAnswer } from "../plugins/types";
 import {
+  answerTypesOf,
   isValidPreviewIntegerValue,
   isValidPreviewTemporalValue,
 } from "./comparison";
@@ -139,17 +136,11 @@ const complexAnswer = (
   }
 };
 
-/** Whether the question can have an answer of this type: its own type, or one of its options' types. */
-const takesAnswerType = (item: ItemData, type: string): boolean =>
-  item.type === "choice" || item.type === "open-choice" ?
-    allowedEnableWhenAnswerTypes(item).some((allowed) => allowed === type)
-  : type === ITEM_TYPE_VALUE_TYPE[item.type];
-
 const responseAnswer = (
   item: ItemData,
   { type, value }: PreviewAnswer,
 ): ResponseAnswer | undefined => {
-  if (!takesAnswerType(item, type)) return undefined;
+  if (!answerTypesOf(item).includes(type)) return undefined;
 
   switch (type) {
     case "Boolean":

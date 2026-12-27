@@ -433,8 +433,9 @@ export const ValueSetEditor = ({
         vs.expansion.contains.length > 0 &&
         includes.length > 0 && (
           <p className="anvil-field-hint">
-            A precomputed expansion decides the options of this value set, not
-            the codes above. Update or remove it in the questionnaire JSON.
+            As answer options, this value set offers its precomputed expansion,
+            not the codes above. Update or remove it in the questionnaire JSON.
+            As units, it offers the codes above.
           </p>
         )}
       {hidden && (

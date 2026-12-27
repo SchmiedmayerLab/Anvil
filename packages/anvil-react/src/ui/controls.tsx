@@ -815,7 +815,13 @@ export const ValueInput = ({
       );
     default: {
       if (typeof value === "object" && value !== null)
-        return <JsonValueInput value={value} onChange={onChange} />;
+        return (
+          <JsonValueInput
+            aria-label={ariaLabel}
+            value={value}
+            onChange={onChange}
+          />
+        );
       const p = PRIMITIVE_PATTERNS[type];
       return (
         <TextInput
@@ -831,12 +837,17 @@ export const ValueInput = ({
   }
 };
 
-/** Edit an arbitrary JSON value as text; applies when the text parses. */
-export const JsonValueInput = (props: {
+export interface JsonValueInputProps {
+  id?: string;
+  "aria-label"?: string;
   value: unknown;
+  /** Applies the parsed value. When it throws, the input shows the message of the error. */
   onChange: (value: unknown) => void;
   rows?: number;
-}) => {
+}
+
+/** Edit an arbitrary JSON value as text; applies when the text parses. */
+export const JsonValueInput = (props: JsonValueInputProps) => {
   const sourceBacked = useSourceBacked();
   return sourceBacked ?
       <p className="anvil-field-hint">
@@ -846,14 +857,12 @@ export const JsonValueInput = (props: {
 };
 
 const ObjectJsonInput = ({
+  id,
   value,
   onChange,
   rows = 4,
-}: {
-  value: unknown;
-  onChange: (value: unknown) => void;
-  rows?: number;
-}) => {
+  "aria-label": ariaLabel,
+}: JsonValueInputProps) => {
   const errorId = useId();
   const [text, setText] = useState(() => JSON.stringify(value, null, 2));
   const [error, setError] = useState<string>();
@@ -876,6 +885,8 @@ const ObjectJsonInput = ({
   return (
     <>
       <Textarea
+        id={id}
+        aria-label={ariaLabel}
         className={cn(textareaClassName, "anvil-mono")}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
@@ -886,8 +897,8 @@ const ObjectJsonInput = ({
           setText(event.target.value);
           try {
             const parsed = parseJsonForObjectEdit(event.target.value);
-            setError(undefined);
             onChange(parsed);
+            setError(undefined);
           } catch (err) {
             setError(err instanceof Error ? err.message : "Invalid JSON");
           }
