@@ -12,6 +12,7 @@ import { type Coding, type Extension, type Quantity } from "../fhir/types";
 import {
   hasCodedQuantityUnit,
   hasPartialQuantityUnit,
+  sameText,
   valuesEqual,
 } from "../fhir/values";
 import {
@@ -234,7 +235,7 @@ export const answerQuantityUnit = (
   const units = questionUnits(item, root);
   const option =
     code === undefined ? undefined : (
-      units.options.find((candidate) => candidate.code === code)
+      units.options.find((candidate) => sameText(candidate.code, code))
     );
   const system = option ? (option.system ?? units.system) : units.system;
   const recorded = code ?? units.code;

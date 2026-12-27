@@ -150,6 +150,10 @@ const ItemControlField = ({ item, uid, update, registry }: ItemFieldProps) => {
 
 // --- Preview renderers ------------------------------------------------------
 
+/** Imported JSON can hold any value in an extension. */
+const numberOf = (value: unknown): number | undefined =>
+  typeof value === "number" ? value : undefined;
+
 const SliderControl = ({
   item,
   answers,
@@ -159,11 +163,11 @@ const SliderControl = ({
   locale,
 }: PreviewItemProps) => {
   const min =
-    getExtensionValue<number>(item, STANDARD_EXTENSIONS.minValue) ?? 0;
+    numberOf(getExtensionValue(item, STANDARD_EXTENSIONS.minValue)) ?? 0;
   const max =
-    getExtensionValue<number>(item, STANDARD_EXTENSIONS.maxValue) ?? 100;
+    numberOf(getExtensionValue(item, STANDARD_EXTENSIONS.maxValue)) ?? 100;
   const step =
-    getExtensionValue<number>(item, STANDARD_EXTENSIONS.sliderStepValue) ??
+    numberOf(getExtensionValue(item, STANDARD_EXTENSIONS.sliderStepValue)) ??
     (item.type === "integer" ? 1 : 0.1);
   const value =
     typeof answers[0]?.value === "number" ? answers[0].value : undefined;
