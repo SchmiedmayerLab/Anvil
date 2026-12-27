@@ -2015,6 +2015,34 @@ it("keeps the number of a starting Quantity without declared units editable", ()
   expect([number.value, number.disabled]).toEqual(["6", false]);
 });
 
+it("follows an edit that changes only the digits of a condition", () => {
+  const question = JSON.stringify({
+    linkId: "a",
+    type: "decimal",
+    initial: [{ valueDecimal: 80 }],
+  });
+  const store = createEditorStore(
+    `{"resourceType":"Questionnaire","status":"draft","item":[${question},{"linkId":"b","type":"string","text":"Details","enableWhen":[{"question":"a","operator":"=","answerDecimal":80.00000000000000001}]}]}`,
+  );
+  const { getByRole, container } = render(<AnvilEditor store={store} />);
+  fireEvent.click(getByRole("button", { name: "Preview" }));
+  const shown = () =>
+    within(query(container, ".anvil-preview") as HTMLElement).queryByRole(
+      "textbox",
+      { name: "Details" },
+    ) !== null;
+  expect(shown()).toBe(false);
+  act(() =>
+    store.updateItem(at(store.getState().document.items, 1).uid, (item) => {
+      const condition = item.enableWhen?.[0];
+      if (condition) condition.answerDecimal = 80;
+    }),
+  );
+  expect(shown()).toBe(true);
+  act(() => store.undo());
+  expect(shown()).toBe(false);
+});
+
 it("starts with the edited text of a unit without a system", () => {
   const unit = (display: string) => [
     { url: UNIT_OPTION_URL, valueCoding: { code: "scoop", display } },

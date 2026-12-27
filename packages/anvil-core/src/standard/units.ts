@@ -17,7 +17,6 @@ import {
 } from "../fhir/values";
 import {
   resolveValueSet,
-  type ValueSet,
   type ValueSetConcept,
   type ValueSetInclude,
   composeCodings,
@@ -108,37 +107,6 @@ const validUnitCoding = (coding: Coding | undefined): coding is Coding =>
   coding.code.length > 0 &&
   (coding.system === undefined ||
     (typeof coding.system === "string" && coding.system.length > 0));
-
-const explicitUnitClauses = (clauses: unknown): clauses is ValueSetInclude[] =>
-  Array.isArray(clauses) &&
-  clauses.every(
-    (clause: unknown) =>
-      isObject<ValueSetInclude>(clause) &&
-      typeof clause.system === "string" &&
-      clause.system.length > 0 &&
-      clause.version === undefined &&
-      (clause.filter === undefined ||
-        (Array.isArray(clause.filter) && clause.filter.length === 0)) &&
-      (clause.valueSet === undefined ||
-        (Array.isArray(clause.valueSet) && clause.valueSet.length === 0)) &&
-      Array.isArray(clause.concept) &&
-      clause.concept.length > 0 &&
-      clause.concept.every(
-        (concept) =>
-          isObject(concept) &&
-          typeof concept.code === "string" &&
-          concept.code.length > 0,
-      ),
-  );
-
-// Grove reads only `compose.include`: excludes do not count, and an expansion offers no units.
-const containedUnitChoices = (valueSet: ValueSet): Coding[] => {
-  if (!isObject(valueSet.compose)) return [];
-  const { include } = valueSet.compose;
-  return explicitUnitClauses(include) && include.length > 0 ?
-      composeCodings(valueSet)
-    : [];
-};
 
 const unitSystemOf = (value: unknown): string | undefined =>
   typeof value === "string" && value !== "" ? value : undefined;
@@ -295,7 +263,8 @@ export const unitChoices = (
     return inline.map(({ ext }) => unitCoding(ext)).filter(validUnitCoding);
   const set =
     document && resolveValueSet(document.root, sets[0]?.valueCanonical);
-  return set ? containedUnitChoices(set) : [];
+  // As in Grove, excludes and other rules do not count, and an expansion offers no units.
+  return set ? composeCodings(set) : [];
 };
 
 /**

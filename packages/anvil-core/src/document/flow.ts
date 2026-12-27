@@ -193,7 +193,7 @@ const uncodedOrder = (
   isObject(expected.value) &&
   !hasCodedQuantityUnit(expected.value);
 
-/** A closed choice with inline options can rule out a comparison independently of its answers. */
+/** Inline options can rule out a comparison that free text does not meet either. */
 const optionsAllow = (
   source: EditorItem,
   operator: EnableWhenOperator,
@@ -201,7 +201,10 @@ const optionsAllow = (
 ): boolean => {
   const { type, answerOption, answerValueSet } = source.data;
   if (
-    type !== "choice" ||
+    !(
+      type === "choice" ||
+      (type === "open-choice" && expected.type !== "String")
+    ) ||
     answerValueSet ||
     !Array.isArray(answerOption) ||
     answerOption.length === 0

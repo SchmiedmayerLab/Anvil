@@ -351,6 +351,13 @@ export const Preview = ({
       defaults: new Map(),
     });
 
+  // The text holds the exact digits of the decimals that conditions compare with. An edit of
+  // their spelling alone changes the revision but not the document.
+  const draft = useMemo(
+    () => ({ questionnaire: store.text(), revision }),
+    [store, revision],
+  );
+  const source = draft.questionnaire;
   const { roots, nextOverrides, nextGroups, nextDefaults, hasExpressions } =
     useMemo(() => {
       const nextDefaults = new Map<string, readonly DefaultAnswer[]>();
@@ -370,8 +377,7 @@ export const Preview = ({
       const nextGroups = new Map<string, string[]>();
       const roots = previewOccurrences(doc.items, {
         root: doc.root,
-        // The text holds the exact digits of the decimals that conditions compare with.
-        source: store.text(),
+        source,
         groupInstances: ({ key }) => {
           const saved = groups.get(key);
           if (saved) nextGroups.set(key, saved);
@@ -411,14 +417,9 @@ export const Preview = ({
         },
       });
       return { roots, nextOverrides, nextGroups, nextDefaults, hasExpressions };
-    }, [doc, overrides, groups, defaults, store]);
+    }, [doc, overrides, groups, defaults, source]);
 
-  // The host result recomputes the draft text per revision and the response items per answer state.
   const hasResult = renderResult !== undefined;
-  const draft = useMemo(
-    () => (hasResult ? { questionnaire: store.text(), revision } : undefined),
-    [hasResult, store, revision],
-  );
   const responseItems = useMemo(
     () => (hasResult ? previewResponseItems(roots) : []),
     [hasResult, roots],
@@ -548,7 +549,6 @@ export const Preview = ({
         ))}
       </form>
       {ownsAnswers &&
-        draft &&
         renderResult?.({
           ...draft,
           items: responseItems,

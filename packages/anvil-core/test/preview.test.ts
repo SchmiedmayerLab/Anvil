@@ -1865,6 +1865,9 @@ it("compares decimals exactly with the digits of the questionnaire's JSON", () =
     return items.slice(1).map((item) => result.get(item.uid));
   };
   expect(states(source)).toEqual(["enabled", "disabled", "enabled", "enabled"]);
+  expect(computeEnabled(items, answers, undefined, source)).toEqual(
+    new Set([0, 1, 3, 4].map((index) => items[index]?.uid)),
+  );
   // Without the text, the conditions hold the nearest JavaScript numbers.
   expect(states()).toEqual(["disabled", "enabled", "enabled", "disabled"]);
   // Spellings of other numbers belong to another document, so they are ignored.

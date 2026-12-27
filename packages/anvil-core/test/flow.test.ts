@@ -522,11 +522,14 @@ describe("flow layout", () => {
     [{ operator: ">", answerInteger: 1 }, true],
     [{ operator: "!=", answerInteger: 1 }, true],
     [{ operator: "exists", answerBoolean: false }, true],
-  ] as const)("reads the options of a choice for %o", (condition, expected) => {
+    [{ operator: "=", answerInteger: 3 }, false, "open-choice"],
+    [{ operator: "=", answerString: "3" }, true, "open-choice"],
+  ] as const)("reads the options of a choice for %o", (...row) => {
+    const [condition, expected, type = "choice"] = row;
     const flow = layout([
       {
         linkId: "q",
-        type: "choice",
+        type,
         answerOption: [{ valueInteger: 1 }, { valueInteger: 2 }],
       },
       {

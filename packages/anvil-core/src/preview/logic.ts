@@ -549,9 +549,10 @@ export const computeEnabled = (
   items: readonly EditorItem[],
   answers: AnswerMap,
   root?: Container,
+  source?: string,
 ): Set<string> =>
   new Set(
-    [...previewEnablement(items, answers, root)]
+    [...previewEnablement(items, answers, root, source)]
       .filter(([, state]) => state === "enabled")
       .map(([uid]) => uid),
   );
