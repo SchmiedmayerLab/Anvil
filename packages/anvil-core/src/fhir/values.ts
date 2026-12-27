@@ -201,18 +201,17 @@ const recordedUnit = (quantity: Record<string, unknown>) => {
 const isCoded = (unit: ReturnType<typeof recordedUnit>) =>
   unit.system !== undefined && unit.code !== undefined;
 
-/**
- * Whether a Quantity has only one of a unit system and a code: neither coded nor uncoded, so the
- * guide equals and orders it with no other Quantity.
- */
-export const hasPartialQuantityUnit = (quantity: Record<string, unknown>) =>
-  [quantity.system, quantity.code].filter(
-    (part) => typeof part === "string" && part !== "",
-  ).length === 1;
-
 /** Whether a Quantity has both a unit system and a code. */
 export const hasCodedQuantityUnit = (quantity: Record<string, unknown>) =>
   isCoded(recordedUnit(quantity));
+
+/**
+ * Whether a Quantity has a unit system or a code, also an empty one, without having both: neither
+ * coded nor uncoded, so the guide equals and orders it with no other Quantity.
+ */
+export const hasPartialQuantityUnit = (quantity: Record<string, unknown>) =>
+  !hasCodedQuantityUnit(quantity) &&
+  (quantity.system !== undefined || quantity.code !== undefined);
 
 /** Whether two strings are the same text, as Swift compares them. */
 export const sameText = (a: unknown, b: unknown): boolean =>

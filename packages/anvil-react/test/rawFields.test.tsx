@@ -321,6 +321,32 @@ describe("JSON fields", () => {
     expect(item()).toEqual({ linkId: "q", type: "string", text: "Edited" });
   });
 
+  it("labels the JSON and describes it by its one current problem", () => {
+    const { selectItem, openSection, field } = setup({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [{ linkId: "q", type: "string", text: "Q" }],
+    });
+    selectItem();
+    openSection("Advanced");
+    const textarea = query(field("core.json"), "textarea");
+    const errors = () => [
+      ...field("core.json").querySelectorAll(".anvil-sev-error"),
+    ];
+    expect(textarea.id).toBe(
+      query(field("core.json"), "label").getAttribute("for"),
+    );
+    change(textarea, "[1]");
+    change(textarea, "[1");
+    expect(errors()).toHaveLength(1);
+    expect(textarea.getAttribute("aria-describedby")).toBe(
+      errors()[0]?.closest("[id]")?.id,
+    );
+    change(textarea, '{"linkId":"q","type":"string"}');
+    expect(errors()).toHaveLength(0);
+    expect(textarea.hasAttribute("aria-describedby")).toBe(false);
+  });
+
   it("applies questionnaire JSON when it is a valid questionnaire root", () => {
     const { openSection, field, exported } = setup({
       resourceType: "Questionnaire",

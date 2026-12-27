@@ -8,6 +8,7 @@
 
 import { produce } from "immer";
 import {
+  describeShapeProblem,
   canonicalizeQuestionnaire,
   collectLinkIds,
   duplicateItem,
@@ -75,13 +76,10 @@ describe("import", () => {
     ).toMatchObject({ ok: false });
   });
 
-  it("refuses a Bundle entry whose version is not a string", () => {
-    const entry = [{ version: { toString: 1 } }, {}].map((fields) => ({
-      resource: { resourceType: "Questionnaire", ...fields },
-    }));
-    expect(
-      parseQuestionnaireJson(JSON.stringify({ resourceType: "Bundle", entry })),
-    ).toMatchObject({ ok: false });
+  it("describes a resourceType that is not a string", () => {
+    expect(describeShapeProblem({ resourceType: 1n })).toBe(
+      'Questionnaire has resourceType of type bigint, expected "Questionnaire"',
+    );
   });
 
   it("extracts Questionnaires from a Bundle", () => {

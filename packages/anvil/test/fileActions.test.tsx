@@ -263,7 +263,8 @@ describe("importing", () => {
     const utils = setup();
     const dialog = await paste(utils, "{ not json");
     expect(dialog.querySelector('[role="alert"]')?.textContent).toMatch(/\S/);
-    await expect.poll(utils.notices).toContain("Could not import pasted JSON");
+    // The dialog states the reason, so no notice repeats it.
+    expect(utils.notices()).toBe("");
     expect(utils.doc().title).toBe("Check-in");
     // Typing again clears the error; Cancel closes the dialog.
     fireEvent.change(within(dialog).getByLabelText("Questionnaire JSON"), {
@@ -291,9 +292,6 @@ describe("importing", () => {
     expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(
       "Refused for the test",
     );
-    await expect
-      .poll(utils.notices)
-      .toContain("Could not import pasted JSON: Refused for the test");
     expect(utils.doc().title).toBe("Check-in");
   });
 
@@ -510,6 +508,28 @@ describe("importing", () => {
     await settle();
     expect(doc().title).toBe("Dropped");
     expect(overlay()).toBeNull();
+  });
+});
+
+describe("a file dropped while a dialog is open", () => {
+  it("does not replace the questionnaire the dialog asks about", async () => {
+    const { button, doc, container } = setup();
+    fireEvent.click(button("New"));
+    await dialogNamed("Start a new questionnaire?");
+    fireEvent.dragOver(window, { dataTransfer: { types: ["Files"] } });
+    expect(container.querySelector(".app-drop-overlay")).toBeNull();
+    const dropped = JSON.stringify({ ...q, title: "Dropped" });
+    // The browser must not open the file either.
+    expect(
+      fireEvent.drop(window, {
+        dataTransfer: {
+          types: ["Files"],
+          files: [jsonFile("dropped.json", dropped)],
+        },
+      }),
+    ).toBe(false);
+    await settle();
+    expect(doc().title).toBe("Check-in");
   });
 });
 
