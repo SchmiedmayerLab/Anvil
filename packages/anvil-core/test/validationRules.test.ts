@@ -344,7 +344,10 @@ describe("contained resources", () => {
         validateQuestionnaire(
           questionnaire({
             contained: [
-              valueSet("colors", { compose: red, expansion: { contains } }),
+              valueSet("colors", {
+                compose: red,
+                expansion: { timestamp: "2026-10-01T12:00:00Z", contains },
+              }),
             ],
             item: [question("color", "choice", { answerValueSet: "#colors" })],
           }),
