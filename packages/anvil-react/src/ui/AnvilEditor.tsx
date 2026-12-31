@@ -531,6 +531,7 @@ const EditorLayout = ({
       data-session={sessionId}
       onFocus={(event) => markUsedBy(event, rootRef.current)}
       onPointerDown={(event) => markUsedBy(event, rootRef.current)}
+      onKeyDown={(event) => markUsedBy(event, rootRef.current)}
     >
       <Toolbar
         sessionId={sessionId}
@@ -834,6 +835,11 @@ const HistoryButton = ({
   /** Keyboard use of the list, like a menu: ↓ from the button opens it, arrows move, Escape closes. */
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented) return;
+    // A held key repeats, and the focus moves to the other action after a step.
+    if (event.repeat && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      return;
+    }
     const list = entries();
     const i = list.indexOf(document.activeElement as HTMLElement);
     if (event.key === "Escape" && open) {

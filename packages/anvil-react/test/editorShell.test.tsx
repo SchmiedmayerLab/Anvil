@@ -550,6 +550,20 @@ describe("undo and redo shortcuts", () => {
     expect(other.questionnaire().title).toBe("Edited");
   });
 
+  it("apply without focus to another store after a key on a control that kept the focus", () => {
+    const toolbar = { end: <button type="button">Host</button> };
+    const { rerender } = setup(q, { toolbar });
+    const host = screen.getByRole("button", { name: "Host" });
+    host.focus();
+    const other = createEditorStore(q);
+    rename(other, "Edited");
+    rerender(<AnvilEditor store={other} toolbar={toolbar} />);
+    fireEvent.keyDown(host, { key: "Enter" });
+    host.blur();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(other.questionnaire().title).toBe("Check-in");
+  });
+
   it("leave a key to the text field that another store took away", () => {
     const { rerender, getByLabelText } = setup();
     const title = getByLabelText("Title");
@@ -922,6 +936,17 @@ describe("history menus", () => {
     expect(document.activeElement).toBe(
       query(history(utils, "Redo"), "button"),
     );
+  });
+
+  it("ignores a held Enter or Space, which would undo and redo in turn", () => {
+    const utils = setup();
+    rename(utils.store, "One");
+    const undo = query(history(utils, "Undo"), "button") as HTMLElement;
+    undo.focus();
+    // A browser activates a button on a key event that is not cancelled.
+    expect(fireEvent.keyDown(undo, { key: "Enter", repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(undo, { key: " ", repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(undo, { key: "Enter" })).toBe(true);
   });
 
   it("shows one list at a time and closes it with Escape", () => {
