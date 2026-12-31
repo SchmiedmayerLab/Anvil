@@ -494,12 +494,14 @@ const EditorLayout = ({
             id: "changes",
             label: t("changes"),
             icon: GitCompare,
-            render: () => <Changes baseline={saved} />,
+            render: () => (
+              <Changes baseline={saved} baselineText={baseline ?? ""} />
+            ),
           },
           ...sidePanels,
         ]
       : sidePanels,
-    [saved, sidePanels, t],
+    [saved, baseline, sidePanels, t],
   );
   // Closed at first: the preview, JSON, flow and issues open on demand.
   const [side, setSide] = useState<SideState>({ open: false, tab: "preview" });

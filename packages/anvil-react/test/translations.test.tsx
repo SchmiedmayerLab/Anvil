@@ -218,6 +218,33 @@ describe("translation view", () => {
     expect(store.text()).toBe(savedText);
   });
 
+  it("removes a language without translations without asking", () => {
+    const store = mount();
+    fireEvent.change(screen.getByLabelText("Add a language"), {
+      target: { value: "fr" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove fr" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove fr" })).toBeNull();
+    expect(store.getState().canUndo).toBe(false);
+  });
+
+  it("keeps the translations of a questionnaire loaded while a removal is asked", async () => {
+    const store = mount();
+    fireEvent.click(screen.getByRole("button", { name: "Remove de" }));
+    const confirm = await screen.findByRole("button", { name: "Remove" });
+    const other = savedText.replace("Befragung", "Umfrage");
+    act(() => {
+      store.load(other);
+    });
+    fireEvent.click(confirm);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(store.text()).toBe(other);
+  });
+
   it("sets the source language of a questionnaire without one", () => {
     const store = mount(
       {},
@@ -252,6 +279,26 @@ describe("translation view", () => {
       screen.getByRole("region", { name: "Structure and conditions" })
         .textContent,
     ).toContain("Changed required of note.");
+  });
+
+  it("lists a change of a number's digits alone", () => {
+    const text = (answer: string) =>
+      `{"resourceType":"Questionnaire","status":"draft","language":"en","item":[{"linkId":"a","type":"decimal","text":"A"},{"linkId":"b","type":"string","text":"B","enableWhen":[{"question":"a","operator":"=","answerDecimal":${answer}}]}]}`;
+    const store = mount(
+      { baseline: text("80.00000000000000001") },
+      text("80.00000000000000001"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Changes" }));
+    expect(
+      screen.getByText("No changes since the saved version."),
+    ).toBeTruthy();
+    act(() => {
+      store.updateItem(at(store.getState().document.items, 1).uid, (item) => {
+        const condition = item.enableWhen?.[0];
+        if (condition) condition.answerDecimal = 80;
+      });
+    });
+    expect(screen.getByText("Changed enableWhen of b.")).toBeTruthy();
   });
 
   it("speaks German when the interface is German", () => {

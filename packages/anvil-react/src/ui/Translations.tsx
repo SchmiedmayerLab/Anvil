@@ -333,13 +333,17 @@ export const Translations = ({
       )
     : texts;
   const remove = async (tag: string) => {
-    const ok = await confirm({
-      title: t("removeLanguageTitle", { language: tag }),
-      message: t("removeLanguageMessage", { language: tag }),
-      confirmLabel: t("removeLanguageConfirm"),
-      danger: true,
-    });
-    if (!ok) return;
+    // A language without translations is only an added one, and its removal changes no text.
+    if (documentLanguages(document).some((known) => sameLanguage(known, tag))) {
+      const ok = await confirm({
+        title: t("removeLanguageTitle", { language: tag }),
+        message: t("removeLanguageMessage", { language: tag }),
+        confirmLabel: t("removeLanguageConfirm"),
+        danger: true,
+      });
+      // A questionnaire loaded meanwhile keeps its translations.
+      if (!ok || store.getState().session !== session) return;
+    }
     store.removeLanguage(tag);
     focusAdd();
   };
@@ -495,13 +499,30 @@ const sourceChange = {
 } as const;
 
 /** The changes since the saved version, wording first. */
-export const Changes = ({ baseline }: { baseline: EditorDocument }) => {
+export const Changes = ({
+  baseline,
+  baselineText,
+}: {
+  baseline: EditorDocument;
+  /** The saved version's JSON, which keeps the spelling of its numbers. */
+  baselineText: string;
+}) => {
   const { t } = useUi();
   const headingId = useId();
-  const document = useEditorState((state) => state.document);
+  const { store } = useEditor();
+  const { document, revision } = useEditorState((state) => state);
+  // An edit of a number's digits alone changes the revision but not the document.
+  const edited = useMemo(
+    () => ({ document, text: store.text(), revision }),
+    [store, document, revision],
+  );
   const changes = useMemo(
-    () => compareDocuments(baseline, document),
-    [baseline, document],
+    () =>
+      compareDocuments(baseline, edited.document, {
+        baseline: baselineText,
+        edited: edited.text,
+      }),
+    [baseline, baselineText, edited],
   );
   if (changes.length === 0)
     return <p className="anvil-empty">{t("noChanges")}</p>;
