@@ -26,6 +26,7 @@ import {
   validateQuestionnaire,
   valueSetCodings,
   valueSetLabel,
+  unitChoices,
   type Element,
   type Questionnaire,
   type ValidationIssue,
@@ -202,19 +203,29 @@ describe("contained resources", () => {
     ]);
   });
 
-  it("reads the units of a value set with an expansion and refuses a start outside the expansion", () => {
+  it("reads units from compose and starting options from the first level of the expansion", () => {
     const system = "http://unitsofmeasure.org";
-    const contains = [{ display: "Mass", contains: [{ system, code: "kg" }] }];
-    const issuesWith = (expansion: unknown, code: string) =>
+    const units = valueSet("units", {
+      compose: { include: [{ system, concept: [{ code: "kg" }] }] },
+      expansion: {
+        timestamp: "2026-10-01T12:00:00Z",
+        contains: [{ system, code: "g", contains: [{ system, code: "kg" }] }],
+      },
+    });
+    const weight = question("weight", "quantity", {
+      extension: [
+        {
+          url: "http://hl7.org/fhir/StructureDefinition/questionnaire-unitValueSet",
+          valueCanonical: "#units",
+        },
+      ],
+    });
+    const issuesWith = (code: string) =>
       validateQuestionnaire(
         questionnaire({
-          contained: [
-            valueSet("units", {
-              compose: { include: [{ system, concept: [{ code: "kg" }] }] },
-              expansion,
-            }),
-          ],
+          contained: [units],
           item: [
+            weight,
             question("unit", "choice", {
               answerValueSet: "#units",
               initial: [{ valueCoding: { system, code } }],
@@ -222,15 +233,32 @@ describe("contained resources", () => {
           ],
         }),
       );
+    const document = fromQuestionnaire(
+      questionnaire({ contained: [units], item: [weight] }) as Questionnaire,
+    );
+    expect(
+      unitChoices(defined(document.items[0], "weight").data, document),
+    ).toEqual([{ system, code: "kg" }]);
+    expect(messages(issuesWith("kg"), "anvil.initial.not-used")).toEqual([
+      "Grove cannot open a questionnaire with this starting value.",
+    ]);
+    expect(messages(issuesWith("g"), "anvil.initial.not-used")).toEqual([]);
     expect(
       messages(
-        issuesWith({ contains: [{ display: "Mass" }] }, "kg"),
+        validateQuestionnaire(
+          questionnaire({
+            contained: [
+              valueSet("units", {
+                compose: { include: [{ system, concept: [{ code: "kg" }] }] },
+                expansion: { contains: [{ display: "Mass" }] },
+              }),
+            ],
+            item: [weight],
+          }),
+        ),
         "anvil.valueSet.empty",
       ),
     ).toEqual([]);
-    expect(
-      messages(issuesWith({ contains }, "lb"), "anvil.initial.not-used"),
-    ).toEqual(["Grove cannot open a questionnaire with this starting value."]);
   });
 
   it("warns about an expansion entry without a system and a code at the first level", () => {
@@ -248,10 +276,16 @@ describe("contained resources", () => {
       );
     const nested = { display: "Mass", contains: [{ system, code: "kg" }] };
     expect(
-      issuesWith([nested, { system, code: "g" }])
+      issuesWith([nested, { system, code: "g" }, null])
         .filter(({ code }) => code === "anvil.valueSet.uncoded-entry")
         .map(({ path }) => path),
     ).toEqual(["Questionnaire.item[0].answerValueSet"]);
+    expect(
+      messages(
+        issuesWith([{ system, code: "g" }, null]),
+        "anvil.valueSet.uncoded-entry",
+      ),
+    ).toHaveLength(1);
     expect(
       messages(
         issuesWith([{ system, code: "g" }]),

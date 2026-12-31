@@ -799,16 +799,22 @@ const checkAuthoring = (ctx: ValidationContext): ValidationIssue[] => {
   return issues;
 };
 
-/** Whether the first level of a value set's expansion, from which Grove takes the options, has an entry without a system or a code. */
-const hasUncodedExpansionEntry = (valueSet: ValueSet | undefined): boolean =>
-  isObject(valueSet?.expansion) &&
-  objectsOf<Record<string, unknown>>(valueSet.expansion.contains).some(
-    ({ system, code }) =>
-      typeof system !== "string" ||
-      system === "" ||
-      typeof code !== "string" ||
-      code === "",
+/** Whether the first level of a value set's expansion, from which Grove takes the options, has an entry that is not an object with a system and a code. */
+const hasUncodedExpansionEntry = (valueSet: ValueSet | undefined): boolean => {
+  const contains =
+    isObject(valueSet?.expansion) ? valueSet.expansion.contains : undefined;
+  return (
+    Array.isArray(contains) &&
+    contains.some(
+      (entry: unknown) =>
+        !isObject(entry) ||
+        typeof entry.system !== "string" ||
+        entry.system === "" ||
+        typeof entry.code !== "string" ||
+        entry.code === "",
+    )
   );
+};
 
 /** Starting values that participants do not get, which Preview therefore leaves out, too. */
 const checkStartingValues = (ctx: ValidationContext): ValidationIssue[] =>
