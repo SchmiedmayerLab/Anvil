@@ -404,13 +404,19 @@ const markUsedBy = (event: SyntheticEvent, root: HTMLDivElement | null) => {
   markUsed(root);
 };
 
+/** The number of open dialogs of each editor, by its root element. */
+const openDialogs = new WeakMap<Element, number>();
+
 /**
- * Whether an editor is shown and not behind a modal dialog. A modal dialog of the design system
- * hides the rest of the page from assistive technology, and a native one makes it inert.
+ * Whether an editor is shown and not behind a modal dialog: its own, or another one. A modal
+ * dialog of the design system hides the rest of the page from assistive technology, and a native
+ * one makes it inert.
  */
 const isAvailable = (root: HTMLDivElement) =>
+  !openDialogs.get(root) &&
   !root.closest('[hidden], [inert], [aria-hidden="true"]') &&
-  (!("checkVisibility" in root) || root.checkVisibility()) &&
+  (!("checkVisibility" in root) ||
+    root.checkVisibility({ visibilityProperty: true })) &&
   [...document.querySelectorAll("dialog:modal")].every((dialog) =>
     dialog.contains(root),
   );
@@ -985,6 +991,14 @@ export const Dialog = ({
   );
   const editorRoot = use(EditorRootContext);
   const session = use(EditorSessionContext);
+  useEffect(() => {
+    const root = editorRoot?.current;
+    if (!root) return undefined;
+    openDialogs.set(root, (openDialogs.get(root) ?? 0) + 1);
+    return () => {
+      openDialogs.set(root, (openDialogs.get(root) ?? 1) - 1);
+    };
+  }, [editorRoot]);
   return (
     <GroveDialog
       open

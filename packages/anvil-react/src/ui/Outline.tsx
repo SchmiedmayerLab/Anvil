@@ -246,7 +246,14 @@ export const AddItemMenu = ({
           {label}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-62">
+      <DropdownMenuContent
+        align="start"
+        className="w-62"
+        onCloseAutoFocus={(event) => {
+          // The new item's text or the host can have taken the focus meanwhile.
+          if (document.activeElement !== document.body) event.preventDefault();
+        }}
+      >
         {groups.map(([category, templates]) => (
           <DropdownMenuGroup key={category}>
             <DropdownMenuLabel>{category}</DropdownMenuLabel>

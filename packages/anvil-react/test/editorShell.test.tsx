@@ -596,9 +596,35 @@ describe("undo and redo shortcuts", () => {
       ),
       "the first editor",
     );
-    Object.defineProperty(root, "checkVisibility", { value: () => false });
+    Object.defineProperty(root, "checkVisibility", {
+      // Hidden by `visibility: hidden`, which the browser checks only when asked.
+      value: (options?: CheckVisibilityOptions) =>
+        options?.visibilityProperty !== true,
+    });
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
     expect(first.questionnaire().title).toBe("Edited");
+  });
+
+  it("leave a key without focus alone while a dialog asks, also with a live region in the toolbar", async () => {
+    const { store, doc, getByRole } = setup(q, {
+      toolbar: {
+        end: (
+          <>
+            <AskButton />
+            <span role="status" aria-live="polite" />
+          </>
+        ),
+      },
+    });
+    rename(store, "Edited");
+    fireEvent.click(getByRole("button", { name: "Ask" }));
+    const ok = buttonIn(
+      await screen.findByRole("dialog", { name: "Go?" }),
+      "OK",
+    );
+    ok.blur();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(doc().title).toBe("Edited");
   });
 
   it("leave a key without focus alone while a dialog asks", async () => {
