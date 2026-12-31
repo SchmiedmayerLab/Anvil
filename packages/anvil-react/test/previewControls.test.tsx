@@ -1778,9 +1778,14 @@ describe("translated displays", () => {
       },
     ]);
     act(() => {
+      store.setLanguage("tl");
+    });
+    expect(root().textContent).toContain("Tagalog");
+    act(() => {
       store.setLanguage("fil");
     });
     expect(root().textContent).toContain("Filipino");
+    expect(root().textContent).not.toContain("Tagalog");
     const select = root().querySelector("select");
     expect(select?.value).toBe("fil");
     expect([...(select?.options ?? [])].map(({ value }) => value)).toEqual([

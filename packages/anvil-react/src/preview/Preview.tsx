@@ -48,6 +48,7 @@ import {
 import { type DefaultAnswer, identifyDefaults } from "./defaults";
 import {
   languageName,
+  localeTag,
   previewDirection,
   previewLocale,
   previewText,
@@ -347,7 +348,8 @@ const PreviewItem = memo(
     previous.changeGroup === next.changeGroup &&
     previous.showDisabled === next.showDisabled &&
     previous.depth === next.depth &&
-    previous.locale?.toString() === next.locale?.toString() &&
+    (previous.locale && localeTag(previous.locale)) ===
+      (next.locale && localeTag(next.locale)) &&
     sameOccurrence(previous.occurrence, next.occurrence),
 );
 
@@ -615,7 +617,7 @@ export const Preview = ({
         renderResult?.({
           ...draft,
           items: responseItems,
-          language: locale?.toString(),
+          language: locale && localeTag(locale),
         })}
     </div>
   );

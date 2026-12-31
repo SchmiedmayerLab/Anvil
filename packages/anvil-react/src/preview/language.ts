@@ -21,6 +21,10 @@ const RTL_SCRIPTS = new Set(
 /** The tag each locale was made from; `Intl.Locale` writes some tags another way, such as `tl` as `fil`. */
 const writtenTags = new WeakMap<Intl.Locale, string>();
 
+/** The language tag a locale was made from, which names its translations. */
+export const localeTag = (locale: Intl.Locale): string =>
+  writtenTags.get(locale) ?? locale.toString();
+
 export const previewLocale = (language: unknown): Intl.Locale | undefined => {
   if (typeof language !== "string") return undefined;
   try {
@@ -57,23 +61,21 @@ export const controlDirection = ({
 };
 
 /**
- * The translation for a reader: into the language as written, compared without regard to case as
- * in the Grove FHIR guide, then into the same locale written another way, then into its primary
- * language. The first translation of each language decides, even when it is blank.
+ * The translation for a reader: into the language as written, then into its primary language,
+ * each compared without regard to case as in the Grove FHIR guide. The first translation of each
+ * language decides, even when it is blank.
  */
 const translationFor = (
   metadata: unknown,
   locale: Intl.Locale,
 ): string | undefined => {
   const entries = textTranslations({ _text: metadata }, "text");
-  const written = writtenTags.get(locale) ?? locale.toString();
-  const matches: Array<(language: string) => boolean> = [
-    (language) => sameLanguage(language, written),
-    (language) => previewLocale(language)?.toString() === locale.toString(),
-    (language) => previewLocale(language)?.toString() === locale.language,
-  ];
-  return matches
-    .map((match) => entries.find(({ language }) => match(language))?.content)
+  const written = localeTag(locale);
+  return [written, written.split("-")[0] ?? written]
+    .map(
+      (tag) =>
+        entries.find(({ language }) => sameLanguage(language, tag))?.content,
+    )
     .find((text) => text?.trim());
 };
 

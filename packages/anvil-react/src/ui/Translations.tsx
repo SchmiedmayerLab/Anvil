@@ -13,6 +13,7 @@ import {
   documentTexts,
   type EditorDocument,
   hasTranslations,
+  keepsTranslations,
   isTranslated,
   type QuestionnaireChange,
   sameLanguage,
@@ -387,13 +388,7 @@ export const Translations = ({
           {translations.map((tag) => {
             const { translated, total } = translationProgress(document, tag);
             // A translation in an element the editor cannot change would stay after the removal.
-            const kept = texts.some(
-              (text) =>
-                !text.editable &&
-                [...text.translations.keys()].some((other) =>
-                  sameLanguage(other, tag),
-                ),
-            );
+            const kept = keepsTranslations(document, tag);
             return (
               <li key={tag}>
                 <span className="anvil-tr-language">

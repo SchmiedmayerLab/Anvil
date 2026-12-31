@@ -413,6 +413,45 @@ it("offers no removal of a language that an element of a wrong type would keep",
   expect(remove.getAttribute("aria-describedby")).toBeTruthy();
 });
 
+it("offers no removal of a language that a hidden item of a wrong type would keep", () => {
+  mount(
+    {},
+    `${JSON.stringify({
+      ...saved,
+      item: [
+        ...(saved.item ?? []),
+        {
+          linkId: "hidden",
+          type: "display",
+          text: "Hidden",
+          extension: [
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/questionnaire-hidden",
+              valueBoolean: true,
+            },
+          ],
+          _text: {
+            extension: [
+              translation("de", "Versteckt"),
+              {
+                url: "http://hl7.org/fhir/StructureDefinition/translation",
+                extension: [
+                  { url: "lang", valueCode: "fr" },
+                  { url: "content", valueString: 42 },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    })}\n`,
+  );
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", { name: "Remove de" })
+      .disabled,
+  ).toBe(true);
+});
+
 it("names the texts of a value set by its id", () => {
   const set = (id: string) => ({
     resourceType: "ValueSet",
