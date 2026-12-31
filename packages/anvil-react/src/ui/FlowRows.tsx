@@ -62,6 +62,7 @@ const STATUS_TEXT = {
 const WARNING_TEXT = {
   "other-instance": "otherInstance",
   "no-system": "noSystem",
+  open: "conditionOpen",
 } as const satisfies Record<FlowConditionWarning, string>;
 
 const ITEM_WARNING_TEXT = {
@@ -189,6 +190,11 @@ export const summaryOf = (flow: FlowLayout, t: UiText): string[] => {
     [
       "noSystemCount",
       conditions.filter((row) => row.condition.warnings.includes("no-system"))
+        .length,
+    ],
+    [
+      "openCount",
+      conditions.filter((row) => row.condition.warnings.includes("open"))
         .length,
     ],
   ] as const;

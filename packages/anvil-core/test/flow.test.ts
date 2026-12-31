@@ -7,11 +7,14 @@
 //
 
 import {
+  type EditorDocument,
   type FlowConditionRow,
   type FlowItemRow,
   type FlowLayout,
   fromQuestionnaire,
+  initialAnswerMap,
   layoutFlow,
+  previewEnablement,
   type QuestionnaireItem,
   type QuestionnaireEnableWhen,
   validateQuestionnaire,
@@ -1091,4 +1094,207 @@ it("stays complete with answer options that are not codings", () => {
     answerOption: [{ valueReference: { reference: "Patient/1" } }],
   } as unknown as QuestionnaireItem;
   expect(layout([item]).complete).toBe(true);
+});
+
+const UNIT_OPTION =
+  "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption";
+const unitOption = (code: string) => ({
+  url: UNIT_OPTION,
+  valueCoding: { system: "http://unitsofmeasure.org", code },
+});
+
+/** A question and a display item that one of its conditions, or another that always holds, enables. */
+const dependent = (
+  question: object,
+  condition: object,
+  contained: object[] = [],
+) => {
+  const doc = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    contained,
+    item: [
+      { linkId: "a", ...question },
+      { linkId: "other", type: "boolean", initial: [{ valueBoolean: true }] },
+      {
+        linkId: "b",
+        type: "display",
+        enableBehavior: "any",
+        enableWhen: [
+          { question: "a", ...condition },
+          { question: "other", operator: "exists", answerBoolean: true },
+        ],
+      },
+    ],
+  } as never);
+  return { doc, flow: layoutFlow(doc) };
+};
+
+/** How Preview evaluates the condition on `a` alone, with the starting answers. */
+const previewState = (doc: EditorDocument) => {
+  const [question, , shown] = doc.items;
+  if (!question || !shown) return undefined;
+  const alone = {
+    ...shown,
+    data: { ...shown.data, enableWhen: shown.data.enableWhen?.slice(0, 1) },
+  };
+  const items = [question, alone];
+  return previewEnablement(
+    items,
+    initialAnswerMap(items, doc.root),
+    doc.root,
+  ).get(alone.uid);
+};
+
+it.each([
+  [
+    "an option of another precision",
+    {
+      type: "choice",
+      answerOption: [{ valueDate: "2025", initialSelected: true }],
+    },
+    { operator: "=", answerDate: "2025-01-01" },
+  ],
+  [
+    "a date of a coarser precision than an entry",
+    { type: "date" },
+    { operator: ">", answerDate: "2025-03" },
+  ],
+  [
+    "a time with a fraction of a second",
+    { type: "dateTime" },
+    { operator: "<", answerDateTime: "2025-01-01T10:00:00.5Z" },
+  ],
+  [
+    "an ordered quantity in another unit",
+    { type: "quantity", extension: [unitOption("kg"), unitOption("[lb_av]")] },
+    {
+      operator: ">",
+      answerQuantity: {
+        value: 70,
+        system: "http://unitsofmeasure.org",
+        code: "kg",
+      },
+    },
+  ],
+  [
+    "an ordered quantity without a coded unit",
+    { type: "quantity" },
+    { operator: "<=", answerQuantity: { value: 70, unit: "kg" } },
+  ],
+])(
+  "is incomplete with a comparison that is open for %s",
+  (_name, question, condition) => {
+    const { doc, flow } = dependent(question, condition);
+    const [open] = conditionRows(flow);
+    expect(open?.condition).toMatchObject({ evaluated: true });
+    expect(open?.condition.warnings).toEqual(["open"]);
+    expect(flow.complete).toBe(false);
+    // Preview leaves the same comparison open for the starting answer, where there is one.
+    if (question.type === "choice")
+      expect(previewState(doc)).toBe("notEvaluated");
+  },
+);
+
+it.each([
+  [
+    "a full date",
+    { type: "date" },
+    { operator: ">", answerDate: "2025-03-01" },
+  ],
+  [
+    "a quantity in the only unit",
+    { type: "quantity", extension: [unitOption("kg")] },
+    {
+      operator: ">",
+      answerQuantity: {
+        value: 70,
+        system: "http://unitsofmeasure.org",
+        code: "kg",
+      },
+    },
+  ],
+  [
+    "options of the same precision",
+    { type: "choice", answerOption: [{ valueDate: "2025-01-01" }] },
+    { operator: "=", answerDate: "2025-01-01" },
+  ],
+])(
+  "stays complete with a comparison that %s decides",
+  (_name, question, condition) => {
+    expect(dependent(question, condition).flow.complete).toBe(true);
+  },
+);
+
+it("leaves a comparison with a starting coding without a system open, as Preview does", () => {
+  const { doc, flow } = dependent(
+    {
+      type: "choice",
+      answerValueSet: "https://example.org/colors",
+      initial: [{ valueCoding: { code: "red" } }],
+    },
+    { operator: "=", answerCoding: { system: "urn:colors", code: "red" } },
+  );
+  const [question] = itemRows(flow);
+  expect(question?.warnings).toEqual(["option-system"]);
+  expect(conditionRows(flow)[0]?.condition.warnings).toEqual(["open"]);
+  expect(flow.complete).toBe(false);
+  expect(previewState(doc)).toBe("notEvaluated");
+});
+
+it.each([
+  [
+    "a value set code without a system",
+    { contains: [{ code: "red", display: "Red" }] },
+    {},
+    ["option-system"],
+  ],
+  [
+    "a starting coding that takes no system from its value set",
+    {
+      contains: [
+        { system: "urn:a", code: "red" },
+        { system: "urn:b", code: "red" },
+      ],
+    },
+    { initial: [{ valueCoding: { code: "red" } }] },
+    ["option-system"],
+  ],
+  [
+    "nothing when a starting coding takes the only system of its code",
+    { contains: [{ system: "urn:colors", code: "red" }] },
+    { initial: [{ valueCoding: { code: "red" } }] },
+    [],
+  ],
+])("warns about %s", (_name, expansion, initial, warnings) => {
+  const { flow } = dependent(
+    { type: "choice", answerValueSet: "#colors", ...initial },
+    { operator: "=", answerCoding: { system: "urn:colors", code: "red" } },
+    [{ resourceType: "ValueSet", id: "colors", status: "active", expansion }],
+  );
+  expect(itemRows(flow)[0]?.warnings).toEqual(warnings);
+  expect(flow.complete).toBe(warnings.length === 0);
+});
+
+it("can enable an item with a starting answer outside the options", () => {
+  const flow = layout([
+    {
+      linkId: "a",
+      type: "choice",
+      answerOption: [{ valueCoding: { system: "urn:c", code: "r" } }],
+      initial: [{ valueCoding: { system: "urn:c", code: "g" } }],
+    },
+    {
+      linkId: "b",
+      type: "display",
+      enableWhen: [
+        {
+          question: "a",
+          operator: "=",
+          answerCoding: { system: "urn:c", code: "g" },
+        },
+      ],
+    },
+  ]);
+  expect(reachable(flow)).toEqual({ a: true, b: true });
 });

@@ -72,6 +72,7 @@ const en = {
   later: "Refers to a later item",
   otherInstance: "Can read another instance of a repeating item",
   noSystem: "Matches only a coding without a system",
+  conditionOpen: "Has no outcome for some answers",
   conditionInvalid: "Cannot be evaluated",
   untranslated:
     "{count, plural, =0 {No translation into {language}} one {# text without a translation into {language}} other {# texts without a translation into {language}}}",
@@ -116,7 +117,10 @@ const en = {
     "{count, plural, one {# condition cannot be evaluated.} other {# conditions cannot be evaluated.}}",
   itemLinkId: "Has no linkId of its own",
   itemType: "Has no FHIR item type",
-  itemOptionSystem: "Has an answer option without a coding system",
+  openCount:
+    "{count, plural, one {# condition has no outcome for some answers.} other {# conditions have no outcome for some answers.}}",
+  itemOptionSystem:
+    "Has an answer option or starting answer without a coding system",
   itemExpression: "Has an expression that is not evaluated",
   rootExpression:
     "The questionnaire itself has an expression that is not evaluated.",
@@ -317,6 +321,7 @@ const de: typeof en = {
   otherInstance:
     "Kann eine andere Instanz eines wiederholten Elements auswerten",
   noSystem: "Passt nur zu einer Codierung ohne System",
+  conditionOpen: "Hat für manche Antworten kein Ergebnis",
   conditionInvalid: "Kann nicht ausgewertet werden",
   untranslated:
     "{count, plural, =0 {Keine Übersetzung für {language}} one {# Text ohne Übersetzung für {language}} other {# Texte ohne Übersetzung für {language}}}",
@@ -363,7 +368,9 @@ const de: typeof en = {
     "{count, plural, one {# Bedingung kann nicht ausgewertet werden.} other {# Bedingungen können nicht ausgewertet werden.}}",
   itemLinkId: "Hat keine eigene linkId",
   itemType: "Hat keinen FHIR-Elementtyp",
-  itemOptionSystem: "Hat eine Antwortoption ohne Codesystem",
+  openCount:
+    "{count, plural, one {# Bedingung hat für manche Antworten kein Ergebnis.} other {# Bedingungen haben für manche Antworten kein Ergebnis.}}",
+  itemOptionSystem: "Hat eine Antwortoption oder Startantwort ohne Codesystem",
   itemExpression: "Hat einen Ausdruck, der nicht ausgewertet wird",
   rootExpression:
     "Der Fragebogen selbst hat einen Ausdruck, der nicht ausgewertet wird.",

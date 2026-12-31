@@ -961,11 +961,46 @@ describe("questionnaire overview", () => {
       "The questionnaire itself has an expression",
     );
     expect(spoken(container).slice(-5)).toEqual([
-      "1 Choice, Color, Has an answer option without a coding system, linkId color",
+      "1 Choice, Color, Has an answer option or starting answer without a coding system, linkId color",
       "1 String, Ghost, Unevaluated, linkId ghost",
       "2 when, gone = “x”, No item has this linkId",
       "1 String, Odd, Unevaluated, linkId odd",
       "2 when, packs = “x”, Cannot be evaluated",
     ]);
   });
+  it.each([
+    ["en", "Has no outcome for some answers", "1 condition has no outcome"],
+    ["de", "Hat für manche Antworten kein Ergebnis", "1 Bedingung hat"],
+  ])(
+    "marks a condition that is open for some answers in %s",
+    (uiLocale, note, count) => {
+      const { getByRole, container } = render(
+        <QuestionnaireOverview
+          questionnaire={{
+            ...questionnaire,
+            item: [
+              {
+                linkId: "year",
+                type: "choice",
+                text: "Year",
+                answerOption: [{ valueDate: "2025", initialSelected: true }],
+              },
+              {
+                linkId: "new",
+                type: "display",
+                text: "New",
+                enableWhen: [
+                  { question: "year", operator: "=", answerDate: "2025-01-01" },
+                ],
+              },
+            ],
+          }}
+          uiLocale={uiLocale}
+        />,
+      );
+      expect(getByRole("note")).toBeTruthy();
+      expect(spoken(container).at(-1)).toContain(note);
+      expect(container.textContent).toContain(count);
+    },
+  );
 });

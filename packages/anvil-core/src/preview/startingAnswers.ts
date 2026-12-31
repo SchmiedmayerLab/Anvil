@@ -79,7 +79,7 @@ export const recordedTime = (value: unknown): unknown => {
 };
 
 /** The codes Grove offers from a value set: it reads the first level of an expansion only. */
-const offeredCodings = (valueSet: ValueSet): Coding[] =>
+export const offeredCodings = (valueSet: ValueSet): Coding[] =>
   valueSetCodings(
     isObject(valueSet.expansion) ?
       {
