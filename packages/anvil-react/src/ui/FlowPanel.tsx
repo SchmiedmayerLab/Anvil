@@ -153,6 +153,7 @@ export const FlowPanel = () => {
     t,
     locale,
     reader: { source: previewLocale(doc.root.language) },
+    document: doc,
     selection,
     issuesOf,
     coreIssues,

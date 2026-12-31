@@ -134,6 +134,7 @@ const Overview = ({
       t,
       locale,
       reader,
+      document: doc,
       untranslated: untranslatedTexts(doc, reader),
       itemWarnings: true,
     }),

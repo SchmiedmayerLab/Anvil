@@ -379,6 +379,42 @@ describe("flow panel", () => {
     expect(errors).not.toHaveBeenCalled();
   });
 
+  it("names the system of a compared code that only its system tells apart", () => {
+    const store = createEditorStore({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        {
+          linkId: "a",
+          type: "choice",
+          answerOption: [
+            { valueCoding: { system: "urn:a", code: "y", display: "Yes" } },
+            { valueCoding: { system: "urn:b", code: "y", display: "Yes" } },
+          ],
+        },
+        {
+          linkId: "b",
+          type: "display",
+          enableWhen: [
+            {
+              question: "a",
+              operator: "=",
+              answerCoding: { system: "urn:b", code: "y" },
+            },
+          ],
+        },
+      ],
+    });
+    const { getByRole } = render(<AnvilEditor store={store} />);
+    fireEvent.click(getByRole("button", { name: "Flow" }));
+    const rows = within(
+      getByRole("tree", { name: "Questionnaire flow" }),
+    ).getAllByRole("treeitem");
+    expect(rows.at(-1)?.getAttribute("aria-label")).toBe(
+      "when a = Yes (y, urn:b)",
+    );
+  });
+
   it("selects the item of a clicked row and follows selections made elsewhere", () => {
     const { store, row, uidOf, getByRole, container } = setup();
     fireEvent.click(row(/Packs per day/));

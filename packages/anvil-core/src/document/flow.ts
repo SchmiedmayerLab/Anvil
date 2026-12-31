@@ -86,8 +86,9 @@ export interface FlowCondition {
    */
   answerUnreadable: boolean;
   /**
-   * The strings a reader sees for a coded answer, or for the answer option it matches, each
-   * with its FHIR JSON element (`_display` or `_valueString`), which holds its translations.
+   * The strings a reader sees for a coded answer or a string, from the answer option it matches
+   * and from the condition itself, each with its FHIR JSON element (`_display`, `_valueString`
+   * or `_answerString`), which holds its translations.
    * Empty for a UCUM code, whose display is the same in every language.
    */
   answerTexts: Array<{ text: string; element: unknown }>;
@@ -243,7 +244,12 @@ const answerOf = (
     ...none,
     answer: answer.type === "String" ? `“${text}”` : text,
     answerTexts:
-      answer.type === "String" ? textsIn([option], "valueString") : [],
+      answer.type === "String" ?
+        [
+          ...textsIn([option], "valueString"),
+          ...textsIn([condition], "answerString"),
+        ]
+      : [],
   };
 };
 

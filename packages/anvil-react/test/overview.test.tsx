@@ -948,6 +948,117 @@ describe("questionnaire overview", () => {
     ]);
   });
 
+  describe("conditions on options that read the same", () => {
+    const render2 = (item: object, condition: object, language?: string) =>
+      render(
+        <QuestionnaireOverview
+          questionnaire={
+            {
+              ...questionnaire,
+              item: [
+                { linkId: "a", type: "choice", text: "A", ...item },
+                {
+                  linkId: "b",
+                  type: "display",
+                  text: "B",
+                  enableWhen: [{ question: "a", operator: "=", ...condition }],
+                },
+              ],
+            } as unknown as Questionnaire
+          }
+          language={language}
+          uiLocale="de"
+        />,
+      ).container;
+
+    it("name the source string of a translation that two options share", () => {
+      const container = render2(
+        {
+          answerOption: [
+            { valueString: "Rarely", _valueString: german("Selten") },
+            { valueString: "Sometimes", _valueString: german("Selten") },
+          ],
+        },
+        { answerString: "Sometimes" },
+        "de",
+      );
+      expect(spoken(container).at(-1)).toBe("2 wenn, a = “Selten” (Sometimes)");
+      const source = [
+        ...container.querySelectorAll(".anvil-flow-condition span[lang]"),
+      ].map((span) => [span.textContent, span.getAttribute("lang")]);
+      expect(source).toEqual([
+        ["“Selten”", "de"],
+        ["Sometimes", "en"],
+      ]);
+    });
+
+    it("name the system of codes that only their systems tell apart", () => {
+      const container = render2(
+        {
+          answerOption: [
+            { valueCoding: { system: "urn:a", code: "y", display: "Yes" } },
+            { valueCoding: { system: "urn:b", code: "y", display: "Yes" } },
+          ],
+        },
+        { answerCoding: { system: "urn:b", code: "y" } },
+      );
+      expect(spoken(container).at(-1)).toBe("2 wenn, a = Yes (y, urn:b)");
+    });
+  });
+
+  it.each([
+    [undefined, [["“Under review”", "en"]]],
+    [
+      "de",
+      [
+        ["“In Prüfung”", "de"],
+        ["“Under review”", "en"],
+      ],
+    ],
+  ])(
+    "states the language of a compared string read in %s",
+    (language, spans) => {
+      const { container } = render(
+        <QuestionnaireOverview
+          questionnaire={
+            {
+              ...questionnaire,
+              item: [
+                { linkId: "a", type: "string", text: "A" },
+                {
+                  linkId: "b",
+                  type: "display",
+                  text: "B",
+                  _text: german("B"),
+                  enableWhen: [
+                    {
+                      question: "a",
+                      operator: "=",
+                      answerString: "Under review",
+                      _answerString: german("In Prüfung"),
+                    },
+                  ],
+                },
+              ],
+            } as unknown as Questionnaire
+          }
+          language={language}
+          uiLocale="de"
+        />,
+      );
+      const condition = query(
+        container,
+        ".anvil-flow-condition .anvil-flow-text",
+      );
+      expect(
+        [...condition.querySelectorAll("span[lang]")].map((span) => [
+          span.textContent,
+          span.getAttribute("lang"),
+        ]),
+      ).toEqual(spans);
+    },
+  );
+
   it.each([
     ["en", "a = (unreadable answer)"],
     ["de", "a = (nicht lesbare Antwort)"],

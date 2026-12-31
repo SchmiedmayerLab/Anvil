@@ -7,10 +7,8 @@
 //
 
 import {
-  choiceKeys,
   type EditorDocument,
   expansionEntries,
-  formatValue,
   getChoice,
   hasItemControl,
   initialAnswerEntries,
@@ -18,41 +16,32 @@ import {
   type ItemData,
   objectsOf,
   type QuestionnaireAnswerOption,
-  resolveValueSet,
-  UCUM_SYSTEM,
   type ValueSet,
-  valueSetCodings,
   valuesEqual,
   type ValueSetExpansionEntry,
   type ValueSetInclude,
 } from "@schmiedmayerlab/anvil-core";
-import { Fragment } from "react";
 import {
-  previewLocale,
   type ReaderLanguage,
   readerText,
   type ReaderText,
 } from "../preview/language";
 import { untranslatedNote } from "./FlowRows";
 import { type UiText } from "./locale";
+import {
+  type Detail,
+  distinguished,
+  listOf,
+  NO_DISPLAY,
+  type Option,
+  OptionLabel,
+  optionSource,
+  readOption,
+  textOf,
+} from "./options";
 
 /** How many options of one question are listed, and how many preselected ones after those. */
 const LISTED = 30;
-
-interface Option extends ReaderText {
-  text: string;
-  /** The FHIR type of the value; undefined when it cannot be read. */
-  type?: string;
-  /** The code of a Coding. */
-  code?: string;
-  /** What tells options with the same text and code apart: a system, a reference or the source text. */
-  identity?: string;
-  /** The language of `identity`, when that is a text. */
-  identityLang?: string;
-  preselected?: boolean;
-  /** A starting answer that is not among the options. */
-  unlisted?: boolean;
-}
 
 const isChoice = ({ type }: ItemData): boolean =>
   type === "choice" || type === "open-choice";
@@ -73,84 +62,6 @@ const usesOptions = (item: ItemData): boolean => {
       return true;
   }
 };
-
-const textOf = (value: unknown): string | undefined =>
-  typeof value === "string" && value.trim() ? value.trim() : undefined;
-
-/** The first of the texts; a fallback such as a code belongs to no language. */
-const named = (display: ReaderText, ...others: unknown[]) => {
-  if (display.text !== undefined) return { ...display, text: display.text };
-  const text = others.map(textOf).find((other) => other !== undefined);
-  return text === undefined ? undefined : (
-      { text, lang: undefined, translated: true }
-    );
-};
-
-const NO_DISPLAY: ReaderText = {
-  text: undefined,
-  lang: undefined,
-  translated: true,
-};
-
-const readCoding = (
-  { system, code, display, _display }: Record<string, unknown>,
-  reader: ReaderLanguage,
-) => {
-  // UCUM displays are the same in every language.
-  const metadata = system === UCUM_SYSTEM ? undefined : _display;
-  if ([system, code].some((part) => part !== undefined && !textOf(part)))
-    return undefined;
-  const text = named(readerText(display, metadata, reader), code);
-  return (
-    text && {
-      ...text,
-      type: "Coding",
-      code: textOf(code),
-      identity: textOf(system),
-    }
-  );
-};
-
-/** The value of an answer option or a starting answer as text; undefined when it cannot be read. */
-const readOption = (
-  option: QuestionnaireAnswerOption,
-  reader: ReaderLanguage,
-) => {
-  const choice = getChoice(option, "value");
-  if (!choice || choiceKeys(option, "value").length > 1) return undefined;
-  const { type, value } = choice;
-  if (type === "String") {
-    const text = named(readerText(value, option._valueString, reader));
-    return (
-      text && {
-        ...text,
-        type,
-        identity: textOf(value),
-        identityLang: reader.source?.baseName,
-      }
-    );
-  }
-  if (!isObject(value)) {
-    const expected =
-      type === "Integer" || type === "Decimal" ? "number" : "string";
-    const text =
-      typeof value === expected ?
-        named(NO_DISPLAY, formatValue(type, value))
-      : undefined;
-    return text && { ...text, type };
-  }
-  if (type === "Coding") return readCoding(value, reader);
-  if (type !== "Reference") return undefined;
-  const { reference, identifier, display, _display } = value;
-  const { system, value: number } = isObject(identifier) ? identifier : {};
-  const target = textOf(reference) ?? textOf(number);
-  const text = named(readerText(display, _display, reader), target);
-  const identity = textOf(reference) ?? listOf(textOf(system)).concat(target);
-  return text && { ...text, type, identity: [identity].flat().join(" ") };
-};
-
-const listOf = (value: unknown): unknown[] =>
-  value === undefined ? [] : [value].flat();
 
 /** A number of codes; undefined when it is not stated, or not as a number of codes. */
 const count = (value: unknown): number | undefined =>
@@ -217,15 +128,6 @@ const extentOf = (valueSet: ValueSet) => {
       ),
   };
 };
-
-/** A contained value set can state a language of its own. */
-const readerOf = (
-  valueSet: ValueSet | undefined,
-  reader: ReaderLanguage,
-): ReaderLanguage => ({
-  ...reader,
-  source: previewLocale(valueSet?.language) ?? reader.source,
-});
 
 interface Offer {
   options: Option[];
@@ -318,18 +220,14 @@ const ownOffer = (
 };
 
 const valueSetOffer = (
-  valueSet: ValueSet | undefined,
+  { valueSet, entries, reader }: ReturnType<typeof optionSource>,
   title: ReaderText,
   context: Context,
 ): Offer => {
-  const { item, t, reader } = context;
-  const codings = (valueSet ? valueSetCodings(valueSet) : []).map(
-    (valueCoding) => ({ valueCoding }),
-  );
-  const starting = startingAnswers(codings, context);
-  const own = readerOf(valueSet, reader);
-  const options = codings.flatMap((option): Option[] => {
-    const text = readOption(option, own);
+  const { item, t } = context;
+  const starting = startingAnswers(entries, context);
+  const options = entries.flatMap((option): Option[] => {
+    const text = readOption(option, reader);
     return text ?
         [{ ...text, preselected: starting.selected.has(option) }]
       : [];
@@ -368,56 +266,11 @@ const emptyOffer = (context: Context): Offer => {
   };
 };
 
-interface Detail {
-  text: string;
-  lang?: string;
-}
-
-/** What is shown after the text of each option: its code, and what else tells it apart from the others. */
-const distinguished = (options: readonly Option[]): Detail[][] => {
-  const steps: Array<(option: Option) => Detail | undefined> = [
-    ({ text, code }) =>
-      code === undefined || code === text ? undefined : { text: code },
-    ({ text, identity, identityLang }) =>
-      identity === undefined || identity === text ?
-        undefined
-      : { text: identity, lang: identityLang },
-    ({ type }) => (type === undefined ? undefined : { text: type }),
-  ];
-  const details = options.map((): Detail[] => []);
-  const labels = () =>
-    options.map(({ text }, index) =>
-      // As a page shows them, where white space has no length.
-      JSON.stringify([
-        text.replaceAll(/\s+/g, " "),
-        details[index]?.map((detail) => detail.text),
-      ]),
-    );
-  steps.forEach((step, level) => {
-    const shown = labels();
-    const uses = new Map<string, Set<string>>();
-    options.forEach(({ type, code, identity }, index) => {
-      const label = shown[index] ?? "";
-      const answers = uses.get(label) ?? new Set();
-      uses.set(label, answers.add(JSON.stringify([type, code, identity])));
-    });
-    options.forEach((option, index) => {
-      const detail = step(option);
-      // The code is always shown, anything else only where different answers would look the same.
-      if (
-        detail &&
-        (level === 0 || (uses.get(shown[index] ?? "")?.size ?? 0) > 1)
-      )
-        details[index]?.push(detail);
-    });
-  });
-  return details;
-};
-
 /** The answer options of a question, or the value set they come from with the codes it lists. */
 export const OverviewOptions = (props: Context) => {
   const { item, document, reader, t } = props;
-  const own = objectsOf<QuestionnaireAnswerOption>(item.answerOption);
+  const source = optionSource(item, document, reader);
+  const { own, valueSet } = source;
   const hasValueSet = item.answerValueSet !== undefined;
   if (!isChoice(item)) {
     if (own.length === 0 && !hasValueSet) return null;
@@ -431,20 +284,16 @@ export const OverviewOptions = (props: Context) => {
   }
 
   const fromValueSet = own.length === 0 && hasValueSet;
-  const valueSet =
-    fromValueSet ?
-      resolveValueSet(document.root, item.answerValueSet)
-    : undefined;
   const titleKey = textOf(valueSet?.title) === undefined ? "name" : "title";
   const title = readerText(
     valueSet?.[titleKey],
     valueSet?.[`_${titleKey}`],
-    readerOf(valueSet, reader),
+    source.reader,
   );
   let offer = emptyOffer;
   if (own.length > 0) offer = (context) => ownOffer(own, context);
   else if (fromValueSet)
-    offer = (context) => valueSetOffer(valueSet, title, context);
+    offer = (context) => valueSetOffer(source, title, context);
   const { options, total, notes } = offer(props);
   const details = distinguished(options);
   const preselected = options.flatMap((option, index) =>
@@ -499,17 +348,7 @@ export const OverviewOptions = (props: Context) => {
               // The entries only change together with the questionnaire.
               // eslint-disable-next-line @eslint-react/no-array-index-key
               <li key={index}>
-                <span lang={option.lang} dir="auto">
-                  {option.text}
-                </span>
-                {added.map(({ text, lang }, at) => (
-                  // eslint-disable-next-line @eslint-react/no-array-index-key
-                  <Fragment key={at}>
-                    {at === 0 ? " (" : ", "}
-                    <span lang={lang}>{text}</span>
-                  </Fragment>
-                ))}
-                {added.length > 0 && ")"}
+                <OptionLabel text={option} details={added} />
               </li>
             );
           })}

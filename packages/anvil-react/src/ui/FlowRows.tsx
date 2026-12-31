@@ -7,6 +7,8 @@
 //
 
 import {
+  type EditorDocument,
+  type EditorItem,
   type FlowCondition,
   type FlowConditionStatus,
   type FlowConditionWarning,
@@ -15,9 +17,12 @@ import {
   type FlowItemWarning,
   type FlowLayout,
   type FlowRow,
+  getChoice,
+  isObject,
   ITEM_TYPE_LABELS,
   type Severity,
   type ValidationIssue,
+  valuesEqual,
 } from "@schmiedmayerlab/anvil-core";
 import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import { CircleAlert, EyeOff, FileText, TriangleAlert } from "lucide-react";
@@ -30,6 +35,15 @@ import {
   type ReaderText,
 } from "../preview/language";
 import { type UiText } from "./locale";
+import {
+  type Detail,
+  distinguished,
+  type Option,
+  OptionLabel,
+  optionLabelText,
+  optionSource,
+  readOption,
+} from "./options";
 
 const INDENT = 16;
 const LANE_WIDTH = 10;
@@ -90,27 +104,96 @@ const STATUS_CODES = new Set([
   "anvil.enableWhen.self",
 ]);
 
+interface AnswerText extends ReaderText {
+  /** What tells the answer apart from other answers that read the same. */
+  details: Detail[];
+}
+
+/**
+ * The answer option of a condition's question that the condition compares with, and what the
+ * overview shows to tell it apart from the other options.
+ */
+const optionOf = (
+  condition: FlowCondition,
+  owner: EditorItem | undefined,
+  source: EditorItem | undefined,
+  { document, reader }: Pick<FlowRowsOptions, "document" | "reader">,
+): { option: Option; details: Detail[] } | undefined => {
+  const { enableWhen } = owner?.data ?? {};
+  const rule: unknown =
+    Array.isArray(enableWhen) ? enableWhen[condition.index] : undefined;
+  const answer = isObject(rule) ? getChoice(rule, "answer") : undefined;
+  if (!answer || !source || condition.answerUnreadable) return undefined;
+  const offered = optionSource(source.data, document, reader);
+  const index = offered.entries.findIndex((entry) => {
+    const value = getChoice(entry, "value");
+    return (
+      value?.type === answer.type &&
+      valuesEqual(answer.type, value.value, answer.value)
+    );
+  });
+  const options = offered.entries.flatMap((entry) => {
+    const option = readOption(entry, offered.reader);
+    return option ? [{ entry, option }] : [];
+  });
+  const at = options.findIndex(({ entry }) => entry === offered.entries[index]);
+  const found = options[at];
+  return (
+    found && {
+      option: found.option,
+      details: distinguished(options.map(({ option }) => option))[at] ?? [],
+    }
+  );
+};
+
 /** What a condition compares with, in the reader's language where the answer has a text. */
 const answerText = (
   condition: FlowCondition,
+  match: ReturnType<typeof optionOf>,
   reader: ReaderLanguage,
   t: UiText,
-): ReaderText => {
+): AnswerText => {
   const { answer, answerCode, answerTexts } = condition;
   // In the interface language, which the page states.
   if (condition.answerUnreadable)
-    return { text: t("answerUnreadable"), lang: undefined, translated: true };
+    return {
+      text: t("answerUnreadable"),
+      lang: undefined,
+      translated: true,
+      details: [],
+    };
+  const quoted = answerCode === undefined && answer?.startsWith("“");
+  if (match) {
+    const { option, details } = match;
+    return {
+      ...option,
+      text: option.type === "String" ? `“${option.text}”` : option.text,
+      details,
+    };
+  }
   const texts = answerTexts.map(({ text, element }) =>
     readerText(text, element, reader),
   );
   const shown = texts.find((text) => text.translated && text.text) ?? texts[0];
-  if (!shown?.text) return { text: answer, lang: undefined, translated: true };
-  if (!shown.translated) return { ...shown, text: answer };
-  if (answerCode === undefined && condition.answer?.startsWith("“"))
-    return { ...shown, text: `“${shown.text}”` };
+  if (!shown?.text)
+    return { text: answer, lang: undefined, translated: true, details: [] };
+  if (!shown.translated) return { ...shown, text: answer, details: [] };
+  if (quoted) {
+    // A translated string explains the answer; the comparison uses the string itself.
+    const literal = answerTexts.at(-1)?.text.trim();
+    return {
+      ...shown,
+      text: `“${shown.text}”`,
+      details:
+        literal === undefined || literal === shown.text ?
+          []
+        : [{ text: `“${literal}”`, lang: reader.source?.baseName }],
+    };
+  }
   return {
     ...shown,
     text: answerCode ? `${shown.text} (${answerCode})` : shown.text,
+    details: [],
   };
 };
 
@@ -242,6 +325,8 @@ export interface FlowRowsOptions {
   locale: string;
   /** The language of the questionnaire's own texts. */
   reader: ReaderLanguage;
+  /** The questionnaire, for the value sets of conditions' questions. */
+  document: EditorDocument;
   /** Texts without a translation for the reader, by item uid. */
   untranslated?: ReadonlyMap<string, number>;
   /** Show the warnings about items, which the editor reports as validation findings. */
@@ -273,6 +358,11 @@ export const flowRowViews = (options: FlowRowsOptions): FlowRowView[] => {
   const behaviors = new Map(
     flow.rows.flatMap((row) =>
       row.kind === "item" ? [[row.item.uid, row.behavior] as const] : [],
+    ),
+  );
+  const items = new Map(
+    flow.rows.flatMap((row) =>
+      row.kind === "item" ? [[row.item.uid, row.item] as const] : [],
     ),
   );
   const toneOf = (
@@ -343,7 +433,13 @@ export const flowRowViews = (options: FlowRowsOptions): FlowRowView[] => {
     if (previous?.kind === "condition" && previous.uid === row.uid)
       joiner = behaviors.get(row.uid) === "any" ? "or" : "and";
     const issues = issuesOf(row.uid, row.condition.index);
-    const condition = conditionView(row.condition, {
+    const match = optionOf(
+      row.condition,
+      items.get(row.uid),
+      items.get(row.condition.sourceUid ?? ""),
+      options,
+    );
+    const condition = conditionView(row.condition, match, {
       ...options,
       joiner: t(joiner),
       tone: toneOf(row.condition, issues),
@@ -552,6 +648,7 @@ const itemView = (
 
 const conditionView = (
   condition: FlowCondition,
+  match: ReturnType<typeof optionOf>,
   {
     t,
     locale,
@@ -567,7 +664,7 @@ const conditionView = (
 ) => {
   const Icon = tone === "error" ? CircleAlert : TriangleAlert;
   const question = condition.question || t("noQuestion");
-  const answer = answerText(condition, reader, t);
+  const answer = answerText(condition, match, reader, t);
   const notes = [
     ...findings,
     ...(answer.translated ? [] : [untranslatedNote(0, reader, t, locale)]),
@@ -581,7 +678,12 @@ const conditionView = (
     condition.operator === "exists" ?
       undefined
     : { ...answer, text: answer.text ?? t("noAnswer") };
-  const comparison = [operator, expected?.text].filter(Boolean).join(" ");
+  const comparison = [
+    operator,
+    expected && optionLabelText(expected.text, expected.details),
+  ]
+    .filter(Boolean)
+    .join(" ");
   const content = (
     <>
       <span className="anvil-flow-joiner">{joiner}</span>
@@ -598,7 +700,7 @@ const conditionView = (
         {expected && (
           <>
             {" "}
-            <Localized text={expected} />
+            <OptionLabel text={expected} details={expected.details} />
           </>
         )}
       </span>
