@@ -790,7 +790,7 @@ const checkAuthoring = (ctx: ValidationContext): ValidationIssue[] => {
           v,
           "warning",
           "anvil.valueSet.grove-options",
-          "Grove cannot open a questionnaire with this answer value set: it reads the options from the first level of the expansion, each with a system and a code, and only when that level is empty from the listed codes of every compose.include with a system.",
+          "Grove cannot open a questionnaire with this answer value set: it reads the options from the first level of the expansion, each with a system and a code, and only when that level is empty from compose, where every include needs a system and listed codes.",
           "answerValueSet",
         ),
       );
@@ -813,9 +813,10 @@ const hasSystemAndCode = (entry: unknown, codeOnly = false): boolean =>
 const groveRefusesOptions = (valueSet: ValueSet | undefined): boolean => {
   if (!valueSet) return false;
   const { expansion } = valueSet;
-  if (expansion !== undefined && !isObject(expansion)) return true;
+  // Grove's decoder reads `null` as absent.
+  if (expansion != null && !isObject(expansion)) return true;
   const contains = expansion?.contains;
-  if (contains !== undefined && !Array.isArray(contains)) return true;
+  if (contains != null && !Array.isArray(contains)) return true;
   if (Array.isArray(contains) && contains.length > 0)
     return !contains.every((entry: unknown) => hasSystemAndCode(entry));
   const includes =

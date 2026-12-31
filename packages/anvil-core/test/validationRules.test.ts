@@ -353,6 +353,7 @@ describe("contained resources", () => {
       ).length;
     expect(withExpansion({ system, code: "blue" })).toBe(1);
     expect(withExpansion([])).toBe(0);
+    expect(withExpansion(null)).toBe(0);
     expect(
       messages(
         validateQuestionnaire(
