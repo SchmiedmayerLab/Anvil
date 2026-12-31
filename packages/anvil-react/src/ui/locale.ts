@@ -123,7 +123,7 @@ const en = {
   openCount:
     "{count, plural, one {# condition has no outcome for some answers.} other {# conditions have no outcome for some answers.}}",
   itemOptionSystem:
-    "Has an answer option or starting answer without a coding system",
+    "Has an answer option, unit or starting answer without a coding system",
   itemExpression: "Has an expression that is not evaluated",
   rootExpression:
     "The questionnaire itself has an expression that is not evaluated.",
@@ -380,7 +380,8 @@ const de: typeof en = {
   itemType: "Hat keinen FHIR-Elementtyp",
   openCount:
     "{count, plural, one {# Bedingung hat für manche Antworten kein Ergebnis.} other {# Bedingungen haben für manche Antworten kein Ergebnis.}}",
-  itemOptionSystem: "Hat eine Antwortoption oder Startantwort ohne Codesystem",
+  itemOptionSystem:
+    "Hat eine Antwortoption, Einheit oder Startantwort ohne Codesystem",
   itemExpression: "Hat einen Ausdruck, der nicht ausgewertet wird",
   rootExpression:
     "Der Fragebogen selbst hat einen Ausdruck, der nicht ausgewertet wird.",

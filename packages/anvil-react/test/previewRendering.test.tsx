@@ -159,6 +159,24 @@ describe("preview rendering", () => {
     }
   });
 
+  it("scrolls to a selected item once an answer shows it", () => {
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.closest(".anvil-pv-form")) scrolled.push(this.textContent);
+    };
+    try {
+      const store = createEditorStore(questionnaire);
+      store.select(store.getState().document.items[1]?.uid ?? null);
+      render(<AnvilEditor store={store} />);
+      fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+      expect(scrolled).toEqual([]);
+      fireEvent.click(screen.getByRole("radio", { name: "Yes" }));
+      expect(scrolled[0]).toContain("Shown after consent");
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
+  });
+
   it("scrolls to the item selected elsewhere and stays for one clicked in the preview", () => {
     const scrolled: string[] = [];
     Element.prototype.scrollIntoView = function (this: Element) {

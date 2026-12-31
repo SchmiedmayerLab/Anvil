@@ -41,6 +41,7 @@ import { type UiText } from "./locale";
 import {
   type Detail,
   distinguished,
+  literalOf,
   type Option,
   OptionLabel,
   optionLabelText,
@@ -191,25 +192,33 @@ const optionOf = (
         reader,
       )
     : undefined;
-  const option = own ?? named ?? listed?.option;
+  // A time keeps the spelling of the condition, which can differ from the option's.
+  const spelled =
+    (
+      listed?.entry.valueTime !== undefined &&
+      typeof answer.value === "string" &&
+      listed.entry.valueTime !== answer.value
+    ) ?
+      { ...listed.option, text: answer.value }
+    : undefined;
+  const option = own ?? named ?? spelled ?? listed?.option;
   if (!option) return undefined;
   const all: Option[] = options.map((entry, index) =>
-    index === at ? option : entry.option,
+    index === at ? (named ?? entry.option) : entry.option,
   );
   if (own) all.push(own);
   const details = distinguished(all)[own ? all.length - 1 : at] ?? [];
-  // A participant enters an unlisted string as it is written, not as it is translated.
-  const literal = own?.type === "String" && own.identity;
+  // A participant enters a string that is not an option, or free text of an open choice, as
+  // it is written, not as it is translated.
+  const string: Option | undefined =
+    own ?? (source.data.type === "open-choice" ? option : undefined);
+  const literal = string?.type === "String" && string.identity;
   if (
     literal &&
-    literal !== own.text &&
+    literal !== string.text &&
     !details.some(({ text }) => text === literal)
   )
-    details.push({
-      // A literal with white space that a page does not show is quoted already.
-      text: literal.startsWith('"') ? literal : `“${literal}”`,
-      lang: own.identityLang,
-    });
+    details.push({ text: quote(literal), lang: string.identityLang });
   return {
     option,
     details,
@@ -220,6 +229,10 @@ const optionOf = (
       !(source.data.type === "open-choice" && answer.type === "String"),
   };
 };
+
+/** A literal in quotes; one with white space that a page does not show is quoted already. */
+const quote = (literal: string) =>
+  literal.startsWith('"') ? literal : `“${literal}”`;
 
 /** What a condition compares with, in the reader's language where the answer has a text. */
 const answerText = (
@@ -255,14 +268,14 @@ const answerText = (
   if (!shown.translated) return { ...shown, text: answer, details: [] };
   if (quoted) {
     // A translated string explains the answer; the comparison uses the string itself.
-    const literal = answerTexts.at(-1)?.text.trim();
+    const literal = literalOf(answerTexts.at(-1)?.text);
     return {
       ...shown,
       text: `“${shown.text}”`,
       details:
         literal === undefined || literal === shown.text ?
           []
-        : [{ text: `“${literal}”`, lang: reader.source?.baseName }],
+        : [{ text: quote(literal), lang: reader.source?.baseName }],
     };
   }
   return {

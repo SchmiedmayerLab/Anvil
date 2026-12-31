@@ -7,6 +7,7 @@
 //
 
 import {
+  composedCodings,
   type EditorDocument,
   expansionEntries,
   getChoice,
@@ -18,6 +19,7 @@ import {
   objectsOf,
   type QuestionnaireAnswerOption,
   type ValueSet,
+  valueSetCodings,
   valuesEqual,
   type ValueSetExpansionEntry,
   type ValueSetInclude,
@@ -111,8 +113,21 @@ const expansionExtent = (valueSet: ValueSet) => {
       ) ||
       objectsOf<ValueSetExpansionEntry>(entries).some(
         ({ abstract, inactive }) => abstract === true || inactive === true,
-      ),
+      ) ||
+      // A total below the codes listed contradicts them.
+      (total !== undefined && total < stated) ||
+      lacksComposed(valueSet),
   };
+};
+
+/** Whether `compose` names a code that the expansion does not list. */
+const lacksComposed = (valueSet: ValueSet): boolean => {
+  const key = ({ system, code }: { system?: unknown; code?: unknown }) =>
+    JSON.stringify([system, code]);
+  const listed = new Set(
+    valueSetCodings(valueSet).map((coding) => key(coding)),
+  );
+  return composedCodings(valueSet).some((coding) => !listed.has(key(coding)));
 };
 
 /** How many codes a value set states, and whether the list can differ from its options. */
@@ -182,7 +197,12 @@ const startingAnswers = (
       selected.add(option);
     if (equal.length === 0)
       others.push({
-        ...(readOption({ ...source }, reader, INITIAL_VALUE_TYPES) ?? {
+        // As Preview starts with it, with the translations of the authored element.
+        ...(readOption(
+          { ...source, [`value${answer.type}`]: answer.value },
+          reader,
+          INITIAL_VALUE_TYPES,
+        ) ?? {
           ...NO_DISPLAY,
           text: t("startUnreadable"),
         }),

@@ -1454,3 +1454,22 @@ it("leaves a comparison with a value set that is not contained open, as Preview 
     ),
   ).toBe("notEvaluated");
 });
+
+it("warns about a unit without a system that a coded condition cannot match", () => {
+  const { flow } = dependent(
+    {
+      type: "quantity",
+      extension: [{ url: UNIT_OPTION, valueCoding: { code: "kg" } }],
+    },
+    {
+      operator: "=",
+      answerQuantity: {
+        value: 70,
+        system: "http://unitsofmeasure.org",
+        code: "kg",
+      },
+    },
+  );
+  expect(itemRows(flow)[0]?.warnings).toEqual(["option-system"]);
+  expect(flow.complete).toBe(false);
+});

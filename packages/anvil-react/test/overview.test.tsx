@@ -625,6 +625,16 @@ describe("questionnaire overview", () => {
       ]);
     });
 
+    it("name a starting time as Preview starts with it", () => {
+      expect(
+        optionsOf({
+          type: "time",
+          answerOption: [{ valueTime: "12:00:00.500" }],
+          initial: [{ valueTime: "12:00:00.500" }],
+        }).options,
+      ).toEqual(["12:00:00.500", "12:00:00.5 (preselected, not in this list)"]);
+    });
+
     it("start with one answer where repeats is not a boolean", () => {
       expect(
         optionsOf({
@@ -860,6 +870,29 @@ describe("questionnaire overview", () => {
         },
         note: `${rules} 1 of 200 options are listed.`,
         options: ["r"],
+      },
+      {
+        name: "an expansion without a code that compose names",
+        fields: {
+          ...concepts("r", "b"),
+          expansion: { contains: [{ system, code: "r" }] },
+        },
+        note: rules,
+        options: ["r"],
+      },
+      {
+        name: "a total below the codes listed",
+        fields: {
+          expansion: {
+            total: 1,
+            contains: [
+              { system, code: "r" },
+              { system, code: "b" },
+            ],
+          },
+        },
+        note: rules,
+        options: ["r", "b"],
       },
       {
         name: "a first page without a total",
@@ -1147,6 +1180,36 @@ describe("questionnaire overview", () => {
       );
     });
 
+    it("keep the spelling of a time that several options record alike", () => {
+      const container = render2(
+        {
+          answerOption: [
+            { valueTime: "12:00:00.500" },
+            { valueTime: "12:00:00.5" },
+          ],
+        },
+        { answerTime: "12:00:00.5" },
+      );
+      expect(spoken(container).at(-1)).toBe("2 wenn, a = 12:00:00.5");
+    });
+
+    it("show the string of an open choice that a participant can enter", () => {
+      const container = render2(
+        {
+          type: "open-choice",
+          answerOption: [{ valueString: "Yes", _valueString: german("Ja") }],
+        },
+        { answerString: "Yes" },
+        "de",
+      );
+      expect(spoken(container).at(-1)).toBe("2 wenn, a = “Ja” (“Yes”)");
+    });
+
+    it("show white space of a compared free text", () => {
+      const container = render2({ type: "string" }, { answerString: "Yes " });
+      expect(spoken(container).at(-1)).toBe('2 wenn, a = “Yes” ("Yes ")');
+    });
+
     it("keep the precision of a compared time", () => {
       const container = render2(
         { answerOption: [{ valueTime: "12:00:00.5" }] },
@@ -1213,7 +1276,7 @@ describe("questionnaire overview", () => {
         { answerOption: [{ valueTime: "12:00:00.500" }] },
         { answerTime: "12:00:00.5" },
       );
-      expect(spoken(container).at(-1)).toBe("2 wenn, a = 12:00:00.500");
+      expect(spoken(container).at(-1)).toBe("2 wenn, a = 12:00:00.5");
     });
 
     it("show the string a participant enters for a translated open choice", () => {
@@ -1474,7 +1537,7 @@ describe("questionnaire overview", () => {
       "The questionnaire itself has an expression",
     );
     expect(spoken(container).slice(-5)).toEqual([
-      "1 Choice, Color, Has an answer option or starting answer without a coding system, linkId color",
+      "1 Choice, Color, Has an answer option, unit or starting answer without a coding system, linkId color",
       "1 String, Ghost, Unevaluated, linkId ghost",
       "2 when, gone = “x”, No item has this linkId",
       "1 String, Odd, Unevaluated, linkId odd",

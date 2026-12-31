@@ -580,7 +580,8 @@ export const Preview = ({
       target.scrollIntoView({ block: "nearest" });
       shownRef.current = selection;
     }
-  }, [selection, showDisabled]);
+    // Showing hidden items or an answer that enables an item can show the selection.
+  }, [selection, showDisabled, roots]);
 
   return (
     <div className="anvil-preview" lang={uiLocale}>

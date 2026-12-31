@@ -89,7 +89,7 @@ const readCoding = (
  * A string as it tells answers apart: quoted where white space that a page does not show
  * distinguishes it, such as a trailing space.
  */
-const literalOf = (value: unknown): string | undefined => {
+export const literalOf = (value: unknown): string | undefined => {
   if (typeof value !== "string" || !value.trim()) return undefined;
   return value.replaceAll(/\s+/g, " ").trim() === value ?
       value

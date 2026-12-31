@@ -65,8 +65,8 @@ export type FlowConditionWarning = "other-instance" | "no-system" | "open";
 
 /**
  * What an item's definition leaves open: it has no unique linkId (`link-id`) or no FHIR type
- * (`type`), a coding among its answer options, value set codes or starting answers has no
- * system (`option-system`), or the item has an expression, which Flow does not evaluate
+ * (`type`), a coding among its answer options, value set codes, units or starting answers has
+ * no system (`option-system`), or the item has an expression, which Flow does not evaluate
  * (`expression`).
  */
 export type FlowItemWarning =
@@ -358,16 +358,23 @@ const holdsExpression = (value: unknown): boolean =>
 const itemWarningsOf = (
   { data }: EditorItem,
   hasOwnLinkId: boolean,
-  root: EditorDocument["root"],
+  doc: EditorDocument,
 ): FlowItemWarning[] => {
+  const { root } = doc;
+  const units = unitChoices(data, doc).map((value) => ({
+    type: "Coding",
+    value,
+  }));
   const warnings: Array<[FlowItemWarning, boolean]> = [
     ["link-id", !hasOwnLinkId],
     ["type", !isItemType(data.type)],
     [
       "option-system",
-      [...optionAnswers(data, root), ...startingAnswers(data, root)].some(
-        lacksSystem,
-      ),
+      [
+        ...optionAnswers(data, root),
+        ...startingAnswers(data, root),
+        ...units,
+      ].some(lacksSystem),
     ],
     ["expression", holdsExpression(data) || hasUnevaluatedExpression(data)],
   ];
@@ -710,7 +717,7 @@ export const layoutFlow = (doc: EditorDocument): FlowLayout => {
       warnings: itemWarningsOf(
         item,
         byLinkId.get(item.data.linkId)?.length === 1,
-        doc.root,
+        doc,
       ),
       dependents: [],
     };
