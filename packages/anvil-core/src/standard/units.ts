@@ -486,7 +486,7 @@ const unitValueSetIssues = (
     ) ?
       issue(
         "std.unit.expansion",
-        "Grove offers the compose.include concepts of a unit value set as units, not its expansion, whose displays the translation view lists; remove the expansion to translate the units participants see",
+        "Grove offers the compose.include concepts of a unit value set as units, not its expansion, whose displays the translation view lists instead",
       )
     : [];
 };

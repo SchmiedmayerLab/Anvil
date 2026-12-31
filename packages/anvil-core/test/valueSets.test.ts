@@ -237,7 +237,7 @@ describe("contained value sets: editing helpers", () => {
       choices: [{ system: UCUM, code: "g" }],
       recorded: { system: UCUM, code: "g", unit: "g" },
       issues: [
-        "std.unit.expansion: Grove offers the compose.include concepts of a unit value set as units, not its expansion, whose displays the translation view lists; remove the expansion to translate the units participants see",
+        "std.unit.expansion: Grove offers the compose.include concepts of a unit value set as units, not its expansion, whose displays the translation view lists instead",
       ],
     });
     for (const reference of ["urn:units", "urn:units|2"])
