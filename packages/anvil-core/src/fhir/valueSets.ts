@@ -139,7 +139,7 @@ const expandedCodings = (entries: unknown): Coding[] =>
   ]);
 
 /** The codes of a value set's `compose.include` concepts, each with its include's system. */
-export const composedCodings = ({ compose }: ValueSet): Coding[] =>
+export const composeCodings = ({ compose }: ValueSet): Coding[] =>
   objectsOf<ValueSetInclude>(compose?.include).flatMap(({ system, concept }) =>
     objectsOf<ValueSetConcept>(concept).flatMap((entry) =>
       codingOf(entry, system),
@@ -153,7 +153,7 @@ export const composedCodings = ({ compose }: ValueSet): Coding[] =>
 export const valueSetCodings = (vs: ValueSet): Coding[] =>
   isObject(vs.expansion) && objectsOf(vs.expansion.contains).length > 0 ?
     expandedCodings(vs.expansion.contains)
-  : composedCodings(vs);
+  : composeCodings(vs);
 
 /** A name for a value set in pickers: its title, else its id. */
 export const valueSetLabel = (vs: ValueSet): string =>

@@ -16,7 +16,7 @@ import {
   valuesEqual,
 } from "../fhir/values";
 import {
-  composedCodings,
+  composeCodings,
   resolveValueSet,
   type ValueSetConcept,
   type ValueSetInclude,
@@ -267,7 +267,7 @@ export const unitChoices = (
   const set =
     document && resolveValueSet(document.root, sets[0]?.valueCanonical);
   // As in Grove, excludes and other rules do not count, and an expansion offers no units.
-  return set ? composedCodings(set) : [];
+  return set ? composeCodings(set) : [];
 };
 
 /**

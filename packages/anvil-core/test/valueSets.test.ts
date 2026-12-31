@@ -10,6 +10,7 @@ import { produce } from "immer";
 import {
   addValueSet,
   canMoveOptionsToValueSet,
+  composeCodings,
   convertStringOptionsToCodes,
   fromQuestionnaire,
   itemsReferencing,
@@ -24,6 +25,7 @@ import {
   validateUnits,
   valueSetCodings,
   type Questionnaire,
+  type ValueSet,
 } from "../src";
 import { defined } from "../src/assert";
 import { at } from "./helpers";
@@ -303,6 +305,13 @@ describe("contained value sets: editing helpers", () => {
       ],
     };
     expect(unitChoices(viaValueSet, doc).map((u) => u.code)).toEqual([
+      "never",
+      "often",
+    ]);
+  });
+
+  it("lists the composed concepts of a value set", () => {
+    expect(composeCodings(frequency as ValueSet).map((u) => u.code)).toEqual([
       "never",
       "often",
     ]);
