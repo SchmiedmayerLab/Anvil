@@ -283,7 +283,7 @@ describe("contained resources", () => {
         ],
       }),
     );
-    expect(messages(issues, "anvil.valueSet.uncoded-entry")).toHaveLength(1);
+    expect(messages(issues, "anvil.valueSet.grove-options")).toHaveLength(1);
     expect(messages(issues, "anvil.initial.not-used")).toEqual([
       "Grove cannot open a questionnaire with this starting value.",
     ]);
@@ -305,21 +305,41 @@ describe("contained resources", () => {
     const nested = { display: "Mass", contains: [{ system, code: "kg" }] };
     expect(
       issuesWith([nested, { system, code: "g" }, null])
-        .filter(({ code }) => code === "anvil.valueSet.uncoded-entry")
+        .filter(({ code }) => code === "anvil.valueSet.grove-options")
         .map(({ path }) => path),
     ).toEqual(["Questionnaire.item[0].answerValueSet"]);
     expect(
       messages(
         issuesWith([{ system, code: "g" }, null]),
-        "anvil.valueSet.uncoded-entry",
+        "anvil.valueSet.grove-options",
       ),
     ).toHaveLength(1);
     expect(
       messages(
         issuesWith([{ system, code: "g" }]),
-        "anvil.valueSet.uncoded-entry",
+        "anvil.valueSet.grove-options",
       ),
     ).toEqual([]);
+  });
+
+  it("warns about an answer value set from which Grove reads no options", () => {
+    const system = "https://example.org/colors";
+    const warnings = (compose: unknown) =>
+      messages(
+        validateQuestionnaire(
+          questionnaire({
+            contained: [valueSet("colors", { compose })],
+            item: [question("color", "choice", { answerValueSet: "#colors" })],
+          }),
+        ),
+        "anvil.valueSet.grove-options",
+      ).length;
+    const filter = [{ property: "color", op: "=", value: "red" }];
+    expect(warnings({ include: [{ system, filter }] })).toBe(1);
+    expect(warnings({ include: [{ concept: [{ code: "red" }] }] })).toBe(1);
+    expect(
+      warnings({ include: [{ system, concept: [{ code: "red" }] }] }),
+    ).toBe(0);
   });
 
   it("reports answer value sets that point at other resource types", () => {

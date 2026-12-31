@@ -781,7 +781,7 @@ const checkAuthoring = (ctx: ValidationContext): ValidationIssue[] => {
     if (
       (item.type === "choice" || item.type === "open-choice") &&
       !nonEmpty(item.answerOption) &&
-      hasUncodedExpansionEntry(
+      groveRefusesOptions(
         resolveValueSet(ctx.questionnaire, item.answerValueSet),
       )
     ) {
@@ -789,8 +789,8 @@ const checkAuthoring = (ctx: ValidationContext): ValidationIssue[] => {
         itemIssue(
           v,
           "warning",
-          "anvil.valueSet.uncoded-entry",
-          "Grove cannot open a questionnaire whose answer value set has an expansion entry without a system and a code at its first level.",
+          "anvil.valueSet.grove-options",
+          "Grove cannot open a questionnaire with this answer value set: it reads the options from the first level of the expansion, each with a system and a code, or else from the listed codes of every compose.include with a system.",
           "answerValueSet",
         ),
       );
@@ -799,19 +799,38 @@ const checkAuthoring = (ctx: ValidationContext): ValidationIssue[] => {
   return issues;
 };
 
-/** Whether the first level of a value set's expansion, from which Grove takes the options, has an entry that is not an object with a system and a code. */
-const hasUncodedExpansionEntry = (valueSet: ValueSet | undefined): boolean => {
+const hasSystemAndCode = (entry: unknown, codeOnly = false): boolean =>
+  isObject(entry) &&
+  (codeOnly || (typeof entry.system === "string" && entry.system !== "")) &&
+  typeof entry.code === "string" &&
+  entry.code !== "";
+
+/**
+ * Whether Grove refuses to read the options of an answer value set: from a non-empty first level
+ * of its expansion, every entry with a system and a code; else from `compose.include`, each with a
+ * system and listed codes.
+ */
+const groveRefusesOptions = (valueSet: ValueSet | undefined): boolean => {
+  if (!valueSet) return false;
   const contains =
-    isObject(valueSet?.expansion) ? valueSet.expansion.contains : undefined;
+    isObject(valueSet.expansion) ? valueSet.expansion.contains : undefined;
+  if (Array.isArray(contains) && contains.length > 0)
+    return !contains.every((entry: unknown) => hasSystemAndCode(entry));
+  const includes =
+    isObject(valueSet.compose) ? valueSet.compose.include : undefined;
   return (
-    Array.isArray(contains) &&
-    contains.some(
-      (entry: unknown) =>
-        !isObject(entry) ||
-        typeof entry.system !== "string" ||
-        entry.system === "" ||
-        typeof entry.code !== "string" ||
-        entry.code === "",
+    !Array.isArray(includes) ||
+    includes.length === 0 ||
+    !includes.every(
+      (include: unknown) =>
+        isObject(include) &&
+        typeof include.system === "string" &&
+        include.system !== "" &&
+        Array.isArray(include.concept) &&
+        include.concept.length > 0 &&
+        include.concept.every((concept: unknown) =>
+          hasSystemAndCode(concept, true),
+        ),
     )
   );
 };

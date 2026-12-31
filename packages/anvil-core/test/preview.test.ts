@@ -1298,9 +1298,44 @@ it("gives an answer without a key a key that no supplied key has", () => {
     },
   });
   const [q, why] = occurrences;
-  expect(q?.answers.map(({ key }) => key)).toEqual(["1", "1'", "1''", "3"]);
+  expect(q?.answers.map(({ key }) => key)).toEqual(["1", "1'1", "1'2", "3"]);
   expect(new Set(q?.children.map(({ key }) => key)).size).toBe(4);
   expect(why?.state).toBe("disabled");
+});
+
+it("keeps a later supplied key for its answer", () => {
+  const { items } = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      {
+        linkId: "q",
+        type: "string",
+        repeats: true,
+        item: [{ linkId: "child", type: "string" }],
+      },
+      {
+        linkId: "why",
+        type: "string",
+        enableWhen: [{ question: "child", operator: "=", answerString: "yes" }],
+      },
+    ],
+  });
+  const [q, why] = previewOccurrences(items, {
+    recorded: true,
+    answers: ({ item, key }) => {
+      if (item.data.linkId === "q")
+        return [
+          { type: "String", value: "a" },
+          { type: "String", value: "b", key: "0" },
+        ];
+      return item.data.linkId === "child" && key.includes("@answer:0/") ?
+          [{ type: "String", value: "yes" }]
+        : undefined;
+    },
+  });
+  expect(q?.answers.map(({ key }) => key)).toEqual(["0'1", "0"]);
+  expect(why?.state).toBe("enabled");
 });
 
 it("equals no quantity with a condition whose system is empty", () => {
