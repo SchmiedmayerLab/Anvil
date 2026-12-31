@@ -198,7 +198,7 @@ In an answer, a code without a system counts as unit text, and the unit text def
 Coded units match when their system and code are equal, and units without a system match when their text is equal character for character, also when neither has text.
 A coded unit never matches an uncoded one, and a unit with a system but no code matches nothing, so `=` is false and `!=` holds for such a pair.
 `valuesEqual` and `quantityUnitsMatch` apply these rules, and `hasCodedQuantityUnit` tells whether a Quantity has both a system and a code.
-A question's unit options are its `questionnaire-unitOption` codings and the `compose.include` concepts of its contained `questionnaire-unitValueSet`, whose excludes and expansion do not count.
+A question's unit options are its `questionnaire-unitOption` codings and the `compose.include` concepts of the contained value set its `questionnaire-unitValueSet` names by id, such as `#units`, whose excludes and expansion do not count.
 An answer is compared in the unit Grove records for it: the system of the first unit option with its unit code, or else the question's own unit from `questionnaire-unit` or from its only unit option, with that option's display as unit text.
 A unit with a system but no code, such as a `questionnaire-unit` coding without a code, matches no unit.
 A Preview answer keeps the chosen unit code also without a system, and its response exports only the unit text, or the code as unit text, as Grove records it.
@@ -207,6 +207,7 @@ An answer to a question that declares no unit keeps the unit it states, as the g
 A condition whose Quantity has a unit code without a system cannot be evaluated, and one with a system but no code equals no answer and orders none.
 Ordered conditions match only answers in the same coded unit, and an ordered condition without a coded unit is false while the question has no answer and unevaluated otherwise.
 With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit while its question offers a unit with both a system and a code.
+`std.unit.reference` warns about a contained unit value set named by its canonical URL, which offers no units, and `std.unit.expansion` about one with an expansion, whose entries are not offered.
 
 Preview reads a contained unit value set only when the caller passes the questionnaire root.
 
