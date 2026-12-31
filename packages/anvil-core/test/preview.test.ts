@@ -1290,7 +1290,6 @@ it("gives an answer without a key a key that no supplied key has", () => {
           { type: "String", value: "a", key: "1" },
           { type: "String", value: "b" },
           { type: "String", value: "c", key: "1" },
-          { type: "String", value: "d", key: null as unknown as string },
         ];
       return item.data.linkId === "child" && key.includes("@answer:1/") ?
           [{ type: "String", value: "yes" }]
@@ -1298,9 +1297,31 @@ it("gives an answer without a key a key that no supplied key has", () => {
     },
   });
   const [q, why] = occurrences;
-  expect(q?.answers.map(({ key }) => key)).toEqual(["1", "1'1", "1'2", "3"]);
-  expect(new Set(q?.children.map(({ key }) => key)).size).toBe(4);
+  expect(q?.answers.map(({ key }) => key)).toEqual(["1", "1'1", "1'2"]);
+  expect(new Set(q?.children.map(({ key }) => key)).size).toBe(3);
   expect(why?.state).toBe("disabled");
+});
+
+it("gives an answer whose key is null its position", () => {
+  const { items } = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      {
+        linkId: "q",
+        type: "string",
+        item: [{ linkId: "child", type: "string" }],
+      },
+    ],
+  });
+  const [q] = previewOccurrences(items, {
+    answers: ({ item }) =>
+      item.data.linkId === "q" ?
+        [{ type: "String", value: "Ada", key: null as unknown as string }]
+      : undefined,
+  });
+  expect(q?.answers.map(({ key }) => key)).toEqual(["0"]);
+  expect(q?.children[0]?.state).toBe("enabled");
 });
 
 it("keeps a later supplied key for its answer", () => {
