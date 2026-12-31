@@ -195,6 +195,25 @@ const dataTransfer = () => {
 };
 
 describe("outline keyboard", () => {
+  it("scrolls nothing into view when it appears with the questionnaire selected", () => {
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      value: scrollIntoView,
+      configurable: true,
+    });
+    try {
+      const { store } = setup();
+      act(() =>
+        store.updateRoot((d) => {
+          d.title = "Renamed";
+        }),
+      );
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+    }
+  });
+
   it("moves the focus with the selection, also to the questionnaire", () => {
     const { container, row, key, store } = setup();
     const root = query(container, ".anvil-row-root") as HTMLElement;

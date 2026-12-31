@@ -615,6 +615,17 @@ describe("a file read that finishes later", () => {
     expect(utils.notices()).not.toContain("failing.json");
   });
 
+  it("is replaced by a paste, also one that is cancelled", async () => {
+    const utils = setup();
+    const slow = slowFile("slow.json", "Slow");
+    dropFile(slow.file);
+    fireEvent.click(utils.button("Paste"));
+    const dialog = await dialogNamed("Paste Questionnaire JSON");
+    fireEvent.click(buttonIn(dialog, "Cancel"));
+    await slow.finish();
+    expect(utils.doc().title).toBe("Check-in");
+  });
+
   it("does not replace a questionnaire started or loaded after it", async () => {
     const { button, doc, store } = setup();
     const slow = slowFile("slow.json", "Slow");

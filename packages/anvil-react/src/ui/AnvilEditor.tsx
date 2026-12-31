@@ -127,6 +127,10 @@ const isTextEntry = (el: Element | null): boolean => {
 
 const NO_PANELS: readonly SidePanelDefinition[] = [];
 
+/** Open modal dialogs: those of the design system, a native one opened with `showModal()`, or a marked one. */
+const OPEN_MODAL =
+  '[role="dialog"][data-state="open"], dialog:modal, [aria-modal="true"]';
+
 /** Numbers the editors' toasters on the page. */
 let toasterCount = 0;
 
@@ -354,13 +358,20 @@ export const AnvilEditor = ({
                 className={className}
               />
             </FlashContext>
-            <Toaster id={toasterId} position="bottom-right" closeButton />
-            {question?.session === session && (
-              <ConfirmDialog
-                options={question.options}
-                onSettle={settleConfirm}
-              />
-            )}
+            {/* The editor's notices and questions count as using it, not an editor around it. */}
+            <div
+              className="contents"
+              onFocus={(event) => markUsedBy(event, rootRef.current)}
+              onPointerDown={(event) => markUsedBy(event, rootRef.current)}
+            >
+              <Toaster id={toasterId} position="bottom-right" closeButton />
+              {question?.session === session && (
+                <ConfirmDialog
+                  options={question.options}
+                  onSettle={settleConfirm}
+                />
+              )}
+            </div>
           </EditorSessionContext>
         </EditorRootContext>
       </EditorProvider>
@@ -462,16 +473,16 @@ const EditorLayout = ({
         nowhere ? activeEditor() : (
           target.closest<HTMLDivElement>(".anvil-editor")
         );
-      // Dialogs and menus render into a portal, which can lie in another editor. A dialog
-      // around the whole editor is the host's.
+      // Dialogs and menus render into a portal, and notices into a toaster, which can lie in
+      // another editor. A dialog around the whole editor is the host's.
       const portal = target?.closest(
-        '[role="dialog"], [data-radix-popper-content-wrapper]',
+        '[role="dialog"], [data-radix-popper-content-wrapper], [data-sonner-toaster]',
       );
       if (portal && !portal.contains(editor ?? null)) return;
-      // While a dialog asks something, a key without focus is not for the editor behind it.
+      // While a modal dialog is open, a key without focus is not for the editor behind it.
       if (
         nowhere &&
-        [...document.querySelectorAll('[role="dialog"]')].some(
+        [...document.querySelectorAll(OPEN_MODAL)].some(
           (dialog) => !dialog.contains(editor ?? null),
         )
       )
@@ -774,11 +785,12 @@ const HistoryButton = ({
     }
     if (focusButtonRef.current) {
       focusButtonRef.current = false;
+      // The other control is a sibling; the toolbar's host content can hold another editor's.
       const button = "button:not(:disabled)";
       const focused =
         ref.current?.querySelector<HTMLElement>(button) ??
         ref.current?.parentElement?.querySelector<HTMLElement>(
-          `.anvil-history ${button}`,
+          `:scope > .anvil-history ${button}`,
         );
       focused?.focus();
     }
@@ -824,9 +836,10 @@ const HistoryButton = ({
       onMouseEnter={() => {
         // The other list stays while the keyboard is in it.
         const focused = document.activeElement;
+        const other = focused?.closest(".anvil-history");
         const isInOther =
-          !ref.current?.contains(focused) &&
-          ref.current?.parentElement?.contains(focused) &&
+          other !== ref.current &&
+          other?.parentElement === ref.current?.parentElement &&
           focused?.closest(".anvil-history-menu");
         if (!isInOther) setOpen(true);
       }}

@@ -347,15 +347,18 @@ export const Outline = () => {
 
   // Keep the selected row visible, and expand collapsed ancestors of a selection made elsewhere.
   useEffect(() => {
-    const el =
-      selection === null ?
-        rootRef.current
-      : rowElementsRef.current.get(selection);
+    const inTree = treeRef.current?.contains(document.activeElement);
+    // The questionnaire's row is at the top; the keyboard can come back to it.
+    if (selection === null) {
+      if (inTree) rootRef.current?.focus();
+      return;
+    }
+    const el = rowElementsRef.current.get(selection);
     if (el) {
       // Some environments, such as jsdom, do not implement scrollIntoView.
       if ("scrollIntoView" in el) el.scrollIntoView({ block: "nearest" });
-      if (treeRef.current?.contains(document.activeElement)) el.focus();
-    } else if (selection !== null) {
+      if (inTree) el.focus();
+    } else {
       setCollapsed((prev) => {
         const loc = findItem(doc, selection);
         if (!loc) return prev;

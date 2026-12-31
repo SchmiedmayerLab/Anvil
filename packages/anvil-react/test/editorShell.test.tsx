@@ -367,6 +367,46 @@ describe("undo and redo shortcuts", () => {
     expect(second.questionnaire().title).toBe("Edited");
   });
 
+  it("leave the editor around another one unused when the inner one asks", async () => {
+    const Outer = ({ inner }: { inner: EditorStore }) => (
+      <AnvilEditor
+        store={outer}
+        toolbar={{
+          end: <AnvilEditor store={inner} toolbar={{ end: <AskButton /> }} />,
+        }}
+      />
+    );
+    const outer = createEditorStore(q);
+    const { rerender, getByRole } = render(
+      <Outer inner={createEditorStore(q)} />,
+    );
+    rename(outer, "Edited");
+    fireEvent.click(getByRole("button", { name: "Ask" }));
+    await screen.findByRole("dialog", { name: "Go?" });
+    rerender(<Outer inner={createEditorStore(q)} />);
+    await afterTimers();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(outer.questionnaire().title).toBe("Edited");
+  });
+
+  it("leave the editor around another one alone in the inner one's notices", async () => {
+    const outer = createEditorStore(q);
+    const inner = createEditorStore(q);
+    render(
+      <AnvilEditor
+        store={outer}
+        toolbar={{ end: <AnvilEditor store={inner} /> }}
+      />,
+    );
+    rename(outer, "Edited");
+    rename(inner, "Inner");
+    act(() => inner.undo());
+    const redo = await screen.findByRole("button", { name: "Redo" });
+    redo.focus();
+    fireEvent.keyDown(redo, { key: "z", ctrlKey: true });
+    expect(outer.questionnaire().title).toBe("Edited");
+  });
+
   it("leave a key without focus to the host while no editor of several was used", () => {
     const [first, second] = [setup(), setup()];
     for (const { store } of [first, second]) rename(store, "Edited");
@@ -507,6 +547,28 @@ describe("undo and redo shortcuts", () => {
     expect(store.questionnaire().title).toBe("Check-in");
     fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
     expect(store.questionnaire().title).toBe("Edited");
+  });
+
+  it("apply without focus beside a host dialog only while it is not modal", () => {
+    const store = createEditorStore(q);
+    const Page = ({ modal }: { modal: boolean }) => (
+      <>
+        <div
+          role="dialog"
+          aria-label="Host"
+          aria-modal={modal}
+          hidden={!modal}
+        />
+        <AnvilEditor store={store} />
+      </>
+    );
+    const { rerender } = render(<Page modal={false} />);
+    rename(store, "Edited");
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(store.questionnaire().title).toBe("Check-in");
+    rerender(<Page modal />);
+    fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
+    expect(store.questionnaire().title).toBe("Check-in");
   });
 
   it("leave a key without focus alone while a dialog asks", async () => {
@@ -712,6 +774,29 @@ describe("history menus", () => {
     fireEvent.keyDown(undo, { key: "ArrowDown" });
     fireEvent.mouseEnter(history(second, "Undo"));
     expect(within(second.container).getByRole("menu")).toBeTruthy();
+  });
+
+  it("tells its lists from those of an editor inside its toolbar", () => {
+    const inner = createEditorStore(q);
+    const outer = setup(q, { toolbar: { end: <AnvilEditor store={inner} /> } });
+    rename(outer.store, "One");
+    rename(inner, "Inner");
+    const [outerUndo, innerUndo] = screen
+      .getAllByRole("button", { name: /^Undo \(/ })
+      .map((button) => defined(button.parentElement, "the history control"));
+    const innerControl = defined(innerUndo, "the inner control");
+    const outerControl = defined(outerUndo, "the outer control");
+    (query(innerControl, "button") as HTMLElement).focus();
+    fireEvent.keyDown(innerControl, { key: "ArrowDown" });
+    fireEvent.mouseEnter(outerControl);
+    expect(within(outerControl).getByRole("menu")).toBeTruthy();
+    fireEvent.mouseLeave(outerControl);
+
+    // With no step left in either list, the focus does not go to the inner editor.
+    fireEvent.keyDown(outerControl, { key: "ArrowDown" });
+    expect(document.activeElement?.getAttribute("role")).toBe("menuitem");
+    act(() => outer.store.load(q, { resetHistory: true }));
+    expect(innerControl.contains(document.activeElement)).toBe(false);
   });
 
   it("leaves Escape to the host when the focus is outside the editor", () => {

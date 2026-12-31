@@ -57,7 +57,7 @@ export const FileActions = () => {
   const [pasteOpen, setPasteOpen] = useState(false);
   const [choices, setChoices] = useState<ImportChoice[] | null>(null);
   const [dropping, setDropping] = useState(false);
-  // Counts the file reads, so one that finishes late does not replace a later file.
+  // Counts the file reads and pastes, so a read that finishes late does not replace a later import.
   const readsRef = useRef(0);
 
   /** Loads a questionnaire; returns the problem when the editor cannot open it. */
@@ -214,7 +214,11 @@ export const FileActions = () => {
         size="sm"
         variant="ghost"
         icon={ClipboardPaste}
-        onClick={() => setPasteOpen(true)}
+        onClick={() => {
+          // Pasting replaces a file that is still being read.
+          readsRef.current++;
+          setPasteOpen(true);
+        }}
       >
         Paste
       </Button>

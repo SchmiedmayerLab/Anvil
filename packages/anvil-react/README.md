@@ -91,7 +91,7 @@ In windows narrower than 861 pixels they are stacked, and the editor takes the h
 ```
 
 The breakpoint depends on the width of the window, not of the editor.
-Side by side, the panes need 920 pixels with the side panel open, or 820 pixels in windows up to 1100 pixels wide, so give the editor at least that width.
+Side by side, the columns of the panes are at least 920 pixels wide with the side panel open, or 820 pixels in windows up to 1100 pixels wide, so give the editor at least that width.
 
 Without `root`, a `GroveProvider` with `colorScheme` or `themes` themes the whole page.
 
