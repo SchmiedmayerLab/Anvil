@@ -246,7 +246,7 @@ The document stays editable, and a host decides with `isValid(issues)` whether i
 
 `layoutFlow(document)` lays out a questionnaire's conditional flow for display.
 Its `rows` list every item in document order, each followed by its `enableWhen` conditions and then its nested items, with a `depth` for indentation.
-Each condition names the linkId it refers to, its operator and a readable answer, and has a `status`: `ok`, `missing` when no item has the linkId, `not-a-question` for a group or display item, `self`, or `later` when the item comes after the condition's own item.
+Each condition names the linkId it refers to, its operator and a readable answer, or `answerUnreadable` for an answer of a type or shape that enableWhen does not allow, and has a `status`: `ok`, `missing` when no item has the linkId, `not-a-question` for a group or display item, `self`, or `later` when the item comes after the condition's own item.
 Each item row says how its conditions combine (`behavior`), which conditions refer to it (`dependents`), and whether any answers can enable it (`reachable`).
 An item is unreachable when one of its conditions can never hold (or, with `any`, none can), for example because it refers to a missing question, to another unreachable item, to an item inside the item itself, or compares in a way that never matches.
 Conditions that refer to each other in a cycle are not evaluated, also when initial answers satisfy them, and every item inside an unreachable group is unreachable too.

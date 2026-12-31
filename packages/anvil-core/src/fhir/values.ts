@@ -7,7 +7,6 @@
 //
 
 import { isObject } from "../json";
-import type { Coding } from "./types";
 
 /** All `value[x]` suffixes this editor knows, longest first so prefix matching is unambiguous. */
 const KNOWN_SUFFIXES: readonly string[] = [
@@ -136,26 +135,31 @@ export const formatValue = (
   value: unknown,
 ): string => {
   if (value === undefined || value === null) return "";
+  // Imported JSON can hold any value in any member.
+  const member = (key: string) => {
+    const part = isObject(value) ? value[key] : undefined;
+    return typeof part === "string" ? part : undefined;
+  };
   switch (type) {
     case "Coding": {
-      const c = value as Coding;
-      if (!c.display) return c.code ?? "";
-      return c.code ? `${c.display} (${c.code})` : c.display;
+      const display = member("display");
+      const code = member("code");
+      if (!display) return code ?? "";
+      return code ? `${display} (${code})` : display;
     }
     case "Quantity": {
-      const q = value as { value?: number; unit?: string; code?: string };
-      return `${q.value ?? ""} ${q.unit ?? q.code ?? ""}`.trim();
+      const number = isObject(value) ? value.value : undefined;
+      return `${typeof number === "number" ? number : ""} ${member("unit") ?? member("code") ?? ""}`.trim();
     }
-    case "Reference": {
-      const { display, reference } = value as Record<string, unknown>;
+    case "Reference":
+      return member("display") ?? member("reference") ?? "";
+    case "Attachment":
       return (
-        [display, reference].find((text) => typeof text === "string") ?? ""
+        member("title") ??
+        member("url") ??
+        member("contentType") ??
+        "attachment"
       );
-    }
-    case "Attachment": {
-      const a = value as { title?: string; url?: string; contentType?: string };
-      return a.title ?? a.url ?? a.contentType ?? "attachment";
-    }
     default:
       return formatPlainValue(value);
   }

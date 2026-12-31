@@ -94,8 +94,12 @@ const STATUS_CODES = new Set([
 const answerText = (
   condition: FlowCondition,
   reader: ReaderLanguage,
+  t: UiText,
 ): ReaderText => {
   const { answer, answerCode, answerTexts } = condition;
+  // In the interface language, which the page states.
+  if (condition.answerUnreadable)
+    return { text: t("answerUnreadable"), lang: undefined, translated: true };
   const texts = answerTexts.map(({ text, element }) =>
     readerText(text, element, reader),
   );
@@ -563,7 +567,7 @@ const conditionView = (
 ) => {
   const Icon = tone === "error" ? CircleAlert : TriangleAlert;
   const question = condition.question || t("noQuestion");
-  const answer = answerText(condition, reader);
+  const answer = answerText(condition, reader, t);
   const notes = [
     ...findings,
     ...(answer.translated ? [] : [untranslatedNote(0, reader, t, locale)]),

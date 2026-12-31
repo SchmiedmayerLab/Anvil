@@ -348,8 +348,34 @@ describe("flow panel", () => {
     expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual([
       "Choice, linkId c, 1 condition depends on it",
       "String, Odd linkId, Unevaluated",
-      "when c = (no answer), Questionnaire.item[1].enableWhen[0].answerCoding must be an object",
+      "when c = (unreadable answer), Questionnaire.item[1].enableWhen[0].answerCoding must be an object",
     ]);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("says that a condition's answer cannot be read instead of failing", () => {
+    const errors = vi.spyOn(console, "error");
+    const store = createEditorStore({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        { linkId: "a", type: "string", text: "A" },
+        {
+          linkId: "b",
+          type: "display",
+          text: "B",
+          enableWhen: [
+            { question: "a", operator: "=", answerAttachment: { title: {} } },
+          ],
+        },
+      ],
+    } as unknown as Questionnaire);
+    const { getByRole } = render(<AnvilEditor store={store} />);
+    fireEvent.click(getByRole("button", { name: "Flow" }));
+    const rows = within(
+      getByRole("tree", { name: "Questionnaire flow" }),
+    ).getAllByRole("treeitem");
+    expect(rows.at(-1)?.textContent).toContain("a = (unreadable answer)");
     expect(errors).not.toHaveBeenCalled();
   });
 

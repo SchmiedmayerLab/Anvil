@@ -7,10 +7,15 @@
 //
 
 import { defined } from "../assert";
-import { isItemType, isQuestionType } from "../fhir/constants";
+import {
+  ENABLE_WHEN_ANSWER_TYPES,
+  isItemType,
+  isQuestionType,
+} from "../fhir/constants";
 import type {
   EnableWhenOperator,
   QuestionnaireEnableWhen,
+  ValueType,
 } from "../fhir/types";
 import {
   formatValue,
@@ -27,6 +32,7 @@ import {
   answerOutcome,
   expectedAnswer,
   matchesQuestion,
+  validValue,
 } from "../preview/comparison";
 import {
   cyclicEnablement,
@@ -74,6 +80,11 @@ export interface FlowCondition {
   operator: EnableWhenOperator | undefined;
   /** The answer it compares with, formatted for reading; undefined for `exists` or no answer. */
   answer: string | undefined;
+  /**
+   * The answer has a type that enableWhen does not allow, or a value that cannot be read as its
+   * type; `answer` is then undefined.
+   */
+  answerUnreadable: boolean;
   /**
    * The strings a reader sees for a coded answer, or for the answer option it matches, each
    * with its FHIR JSON element (`_display` or `_valueString`), which holds its translations.
@@ -179,10 +190,24 @@ const rawConditions = (
 const answerOf = (
   condition: QuestionnaireEnableWhen,
   source: EditorItem | undefined,
-): Pick<FlowCondition, "answer" | "answerCode" | "answerTexts"> => {
-  const none = { answer: undefined, answerCode: undefined, answerTexts: [] };
+): Pick<
+  FlowCondition,
+  "answer" | "answerUnreadable" | "answerCode" | "answerTexts"
+> => {
+  const none = {
+    answer: undefined,
+    answerUnreadable: false,
+    answerCode: undefined,
+    answerTexts: [],
+  };
   const answer = getChoice(condition, "answer");
   if (!answer || condition.operator === "exists") return none;
+  if (
+    !ENABLE_WHEN_ANSWER_TYPES.includes(answer.type as ValueType) ||
+    !validValue(answer) ||
+    (isObject(answer.value) && formatValue(answer.type, answer.value) === "")
+  )
+    return { ...none, answerUnreadable: true };
   const options =
     Array.isArray(source?.data.answerOption) ? source.data.answerOption : [];
   const option = options.find((o) => {
@@ -199,8 +224,7 @@ const answerOf = (
           [{ text, element: holder[`_${member}`] }]
         : [];
     });
-  if (answer.type === "Coding") {
-    if (!isObject(answer.value)) return none;
+  if (answer.type === "Coding" && isObject(answer.value)) {
     const answerTexts = textsIn(
       [answer.value, getChoice(option, "value")?.value],
       "display",
@@ -208,6 +232,7 @@ const answerOf = (
     const code =
       typeof answer.value.code === "string" ? answer.value.code : undefined;
     return {
+      ...none,
       answer: formatValue("Coding", { code, display: answerTexts[0]?.text }),
       answerCode: code,
       answerTexts: answer.value.system === UCUM_SYSTEM ? [] : answerTexts,
@@ -215,8 +240,8 @@ const answerOf = (
   }
   const text = formatValue(answer.type, answer.value);
   return {
+    ...none,
     answer: answer.type === "String" ? `“${text}”` : text,
-    answerCode: undefined,
     answerTexts:
       answer.type === "String" ? textsIn([option], "valueString") : [],
   };

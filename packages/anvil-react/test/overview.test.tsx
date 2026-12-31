@@ -909,6 +909,41 @@ describe("questionnaire overview", () => {
     ]);
   });
 
+  it.each([
+    ["en", "a = (unreadable answer)"],
+    ["de", "a = (nicht lesbare Antwort)"],
+  ])(
+    "says in %s that a condition's answer cannot be read",
+    (uiLocale, text) => {
+      const { container } = render(
+        <QuestionnaireOverview
+          questionnaire={
+            {
+              ...questionnaire,
+              item: [
+                { linkId: "a", type: "string", text: "A" },
+                {
+                  linkId: "b",
+                  type: "display",
+                  text: "B",
+                  enableWhen: [
+                    {
+                      question: "a",
+                      operator: "=",
+                      answerAttachment: { title: {} },
+                    },
+                  ],
+                },
+              ],
+            } as unknown as Questionnaire
+          }
+          uiLocale={uiLocale}
+        />,
+      );
+      expect(spoken(container).at(-1)).toContain(text);
+    },
+  );
+
   it("explains what keeps malformed input from being shown", () => {
     const { getByRole } = render(
       <QuestionnaireOverview

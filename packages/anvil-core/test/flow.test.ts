@@ -725,9 +725,14 @@ describe("flow layout", () => {
         enableWhen: { question: "c" },
       } as unknown as QuestionnaireItem,
     ]);
-    expect(conditionRows(flow).map((row) => row.condition.answer)).toEqual([
-      undefined,
-      "",
+    expect(
+      conditionRows(flow).map(({ condition }) => [
+        condition.answer,
+        condition.answerUnreadable,
+      ]),
+    ).toEqual([
+      [undefined, true],
+      [undefined, true],
     ]);
     expect(reachable(flow)).toEqual({
       c: true,
@@ -1297,4 +1302,27 @@ it("can enable an item with a starting answer outside the options", () => {
     },
   ]);
   expect(reachable(flow)).toEqual({ a: true, b: true });
+});
+
+it.each([
+  [
+    "a type that enableWhen does not allow",
+    { answerAttachment: { title: {} } },
+  ],
+  ["a value of the wrong type", { answerCoding: { code: {} } }],
+  ["an empty coding", { answerCoding: { system: "urn:c" } }],
+])("marks an answer with %s as unreadable", (_name, answer) => {
+  const flow = layout([
+    { linkId: "a", type: "string" },
+    {
+      linkId: "b",
+      type: "display",
+      enableWhen: [{ question: "a", operator: "=", ...answer }],
+    },
+  ] as QuestionnaireItem[]);
+  expect(conditionRows(flow)[0]?.condition).toMatchObject({
+    answer: undefined,
+    answerUnreadable: true,
+    evaluated: false,
+  });
 });
