@@ -352,6 +352,18 @@ describe("outline rows", () => {
     expect(queryByText("Hours?")).not.toBeNull();
   });
 
+  it("keeps the focus on the twisty of a group it collapses with the questionnaire selected", () => {
+    const { row, select } = setup();
+    select(null);
+    const twisty = within(row("sleep")).getByRole("button", {
+      name: "Collapse",
+    });
+    twisty.focus();
+    fireEvent.click(twisty);
+    expect(row("sleep").getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(twisty);
+  });
+
   it("duplicates and deletes from the row buttons", async () => {
     const { row, shape } = setup();
     fireEvent.click(

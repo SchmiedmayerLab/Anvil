@@ -419,18 +419,11 @@ const markUsedBy = (event: SyntheticEvent, root: HTMLDivElement | null) => {
   markUsed(root);
 };
 
-/** Open modal dialogs: native ones, marked ones, and those of the design system, also an editor's. */
-const MODAL_DIALOG =
-  'dialog:modal, [aria-modal="true"], [role="dialog"][data-state="open"]:not([aria-modal="false"])';
-
-/** Whether an editor is shown and no modal dialog that is shown is open in front of it. */
+/** Whether an editor is shown: not hidden, inert or hidden from assistive technology, for example behind a modal dialog. */
 const isAvailable = (root: HTMLDivElement) =>
   !root.closest('[hidden], [inert], [aria-hidden="true"]') &&
   (!("checkVisibility" in root) ||
-    root.checkVisibility({ visibilityProperty: true })) &&
-  [...document.querySelectorAll(MODAL_DIALOG)].every(
-    (dialog) => dialog.contains(root) || dialog.closest("[hidden]"),
-  );
+    root.checkVisibility({ visibilityProperty: true }));
 
 /** The editor that takes a shortcut while nothing has the focus: of those available, the one used last, or the only one. */
 const activeEditor = () => {
@@ -520,6 +513,7 @@ const EditorLayout = ({
       else if (redo && canRedo) store.redo();
       else return;
       event.preventDefault();
+      markUsed(editor);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

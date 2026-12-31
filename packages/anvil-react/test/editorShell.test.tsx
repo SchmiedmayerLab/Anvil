@@ -13,6 +13,11 @@ import {
   type Questionnaire,
 } from "@schmiedmayerlab/anvil-core";
 import {
+  Dialog as GroveDialog,
+  DialogContent,
+  DialogTitle,
+} from "@schmiedmayerlab/grove-design-system/components/Dialog";
+import {
   Toaster,
   toast,
 } from "@schmiedmayerlab/grove-design-system/components/Toaster";
@@ -496,6 +501,22 @@ describe("undo and redo shortcuts", () => {
     expect(other.questionnaire().title).toBe("Edited");
   });
 
+  it("apply without focus to an editor that took a key with another store", () => {
+    const [first] = [setup(), setup()];
+    const preview = within(first.container).getByRole("button", {
+      name: "Preview",
+    });
+    preview.focus();
+    const other = createEditorStore(q);
+    rename(other, "Edited");
+    first.rerender(<AnvilEditor store={other} />);
+    fireEvent.keyDown(preview, { key: "z", ctrlKey: true });
+    expect(other.questionnaire().title).toBe("Check-in");
+    preview.blur();
+    fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
+    expect(other.questionnaire().title).toBe("Edited");
+  });
+
   it("leave a key without focus to the host while no editor of several was used", () => {
     const [first, second] = [setup(), setup()];
     for (const { store } of [first, second]) rename(store, "Edited");
@@ -642,21 +663,20 @@ describe("undo and redo shortcuts", () => {
     const store = createEditorStore(q);
     render(
       <>
-        <div role="dialog" aria-label="Closed" aria-modal="true" hidden />
-        <div
-          role="dialog"
-          aria-label="Open"
-          aria-modal="false"
-          data-state="open"
-        />
+        <dialog aria-modal="true" aria-label="Closed" />
+        <GroveDialog open modal={false}>
+          <DialogContent aria-describedby={undefined}>
+            <DialogTitle>Open</DialogTitle>
+          </DialogContent>
+        </GroveDialog>
         <AnvilEditor store={store} />
       </>,
     );
     rename(store, "Edited");
+    expect(screen.getByRole("dialog", { name: "Open" })).toBeTruthy();
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
     expect(store.questionnaire().title).toBe("Check-in");
   });
-
   it("apply without focus to a shown editor only", () => {
     const Tabs = ({ shown }: { shown: "first" | "second" }) => (
       <>
@@ -692,60 +712,6 @@ describe("undo and redo shortcuts", () => {
     });
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
     expect(first.questionnaire().title).toBe("Edited");
-  });
-
-  it("leave a key without focus alone while a dialog asks, also with a live region in the toolbar", async () => {
-    const { store, doc, getByRole } = setup(q, {
-      toolbar: {
-        end: (
-          <>
-            <AskButton />
-            <span role="status" aria-live="polite" />
-          </>
-        ),
-      },
-    });
-    rename(store, "Edited");
-    fireEvent.click(getByRole("button", { name: "Ask" }));
-    const ok = buttonIn(
-      await screen.findByRole("dialog", { name: "Go?" }),
-      "OK",
-    );
-    ok.blur();
-    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
-    expect(doc().title).toBe("Edited");
-  });
-
-  it("leave a key without focus alone in every editor while a dialog asks", async () => {
-    const other = setup(q, {
-      toolbar: { end: <span role="status" aria-live="polite" /> },
-    });
-    rename(other.store, "Edited");
-    const { getByRole } = setup(q, { toolbar: { end: <AskButton /> } });
-    fireEvent.click(getByRole("button", { name: "Ask" }));
-    const ok = buttonIn(
-      await screen.findByRole("dialog", { name: "Go?" }),
-      "OK",
-    );
-    ok.blur();
-    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
-    expect(other.doc().title).toBe("Edited");
-  });
-
-  it("leave a key without focus alone while a host dialog is open", () => {
-    const store = createEditorStore(q);
-    render(
-      <>
-        <div role="dialog" aria-label="Host" aria-modal="true" />
-        <AnvilEditor
-          store={store}
-          toolbar={{ end: <span role="status" aria-live="polite" /> }}
-        />
-      </>,
-    );
-    rename(store, "Edited");
-    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
-    expect(store.questionnaire().title).toBe("Edited");
   });
 
   it("leave a key without focus alone while a dialog asks", async () => {
