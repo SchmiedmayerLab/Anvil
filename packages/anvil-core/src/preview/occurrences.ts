@@ -102,14 +102,19 @@ interface Container {
 
 const initialGroupKey = "first";
 
-/** An identifier as part of a key; one that is not well-formed text cannot be encoded for a URI. */
+/**
+ * An identifier as part of a key. A lone surrogate cannot be encoded for a URI, so it becomes `%u`
+ * and four hex digits, which `encodeURIComponent` never writes.
+ */
 const keyPart = (id: string): string =>
-  encodeURIComponent(
-    id.replaceAll(
-      /\p{Surrogate}/gu,
-      (unit) => `\\u${unit.charCodeAt(0).toString(16)}`,
-    ),
-  );
+  id
+    .split(/(\p{Surrogate})/u)
+    .map((part, index) =>
+      index % 2 === 1 ?
+        `%u${part.charCodeAt(0).toString(16).padStart(4, "0")}`
+      : encodeURIComponent(part),
+    )
+    .join("");
 
 export const expandOccurrences = (
   items: readonly EditorItem[],

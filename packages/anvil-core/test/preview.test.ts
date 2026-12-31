@@ -1250,11 +1250,18 @@ it("accepts any text as the key of an answer or a group", () => {
         [
           { type: "String", value: "a", key: "\ud800" },
           { type: "String", value: "b", key: "\ud801" },
+          { type: "String", value: "c", key: "\\ud800" },
+          { type: "String", value: "d", key: "%ud800" },
         ]
       : undefined,
   });
-  expect(q?.children.map(({ state }) => state)).toEqual(["enabled", "enabled"]);
-  expect(new Set(q?.children.map(({ key }) => key)).size).toBe(2);
+  expect(q?.children.map(({ state }) => state)).toEqual([
+    "enabled",
+    "enabled",
+    "enabled",
+    "enabled",
+  ]);
+  expect(new Set(q?.children.map(({ key }) => key)).size).toBe(4);
 });
 
 it("equals no quantity with a condition whose system is empty", () => {
