@@ -19,6 +19,7 @@ import {
   initialAnswerEntries,
   documentLanguages,
   isObject,
+  isValidPreviewIntegerValue,
   isValidPreviewTemporalValue,
   type Quantity,
   type ItemData,
@@ -457,6 +458,9 @@ export const Preview = ({
               item.data.type === "open-choice" ||
               isValidPreviewTemporalValue(answer.type, answer.value)
             );
+          // An entered number that is no integer stays a draft as well.
+          if (answer.type === "Integer" && nextOverrides.has(key))
+            return isValidPreviewIntegerValue(answer.value);
           const units = declaredUnits.get(item.uid);
           const { value } = answer;
           if (answer.type !== "Quantity" || !isObject<Quantity>(value))
@@ -553,11 +557,17 @@ export const Preview = ({
   const formRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const clickedRef = useRef<string>(undefined);
+  // The selection last brought into view; one that Preview hides waits until it is shown.
+  const shownRef = useRef<string>(undefined);
   useEffect(() => {
     const clicked = clickedRef.current;
     clickedRef.current = undefined;
     // An item clicked here is in view already, perhaps as a later instance of a group.
-    if (!selection || selection === clicked) return;
+    if (!selection || selection === clicked) {
+      shownRef.current = selection ?? undefined;
+      return;
+    }
+    if (selection === shownRef.current) return;
     const item = `[data-uid=${JSON.stringify(selection)}]`;
     // The toolbar stays above the items while they scroll and covers what lies beneath it.
     const covered = toolbarRef.current?.offsetHeight ?? 0;
@@ -568,8 +578,9 @@ export const Preview = ({
       if (!target || !("scrollIntoView" in target)) continue;
       target.style.scrollMarginTop = `${covered}px`;
       target.scrollIntoView({ block: "nearest" });
+      shownRef.current = selection;
     }
-  }, [selection]);
+  }, [selection, showDisabled]);
 
   return (
     <div className="anvil-preview" lang={uiLocale}>

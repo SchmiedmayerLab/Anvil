@@ -43,7 +43,10 @@ export { validateGroveQuestionnaire } from "./grove/validation";
 export * from "./store/store";
 
 // Enablement
-export { isValidPreviewTemporalValue } from "./preview/comparison";
+export {
+  isValidPreviewIntegerValue,
+  isValidPreviewTemporalValue,
+} from "./preview/comparison";
 export {
   computeEnabled,
   enableExpression,

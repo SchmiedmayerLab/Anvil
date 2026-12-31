@@ -131,6 +131,34 @@ describe("preview rendering", () => {
     expect(screen.getByRole("radiogroup").getAttribute("dir")).toBe("rtl");
   });
 
+  it("scrolls to a hidden selected item once Preview shows it", () => {
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.closest(".anvil-pv-form")) scrolled.push(this.textContent);
+    };
+    try {
+      const store = createEditorStore(questionnaire);
+      store.select(store.getState().document.items[1]?.uid ?? null);
+      render(<AnvilEditor store={store} />);
+      fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+      expect(scrolled).toEqual([]);
+      fireEvent.click(
+        screen.getByRole("checkbox", { name: "Show hidden by conditions" }),
+      );
+      expect(scrolled[0]).toContain("Shown after consent");
+      const count = scrolled.length;
+      fireEvent.click(
+        screen.getByRole("checkbox", { name: "Show hidden by conditions" }),
+      );
+      fireEvent.click(
+        screen.getByRole("checkbox", { name: "Show hidden by conditions" }),
+      );
+      expect(scrolled).toHaveLength(count);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
+  });
+
   it("scrolls to the item selected elsewhere and stays for one clicked in the preview", () => {
     const scrolled: string[] = [];
     Element.prototype.scrollIntoView = function (this: Element) {

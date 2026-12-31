@@ -941,6 +941,10 @@
   box-shadow: inset 2px 0 0 var(--color-primary);
 }
 
+.anvil-flow-item.anvil-selected:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+}
+
 .anvil-flow-condition {
   --anvil-flow-line: 13px;
   height: 26px;

@@ -132,6 +132,7 @@ const en = {
   optionUnreadable: "Option {number} cannot be read",
   optionsUnused: "This item has answer options that it does not offer.",
   optionUnlisted: "not in this list",
+  optionNoCode: "no code",
   optionsTwice:
     "The question also names the value set {reference}. Only one of the two is allowed.",
   optionsListed: "{listed} of {count} options are listed.",
@@ -388,6 +389,7 @@ const de: typeof en = {
   optionUnreadable: "Option {number} ist nicht lesbar",
   optionsUnused: "Dieses Element hat Antwortoptionen, die es nicht anbietet.",
   optionUnlisted: "nicht in dieser Liste",
+  optionNoCode: "ohne Code",
   optionsTwice:
     "Die Frage nennt auch die Wertemenge {reference}. Nur eines von beiden ist erlaubt.",
   optionsListed: "{listed} von {count} Optionen sind aufgeführt.",

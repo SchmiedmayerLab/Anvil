@@ -543,6 +543,14 @@ describe("questionnaire overview", () => {
       },
     );
 
+    it("mark an option without a code in English", () => {
+      expect(
+        optionsOf({
+          answerOption: [{ valueCoding: { system, display: "Yes" } }],
+        }).options,
+      ).toEqual(["Yes (no code)"]);
+    });
+
     it("do not read values of a type or shape that options cannot have", () => {
       expect(
         optionsOf({
@@ -854,6 +862,15 @@ describe("questionnaire overview", () => {
         options: ["r"],
       },
       {
+        name: "a first page without a total",
+        fields: {
+          ...concepts("r", "b"),
+          expansion: { offset: 0, contains: [{ system, code: "r" }] },
+        },
+        note: rules,
+        options: ["r"],
+      },
+      {
         name: "a heading without a code",
         fields: {
           expansion: {
@@ -1127,6 +1144,67 @@ describe("questionnaire overview", () => {
       );
       expect(spoken(container).at(-1)).toBe(
         "2 wenn, a = Yes (1, urn:b), Vergleicht mit keiner der aufgeführten Optionen",
+      );
+    });
+
+    it("keep the precision of a compared time", () => {
+      const container = render2(
+        { answerOption: [{ valueTime: "12:00:00.5" }] },
+        { answerTime: "12:00:00.500" },
+      );
+      expect(spoken(container).at(-1)).toMatch(
+        /^2 wenn, a = 12:00:00\.500, .*Vergleicht mit keiner der aufgeführten Optionen$/,
+      );
+      const time = render2(
+        { type: "time", answerOption: [{ valueTime: "12:00:00.500" }] },
+        { answerTime: "12:00:00.5" },
+      );
+      expect(spoken(time).at(-1)).toContain("Vergleicht mit keiner");
+    });
+
+    it("show white space that tells strings apart", () => {
+      const container = render2(
+        {
+          answerOption: [
+            { valueString: "Positive" },
+            { valueString: "Positive " },
+          ],
+        },
+        { answerString: "Positive " },
+      );
+      expect(spoken(container).at(-1)).toBe(
+        '2 wenn, a = “Positive” ("Positive ")',
+      );
+      expect(
+        [...container.querySelectorAll(".anvil-overview-options li")].map(
+          ({ textContent }) => textContent,
+        ),
+      ).toEqual(["Positive", 'Positive ("Positive ")']);
+    });
+
+    it("read an option without a display as the condition names it", () => {
+      const container = render2(
+        { answerOption: [{ valueCoding: { system, code: "y" } }] },
+        {
+          answerCoding: {
+            system,
+            code: "y",
+            display: "Yes",
+            _display: german("Ja"),
+          },
+        },
+        "de",
+      );
+      expect(spoken(container).at(-1)).toBe("2 wenn, a = Ja (y)");
+    });
+
+    it("mark an option without a code", () => {
+      const container = render2(
+        { answerOption: [{ valueCoding: { system, display: "Yes" } }] },
+        { answerCoding: { system, code: "y" } },
+      );
+      expect(query(container, ".anvil-overview-options li").textContent).toBe(
+        "Yes (ohne Code)",
       );
     });
 

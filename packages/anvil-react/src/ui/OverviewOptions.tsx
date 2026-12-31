@@ -88,8 +88,9 @@ const expansionExtent = (valueSet: ValueSet) => {
     read.filter(
       ({ contains }) => contains !== undefined && !Array.isArray(contains),
     ).length;
+  // Any stated offset, also 0 for the first page, says that the expansion is paged.
   const isPage =
-    (count(offset) ?? 0) > 0 ||
+    offset !== undefined ||
     listOf(parameter).some(
       (entry) =>
         isObject(entry) && (entry.name === "offset" || entry.name === "count"),
@@ -358,6 +359,7 @@ export const OverviewOptions = (props: Context) => {
               ...details,
               ...(option.preselected ? [{ text: t("preselected") }] : []),
               ...(option.unlisted ? [{ text: t("optionUnlisted") }] : []),
+              ...(option.codeMissing ? [{ text: t("optionNoCode") }] : []),
             ];
             return (
               // The entries only change together with the questionnaire.

@@ -426,6 +426,23 @@ describe("preview conditions", () => {
   });
 });
 
+it.each(["17.5", "2147483648"])(
+  "keeps the entry %s of an integer question as a draft",
+  (entry) => {
+    const { change, input, shown } = preview([
+      { linkId: "n", type: "integer", text: "Number" },
+      shownWhen("young", { question: "n", operator: "<", answerInteger: 18 }),
+      shownWhen("open", {
+        question: "n",
+        operator: "exists",
+        answerBoolean: false,
+      }),
+    ]);
+    change(input("n"), entry);
+    expect([shown("young"), shown("open")]).toEqual([false, true]);
+  },
+);
+
 describe("preview choice controls", () => {
   it("lists option labels and selects one option at a time", () => {
     const { item, shown } = preview([

@@ -142,12 +142,15 @@ const optionOf = (
   if (offered.entries.length === 0) return undefined;
   const index = offered.entries.findIndex((entry) => {
     const value = getChoice(entry, "value");
-    // Preview records a time option without trailing zeros in its fraction.
-    const recorded = (time: unknown) =>
-      answer.type === "Time" ? recordedTime(time) : time;
+    // Preview records a time option of another question type without trailing zeros in its
+    // fraction, and compares it with the condition as written.
+    const recorded =
+      value?.type === "Time" && source.data.type !== "time" ?
+        recordedTime(value.value)
+      : value?.value;
     return (
       value?.type === answer.type &&
-      valuesEqual(answer.type, recorded(value.value), recorded(answer.value))
+      valuesEqual(answer.type, recorded, answer.value)
     );
   });
   const options = offered.entries.flatMap((entry) => {
@@ -167,10 +170,33 @@ const optionOf = (
         reader,
       )
     : undefined;
-  const all: Option[] = options.map(({ option }) => option);
-  if (own) all.push(own);
-  const option = own ?? options[at]?.option;
+  const listed = options[at];
+  // An option without a display of its own reads as the condition names it.
+  const named =
+    (
+      listed &&
+      answer.type === "Coding" &&
+      isObject(answer.value) &&
+      isObject(listed.entry.valueCoding) &&
+      !textOf(listed.entry.valueCoding.display)
+    ) ?
+      readOption(
+        {
+          valueCoding: {
+            ...listed.entry.valueCoding,
+            display: answer.value.display,
+            _display: answer.value._display,
+          },
+        } as QuestionnaireAnswerOption,
+        reader,
+      )
+    : undefined;
+  const option = own ?? named ?? listed?.option;
   if (!option) return undefined;
+  const all: Option[] = options.map((entry, index) =>
+    index === at ? option : entry.option,
+  );
+  if (own) all.push(own);
   const details = distinguished(all)[own ? all.length - 1 : at] ?? [];
   // A participant enters an unlisted string as it is written, not as it is translated.
   const literal = own?.type === "String" && own.identity;
@@ -179,7 +205,11 @@ const optionOf = (
     literal !== own.text &&
     !details.some(({ text }) => text === literal)
   )
-    details.push({ text: `“${literal}”`, lang: own.identityLang });
+    details.push({
+      // A literal with white space that a page does not show is quoted already.
+      text: literal.startsWith('"') ? literal : `“${literal}”`,
+      lang: own.identityLang,
+    });
   return {
     option,
     details,

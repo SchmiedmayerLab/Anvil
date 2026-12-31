@@ -43,6 +43,8 @@ export interface Option extends ReaderText {
   preselected?: boolean;
   /** A starting answer that is not among the options. */
   unlisted?: boolean;
+  /** A Coding without a code. */
+  codeMissing?: boolean;
 }
 
 export const textOf = (value: unknown): string | undefined =>
@@ -78,8 +80,20 @@ const readCoding = (
       type: "Coding",
       code: textOf(code),
       identity: textOf(system),
+      codeMissing: code === undefined,
     }
   );
+};
+
+/**
+ * A string as it tells answers apart: quoted where white space that a page does not show
+ * distinguishes it, such as a trailing space.
+ */
+const literalOf = (value: unknown): string | undefined => {
+  if (typeof value !== "string" || !value.trim()) return undefined;
+  return value.replaceAll(/\s+/g, " ").trim() === value ?
+      value
+    : JSON.stringify(value);
 };
 
 /** Whether a primitive value has the JSON type of its FHIR type. */
@@ -117,7 +131,7 @@ export const readOption = (
       text && {
         ...text,
         type,
-        identity: textOf(value),
+        identity: literalOf(value),
         identityLang: reader.source?.baseName,
       }
     );
