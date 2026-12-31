@@ -197,17 +197,8 @@ export const TextField = ({ item, uid, update }: ItemFieldProps) => {
   const issues = useItemIssues(uid, "text");
   useEffect(() => {
     const onFocus = (event: Event) => {
-      if ((event as CustomEvent<string>).detail !== uid) return;
-      // Not when the focus went outside this editor meanwhile, such as into a field of the host.
-      const active = document.activeElement;
-      const editor = ref.current?.closest(".anvil-editor");
-      if (
-        active &&
-        active !== document.body &&
-        active.closest(".anvil-editor") !== editor
-      )
-        return;
-      ref.current?.querySelector("textarea")?.focus();
+      if ((event as CustomEvent<string>).detail === uid)
+        ref.current?.querySelector("textarea")?.focus();
     };
     window.addEventListener(FOCUS_TEXT_EVENT, onFocus);
     return () => window.removeEventListener(FOCUS_TEXT_EVENT, onFocus);

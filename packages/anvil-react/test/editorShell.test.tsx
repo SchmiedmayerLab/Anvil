@@ -517,6 +517,42 @@ describe("undo and redo shortcuts", () => {
     expect(other.questionnaire().title).toBe("Edited");
   });
 
+  it("leave a key to the text field that another store took away", () => {
+    const { rerender, getByLabelText } = setup();
+    const title = getByLabelText("Title");
+    title.focus();
+    const other = createEditorStore(q);
+    rename(other, "Edited");
+    rerender(<AnvilEditor store={other} />);
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "z",
+      ctrlKey: true,
+    });
+    expect(other.questionnaire().title).toBe("Edited");
+  });
+
+  it("apply without focus to the editor that a step's callback moved the focus to", () => {
+    const previews = () => screen.getAllByRole("button", { name: "Preview" });
+    const [first, second] = [createEditorStore(q), createEditorStore(q)];
+    rename(first, "Edited");
+    rename(second, "Edited");
+    render(
+      <>
+        <AnvilEditor store={first} onChange={() => at(previews(), 1).focus()} />
+        <AnvilEditor store={second} />
+      </>,
+    );
+    const preview = at(previews(), 0);
+    preview.focus();
+    fireEvent.keyDown(preview, { key: "z", ctrlKey: true });
+    expect(document.activeElement).toBe(at(previews(), 1));
+    at(previews(), 1).blur();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect([first, second].map((store) => store.questionnaire().title)).toEqual(
+      ["Check-in", "Check-in"],
+    );
+  });
+
   it("leave a key without focus to the host while no editor of several was used", () => {
     const [first, second] = [setup(), setup()];
     for (const { store } of [first, second]) rename(store, "Edited");

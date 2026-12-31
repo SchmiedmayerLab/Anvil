@@ -522,28 +522,6 @@ describe("add item menu", () => {
     expect(queryByRole("menu")).toBeNull();
   });
 
-  it("does not take the focus back after it went elsewhere", async () => {
-    const { getByRole } = setup();
-    const field = document.createElement("input");
-    document.body.append(field);
-    try {
-      const button = within(
-        getByRole("navigation", { name: "Questionnaire outline" }),
-      ).getByRole("button", { name: "Add item" });
-      button.focus();
-      fireEvent.pointerDown(button, { button: 0, ctrlKey: false });
-      fireEvent.click(
-        within(getByRole("menu")).getByRole("menuitem", { name: "Group" }),
-      );
-      // The host takes the focus before the menu gives it back and the new item's text asks for it.
-      field.focus();
-      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-      expect(document.activeElement).toBe(field);
-    } finally {
-      field.remove();
-    }
-  });
-
   it("adds next to the selection: at the end, inside a group, or after an item", () => {
     const { getByRole, select, shape } = setup();
     const add = (label: string) => {

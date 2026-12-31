@@ -397,13 +397,14 @@ interface SideState {
 
 /** The editors of the page; the last one was used last. */
 const editors: HTMLDivElement[] = [];
-const usedEditors = new WeakSet<HTMLDivElement>();
+/** Editors used since their store came, and those whose store another replaced before they were used again. */
+const editorUse = new WeakMap<HTMLDivElement, "used" | "replaced">();
 
 const markUsed = (root: HTMLDivElement | null) => {
   const index = root ? editors.indexOf(root) : -1;
   if (!root || index < 0) return;
   editors.push(...editors.splice(index, 1));
-  usedEditors.add(root);
+  editorUse.set(root, "used");
 };
 
 /** The events an editor marked itself used by. */
@@ -425,13 +426,16 @@ const isAvailable = (root: HTMLDivElement) =>
   (!("checkVisibility" in root) ||
     root.checkVisibility({ visibilityProperty: true }));
 
-/** The editor that takes a shortcut while nothing has the focus: of those available, the one used last, or the only one. */
+/**
+ * The editor that takes a shortcut while nothing has the focus: of those available, the one used
+ * last, or the only one unless its store was replaced since.
+ */
 const activeEditor = () => {
   const available = editors.filter(isAvailable);
   const last = available.at(-1);
-  return last && (available.length === 1 || usedEditors.has(last)) ?
-      last
-    : undefined;
+  if (!last) return undefined;
+  const use = editorUse.get(last);
+  return use === "used" || (available.length === 1 && !use) ? last : undefined;
 };
 
 const EditorLayout = ({
@@ -476,7 +480,7 @@ const EditorLayout = ({
   useEffect(() => {
     const root = rootRef.current;
     return () => {
-      if (root) usedEditors.delete(root);
+      if (root) editorUse.set(root, "replaced");
     };
   }, [rootRef, sessionId]);
 
@@ -509,11 +513,12 @@ const EditorLayout = ({
       if (portal && !portal.contains(editor ?? null)) return;
       if (!editor || editor !== rootRef.current || isTextEntry(target)) return;
       const { canUndo, canRedo } = store.getState();
-      if (undo && canUndo) store.undo();
-      else if (redo && canRedo) store.redo();
-      else return;
+      if (!(undo ? canUndo : canRedo)) return;
       event.preventDefault();
+      // Before the step, so that a focus the step's callbacks move elsewhere wins.
       markUsed(editor);
+      if (undo) store.undo();
+      else store.redo();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

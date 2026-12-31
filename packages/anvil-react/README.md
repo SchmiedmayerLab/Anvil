@@ -122,7 +122,8 @@ export function QuestionnaireEditor({
 ```
 
 The store starts from the first `questionnaire`.
-To edit another questionnaire, render the component with a different `key`, such as the questionnaire's id, so that it creates a new store.
+To edit another questionnaire, render the component with a different `key` so that it creates a new store.
+Take the key from the host's own record of the opened document: the questionnaire's `id` is editable and changes while the author types.
 
 ## Host Properties
 
