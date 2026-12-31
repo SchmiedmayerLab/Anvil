@@ -240,6 +240,43 @@ describe("outline context menu", () => {
     expect(document.activeElement).toBe(row("hours"));
   });
 
+  it("leaves the keyboard on the row of a long press after Escape", async () => {
+    const { getByRole, row, store, uid } = setup();
+    act(() => store.select(uid("mood")));
+    vi.useFakeTimers();
+    try {
+      fireEvent.pointerDown(row("sleep"), { pointerType: "touch" });
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      fireEvent.keyDown(getByRole("menu"), { key: "Escape" });
+      act(() => {
+        vi.runOnlyPendingTimers();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(document.activeElement).toBe(row("sleep"));
+    fireEvent.keyDown(row("sleep"), { key: "Delete" });
+    expect(
+      await screen.findByRole("dialog", { name: "Delete “Sleep”?" }),
+    ).toBeTruthy();
+  });
+
+  it("leaves the keyboard on the row an action selected", async () => {
+    const { getByRole, row, linkIds, store } = setup();
+    fireEvent.contextMenu(row("mood"));
+    fireEvent.click(
+      within(getByRole("menu")).getByRole("menuitem", { name: /Duplicate/ }),
+    );
+    await settle();
+    const copy = getByRole("treeitem", { selected: true });
+    expect(copy.dataset.uid).toBe(store.getState().selection);
+    expect(document.activeElement).toBe(copy);
+    fireEvent.keyDown(copy, { key: "ArrowUp", altKey: true });
+    expect(linkIds()).toEqual(["mood-copy", "mood", "sleep"]);
+  });
+
   it("copies the link ID and asks before deleting", async () => {
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, "clipboard", {

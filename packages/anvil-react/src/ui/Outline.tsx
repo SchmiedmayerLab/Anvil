@@ -320,6 +320,8 @@ export const Outline = () => {
   const closedOutsideRef = useRef(false);
   // The row pressed by touch or pen: null for the questionnaire, undefined after another pointer.
   const pressedRef = useRef<string | null | undefined>(undefined);
+  // The selection when the context menu opened.
+  const openedWithRef = useRef<string | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
   const rows = useMemo(
     () => visibleRows(doc.items, collapsed),
@@ -709,10 +711,11 @@ export const Outline = () => {
       <ContextMenu
         modal={false}
         onOpenChange={(open) => {
-          // A long press can open the menu without a context menu event. The selection stays,
-          // because moving the focus to another row would close the menu.
-          if (open && pressedRef.current !== undefined)
-            setMenuFor(pressedRef.current);
+          if (!open) return;
+          openedWithRef.current = store.getState().selection;
+          // A long press can open the menu without a context menu event. The selection follows
+          // when the menu closes, because moving the focus to another row would close the menu.
+          if (pressedRef.current !== undefined) setMenuFor(pressedRef.current);
         }}
       >
         <ContextMenuTrigger asChild>
@@ -881,13 +884,20 @@ export const Outline = () => {
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            // After Escape or a chosen entry, keyboard focus goes back to the row the menu was for;
-            // after a click elsewhere, such as into a field, the focus stays there.
-            if (!closedOutsideRef.current)
-              (menuFor ?
-                rowElementsRef.current.get(menuFor)
+            // After Escape or a chosen entry, the keyboard goes on with the row the menu was for,
+            // or with the row a chosen entry selected; after a click elsewhere, such as into a
+            // field, the focus stays there.
+            if (!closedOutsideRef.current) {
+              let selected = store.getState().selection;
+              if (selected === openedWithRef.current) {
+                selected = menuFor;
+                store.select(selected);
+              }
+              (selected ?
+                rowElementsRef.current.get(selected)
               : rootRef.current
               )?.focus();
+            }
             closedOutsideRef.current = false;
           }}
         >

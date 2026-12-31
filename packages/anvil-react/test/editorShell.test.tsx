@@ -9,12 +9,14 @@
 import {
   createEditorStore,
   toQuestionnaire,
+  type EditorStore,
   type Questionnaire,
 } from "@schmiedmayerlab/anvil-core";
 import {
   Toaster,
   toast,
 } from "@schmiedmayerlab/grove-design-system/components/Toaster";
+import { GroveProvider } from "@schmiedmayerlab/grove-design-system/GroveProvider";
 import {
   act,
   cleanup,
@@ -23,7 +25,12 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { StrictMode, useLayoutEffect, useState } from "react";
+import {
+  StrictMode,
+  useLayoutEffect,
+  useState,
+  type ComponentProps,
+} from "react";
 import {
   AnvilEditor,
   defaultPlugins,
@@ -101,6 +108,8 @@ const buttonIn = (dialog: HTMLElement, label: string) =>
   );
 
 const settle = () => act(() => Promise.resolve());
+
+const router = { Link: (props: ComponentProps<"a">) => <a {...props} /> };
 /** Dialogs start listening for outside clicks, and handle them, after timers. */
 const afterTimers = () =>
   act(() => new Promise((resolve) => setTimeout(resolve, 0)));
@@ -288,6 +297,22 @@ describe("undo and redo shortcuts", () => {
     ]);
   });
 
+  it("leave a key without focus to the host after the editor used last got another store", () => {
+    const [first, second] = [setup(), setup()];
+    fireEvent.pointerDown(within(first.container).getByRole("tree"));
+    const other = createEditorStore(q);
+    rename(other, "Edited");
+    first.rerender(<AnvilEditor store={other} />);
+    const undo = () =>
+      fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(undo()).toBe(true);
+    expect(other.questionnaire().title).toBe("Edited");
+    fireEvent.pointerDown(within(first.container).getByRole("tree"));
+    expect(undo()).toBe(false);
+    expect(other.questionnaire().title).not.toBe("Edited");
+    expect(second.doc().title).toBe("Check-in");
+  });
+
   it("leave a key without focus to the host while no editor of several was used", () => {
     const [first, second] = [setup(), setup()];
     for (const { store } of [first, second]) rename(store, "Edited");
@@ -353,6 +378,61 @@ describe("undo and redo shortcuts", () => {
     ) as HTMLElement;
     fireEvent.keyDown(button, { key: "z", ctrlKey: true });
     expect(doc().title).toBe("Edited");
+  });
+
+  it("leave the editors alone in the dialog of an editor inside another", async () => {
+    const Ask = () => {
+      const { confirm } = useEditor();
+      return (
+        <button type="button" onClick={() => void confirm({ title: "Go?" })}>
+          Ask
+        </button>
+      );
+    };
+    const Embedded = ({ store }: { store: EditorStore }) => {
+      const [root, setRoot] = useState<HTMLDivElement | null>(null);
+      return (
+        <div ref={setRoot}>
+          <GroveProvider router={router} root={root}>
+            <AnvilEditor store={store} toolbar={{ end: <Ask /> }} />
+          </GroveProvider>
+        </div>
+      );
+    };
+    const inner = createEditorStore(q);
+    const { store, doc, getByRole } = setup(q, {
+      toolbar: { end: <Embedded store={inner} /> },
+    });
+    for (const each of [store, inner]) {
+      rename(each, "One");
+      rename(each, "Two");
+      act(() => each.undo());
+    }
+    fireEvent.click(getByRole("button", { name: "Ask" }));
+    const dialog = await screen.findByRole("dialog", { name: "Go?" });
+    const ok = buttonIn(dialog, "OK");
+    expect(fireEvent.keyDown(ok, { key: "z", ctrlKey: true })).toBe(true);
+    expect(
+      fireEvent.keyDown(ok, { key: "z", ctrlKey: true, shiftKey: true }),
+    ).toBe(true);
+    expect([doc().title, inner.questionnaire().title]).toEqual(["One", "One"]);
+    fireEvent.click(buttonIn(dialog, "Cancel"));
+    await settle();
+
+    const innerEditor = defined(
+      getByRole("button", { name: "Ask" }).closest<HTMLElement>(
+        ".anvil-editor",
+      ),
+      "the inner editor",
+    );
+    fireEvent.contextMenu(
+      within(innerEditor).getByRole("treeitem", { name: /Mood/ }),
+    );
+    const menu = screen.getByRole("menu", { name: "Actions for “Mood?”" });
+    expect(innerEditor.contains(menu)).toBe(false);
+    const entry = at(within(menu).getAllByRole("menuitem"), 0);
+    expect(fireEvent.keyDown(entry, { key: "z", ctrlKey: true })).toBe(true);
+    expect([doc().title, inner.questionnaire().title]).toEqual(["One", "One"]);
   });
 
   it("leave a key without a step to undo, or one that the host handled, alone", () => {
@@ -512,6 +592,24 @@ describe("history menus", () => {
     fireEvent.click(button("Undo"));
     expect(document.activeElement).toBe(button("Redo"));
     fireEvent.click(button("Redo"));
+    expect(document.activeElement).toBe(button("Undo"));
+  });
+
+  it("moves the focus to the other button after the last step by keyboard", () => {
+    const utils = setup();
+    rename(utils.store, "One");
+    const button = (kind: "Undo" | "Redo") =>
+      query(history(utils, kind), "button") as HTMLElement;
+    button("Undo").focus();
+    fireEvent.keyDown(button("Undo"), { key: "z", ctrlKey: true });
+    expect(utils.doc().title).toBe("Check-in");
+    expect(document.activeElement).toBe(button("Redo"));
+    fireEvent.keyDown(button("Redo"), {
+      key: "z",
+      metaKey: true,
+      shiftKey: true,
+    });
+    expect(utils.doc().title).toBe("One");
     expect(document.activeElement).toBe(button("Undo"));
   });
 

@@ -97,6 +97,19 @@ const buttonIn = (dialog: HTMLElement, label: string) => {
 
 const settle = () => act(() => Promise.resolve());
 
+const paste = async (
+  utils: ReturnType<typeof setup>,
+  text: string,
+): Promise<HTMLElement> => {
+  fireEvent.click(utils.button("Paste"));
+  const dialog = await dialogNamed("Paste Questionnaire JSON");
+  fireEvent.change(within(dialog).getByLabelText("Questionnaire JSON"), {
+    target: { value: text },
+  });
+  fireEvent.click(buttonIn(dialog, "Import"));
+  return dialog;
+};
+
 const jsonFile = (name: string, text: string): File => {
   const file = new File([text], name, { type: "application/fhir+json" });
   Object.defineProperty(file, "text", { value: () => Promise.resolve(text) });
@@ -244,19 +257,6 @@ describe("importing", () => {
         },
       },
     ],
-  };
-
-  const paste = async (
-    utils: ReturnType<typeof setup>,
-    text: string,
-  ): Promise<HTMLElement> => {
-    fireEvent.click(utils.button("Paste"));
-    const dialog = await dialogNamed("Paste Questionnaire JSON");
-    fireEvent.change(within(dialog).getByLabelText("Questionnaire JSON"), {
-      target: { value: text },
-    });
-    fireEvent.click(buttonIn(dialog, "Import"));
-    return dialog;
   };
 
   it("reports invalid pasted JSON in the dialog and imports a valid questionnaire", async () => {
@@ -530,6 +530,56 @@ describe("a file dropped while a dialog is open", () => {
     ).toBe(false);
     await settle();
     expect(doc().title).toBe("Check-in");
+  });
+});
+
+describe("a file read that finishes later", () => {
+  /** A file whose text arrives when `finish` is called. */
+  const slowFile = (name: string, title: string) => {
+    const file = new File([], name);
+    let resolve: (text: string) => void;
+    const text = new Promise<string>((done) => {
+      resolve = done;
+    });
+    Object.defineProperty(file, "text", { value: () => text });
+    const finish = () =>
+      act(() => {
+        resolve(JSON.stringify({ ...q, title }));
+        return text;
+      });
+    return { file, finish };
+  };
+  const dropFile = (file: File) =>
+    fireEvent.drop(window, {
+      dataTransfer: { types: ["Files"], files: [file] },
+    });
+
+  it("does not replace the questionnaire while a dialog asks about it", async () => {
+    const { button, doc } = setup();
+    const slow = slowFile("slow.json", "Slow");
+    dropFile(slow.file);
+    fireEvent.click(button("New"));
+    const dialog = await dialogNamed("Start a new questionnaire?");
+    await slow.finish();
+    expect(doc().title).toBe("Check-in");
+    expect(dialog.isConnected).toBe(true);
+  });
+
+  it("does not replace a questionnaire imported after it", async () => {
+    const utils = setup();
+    const slow = slowFile("slow.json", "Slow");
+    dropFile(slow.file);
+    dropFile(jsonFile("fast.json", JSON.stringify({ ...q, title: "Fast" })));
+    await settle();
+    expect(utils.doc().title).toBe("Fast");
+    await slow.finish();
+    expect(utils.doc().title).toBe("Fast");
+
+    const later = slowFile("later.json", "Later");
+    dropFile(later.file);
+    await paste(utils, JSON.stringify({ ...q, title: "Pasted" }));
+    await later.finish();
+    expect(utils.doc().title).toBe("Pasted");
   });
 });
 

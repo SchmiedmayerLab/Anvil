@@ -412,10 +412,10 @@ const EditorLayout = ({
       s.open && s.tab === tab ? { ...s, open: false } : { open: true, tab },
     );
 
+  // Each store starts unused, unless a field of the toolbar has taken the focus before.
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;
-    // A field of the toolbar can have taken the focus before.
     editors.unshift(root);
     if (
       document.activeElement?.closest<HTMLDivElement>(".anvil-editor") === root
@@ -423,8 +423,9 @@ const EditorLayout = ({
       markUsed(root);
     return () => {
       editors.splice(editors.indexOf(root), 1);
+      usedEditors.delete(root);
     };
-  }, [rootRef]);
+  }, [rootRef, sessionId]);
 
   // Undo / redo shortcuts for the document. They apply when focus is in the editor (or
   // nowhere, for the editor used last), but not in a text field, which keeps the browser's
@@ -443,6 +444,11 @@ const EditorLayout = ({
         nowhere ? activeEditor() : (
           target.closest<HTMLDivElement>(".anvil-editor")
         );
+      // Dialogs and menus render into a portal, which can lie in another editor.
+      if (
+        target?.closest('[role="dialog"], [data-radix-popper-content-wrapper]')
+      )
+        return;
       if (!editor || editor !== rootRef.current || isTextEntry(target)) return;
       const { canUndo, canRedo } = store.getState();
       const key = event.key.toLowerCase();
@@ -725,13 +731,16 @@ const HistoryButton = ({
   const focusFirstRef = useRef(false);
   // Set by a chosen step: focus the button again, or the other one when no step is left.
   const focusButtonRef = useRef(false);
-  const focusedEntryRef = useRef<HTMLElement>(null);
+  // The button or step of this control that has the focus.
+  const focusedRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    // A shortcut can remove the step that had the focus.
-    if (focusedEntryRef.current?.isConnected === false) {
-      focusedEntryRef.current = null;
+    // A shortcut can remove the step that had the focus, or disable the button that had it.
+    const focused = focusedRef.current;
+    if (focused && (!focused.isConnected || focused.matches(":disabled"))) {
+      focusedRef.current = null;
       const last = entries().at(-1);
-      if (document.activeElement !== document.body)
+      const active = document.activeElement;
+      if (active !== document.body && active !== focused)
         focusButtonRef.current = false;
       else if (last) last.focus();
       else focusButtonRef.current = true;
@@ -800,12 +809,11 @@ const HistoryButton = ({
           setOpen(false);
       }}
       onFocus={(event) => {
-        const { target } = event;
-        focusedEntryRef.current =
-          target.getAttribute("role") === "menuitem" ? target : null;
+        focusedRef.current = event.target;
       }}
       onBlur={(event) => {
-        focusedEntryRef.current = null;
+        // A button that a shortcut disables can lose the focus with a blur event.
+        if (!event.target.matches(":disabled")) focusedRef.current = null;
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
       onKeyDown={onKeyDown}
@@ -818,10 +826,7 @@ const HistoryButton = ({
         size="xs"
         className="size-7 px-0"
         disabled={!enabled}
-        onClick={(event) => {
-          // The last step disables the button, which then loses the focus.
-          focusButtonRef.current =
-            document.activeElement === event.currentTarget;
+        onClick={() => {
           if (undo) store.undo();
           else store.redo();
         }}

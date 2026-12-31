@@ -79,7 +79,7 @@ export const EmbeddedEditor = ({ store }: { store: EditorStore }) => {
 ```
 
 Give the editor a height where its panes are side by side.
-Below 861 pixels they are stacked, and the editor takes the height of its content:
+In windows narrower than 861 pixels they are stacked, and the editor takes the height of its content:
 
 ```css
 @media (min-width: 861px) {
@@ -88,6 +88,9 @@ Below 861 pixels they are stacked, and the editor takes the height of its conten
   }
 }
 ```
+
+The breakpoint depends on the width of the window, not of the editor.
+Side by side, the panes need 920 pixels with the side panel open, or 820 pixels in windows up to 1100 pixels wide, so give the editor at least that width.
 
 Without `root`, `GroveProvider` themes the whole page.
 

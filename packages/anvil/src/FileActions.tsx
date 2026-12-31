@@ -46,6 +46,9 @@ const nameOf = ({ title, name, id }: Questionnaire) =>
 const messageOf = (error: unknown) =>
   (error instanceof Error ? error.message : String(error)) || "unknown error";
 
+/** Whether a dialog is open; it asks about the current questionnaire, so a file cannot replace it meanwhile. */
+const isAsking = () => document.querySelector('[role="dialog"]') !== null;
+
 /** New, open, paste, download and copy, plus opening a file dropped on the window. */
 export const FileActions = () => {
   const { store, notify, confirm } = useEditor();
@@ -54,6 +57,8 @@ export const FileActions = () => {
   const [pasteOpen, setPasteOpen] = useState(false);
   const [choices, setChoices] = useState<ImportChoice[] | null>(null);
   const [dropping, setDropping] = useState(false);
+  // Counts the imports, so a file read that finishes late does not replace a later import.
+  const importsRef = useRef(0);
 
   /** Loads a questionnaire; returns the problem when the editor cannot open it. */
   const load = useCallback(
@@ -72,6 +77,7 @@ export const FileActions = () => {
   /** Like `load`, for text that can also be a Bundle, from which the author then chooses. */
   const importText = useCallback(
     (text: string, source: string): string | undefined => {
+      importsRef.current++;
       const result = parseQuestionnaireJson(text);
       if (!result.ok) return result.error;
       const [first] = result.texts;
@@ -94,8 +100,11 @@ export const FileActions = () => {
 
   const importFile = useCallback(
     async (file: File) => {
+      const request = ++importsRef.current;
       try {
-        const problem = importText(await file.text(), file.name);
+        const text = await file.text();
+        if (request !== importsRef.current || isAsking()) return;
+        const problem = importText(text, file.name);
         if (problem !== undefined)
           notify("error", `Could not import ${file.name}: ${problem}`);
       } catch (error) {
@@ -108,8 +117,6 @@ export const FileActions = () => {
   useEffect(() => {
     const hasFiles = (event: DragEvent) =>
       event.dataTransfer?.types.includes("Files") ?? false;
-    // An open dialog asks about the current questionnaire, so a file cannot replace it meanwhile.
-    const isAsking = () => document.querySelector('[role="dialog"]') !== null;
     const onDragOver = (event: DragEvent) => {
       if (!hasFiles(event)) return;
       event.preventDefault();
