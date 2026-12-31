@@ -125,9 +125,19 @@ const expansionExtent = (valueSet: ValueSet) => {
   };
 };
 
-/** Whether `compose` names a code that the expansion does not list, or excludes codes. */
+/** Whether `compose` has rules beyond the codes it names: exclusions, filters, whole systems or other value sets. */
+const hasComposeRules = ({ compose }: ValueSet): boolean =>
+  listOf(compose?.exclude).length > 0 ||
+  objectsOf<ValueSetInclude>(listOf(compose?.include)).some(
+    ({ concept, filter, valueSet }) =>
+      listOf(concept).length === 0 ||
+      listOf(filter).length > 0 ||
+      listOf(valueSet).length > 0,
+  );
+
+/** Whether `compose` names a code that the expansion does not list, or has further rules. */
 const lacksComposed = (valueSet: ValueSet): boolean => {
-  if (listOf(valueSet.compose?.exclude).length > 0) return true;
+  if (hasComposeRules(valueSet)) return true;
   const key = ({ system, code }: { system?: unknown; code?: unknown }) =>
     JSON.stringify([system, code]);
   const listed = new Set(
@@ -151,13 +161,7 @@ const extentOf = (valueSet: ValueSet) => {
       // An expansion without readable codes, which leaves those of `compose`.
       listOf(expansion?.contains).length > 0 ||
       (expansion?.total !== undefined && expansion.total !== stated) ||
-      listOf(compose?.exclude).length > 0 ||
-      objectsOf<ValueSetInclude>(includes).some(
-        ({ concept, filter, valueSet }) =>
-          listOf(concept).length === 0 ||
-          listOf(filter).length > 0 ||
-          listOf(valueSet).length > 0,
-      ),
+      hasComposeRules(valueSet),
   };
 };
 

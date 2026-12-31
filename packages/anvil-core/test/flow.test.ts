@@ -1526,3 +1526,28 @@ it.each([
   expect(itemRows(flow)[0]?.warnings).toEqual(["option-system"]);
   expect(flow.complete).toBe(false);
 });
+
+it.each([
+  [{ value: 70, unit: "kg" }, ["no-system"]],
+  [
+    { value: 70, unit: "kg", system: "http://unitsofmeasure.org", code: "kg" },
+    [],
+  ],
+])(
+  "warns about a quantity without a coded unit on a question with coded units",
+  (answerQuantity, warnings) => {
+    const { flow } = dependent(
+      {
+        type: "quantity",
+        extension: [
+          {
+            url: "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+            valueCoding: { system: "http://unitsofmeasure.org", code: "kg" },
+          },
+        ],
+      },
+      { operator: "=", answerQuantity },
+    );
+    expect(conditionRows(flow)[0]?.condition.warnings).toEqual(warnings);
+  },
+);

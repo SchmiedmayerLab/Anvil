@@ -71,7 +71,7 @@ const en = {
   self: "Refers to the item itself",
   later: "Refers to a later item",
   otherInstance: "Can read another instance of a repeating item",
-  noSystem: "Matches only a coding without a system",
+  noSystem: "Matches only a coding or unit without a system",
   conditionOpen: "Has no outcome for some answers",
   conditionUnlisted: "Compares with none of the listed options",
   conditionInvalid: "Cannot be evaluated",
@@ -115,7 +115,7 @@ const en = {
   otherInstanceCount:
     "{count, plural, one {# condition can read another instance of a repeating item.} other {# conditions can read another instance of a repeating item.}}",
   noSystemCount:
-    "{count, plural, one {# condition compares with a coding without a system.} other {# conditions compare with a coding without a system.}}",
+    "{count, plural, one {# condition compares with a coding or unit without a system.} other {# conditions compare with a coding or unit without a system.}}",
   unevaluatedCount:
     "{count, plural, one {# condition cannot be evaluated.} other {# conditions cannot be evaluated.}}",
   itemLinkId: "Has no linkId of its own",
@@ -329,7 +329,7 @@ const de: typeof en = {
   later: "Verweist auf ein späteres Element",
   otherInstance:
     "Kann eine andere Instanz eines wiederholten Elements auswerten",
-  noSystem: "Passt nur zu einer Codierung ohne System",
+  noSystem: "Passt nur zu einer Codierung oder Einheit ohne System",
   conditionOpen: "Hat für manche Antworten kein Ergebnis",
   conditionUnlisted: "Vergleicht mit keiner der aufgeführten Optionen",
   conditionInvalid: "Kann nicht ausgewertet werden",
@@ -375,7 +375,7 @@ const de: typeof en = {
   otherInstanceCount:
     "{count, plural, one {# Bedingung kann eine andere Instanz eines wiederholten Elements auswerten.} other {# Bedingungen können eine andere Instanz eines wiederholten Elements auswerten.}}",
   noSystemCount:
-    "{count, plural, one {# Bedingung vergleicht mit einer Codierung ohne System.} other {# Bedingungen vergleichen mit einer Codierung ohne System.}}",
+    "{count, plural, one {# Bedingung vergleicht mit einer Codierung oder Einheit ohne System.} other {# Bedingungen vergleichen mit einer Codierung oder Einheit ohne System.}}",
   unevaluatedCount:
     "{count, plural, one {# Bedingung kann nicht ausgewertet werden.} other {# Bedingungen können nicht ausgewertet werden.}}",
   itemLinkId: "Hat keine eigene linkId",

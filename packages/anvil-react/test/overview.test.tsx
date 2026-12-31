@@ -917,6 +917,37 @@ describe("questionnaire overview", () => {
         options: ["r"],
       },
       {
+        name: "an expansion and an included value set",
+        fields: {
+          compose: {
+            include: [
+              { system, concept: [{ code: "r" }] },
+              { valueSet: ["https://example.org/more"] },
+            ],
+          },
+          expansion: { contains: [{ system, code: "r" }] },
+        },
+        note: rules,
+        options: ["r"],
+      },
+      {
+        name: "an expansion and a filtered include",
+        fields: {
+          compose: {
+            include: [
+              { system, concept: [{ code: "r" }] },
+              {
+                system,
+                filter: [{ property: "concept", op: "is-a", value: "r" }],
+              },
+            ],
+          },
+          expansion: { contains: [{ system, code: "r" }] },
+        },
+        note: rules,
+        options: ["r"],
+      },
+      {
         name: "a whole code system",
         fields: {
           compose: {

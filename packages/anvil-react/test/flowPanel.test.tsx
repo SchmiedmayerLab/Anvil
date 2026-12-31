@@ -608,12 +608,12 @@ it("marks conditions that read another repeat instance or compare with a coding 
   fireEvent.click(getByRole("button", { name: "Flow" }));
   expect(
     getByRole("treeitem", {
-      name: /^when taking = y, Can read another instance of a repeating item, Matches only a coding without a system/,
+      name: /^when taking = y, Can read another instance of a repeating item, Matches only a coding or unit without a system/,
     }).querySelector(".anvil-sev-warning"),
   ).toBeTruthy();
   expect(
     getByText(
-      /1 condition can read another instance of a repeating item\. 1 condition compares with a coding without a system\./,
+      /1 condition can read another instance of a repeating item\. 1 condition compares with a coding or unit without a system\./,
     ),
   ).toBeTruthy();
 });

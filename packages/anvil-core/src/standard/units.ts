@@ -241,7 +241,10 @@ export const recordedQuantityAnswer = (
 };
 
 /** Whether a quantity question offers a unit with both a system and a code. */
-const hasCodedUnits = (item: ItemData, root?: { contained?: unknown }) => {
+export const hasCodedUnits = (
+  item: ItemData,
+  root?: { contained?: unknown },
+) => {
   const units = questionUnits(item, root);
   return (
     units.options.some(({ system }) => system !== undefined) ||

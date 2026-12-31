@@ -46,6 +46,7 @@ import {
   outcomeForAnswer,
 } from "../preview/logic";
 import {
+  hasCodedUnits,
   UCUM_SYSTEM,
   UNIT_URL,
   unitChoices,
@@ -66,8 +67,8 @@ export type FlowConditionStatus =
 /**
  * Why a resolved condition may not read or match what its author expects: the question can
  * belong to another instance of a repeating item (`other-instance`), the expected coding
- * has no system and so matches only a coding without one (`no-system`), or the comparison
- * has no outcome for some answer the question can have, which Preview leaves open (`open`).
+ * or the unit of its quantity has no system and so matches only a coding or unit without one
+ * (`no-system`), or the comparison has no outcome for some answer the question can have, which Preview leaves open (`open`).
  */
 export type FlowConditionWarning = "other-instance" | "no-system" | "open";
 
@@ -333,6 +334,7 @@ const warningsOf = (
   tree: {
     parents: ReadonlyMap<string, EditorItem | null>;
     order: ReadonlyMap<string, number>;
+    root: EditorDocument["root"];
   },
   open: boolean,
 ): FlowConditionWarning[] => {
@@ -340,7 +342,15 @@ const warningsOf = (
   if (source && readsOtherInstance(item, source, tree.parents, tree.order))
     warnings.push("other-instance");
   const answer = getChoice(condition, "answer");
-  if (answer && lacksSystem(answer)) warnings.push("no-system");
+  // A quantity without a coded unit matches no answer in a coded unit.
+  const uncodedUnit =
+    answer?.type === "Quantity" &&
+    source !== undefined &&
+    hasCodedUnits(source.data, tree.root) &&
+    isObject(answer.value) &&
+    !hasCodedQuantityUnit(answer.value);
+  if (answer && (lacksSystem(answer) || uncodedUnit))
+    warnings.push("no-system");
   if (open) warnings.push("open");
   return warnings;
 };
@@ -770,7 +780,7 @@ export const layoutFlow = (doc: EditorDocument): FlowLayout => {
           ew,
           item,
           source,
-          { parents, order },
+          { parents, order, root: doc.root },
           rule !== undefined &&
             leavesOpen(rule.source, ew.operator, rule.expected, doc),
         ),

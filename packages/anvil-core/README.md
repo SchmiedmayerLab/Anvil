@@ -251,7 +251,7 @@ Each item row says how its conditions combine (`behavior`), which conditions ref
 An item is unreachable when one of its conditions can never hold (or, with `any`, none can), for example because it refers to a missing question, to another unreachable item, to an item inside the item itself, or compares in a way that never matches.
 Conditions that refer to each other in a cycle are not evaluated, also when initial answers satisfy them, and every item inside an unreachable group is unreachable too.
 Conditions that can each hold but contradict each other, such as `q = 1` and `q = 2` with `all`, are not detected.
-A condition's `evaluated` says whether it can be evaluated at all, and its `warnings` say when it can read another instance of a repeating item (`other-instance`), compares with a coding without a system (`no-system`), or has no outcome for some answer its question can have, which Preview leaves open (`open`).
+A condition's `evaluated` says whether it can be evaluated at all, and its `warnings` say when it can read another instance of a repeating item (`other-instance`), compares with a coding without a system or a quantity without a coded unit while its question offers coded units (`no-system`), or has no outcome for some answer its question can have, which Preview leaves open (`open`).
 An item row has `warnings` too, for a linkId that is missing, blank or not unique, an unknown type, a coding without a system among its answer options, value set codes, units or starting answers, or an expression.
 `rootExpression` is true when the questionnaire has an expression outside its items.
 `complete` is false when any of these or a cycle leaves the graph open.
