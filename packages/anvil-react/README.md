@@ -222,6 +222,8 @@ With `baseline`, the Changes tab lists the changes since the saved version, and 
 It lists the answer options of each question, names the value set they come from, and marks the preselected ones.
 Of a longer list it shows the first 30 options with the total count.
 It lists the title, version, status and language, says when the analysis is incomplete, and marks texts without a translation into `language`.
+A value set that states its own language is read in `language`, or else in the questionnaire's language.
+An item gated by an `enableWhenExpression` shows the expression's text.
 `digest` is shown as the host supplies it.
 Source texts count as readable when the questionnaire's language is a broader or narrower form of `language`, such as `en-US` for `en`.
 Input that is not a Questionnaire shows a message instead.
