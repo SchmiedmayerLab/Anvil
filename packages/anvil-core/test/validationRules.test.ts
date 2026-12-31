@@ -337,9 +337,22 @@ describe("contained resources", () => {
     const filter = [{ property: "color", op: "=", value: "red" }];
     expect(warnings({ include: [{ system, filter }] })).toBe(1);
     expect(warnings({ include: [{ concept: [{ code: "red" }] }] })).toBe(1);
-    expect(
-      warnings({ include: [{ system, concept: [{ code: "red" }] }] }),
-    ).toBe(0);
+    const red = { include: [{ system, concept: [{ code: "red" }] }] };
+    expect(warnings(red)).toBe(0);
+    const withExpansion = (contains: unknown) =>
+      messages(
+        validateQuestionnaire(
+          questionnaire({
+            contained: [
+              valueSet("colors", { compose: red, expansion: { contains } }),
+            ],
+            item: [question("color", "choice", { answerValueSet: "#colors" })],
+          }),
+        ),
+        "anvil.valueSet.grove-options",
+      ).length;
+    expect(withExpansion({ system, code: "blue" })).toBe(1);
+    expect(withExpansion([])).toBe(0);
   });
 
   it("reports answer value sets that point at other resource types", () => {

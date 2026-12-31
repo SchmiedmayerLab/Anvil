@@ -814,6 +814,7 @@ const groveRefusesOptions = (valueSet: ValueSet | undefined): boolean => {
   if (!valueSet) return false;
   const contains =
     isObject(valueSet.expansion) ? valueSet.expansion.contains : undefined;
+  if (contains !== undefined && !Array.isArray(contains)) return true;
   if (Array.isArray(contains) && contains.length > 0)
     return !contains.every((entry: unknown) => hasSystemAndCode(entry));
   const includes =

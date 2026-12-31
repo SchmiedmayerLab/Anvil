@@ -135,7 +135,7 @@ Validation warns with `anvil.initial.not-used` about a starting value that Grove
 It warns with `anvil.valueSet.grove-options` about an answer value set from which Grove reads no options: Grove takes them from the first level of the expansion, each entry with a system and a code, or else from the listed codes of every `compose.include` with a system.
 A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown.
 A fraction of a second keeps the precision it is written with, so the order of `12:00:00` and `12:00:00.0` is unknown.
-A starting time and a selected time option lose the trailing zeros of their fraction; a typed time and an answer of a stored response keep them.
+A starting time and a selected time option of a `choice` or `open-choice` question lose the trailing zeros of their fraction; a typed time and an answer of a stored response keep them.
 A leap second follows the second before it and precedes the next one.
 A `dateTime` without a time compares with the calendar day the other value states in its own offset.
 A Coding equals another when both have a code and their systems and codes are the same, character for character.
