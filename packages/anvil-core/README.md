@@ -123,12 +123,14 @@ store.update((draft) => {
 store.removeLanguage("fr");
 ```
 
-`documentTexts` returns each text with its FHIRPath, its source text, its translations, its item and a `key` that names items by linkId, so the same text can be found in another version of the questionnaire; items that share a linkId are named by position.
-A text whose JSON element, such as `_text`, does not hold its extensions and the parts of its translations as lists of objects, with each content as a string `valueString` or `valueMarkdown`, is not `editable`: the element stays as it is, `setTranslation` throws, and validation reports `anvil.translation.element` until it is repaired.
+`documentTexts` returns each text with its FHIRPath, its source text, its translations, its item and a `key` that names items by linkId, so the same text can be found in another version of the questionnaire; an item without a linkId, or with one that other items share, is named by its position, such as `#0`.
+A text whose JSON element, such as `_text`, does not hold its extensions and the parts of its translations as lists of objects, with each language as a string `valueCode` and each content as a string `valueString` or `valueMarkdown`, is not `editable`: the element stays as it is, `setTranslation` throws, and validation reports `anvil.translation.element` until it is repaired.
 Language tags compare without regard to case.
 `setTranslation` with empty content removes the translation and keeps the string's other extensions and the source text of everything else.
-`store.removeLanguage` removes every translation into a language as one undoable step, also on strings a participant does not see, and `hasTranslations` tells whether there is one to remove.
+`store.removeLanguage` removes every translation into a language as one undoable step, also on strings a participant does not see, and `hasTranslations` tells whether there is one to remove; `keepsTranslations` tells whether some sit in JSON elements of a wrong type, which removal leaves as they are.
+`setTranslation` changes the first translation into a language, which readers take, and keeps later ones.
 `compareDocuments(baseline, edited)` lists the changes from a saved version: changed source texts and translations, and added, removed, moved and reordered items, changed item elements and questionnaire details.
+It names items as text keys do, by linkId or by position.
 It names answer options by system and code or by their string, and value set concepts by their code among the includes of their system, so a reorder changes no text; a string answer option is also its answer, so changing one also changes `answerOption`.
 `compareDocuments(baseline, edited, { baseline, edited })` with the JSON texts of both versions compares numbers by the decimal value they are written with, such as `80.00000000000000001`.
 

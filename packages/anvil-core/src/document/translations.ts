@@ -27,6 +27,7 @@ import {
   type ValidationIssue,
 } from "../validation/types";
 import { type EditorDocument, toQuestionnaire } from "./model";
+import { identityName, positionName } from "./names";
 import { itemAtPath, uniqueLinkIds, walkItems } from "./tree";
 
 export { sameLanguage, textTranslations, translationExtensionUrl };
@@ -70,22 +71,35 @@ const editableList = (list: unknown): boolean =>
 const extensionsOf = (element: JsonObject): unknown[] =>
   Array.isArray(element.extension) ? element.extension : [];
 
-/** Whether a content part holds its text only as a string `valueString` or `valueMarkdown`. */
-const textContent = (part: JsonObject): boolean =>
-  Object.keys(part).every(
-    (key) =>
-      !key.startsWith("value") ||
-      ((key === "valueString" || key === "valueMarkdown") &&
-        typeof part[key] === "string"),
-  );
+/** The values a translation's part may hold: a language code, and a content text. */
+const partValues: Readonly<Record<string, readonly string[]>> = {
+  lang: ["valueCode"],
+  content: ["valueString", "valueMarkdown"],
+};
 
-/** Whether the editor can change a translation in place: its parts are objects and its content text. */
+/** Whether a language or content part holds its value only as a string of its value types. */
+const stringValues = (part: JsonObject): boolean => {
+  const allowed =
+    typeof part.url === "string" && Object.hasOwn(partValues, part.url) ?
+      partValues[part.url]
+    : undefined;
+  return (
+    allowed === undefined ||
+    Object.keys(part).every(
+      (key) =>
+        !key.startsWith("value") ||
+        (allowed.includes(key) && typeof part[key] === "string"),
+    )
+  );
+};
+
+/** Whether the editor can change a translation in place: its parts are objects with string values. */
 const editableTranslation = (extension: unknown): boolean =>
   !isObject(extension) ||
   extension.url !== translationExtensionUrl ||
   (editableList(extension.extension) &&
     extensionsOf(extension).every(
-      (part) => !isObject(part) || part.url !== "content" || textContent(part),
+      (part) => !isObject(part) || stringValues(part),
     ));
 
 /**
@@ -131,7 +145,7 @@ const uniqueNames = (names: string[]): string[] => {
   const counts = new Map<string, number>();
   for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
   return names.map((name, at) =>
-    (counts.get(name) ?? 0) > 1 ? String(at) : name,
+    (counts.get(name) ?? 0) > 1 ? positionName(at) : name,
   );
 };
 
@@ -143,24 +157,25 @@ const uniqueNames = (names: string[]): string[] => {
  */
 const entryNames = (entries: unknown[], name: string): string[] => {
   if (name === "include")
-    return entries.map(
-      (entry, at) =>
-        (isObject(entry) ? text(entry.system) : undefined) ?? String(at),
-    );
+    return entries.map((entry, at) => {
+      const system = isObject(entry) ? text(entry.system) : undefined;
+      return system === undefined ? positionName(at) : identityName(system);
+    });
   const occurrences = new Map<string, number>();
   return uniqueNames(
     entries.map((entry, at) => {
-      if (!isObject(entry)) return String(at);
+      if (!isObject(entry)) return positionName(at);
       if (name === "extension" && typeof entry.url === "string") {
         const { url } = entry;
         // A coded extension, such as a unit option, is named by its code.
         const coded = codeName(entry.valueCoding);
-        if (coded !== undefined) return `${url}#${coded}`;
+        if (coded !== undefined) return identityName(`${url}#${coded}`);
         const occurrence = occurrences.get(url) ?? 0;
         occurrences.set(url, occurrence + 1);
-        return `${url}#${occurrence}`;
+        return identityName(`${url}#${occurrence}`);
       }
-      return identity(name, entry) ?? String(at);
+      const own = identity(name, entry);
+      return own === undefined ? positionName(at) : identityName(own);
     }),
   );
 };
@@ -194,8 +209,8 @@ const conceptNames = (includes: unknown[]): string[][] => {
     return concepts.map((concept, index) => {
       const code = codeOf(concept);
       if (code !== undefined && counts.get(`${system}|${code}`) === 1)
-        return code;
-      return `${includeIndex}.${index}`;
+        return identityName(code);
+      return positionName(`${includeIndex}.${index}`);
     });
   });
 };
@@ -234,14 +249,14 @@ const listEntryName = (
       all = conceptNames(include.list);
       names.concepts.set(include.list, all);
     }
-    return all[include.index]?.[at] ?? String(at);
+    return all[include.index]?.[at] ?? positionName(at);
   }
   let own = names.lists.get(list);
   if (!own) {
     own = entryNames(list, name);
     names.lists.set(list, own);
   }
-  return own[at] ?? String(at);
+  return own[at] ?? positionName(at);
 };
 
 /**
@@ -271,8 +286,8 @@ const keyOf = (
       // repeats names no item, which then goes by position.
       key =
         item && names.unique.has(item.data.linkId) ?
-          `Questionnaire.item[${item.data.linkId}]`
-        : `${key}.${step}`;
+          `Questionnaire.item[${identityName(item.data.linkId)}]`
+        : `${key}.item[${positionName(index)}]`;
       continue;
     }
     const value = memberValue(node, name);
@@ -528,9 +543,7 @@ const writeTranslation = (
   const index = extensions.findIndex((extension) =>
     isTranslationInto(extension, language),
   );
-  // The first translation into the language takes the content, and the others go.
-  for (let at = extensions.length - 1; at > index; at--)
-    if (isTranslationInto(extensions[at], language)) extensions.splice(at, 1);
+  // The first translation into the language takes the content; readers skip the others.
   if (index < 0)
     extensions.push({
       url: translationExtensionUrl,
@@ -548,14 +561,41 @@ const writeTranslation = (
  * see, such as codes and hidden items, and removes them with `remove`. Elements the editor cannot
  * change stay as they are. Returns whether there is one.
  */
+/**
+ * Finds the translations into `language`, and removes them with `remove`: `found` tells whether
+ * there are some to remove, and `kept` whether some sit in JSON elements that removal leaves as
+ * they are, because they hold their extensions or translation parts in another form.
+ */
 const findTranslations = (
   document: EditorDocument,
   language: string,
   remove: boolean,
-): boolean => {
+): { found: boolean; kept: boolean } => {
   let found = false;
-  const removable = (element: unknown): element is JsonObject =>
-    hasTranslationInto(element, language) && takesTranslations(element);
+  let kept = false;
+  const removable = (element: unknown): element is JsonObject => {
+    if (!hasTranslationInto(element, language)) return false;
+    if (takesTranslations(element)) return true;
+    kept = true;
+    return false;
+  };
+  /** The JSON elements of a list of primitives, which keep their positions; an empty one is null. */
+  const visitList = (holder: JsonObject, key: string, list: unknown[]) => {
+    if (list.filter(removable).length === 0) return;
+    // A list with entries other than objects and null is left as it is.
+    if (!editableList(list)) {
+      kept = true;
+      return;
+    }
+    found = true;
+    if (!remove) return;
+    const entries = list.map((entry) =>
+      removable(entry) && dropTranslations(entry, language) ? null : entry,
+    );
+    if (entries.every((entry) => entry === null))
+      Reflect.deleteProperty(holder, key);
+    else holder[key] = entries;
+  };
   const visit = (value: unknown): void => {
     if (Array.isArray(value)) {
       value.forEach(visit);
@@ -568,25 +608,8 @@ const findTranslations = (
         found = true;
         if (remove && dropTranslations(element, language))
           Reflect.deleteProperty(value, key);
-      } else if (
-        key.startsWith("_") &&
-        editableList(element) &&
-        Array.isArray(element) &&
-        element.some(removable)
-      ) {
-        found = true;
-        if (remove) {
-          // The elements of a list of primitives keep their positions; an empty one is null.
-          const entries = element.map((entry: unknown) =>
-            removable(entry) && dropTranslations(entry, language) ?
-              null
-            : entry,
-          );
-          if (entries.every((entry) => entry === null))
-            Reflect.deleteProperty(value, key);
-          else value[key] = entries;
-        }
-      }
+      } else if (key.startsWith("_") && Array.isArray(element))
+        visitList(value, key, element);
       // Translatable strings can sit inside a string's extensions, such as a Markdown text.
       visit(value[key]);
     }
@@ -596,7 +619,7 @@ const findTranslations = (
     visit(item.data);
     return undefined;
   });
-  return found;
+  return { found, kept };
 };
 
 /** Removes every translation into `language` from a document draft, so the language leaves the questionnaire. */
@@ -607,17 +630,26 @@ export const removeTranslations = (
   findTranslations(document, language, true);
 };
 
+/**
+ * Whether `removeTranslations` would leave translations into `language` behind, because their
+ * JSON elements hold extensions or translation parts in a form the editor does not change.
+ */
+export const keepsTranslations = (
+  document: EditorDocument,
+  language: string,
+): boolean => findTranslations(document, language, false).kept;
+
 /** Whether the document holds a translation into `language` that `removeTranslations` removes. */
 export const hasTranslations = (
   document: EditorDocument,
   language: string,
-): boolean => findTranslations(document, language, false);
+): boolean => findTranslations(document, language, false).found;
 
 /** Texts whose JSON element has a type that cannot hold translations. */
 export const checkTranslations = (ctx: ValidationContext): ValidationIssue[] =>
   translatableTexts(ctx.questionnaire).flatMap(({ path, holder, member }) => {
     if (holdsTranslations(holder, member)) return [];
-    const message = `${path} cannot take translations until its JSON element _${member} holds its extensions, and the parts of its translations, as lists of objects`;
+    const message = `${path} cannot take translations until its JSON element _${member} holds its extensions, and the parts of its translations, as lists of objects, with each language and content as a string`;
     const visit = ctx.items.find(
       (candidate) =>
         candidate.itemPath.join() === (itemPathOf(path) ?? []).join(),

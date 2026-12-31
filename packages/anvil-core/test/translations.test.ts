@@ -17,10 +17,12 @@ import {
   hasTranslations,
   indentItem,
   itemsReferencing,
+  keepsTranslations,
   isTranslated,
   type Questionnaire,
   type QuestionnaireAnswerOption,
   setTranslation,
+  toQuestionnaire,
   translationOf,
   translationProgress,
   validateQuestionnaire,
@@ -561,7 +563,7 @@ describe("review cases", () => {
     ]);
   });
 
-  it("removes a language also from codes and hidden items, and keeps one translation per language", () => {
+  it("removes a language also from codes and hidden items, and changes only the first translation into a language", () => {
     const store = createEditorStore({
       resourceType: "Questionnaire",
       status: "draft",
@@ -602,7 +604,7 @@ describe("review cases", () => {
       setTranslation(document, text.path, "DE-ch", "z");
     });
     expect(store.questionnaire().item?.[0]?._text).toEqual({
-      extension: [translation("de-CH", "z")],
+      extension: [translation("de-CH", "z"), translation("de-ch", "y")],
     });
     store.removeLanguage("de-ch");
     expect(store.text()).not.toContain("de-CH");
@@ -1349,5 +1351,110 @@ describe("fifth review cases", () => {
     // Naming each concept by a scan of all others took about 12 s for 20,000 concepts.
     expect(performance.now() - started).toBeLessThan(2000);
     expect(new Set(texts.map(({ key }) => key)).size).toBe(texts.length);
+  });
+});
+
+describe("sixth review cases", () => {
+  const titled = (extension: unknown[]) =>
+    fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      language: "en",
+      title: "Hi",
+      _title: { extension },
+    } as never);
+
+  it("compares a later translation into a language as structure", () => {
+    const version = (later: string) =>
+      titled([translation("de", "Hallo"), translation("DE", later)]);
+    expect(compareDocuments(version("Servus"), version("Moin"))).toEqual([
+      { kind: "details", elements: ["_title"] },
+    ]);
+  });
+
+  it("keeps a later translation into a language with its metadata when the first changes", () => {
+    const later = {
+      ...translation("DE", "Servus"),
+      id: "later",
+      extension: [
+        ...translation("DE", "Servus").extension,
+        { url: "urn:reviewed", valueBoolean: true },
+      ],
+    };
+    const document = titled([translation("de", "Hallo"), later]);
+    setTranslation(document, "Questionnaire.title", "de", "Guten Tag");
+    expect(toQuestionnaire(document)._title).toEqual({
+      extension: [translation("de", "Guten Tag"), later],
+    });
+  });
+
+  it("tells that removing a language keeps translations in elements of a wrong type, also on hidden items", () => {
+    const document = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      language: "en",
+      item: [
+        {
+          linkId: "h",
+          type: "display",
+          text: "Hidden",
+          _text: {
+            extension: [
+              translation("de", "Versteckt"),
+              {
+                url: "http://hl7.org/fhir/StructureDefinition/translation",
+                extension: [
+                  { url: "lang", valueCode: "fr" },
+                  { url: "content", valueString: 42 },
+                ],
+              },
+            ],
+          },
+          extension: [
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/questionnaire-hidden",
+              valueBoolean: true,
+            },
+          ],
+        },
+      ],
+    } as never);
+    expect(keepsTranslations(document, "de")).toBe(true);
+    expect(keepsTranslations(document, "es")).toBe(false);
+  });
+
+  it("names items without a linkId apart from items with a numeric one", () => {
+    const version = (first: string) =>
+      fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        language: "en",
+        item: [
+          { type: "display", text: first },
+          { linkId: "0", type: "display", text: "Second" },
+        ],
+      } as never);
+    expect(compareDocuments(version("First"), version("First"))).toEqual([]);
+    expect(compareDocuments(version("First"), version("Second"))).toEqual([
+      expect.objectContaining({ kind: "source", change: "changed" }),
+    ]);
+    const keys = documentTexts(version("First")).map(({ key }) => key);
+    expect(new Set(keys).size).toBe(2);
+  });
+
+  it("does not edit a translation whose language is not a string", () => {
+    const document = titled([
+      {
+        url: "http://hl7.org/fhir/StructureDefinition/translation",
+        extension: [
+          { url: "lang", valueCode: 23 },
+          { url: "content", valueString: "Bonjour" },
+        ],
+      },
+    ]);
+    expect(documentTexts(document)[0]?.editable).toBe(false);
+    expect(
+      validateQuestionnaire(toQuestionnaire(document)).map(({ code }) => code),
+    ).toContain("anvil.translation.element");
   });
 });

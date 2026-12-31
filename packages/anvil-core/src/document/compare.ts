@@ -18,6 +18,7 @@ import {
 import { decimalValueText, isObject } from "../json";
 import { readDocument, type SourceNode } from "../json/reader";
 import { type EditorDocument, type EditorItem, toQuestionnaire } from "./model";
+import { identityName, positionName } from "./names";
 import {
   type DocumentText,
   documentTexts,
@@ -129,24 +130,34 @@ const contentMember = (part: Record<string, unknown>) =>
  * What a translation holds besides the language and content that the wording compares: readers
  * take the language from the first `lang` part and the content from the first `content` part.
  */
-const translationRest = (translation: Record<string, unknown>): unknown[] => {
+const translationRest = (
+  translation: Record<string, unknown>,
+  read: string[],
+): unknown[] => {
   const parts: unknown[] =
     Array.isArray(translation.extension) ? translation.extension : [];
   const objects = parts.filter((part) => isObject(part));
   const lang = objects.find((part) => part.url === "lang");
-  // Readers skip a translation without a language, so all of it is structure.
-  if (typeof lang?.valueCode !== "string") return [translation];
+  const language = lang?.valueCode;
+  // Readers skip a translation without a language, and one after the first into its language,
+  // so all of it is structure.
+  if (
+    typeof language !== "string" ||
+    read.some((other) => sameLanguage(other, language))
+  )
+    return [translation];
+  read.push(language);
   const content = objects.find((part) => part.url === "content");
-  const read = new Map<unknown, string>([[lang, "valueCode"]]);
+  const members = new Map<unknown, string>([[lang, "valueCode"]]);
   if (content && typeof content[contentMember(content)] === "string")
-    read.set(content, contentMember(content));
+    members.set(content, contentMember(content));
   const rest = Object.fromEntries(
     Object.entries(translation).filter(
       ([key]) => key !== "url" && key !== "extension",
     ),
   );
   const others = parts.flatMap((part) => {
-    const member = read.get(part);
+    const member = members.get(part);
     if (!isObject(part) || member === undefined) return [part];
     const kept = Object.entries(part).filter(
       ([key]) => key !== "url" && key !== member,
@@ -189,9 +200,10 @@ const withoutTexts = (document: EditorDocument, text?: string) => {
     if (typeof value === "string" && value.startsWith(blank)) continue;
     const element = object[`_${member}`];
     if (!isObject(element) || !Array.isArray(element.extension)) continue;
+    const read: string[] = [];
     const others = element.extension.flatMap((extension: unknown) =>
       isObject(extension) && extension.url === translationExtensionUrl ?
-        translationRest(extension)
+        translationRest(extension, read)
       : [extension],
     );
     if (others.length > 0) element.extension = others;
@@ -222,7 +234,9 @@ const placed = (document: EditorDocument, plain: Record<string, unknown>) => {
   const unique = uniqueLinkIds(document);
   // Imported items can lack a linkId or repeat one; they match by position.
   const nameOf = (item: EditorItem, path: readonly number[]) =>
-    unique.has(item.data.linkId) ? item.data.linkId : path.join(".");
+    unique.has(item.data.linkId) ?
+      identityName(item.data.linkId)
+    : positionName(path.join("."));
   walkItems(document.items, (item, parent, path) => {
     // The plain copy has the same item positions as the document.
     let node: unknown = plain;
@@ -255,6 +269,12 @@ const changedElements = (
 
 /** The entries of `after` outside a longest common subsequence with `before`. */
 const outOfOrder = (before: string[], after: string[]): Set<string> => {
+  // Most edits keep the order, which needs no table.
+  if (
+    before.length === after.length &&
+    before.every((name, at) => name === after[at])
+  )
+    return new Set();
   const table = Array.from({ length: before.length + 1 }, () =>
     new Array<number>(after.length + 1).fill(0),
   );
