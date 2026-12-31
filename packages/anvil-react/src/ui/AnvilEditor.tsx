@@ -43,6 +43,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type RefObject,
+  type SyntheticEvent,
 } from "react";
 import {
   type ExternalIssues,
@@ -62,7 +63,7 @@ import {
   type NoticeOptions,
 } from "../store/context";
 import { Button } from "./controls";
-import { EditorRootContext } from "./editorRoot";
+import { EditorRootContext, EditorSessionContext } from "./editorRoot";
 import { PaneBoundary } from "./ErrorBoundary";
 import { FlashContext, type Flash } from "./flash";
 import { Inspector } from "./Inspector";
@@ -340,25 +341,27 @@ export const AnvilEditor = ({
     <UiLocaleContext value={ui}>
       <EditorProvider value={context}>
         <EditorRootContext value={rootRef}>
-          <SessionLifetime session={session} onEnd={dropQuestion} />
-          <FlashContext value={flash?.session === session ? flash : null}>
-            <EditorLayout
-              sessionId={session.id}
-              rootRef={rootRef}
-              toolbar={toolbar}
-              showJsonPanel={showJsonPanel}
-              sidePanels={sidePanels}
-              renderPreviewResult={renderPreviewResult}
-              className={className}
-            />
-          </FlashContext>
-          <Toaster id={toasterId} position="bottom-right" closeButton />
-          {question?.session === session && (
-            <ConfirmDialog
-              options={question.options}
-              onSettle={settleConfirm}
-            />
-          )}
+          <EditorSessionContext value={session}>
+            <SessionLifetime session={session} onEnd={dropQuestion} />
+            <FlashContext value={flash?.session === session ? flash : null}>
+              <EditorLayout
+                sessionId={session.id}
+                rootRef={rootRef}
+                toolbar={toolbar}
+                showJsonPanel={showJsonPanel}
+                sidePanels={sidePanels}
+                renderPreviewResult={renderPreviewResult}
+                className={className}
+              />
+            </FlashContext>
+            <Toaster id={toasterId} position="bottom-right" closeButton />
+            {question?.session === session && (
+              <ConfirmDialog
+                options={question.options}
+                onSettle={settleConfirm}
+              />
+            )}
+          </EditorSessionContext>
         </EditorRootContext>
       </EditorProvider>
     </UiLocaleContext>
@@ -379,6 +382,19 @@ const markUsed = (root: HTMLDivElement | null) => {
   if (!root || index < 0) return;
   editors.push(...editors.splice(index, 1));
   usedEditors.add(root);
+};
+
+/** The events an editor marked itself used by. */
+const usedBy = new WeakSet<Event>();
+
+/**
+ * Marks the innermost editor of an event as used. The event reaches the editors around it later,
+ * also from the menus and dialogs of an editor inside another, which render into a portal.
+ */
+const markUsedBy = (event: SyntheticEvent, root: HTMLDivElement | null) => {
+  if (usedBy.has(event.nativeEvent)) return;
+  usedBy.add(event.nativeEvent);
+  markUsed(root);
 };
 
 /** The editor that takes a shortcut while nothing has the focus: the one used last, or the only one. */
@@ -452,6 +468,14 @@ const EditorLayout = ({
         '[role="dialog"], [data-radix-popper-content-wrapper]',
       );
       if (portal && !portal.contains(editor ?? null)) return;
+      // While a dialog asks something, a key without focus is not for the editor behind it.
+      if (
+        nowhere &&
+        [...document.querySelectorAll('[role="dialog"]')].some(
+          (dialog) => !dialog.contains(editor ?? null),
+        )
+      )
+        return;
       if (!editor || editor !== rootRef.current || isTextEntry(target)) return;
       const { canUndo, canRedo } = store.getState();
       const key = event.key.toLowerCase();
@@ -469,8 +493,8 @@ const EditorLayout = ({
     <div
       ref={rootRef}
       className={cn("anvil-editor", className)}
-      onFocusCapture={() => markUsed(rootRef.current)}
-      onPointerDownCapture={() => markUsed(rootRef.current)}
+      onFocus={(event) => markUsedBy(event, rootRef.current)}
+      onPointerDown={(event) => markUsedBy(event, rootRef.current)}
     >
       <Toolbar
         sessionId={sessionId}
@@ -942,6 +966,7 @@ export const Dialog = ({
     [openers],
   );
   const editorRoot = use(EditorRootContext);
+  const session = use(EditorSessionContext);
   return (
     <GroveDialog
       open
@@ -959,9 +984,10 @@ export const Dialog = ({
           if (!closeOnOutsideClick) event.preventDefault();
         }}
         onCloseAutoFocus={(event) => {
-          // The focus has gone elsewhere since, such as into another editor, and stays there.
+          // The focus has gone elsewhere since, such as into another editor, and stays there. After
+          // the editor got another store, nothing of it takes the focus.
           const { activeElement, body } = globalThis.document;
-          if (activeElement && activeElement !== body) {
+          if (session?.ended || (activeElement && activeElement !== body)) {
             event.preventDefault();
             return;
           }

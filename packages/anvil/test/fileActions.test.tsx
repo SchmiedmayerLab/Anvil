@@ -593,6 +593,15 @@ describe("a file read that finishes later", () => {
     await later.finish();
     expect(utils.doc().title).toBe("Pasted");
 
+    // Also when that import is undone again.
+    const undone = slowFile("undone.json", "Undone");
+    dropFile(undone.file);
+    await paste(utils, JSON.stringify({ ...q, title: "Pasted again" }));
+    act(() => utils.store.undo());
+    await undone.finish();
+    expect(utils.doc().title).toBe("Pasted");
+    expect(utils.store.getState().canRedo).toBe(true);
+
     const failing = slowFile("failing.json", "Failing");
     dropFile(failing.file);
     dropFile(jsonFile("next.json", JSON.stringify({ ...q, title: "Next" })));

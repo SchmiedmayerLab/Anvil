@@ -100,12 +100,15 @@ export const FileActions = () => {
   const importFile = useCallback(
     async (file: File) => {
       const read = ++readsRef.current;
+      // The read still applies while no other file, change or dialog came in between. An undo
+      // restores the revision, so every change counts, also one that is undone again.
+      let changed = false;
       const { revision } = store.getState();
-      // The read still applies while no other file, change or dialog came in between.
+      const unsubscribe = store.subscribe(() => {
+        if (store.getState().revision !== revision) changed = true;
+      });
       const applies = () =>
-        read === readsRef.current &&
-        store.getState().revision === revision &&
-        !isAsking();
+        read === readsRef.current && !changed && !isAsking();
       let text: string;
       try {
         text = await file.text();
@@ -113,6 +116,8 @@ export const FileActions = () => {
         if (applies())
           notify("error", `Could not read ${file.name}: ${messageOf(error)}`);
         return;
+      } finally {
+        unsubscribe();
       }
       if (!applies()) return;
       const problem = importText(text, file.name);

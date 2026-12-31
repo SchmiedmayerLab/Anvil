@@ -300,6 +300,7 @@ Plugins can supply labels and highlight targets.
 
 `useEditor()` also gives fields `notify(kind, message)` for notices and `confirm({ title, message })` for a confirmation dialog.
 Notices show in the editor's own Grove toaster, so a host's toaster neither repeats nor hides them.
+For other dialogs, `Dialog` takes a `title`, an optional `description` that also describes the dialog to assistive technology, and `onClose`; with `closeOnOutsideClick={false}`, a click outside it does not close it.
 
 The standalone app adds its own plugins in [`packages/anvil/src/plugins`](../anvil/src/plugins/index.ts).
 

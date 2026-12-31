@@ -195,6 +195,17 @@ const dataTransfer = () => {
 };
 
 describe("outline keyboard", () => {
+  it("moves the focus with the selection, also to the questionnaire", () => {
+    const { container, row, key, store } = setup();
+    const root = query(container, ".anvil-row-root") as HTMLElement;
+    root.focus();
+    key({ key: "ArrowDown" });
+    expect(document.activeElement).toBe(row("intro"));
+    key({ key: "ArrowUp" });
+    expect(store.getState().selection).toBeNull();
+    expect(document.activeElement).toBe(root);
+  });
+
   it("moves, nests and un-nests the selected item with Alt and the arrow keys", async () => {
     const { select, key, shape, notices } = setup();
     select("notes");

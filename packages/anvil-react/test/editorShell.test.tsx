@@ -281,6 +281,15 @@ describe("notices", () => {
 });
 
 describe("undo and redo shortcuts", () => {
+  const AskButton = () => {
+    const { confirm } = useEditor();
+    return (
+      <button type="button" onClick={() => void confirm({ title: "Go?" })}>
+        Ask
+      </button>
+    );
+  };
+
   const ToolbarFields = () => (
     <>
       <textarea aria-label="Notes field" />
@@ -336,6 +345,26 @@ describe("undo and redo shortcuts", () => {
     expect(undo()).toBe(false);
     expect(other.questionnaire().title).not.toBe("Edited");
     expect(second.doc().title).toBe("Check-in");
+  });
+
+  it("leave the editor around another one unused when the inner one is used", () => {
+    const Outer = ({ inner }: { inner: EditorStore }) => (
+      <AnvilEditor
+        store={outer}
+        toolbar={{ end: <AnvilEditor store={inner} /> }}
+      />
+    );
+    const outer = createEditorStore(q);
+    const first = createEditorStore(q);
+    const { rerender, getAllByRole } = render(<Outer inner={first} />);
+    rename(outer, "Edited");
+    fireEvent.pointerDown(at(getAllByRole("tree"), 0));
+    const second = createEditorStore(q);
+    rename(second, "Edited");
+    rerender(<Outer inner={second} />);
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(outer.questionnaire().title).toBe("Edited");
+    expect(second.questionnaire().title).toBe("Edited");
   });
 
   it("leave a key without focus to the host while no editor of several was used", () => {
@@ -420,20 +449,12 @@ describe("undo and redo shortcuts", () => {
   });
 
   it("leave the editors alone in the dialog of an editor inside another", async () => {
-    const Ask = () => {
-      const { confirm } = useEditor();
-      return (
-        <button type="button" onClick={() => void confirm({ title: "Go?" })}>
-          Ask
-        </button>
-      );
-    };
     const Embedded = ({ store }: { store: EditorStore }) => {
       const [root, setRoot] = useState<HTMLDivElement | null>(null);
       return (
         <div ref={setRoot}>
           <GroveProvider router={router} root={root}>
-            <AnvilEditor store={store} toolbar={{ end: <Ask /> }} />
+            <AnvilEditor store={store} toolbar={{ end: <AskButton /> }} />
           </GroveProvider>
         </div>
       );
@@ -484,6 +505,25 @@ describe("undo and redo shortcuts", () => {
     rename(store, "Edited");
     fireEvent.keyDown(getByRole("tree"), { key: "z", ctrlKey: true });
     expect(store.questionnaire().title).toBe("Check-in");
+    fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
+    expect(store.questionnaire().title).toBe("Edited");
+  });
+
+  it("leave a key without focus alone while a dialog asks", async () => {
+    const { store, doc, getByRole } = setup(q, {
+      toolbar: { end: <AskButton /> },
+    });
+    rename(store, "Edited");
+    fireEvent.click(getByRole("button", { name: "Ask" }));
+    const ok = buttonIn(
+      await screen.findByRole("dialog", { name: "Go?" }),
+      "OK",
+    );
+    ok.blur();
+    expect(fireEvent.keyDown(document.body, { key: "z", ctrlKey: true })).toBe(
+      true,
+    );
+    expect(doc().title).toBe("Edited");
   });
 
   it("leave a key without a step to undo, or one that the host handled, alone", () => {
@@ -947,6 +987,23 @@ describe("confirmation dialog", () => {
     target.focus();
     await afterTimers();
     expect(document.activeElement).toBe(target);
+  });
+
+  it("gives the focus to nothing of the store that replaced the one asked about", async () => {
+    const other = setup();
+    rename(other.store, "Edited");
+    const { getByRole, rerender } = setup(q, { toolbar: { end: <Ask /> } });
+    const ask = getByRole("button", { name: /^Ask/ });
+    ask.focus();
+    fireEvent.click(ask);
+    await settle();
+    const replacement = createEditorStore(q);
+    rename(replacement, "Edited");
+    rerender(<AnvilEditor store={replacement} toolbar={{ end: <Ask /> }} />);
+    await afterTimers();
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(replacement.questionnaire().title).toBe("Edited");
   });
 
   it("gives the focus back to its own outline, not to an editor inside its toolbar", async () => {
