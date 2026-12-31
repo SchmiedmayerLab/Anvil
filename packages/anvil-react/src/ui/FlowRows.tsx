@@ -132,6 +132,24 @@ const literalDetail = (
     : undefined;
 };
 
+/**
+ * What tells an option named by the condition apart: what told it apart from the other options
+ * before, its code, which the display no longer shows, and what tells the display apart from them.
+ */
+const namedDetails = (all: Option[], at: number, named: Option): Detail[] => {
+  const details = [
+    ...(named.code !== undefined && named.code !== named.text ?
+      [{ text: named.code }]
+    : []),
+    ...(distinguished(all)[at] ?? []),
+    ...(distinguished(all.with(at, named))[at] ?? []),
+  ];
+  return details.filter(
+    (detail, index) =>
+      details.findIndex(({ text }) => text === detail.text) === index,
+  );
+};
+
 /** An option without a display of its own, read as the condition names it. */
 const namedOption = (
   entry: QuestionnaireAnswerOption,
@@ -225,10 +243,11 @@ const optionOf = (
   if (!option) return undefined;
   const all: Option[] = options.map((entry) => entry.option);
   if (own) all.push(own);
-  const details = distinguished(all)[own ? all.length - 1 : at] ?? [];
-  // A display from the condition no longer reads as the code, which then tells the option apart.
-  if (named?.code !== undefined && named.code !== named.text)
-    details.unshift({ text: named.code });
+  const position = own ? all.length - 1 : at;
+  const details =
+    named ?
+      namedDetails(all, position, named)
+    : (distinguished(all)[position] ?? []);
   // A participant enters a string that is not an option, or free text of an open choice, as
   // it is written, not as it is translated.
   const string: Option | undefined =

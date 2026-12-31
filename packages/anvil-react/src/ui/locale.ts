@@ -139,6 +139,8 @@ const en = {
   optionsFirst: "Only {count} options are listed.",
   optionsPreselected: "{count} options are preselected.",
   startUnreadable: "A starting answer that cannot be read",
+  startRefused:
+    "Starting answers with which Grove cannot open the questionnaire: {count}.",
   startingFirst:
     "The question takes one answer and starts with the first of its {count} starting answers.",
   optionsUnreadable: "Options that cannot be read: {count}.",
@@ -397,6 +399,8 @@ const de: typeof en = {
   optionsFirst: "Nur {count} Optionen sind aufgeführt.",
   optionsPreselected: "{count} Optionen sind vorausgewählt.",
   startUnreadable: "Eine nicht lesbare Startantwort",
+  startRefused:
+    "Startantworten, mit denen Grove den Fragebogen nicht öffnen kann: {count}.",
   startingFirst:
     "Die Frage nimmt eine Antwort an und beginnt mit der ersten ihrer {count} Startantworten.",
   optionsUnreadable: "Nicht lesbare Optionen: {count}.",

@@ -16,6 +16,7 @@ import {
   initialAnswerMap,
   layoutFlow,
   previewEnablement,
+  type Questionnaire,
   type QuestionnaireItem,
   type QuestionnaireEnableWhen,
   validateQuestionnaire,
@@ -1069,6 +1070,7 @@ it.each([
     },
   ],
   ["an item without a linkId", "link-id", { type: "string" }],
+  ["an item with a blank linkId", "link-id", { linkId: "   ", type: "string" }],
   ["an unknown item type", "type", { linkId: "a", type: "slider" }],
 ])("is incomplete with %s", (_name, warning, item) => {
   const flow = layout([item] as unknown as QuestionnaireItem[]);
@@ -1091,6 +1093,30 @@ it("reports a root expression, but not one in a contained resource", () => {
     rootExpression: true,
   });
   expect(flow({ contained: [{ extension }] }).complete).toBe(true);
+});
+
+it("finds an expression in deeply nested extensions", () => {
+  const nested = (inner: object) => {
+    let extension = inner;
+    for (let level = 0; level < 2500; level += 1)
+      extension = { url: "http://example.org/x", extension: [extension] };
+    return [extension];
+  };
+  const flow = (deepest: object) =>
+    layoutFlow(
+      fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        extension: nested(deepest),
+        item: [{ linkId: "a", type: "string", extension: nested(deepest) }],
+      } as unknown as Questionnaire),
+    );
+  expect(flow({ url: "http://example.org/x", valueString: "x" })).toMatchObject(
+    { complete: true, rootExpression: false },
+  );
+  const found = flow({ url: "http://example.org/x", valueExpression: {} });
+  expect(found).toMatchObject({ complete: false, rootExpression: true });
+  expect(itemRows(found)[0]?.warnings).toEqual(["expression"]);
 });
 
 it("stays complete with answer options that are not codings", () => {

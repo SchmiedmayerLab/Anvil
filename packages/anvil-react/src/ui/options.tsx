@@ -69,11 +69,19 @@ const readCoding = (
   { system, code, display, _display }: Record<string, unknown>,
   reader: ReaderLanguage,
 ) => {
-  // UCUM displays are the same in every language.
-  const metadata = system === UCUM_SYSTEM ? undefined : _display;
   if ([system, code].some((part) => part !== undefined && !textOf(part)))
     return undefined;
-  const text = named(readerText(display, metadata, reader), code);
+  // UCUM displays are the same in every language.
+  const text = named(
+    system === UCUM_SYSTEM ?
+      {
+        ...readerText(display, undefined, reader),
+        lang: undefined,
+        translated: true,
+      }
+    : readerText(display, _display, reader),
+    code,
+  );
   return (
     text && {
       ...text,

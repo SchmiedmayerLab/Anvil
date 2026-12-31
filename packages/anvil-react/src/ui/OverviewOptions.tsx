@@ -17,6 +17,7 @@ import {
   isObject,
   type ItemData,
   objectsOf,
+  omittedStartingValues,
   type QuestionnaireAnswerOption,
   type ValueSet,
   valueSetCodings,
@@ -185,6 +186,10 @@ const startingAnswers = (
     entries.length > used.length ?
       [t("startingFirst", { count: entries.length })]
     : [];
+  const refused = omittedStartingValues(item, document.root).filter(
+    (omitted) => omitted.refused,
+  ).length;
+  if (refused > 0) notes.push(t("startRefused", { count: refused }));
   for (const { source, answer } of used) {
     const equal = options.filter((option) => {
       const value = getChoice(option, "value");

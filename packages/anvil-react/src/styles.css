@@ -978,10 +978,9 @@
 .anvil-flow-expression {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 11.5px;
-}
-
-.anvil-flow-expression {
   overflow-wrap: anywhere;
+  /* An expression keeps its line breaks and the spaces of its strings. */
+  white-space: pre-wrap;
 }
 
 /* White space that tells string answers apart, as they are written. */

@@ -355,12 +355,19 @@ const hasReadableConditions = (item: EditorItem): boolean => {
   );
 };
 
-const holdsExpression = (value: unknown): boolean =>
-  Array.isArray(value) ?
-    value.some(holdsExpression)
-  : isObject(value) &&
-    (value.valueExpression !== undefined ||
-      Object.values(value).some(holdsExpression));
+/** Whether the JSON holds a valueExpression at any depth, read without recursion. */
+const holdsExpression = (value: unknown): boolean => {
+  const pending: unknown[] = [value];
+  while (pending.length > 0) {
+    const next = pending.pop();
+    if (Array.isArray(next)) for (const member of next) pending.push(member);
+    else if (isObject(next)) {
+      if (next.valueExpression !== undefined) return true;
+      for (const member of Object.values(next)) pending.push(member);
+    }
+  }
+  return false;
+};
 
 const itemWarningsOf = (
   { data }: EditorItem,
@@ -727,7 +734,10 @@ export const layoutFlow = (doc: EditorDocument): FlowLayout => {
         expressionGates.has(item.uid) && !gateExpression(item),
       warnings: itemWarningsOf(
         item,
-        byLinkId.get(item.data.linkId)?.length === 1,
+        // A blank linkId shows no identifier.
+        typeof item.data.linkId === "string" &&
+          item.data.linkId.trim() !== "" &&
+          byLinkId.get(item.data.linkId)?.length === 1,
         doc,
       ),
       dependents: [],

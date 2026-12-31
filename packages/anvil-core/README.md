@@ -163,7 +163,7 @@ A condition on a question with a `calculatedExpression`, or on an unanswered one
 Preview starts with the answers Grove starts with: the initially selected options or the initial Codings of a choice question, and the first `initial` value of any other question.
 An initial Quantity is recorded in the unit of its question, and one without a value is no answer.
 An initial `dateTime` is read in the local time zone, in whole seconds.
-Validation warns with `anvil.initial.not-used` about a starting value that Grove leaves out or uses only in part, and about an attachment, a Reference, or a Coding outside the options of its question, with which Grove cannot open the questionnaire.
+Validation warns with `anvil.initial.not-used` about a starting value that Grove leaves out or uses only in part, and about an attachment, a Reference, or a Coding outside the options of its question, with which Grove cannot open the questionnaire. `omittedStartingValues` returns these starting values of an item with their paths and marks the ones that keep Grove from opening it as `refused`.
 A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown.
 A fraction of a second keeps the precision it is written with, so the order of `12:00:00` and `12:00:00.0` is unknown.
 A leap second follows the second before it and precedes the next one.
@@ -252,7 +252,7 @@ An item is unreachable when one of its conditions can never hold (or, with `any`
 Conditions that refer to each other in a cycle are not evaluated, also when initial answers satisfy them, and every item inside an unreachable group is unreachable too.
 Conditions that can each hold but contradict each other, such as `q = 1` and `q = 2` with `all`, are not detected.
 A condition's `evaluated` says whether it can be evaluated at all, and its `warnings` say when it can read another instance of a repeating item (`other-instance`), compares with a coding without a system (`no-system`), or has no outcome for some answer its question can have, which Preview leaves open (`open`).
-An item row has `warnings` too, for a linkId that is missing or not unique, an unknown type, a coding without a system among its answer options, value set codes, units or starting answers, or an expression.
+An item row has `warnings` too, for a linkId that is missing, blank or not unique, an unknown type, a coding without a system among its answer options, value set codes, units or starting answers, or an expression.
 `rootExpression` is true when the questionnaire has an expression outside its items.
 `complete` is false when any of these or a cycle leaves the graph open.
 `edges` connect the row of each referenced item to the row of the condition, and `lane` assigns each edge a column so that edges sharing rows do not overlap.

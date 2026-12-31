@@ -60,6 +60,7 @@ export {
 export {
   initialAnswerEntries,
   type InitialAnswerEntry,
+  omittedStartingValues,
   recordedTime,
 } from "./preview/startingAnswers";
 

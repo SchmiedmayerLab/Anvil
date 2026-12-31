@@ -769,6 +769,45 @@ describe("questionnaire overview", () => {
       expect(options).toEqual(["Gelb (g)"]);
     });
 
+    it("say that Grove cannot open the questionnaire with a nested code", () => {
+      const { notes, options } = optionsOf(
+        {
+          ...fromSet,
+          initial: [{ valueCoding: { system, code: "b" } }],
+        },
+        colors({
+          expansion: {
+            contains: [
+              { system, code: "a", contains: [{ system, code: "b" }] },
+            ],
+          },
+        }),
+      );
+      expect(notes).toContain(
+        "Starting answers with which Grove cannot open the questionnaire: 1.",
+      );
+      expect(options).toEqual(["a", "b (preselected)"]);
+    });
+
+    it("read UCUM displays of a value set in every language", () => {
+      const { notes, options } = optionsOf(fromSet, {
+        ...colors({
+          expansion: {
+            contains: [
+              {
+                system: "http://unitsofmeasure.org",
+                code: "kg",
+                display: "kg",
+              },
+            ],
+          },
+        }),
+        language: "de",
+      });
+      expect(options).toEqual(["kg"]);
+      expect(notes.join(" ")).not.toContain("translation");
+    });
+
     it("read a deeply nested expansion", () => {
       let entry: Record<string, unknown> = { code: "inner" };
       for (let level = 0; level < 500; level += 1)
@@ -1349,6 +1388,25 @@ describe("questionnaire overview", () => {
       );
       expect(spoken(container).at(-1)).toBe("2 wenn, a = Yes (1, urn:b)");
     });
+
+    it.each([
+      ["urn:b", "Yes", "2 wenn, a = Yes (1, urn:b)"],
+      ["urn:a", undefined, "2 wenn, a = Yes (1)"],
+    ])(
+      "tell a display the condition names from an option with it, on %s",
+      (named, display, text) => {
+        const container = render2(
+          {
+            answerOption: [
+              { valueCoding: { system: "urn:a", code: "1", display: "Yes" } },
+              { valueCoding: { system: "urn:b", code: "1" } },
+            ],
+          },
+          { answerCoding: { system: named, code: "1", display } },
+        );
+        expect(spoken(container).at(-1)).toBe(text);
+      },
+    );
 
     it("name the system of codes that only their systems tell apart", () => {
       const container = render2(
