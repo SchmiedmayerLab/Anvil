@@ -887,9 +887,14 @@ export const Outline = () => {
             // After Escape or a chosen entry, the keyboard goes on with the row the menu was for,
             // or with the row a chosen entry selected; after a click elsewhere, such as into a
             // field, the focus stays there.
-            if (!closedOutsideRef.current) {
-              let selected = store.getState().selection;
-              if (selected === openedWithRef.current) {
+            // The outline is gone when the editor got another store meanwhile.
+            if (!closedOutsideRef.current && treeRef.current) {
+              const { selection: current, document } = store.getState();
+              let selected = current;
+              if (
+                selected === openedWithRef.current &&
+                (menuFor === null || findItem(document, menuFor))
+              ) {
                 selected = menuFor;
                 store.select(selected);
               }

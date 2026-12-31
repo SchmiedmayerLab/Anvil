@@ -196,6 +196,31 @@ describe("notices", () => {
     expect(doc().title).toBe("Check-in");
   });
 
+  it("run their action once", async () => {
+    let runs = 0;
+    const Save = () => {
+      const { notify } = useEditor();
+      return (
+        <button
+          type="button"
+          onClick={() =>
+            notify("info", "Saved", {
+              action: { label: "Count", run: () => runs++ },
+            })
+          }
+        >
+          Save
+        </button>
+      );
+    };
+    setup(q, { toolbar: { end: <Save /> } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const count = await screen.findByRole("button", { name: "Count" });
+    fireEvent.click(count);
+    fireEvent.click(count);
+    expect(runs).toBe(1);
+  });
+
   it("leave with the next change, which their action would undo", async () => {
     const { store, notices } = setup();
     rename(store, "Changed");
@@ -343,13 +368,27 @@ describe("undo and redo shortcuts", () => {
     expect(inner.questionnaire().title).not.toBe("Edited");
   });
 
-  it("follow a change that a notice undid or redid", () => {
+  it("follow the action of a notice", async () => {
     const [first, second] = [setup(), setup()];
     for (const { store } of [first, second]) rename(store, "Edited");
+    act(() => second.store.undo());
+    fireEvent.pointerDown(within(first.container).getByRole("tree"));
+    fireEvent.click(
+      await within(second.container).findByRole("button", { name: "Redo" }),
+    );
+    expect(second.doc().title).toBe("Edited");
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(first.doc().title).toBe("Edited");
+    expect(second.doc().title).not.toBe("Edited");
+  });
+
+  it("stay with the editor used last when the host undoes in another", () => {
+    const [first, second] = [setup(), setup()];
+    for (const { store } of [first, second]) rename(store, "Edited");
+    act(() => first.store.undo());
     fireEvent.pointerDown(within(first.container).getByRole("tree"));
     act(() => second.store.undo());
-    act(() => second.store.redo());
-    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
     expect(first.doc().title).toBe("Edited");
     expect(second.doc().title).not.toBe("Edited");
   });
@@ -433,6 +472,18 @@ describe("undo and redo shortcuts", () => {
     const entry = at(within(menu).getAllByRole("menuitem"), 0);
     expect(fireEvent.keyDown(entry, { key: "z", ctrlKey: true })).toBe(true);
     expect([doc().title, inner.questionnaire().title]).toEqual(["One", "One"]);
+  });
+
+  it("apply in an editor inside a dialog of the host", () => {
+    const store = createEditorStore(q);
+    const { getByRole } = render(
+      <div role="dialog" aria-label="Host">
+        <AnvilEditor store={store} />
+      </div>,
+    );
+    rename(store, "Edited");
+    fireEvent.keyDown(getByRole("tree"), { key: "z", ctrlKey: true });
+    expect(store.questionnaire().title).toBe("Check-in");
   });
 
   it("leave a key without a step to undo, or one that the host handled, alone", () => {

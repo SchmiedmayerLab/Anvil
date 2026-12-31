@@ -55,6 +55,7 @@ The editor follows the light and dark theme that `GroveProvider` applies.
 Wrap the application in `GroveProvider` with `colorScheme="system"` to follow the system appearance.
 Without `GroveProvider`, the editor uses the light theme.
 Menus and dialogs render into `document.body`, or into the `root` element of the surrounding `GroveProvider`.
+In a modal `<dialog>` element, which leaves the rest of the page inert, pass an element inside it as `root`.
 To embed the editor in a part of a page with its own theme, pass that part as `root`:
 
 ```tsx
@@ -92,7 +93,7 @@ In windows narrower than 861 pixels they are stacked, and the editor takes the h
 The breakpoint depends on the width of the window, not of the editor.
 Side by side, the panes need 920 pixels with the side panel open, or 820 pixels in windows up to 1100 pixels wide, so give the editor at least that width.
 
-Without `root`, `GroveProvider` themes the whole page.
+Without `root`, a `GroveProvider` with `colorScheme` or `themes` themes the whole page.
 
 The provider sets the theme's variables and colors as inline styles on this element, so give it an element of its own.
 An element that clips its content or has a CSS transform also clips or moves the menus inside it.

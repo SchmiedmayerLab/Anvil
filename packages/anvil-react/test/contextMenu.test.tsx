@@ -263,6 +263,44 @@ describe("outline context menu", () => {
     ).toBeTruthy();
   });
 
+  it("selects nothing that is gone when a long-press menu closes", () => {
+    const { getByRole, row, store, rerender } = setup();
+    const longPress = (target: HTMLElement) => {
+      fireEvent.pointerDown(target, { pointerType: "touch" });
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+    };
+    const escape = () => {
+      fireEvent.keyDown(getByRole("menu"), { key: "Escape" });
+      act(() => {
+        vi.runOnlyPendingTimers();
+      });
+    };
+    vi.useFakeTimers();
+    try {
+      longPress(row("sleep"));
+      act(() => store.load({ resourceType: "Questionnaire", status: "draft" }));
+      escape();
+      expect(store.getState().selection).toBeNull();
+      expect(document.activeElement).toBe(
+        getByRole("treeitem", { selected: true }),
+      );
+
+      act(() => store.load(q));
+      longPress(getByRole("treeitem", { name: /Mood/ }));
+      expect(getByRole("menu")).toBeTruthy();
+      // The outline starts anew with the other store, which closes the menu.
+      rerender(<AnvilEditor store={createEditorStore(q)} />);
+      act(() => {
+        vi.runOnlyPendingTimers();
+      });
+      expect(store.getState().selection).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("leaves the keyboard on the row an action selected", async () => {
     const { getByRole, row, linkIds, store } = setup();
     fireEvent.contextMenu(row("mood"));

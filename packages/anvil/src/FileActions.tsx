@@ -57,8 +57,8 @@ export const FileActions = () => {
   const [pasteOpen, setPasteOpen] = useState(false);
   const [choices, setChoices] = useState<ImportChoice[] | null>(null);
   const [dropping, setDropping] = useState(false);
-  // Counts the imports, so a file read that finishes late does not replace a later import.
-  const importsRef = useRef(0);
+  // Counts the file reads, so one that finishes late does not replace a later file.
+  const readsRef = useRef(0);
 
   /** Loads a questionnaire; returns the problem when the editor cannot open it. */
   const load = useCallback(
@@ -77,7 +77,6 @@ export const FileActions = () => {
   /** Like `load`, for text that can also be a Bundle, from which the author then chooses. */
   const importText = useCallback(
     (text: string, source: string): string | undefined => {
-      importsRef.current++;
       const result = parseQuestionnaireJson(text);
       if (!result.ok) return result.error;
       const [first] = result.texts;
@@ -100,18 +99,27 @@ export const FileActions = () => {
 
   const importFile = useCallback(
     async (file: File) => {
-      const request = ++importsRef.current;
+      const read = ++readsRef.current;
+      const { revision } = store.getState();
+      // The read still applies while no other file, change or dialog came in between.
+      const applies = () =>
+        read === readsRef.current &&
+        store.getState().revision === revision &&
+        !isAsking();
+      let text: string;
       try {
-        const text = await file.text();
-        if (request !== importsRef.current || isAsking()) return;
-        const problem = importText(text, file.name);
-        if (problem !== undefined)
-          notify("error", `Could not import ${file.name}: ${problem}`);
+        text = await file.text();
       } catch (error) {
-        notify("error", `Could not read ${file.name}: ${messageOf(error)}`);
+        if (applies())
+          notify("error", `Could not read ${file.name}: ${messageOf(error)}`);
+        return;
       }
+      if (!applies()) return;
+      const problem = importText(text, file.name);
+      if (problem !== undefined)
+        notify("error", `Could not import ${file.name}: ${problem}`);
     },
-    [importText, notify],
+    [store, importText, notify],
   );
 
   useEffect(() => {
@@ -346,7 +354,9 @@ const ChooseDialog = ({
   onChoose: (choice: ImportChoice) => string | undefined;
   onClose: () => void;
 }) => {
-  const [error, setError] = useState<string>();
+  // The choice that the editor refused, with the reason.
+  const [failed, setFailed] = useState<{ index: number; error: string }>();
+  const errorId = useId();
   return (
     <Dialog
       title="Choose a Questionnaire"
@@ -356,13 +366,22 @@ const ChooseDialog = ({
       <ul className="mt-2.5 flex flex-col gap-1.5">
         {choices.map((choice, i) => {
           const q = choice.questionnaire;
+          const error = failed?.index === i ? failed.error : undefined;
           return (
             <li key={i}>
               <GroveButton
                 variant="outlineBg"
                 size={null}
                 className="h-auto w-full flex-col items-start gap-0.5 rounded-lg px-3 py-2.5 text-left [overflow-wrap:anywhere] whitespace-normal"
-                onClick={() => setError(onChoose(choice))}
+                aria-describedby={error === undefined ? undefined : errorId}
+                onClick={() => {
+                  const problem = onChoose(choice);
+                  setFailed(
+                    problem === undefined ? undefined : (
+                      { index: i, error: problem }
+                    ),
+                  );
+                }}
               >
                 <strong>{q.title ?? q.name ?? `Questionnaire ${i + 1}`}</strong>
                 <span className="anvil-muted">
@@ -375,11 +394,13 @@ const ChooseDialog = ({
                     .join(", ")}
                 </span>
               </GroveButton>
+              {error !== undefined && (
+                <FieldError id={errorId}>{error}</FieldError>
+              )}
             </li>
           );
         })}
       </ul>
-      <FieldError checkEmpty>{error}</FieldError>
     </Dialog>
   );
 };

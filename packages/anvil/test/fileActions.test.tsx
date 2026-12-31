@@ -392,7 +392,12 @@ describe("importing", () => {
     });
     await choose("Titled");
     const dialog = await dialogNamed("Choose a Questionnaire");
-    expect(within(dialog).getByRole("alert").textContent).toBe("too deep");
+    const alert = within(dialog).getByRole("alert");
+    expect(alert.textContent).toBe("too deep");
+    // Next to the choice that failed, which it describes.
+    const choice = alert.closest("li")?.querySelector("button");
+    expect(choice?.textContent).toContain("Titled");
+    expect(choice?.getAttribute("aria-describedby")).toBe(alert.id);
   });
 
   it("gives the focus back to the toolbar after a second dialog replaced the first", async () => {
@@ -534,12 +539,14 @@ describe("a file dropped while a dialog is open", () => {
 });
 
 describe("a file read that finishes later", () => {
-  /** A file whose text arrives when `finish` is called. */
+  /** A file whose text arrives when `finish` is called, or whose read fails with `fail`. */
   const slowFile = (name: string, title: string) => {
     const file = new File([], name);
     let resolve: (text: string) => void;
-    const text = new Promise<string>((done) => {
+    let reject: (error: Error) => void;
+    const text = new Promise<string>((done, failed) => {
       resolve = done;
+      reject = failed;
     });
     Object.defineProperty(file, "text", { value: () => text });
     const finish = () =>
@@ -547,7 +554,12 @@ describe("a file read that finishes later", () => {
         resolve(JSON.stringify({ ...q, title }));
         return text;
       });
-    return { file, finish };
+    const fail = () =>
+      act(() => {
+        reject(new Error("gone"));
+        return text.catch(() => undefined);
+      });
+    return { file, finish, fail };
   };
   const dropFile = (file: File) =>
     fireEvent.drop(window, {
@@ -580,6 +592,42 @@ describe("a file read that finishes later", () => {
     await paste(utils, JSON.stringify({ ...q, title: "Pasted" }));
     await later.finish();
     expect(utils.doc().title).toBe("Pasted");
+
+    const failing = slowFile("failing.json", "Failing");
+    dropFile(failing.file);
+    dropFile(jsonFile("next.json", JSON.stringify({ ...q, title: "Next" })));
+    await settle();
+    await failing.fail();
+    // A later read that fails shows its notice, and none came before it.
+    const broken = slowFile("broken.json", "Broken");
+    dropFile(broken.file);
+    await broken.fail();
+    await expect.poll(utils.notices).toContain("Could not read broken.json");
+    expect(utils.notices()).not.toContain("failing.json");
+  });
+
+  it("does not replace a questionnaire started or loaded after it", async () => {
+    const { button, doc, store } = setup();
+    const slow = slowFile("slow.json", "Slow");
+    dropFile(slow.file);
+    fireEvent.click(button("New"));
+    fireEvent.click(
+      buttonIn(
+        await dialogNamed("Start a new questionnaire?"),
+        "New questionnaire",
+      ),
+    );
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await slow.finish();
+    expect(doc().title).toBe("Untitled questionnaire");
+
+    // Another button of the toolbar, such as the app's Example, loads one as well.
+    const later = slowFile("later.json", "Later");
+    dropFile(later.file);
+    act(() => store.load({ ...q, title: "Example" }));
+    await later.finish();
+    expect(doc().title).toBe("Example");
   });
 });
 

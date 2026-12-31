@@ -205,6 +205,7 @@ export const AnvilEditor = ({
   // The editor's own toaster, so a host's Grove toaster neither repeats nor swallows its notices.
   // Unique across React roots, unlike useId, so two editors on one page keep their notices apart.
   const [toasterId] = useState(() => `anvil-notices-${++toasterCount}`);
+  const rootRef = useRef<HTMLDivElement>(null);
   // Notices, questions and highlights belong to the store they came from and end with it.
   const session = useMemo(createSession, [store]);
   const notify = useCallback(
@@ -225,8 +226,11 @@ export const AnvilEditor = ({
         action: action && {
           label: action.label,
           onClick: () => {
-            // A dismissed notice stays on the page while it fades out.
-            if (session.notices.get(key) === id) action.run();
+            // A used or dismissed notice stays on the page while it fades out.
+            if (session.notices.get(key) !== id) return;
+            session.notices.delete(key);
+            markUsed(rootRef.current);
+            action.run();
           },
         },
         onAutoClose: forget,
@@ -266,7 +270,6 @@ export const AnvilEditor = ({
   );
 
   // After an undo or redo: select what changed, highlight it, and say what it was.
-  const rootRef = useRef<HTMLDivElement>(null);
   const [flash, setFlash] = useState<(Flash & { session: Session }) | null>(
     null,
   );
@@ -283,7 +286,6 @@ export const AnvilEditor = ({
       }
       shown = revision;
       last = move.id;
-      markUsed(rootRef.current);
       const focus = focusOfChange(
         move.from,
         move.to,
@@ -444,11 +446,12 @@ const EditorLayout = ({
         nowhere ? activeEditor() : (
           target.closest<HTMLDivElement>(".anvil-editor")
         );
-      // Dialogs and menus render into a portal, which can lie in another editor.
-      if (
-        target?.closest('[role="dialog"], [data-radix-popper-content-wrapper]')
-      )
-        return;
+      // Dialogs and menus render into a portal, which can lie in another editor. A dialog
+      // around the whole editor is the host's.
+      const portal = target?.closest(
+        '[role="dialog"], [data-radix-popper-content-wrapper]',
+      );
+      if (portal && !portal.contains(editor ?? null)) return;
       if (!editor || editor !== rootRef.current || isTextEntry(target)) return;
       const { canUndo, canRedo } = store.getState();
       const key = event.key.toLowerCase();
