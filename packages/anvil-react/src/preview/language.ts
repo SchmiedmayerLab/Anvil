@@ -10,6 +10,7 @@ import {
   type Coding,
   documentTexts,
   type EditorDocument,
+  sameLanguage,
   textTranslations,
   UCUM_SYSTEM,
 } from "@schmiedmayerlab/anvil-core";
@@ -19,10 +20,19 @@ const RTL_SCRIPTS = new Set(
   "Adlm Arab Hebr Mand Mend Nkoo Rohg Samr Syrc Thaa Yezi".split(" "),
 );
 
+/** The tag each locale was made from; `Intl.Locale` writes some tags another way, such as `tl` as `fil`. */
+const writtenTags = new WeakMap<Intl.Locale, string>();
+
+/** The language tag a locale was made from, which names its translations. */
+export const localeTag = (locale: Intl.Locale): string =>
+  writtenTags.get(locale) ?? locale.toString();
+
 export const previewLocale = (language: unknown): Intl.Locale | undefined => {
   if (typeof language !== "string") return undefined;
   try {
-    return new Intl.Locale(language);
+    const locale = new Intl.Locale(language);
+    writtenTags.set(locale, language);
+    return locale;
   } catch {
     return undefined;
   }
@@ -52,28 +62,22 @@ export const controlDirection = ({
   return shown && previewDirection(shown);
 };
 
-/** The first translation of each language decides, as in the Grove FHIR guide, even when it is blank. */
-const translations = (metadata: unknown): Map<string, string> => {
-  const contentByLanguage = new Map<string, string>();
-  for (const { language, content } of textTranslations(
-    { _text: metadata },
-    "text",
-  )) {
-    const tag = previewLocale(language)?.baseName;
-    if (tag && !contentByLanguage.has(tag))
-      contentByLanguage.set(tag, content ?? "");
-  }
-  return contentByLanguage;
-};
-
-/** The translation for a reader: into the exact language, otherwise into its primary language. */
+/**
+ * The translation for a reader: into the language as written, then into its primary language,
+ * each compared without regard to case as in the Grove FHIR guide. The first translation of each
+ * language decides, even when it is blank.
+ */
 const translationFor = (
   metadata: unknown,
   locale: Intl.Locale,
 ): string | undefined => {
-  const contentByLanguage = translations(metadata);
-  return [locale.baseName, locale.language]
-    .map((tag) => contentByLanguage.get(tag))
+  const entries = textTranslations({ _text: metadata }, "text");
+  const written = localeTag(locale);
+  return [written, written.split("-")[0] ?? written]
+    .map(
+      (tag) =>
+        entries.find(({ language }) => sameLanguage(language, tag))?.content,
+    )
     .find((text) => text?.trim());
 };
 

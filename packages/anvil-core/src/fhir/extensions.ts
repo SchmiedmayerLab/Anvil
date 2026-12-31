@@ -54,11 +54,13 @@ export const getExtensionValue = <T = unknown>(
 
 /**
  * The extension list of an element for editing in place. Imported JSON can hold an extension
- * without its list, which then becomes the first entry.
+ * without its list, which then becomes the first entry. Any other value stays, and the edit fails.
  */
 export const editableExtensions = (el: Element): Extension[] => {
   const current: unknown = el.extension;
   if (Array.isArray(current)) return current as Extension[];
+  if (current !== undefined && current !== null && !isObject(current))
+    throw new RangeError("The extension of this element is no list");
   el.extension = isObject<Extension>(current) ? [current] : [];
   return el.extension;
 };

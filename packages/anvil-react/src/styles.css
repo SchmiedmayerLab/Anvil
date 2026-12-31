@@ -600,8 +600,10 @@
   flex: 1;
 }
 
+/* As wide as its longest operator next to the chevron, in any font. */
 .anvil-condition-operator {
-  width: 130px;
+  width: auto;
+  min-width: 130px;
   flex: none;
 }
 

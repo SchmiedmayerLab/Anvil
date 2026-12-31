@@ -123,11 +123,16 @@ store.update((draft) => {
 store.removeLanguage("fr");
 ```
 
-`documentTexts` returns each text with its FHIRPath, its source text, its translations, its item and a `key` that names items by linkId, so the same text can be found in another version of the questionnaire.
+`documentTexts` returns each text with its FHIRPath, its source text, its translations, its item and a `key` that names items by linkId, so the same text can be found in another version of the questionnaire; an item without a linkId, or with one that other items share, is named by its position, such as `#0`.
+A text whose JSON element, such as `_text`, does not hold its extensions and the parts of its translations as lists of objects, with each language as a string `valueCode` and each content as a string `valueString` or `valueMarkdown`, is not `editable`: the element stays as it is, `setTranslation` throws, and validation reports `anvil.translation.element` until it is repaired.
 Language tags compare without regard to case.
-`setTranslation` with empty content removes the translation and keeps the string's other extensions and the source text of everything else.
-`store.removeLanguage` removes every translation into a language as one undoable step.
+`setTranslation` with empty content keeps the string's other extensions and the source text of everything else.
+`store.removeLanguage` removes every translation into a language as one undoable step, also on strings a participant does not see, and `hasTranslations` tells whether there is one to remove; `keepsTranslations` tells whether some sit in JSON elements of a wrong type, which removal leaves as they are.
+`setTranslation` changes or, with empty content, removes the first translation into a language, which readers take, and keeps later ones.
 `compareDocuments(baseline, edited)` lists the changes from a saved version: changed source texts and translations, and added, removed, moved and reordered items, changed item elements and questionnaire details.
+It names items as text keys do, by linkId or by position.
+It names answer options by system and code or by their string, and value set concepts by their code among the includes of their system, so a reorder changes no text; a string answer option is also its answer, so changing one also changes `answerOption`.
+`compareDocuments(baseline, edited, { baseline, edited })` with the JSON texts of both versions compares numbers by the decimal value they are written with, such as `80.00000000000000001`.
 
 ## Preview Enablement
 
@@ -164,8 +169,10 @@ Preview starts with the answers Grove starts with: the initially selected option
 An initial Quantity is recorded in the unit of its question, and one without a value is no answer.
 An initial `dateTime` is read in the local time zone, in whole seconds.
 Validation warns with `anvil.initial.not-used` about a starting value that Grove leaves out or uses only in part, and about an attachment, a Reference, or a Coding outside the options of its question, with which Grove cannot open the questionnaire. `omittedStartingValues` returns these starting values of an item with their paths and marks the ones that keep Grove from opening it as `refused`.
+It warns with `anvil.valueSet.grove-options` about an answer value set from which Grove reads no options: Grove takes them from the first level of the expansion, each entry with a system and a code, and only when that level is empty from `compose`, where every include needs a system and listed codes.
 A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown.
 A fraction of a second keeps the precision it is written with, so the order of `12:00:00` and `12:00:00.0` is unknown.
+A starting time and a selected time option of a `choice` or `open-choice` question lose the trailing zeros of their fraction; a typed time and an answer of a stored response keep them.
 A leap second follows the second before it and precedes the next one.
 A `dateTime` without a time compares with the calendar day the other value states in its own offset.
 A Coding equals another when both have a code and their systems and codes are the same, character for character.
@@ -198,7 +205,7 @@ In an answer, a code without a system counts as unit text, and the unit text def
 Coded units match when their system and code are equal, and units without a system match when their text is equal character for character, also when neither has text.
 A coded unit never matches an uncoded one, and a unit with a system but no code matches nothing, so `=` is false and `!=` holds for such a pair.
 `valuesEqual` and `quantityUnitsMatch` apply these rules, and `hasCodedQuantityUnit` tells whether a Quantity has both a system and a code.
-A question's unit options are its `questionnaire-unitOption` codings and the `compose.include` concepts of its contained `questionnaire-unitValueSet`, whose excludes and expansion do not count.
+A question's unit options are its `questionnaire-unitOption` codings and the `compose.include` concepts of the contained value set its `questionnaire-unitValueSet` names by id, such as `#units`, whose excludes and expansion do not count.
 An answer is compared in the unit Grove records for it: the system of the first unit option with its unit code, or else the question's own unit from `questionnaire-unit` or from its only unit option, with that option's display as unit text.
 A unit with a system but no code, such as a `questionnaire-unit` coding without a code, matches no unit.
 A Preview answer keeps the chosen unit code also without a system, and its response exports only the unit text, or the code as unit text, as Grove records it.
@@ -207,6 +214,7 @@ An answer to a question that declares no unit keeps the unit it states, as the g
 A condition whose Quantity has a unit code without a system cannot be evaluated, and one with a system but no code equals no answer and orders none.
 Ordered conditions match only answers in the same coded unit, and an ordered condition without a coded unit is false while the question has no answer and unevaluated otherwise.
 With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit while its question offers a unit with both a system and a code.
+`std.unit.reference` warns about a contained unit value set named by its canonical URL, which offers no units, and `std.unit.expansion` about one with an expansion, whose entries are not offered while the translation view lists their displays.
 
 Preview reads a contained unit value set only when the caller passes the questionnaire root.
 

@@ -108,13 +108,26 @@ export const resolveValueSet = (
     const resource = resolveContained(root, ref)?.resource;
     return isValueSet(resource) ? resource : undefined;
   }
-  if (typeof ref !== "string") return undefined;
+  return canonicalValueSets(root, ref)[0];
+};
+
+/**
+ * The contained ValueSets a canonical `url` with an optional `|version` names, in order; an
+ * empty version names every version. The first is the one it resolves to.
+ */
+export const canonicalValueSets = (
+  root: { contained?: unknown },
+  ref: unknown,
+): ValueSet[] => {
+  if (typeof ref !== "string") return [];
   const [url = "", version = ""] = ref.split(/\|(.*)/s);
-  if (!url) return undefined;
-  return containedValueSets(root).find(
-    ({ valueSet }) =>
-      valueSet.url === url && (!version || valueSet.version === version),
-  )?.valueSet;
+  if (!url) return [];
+  return containedValueSets(root)
+    .filter(
+      ({ valueSet }) =>
+        valueSet.url === url && (!version || valueSet.version === version),
+    )
+    .map(({ valueSet }) => valueSet);
 };
 
 const codingOf = (
@@ -150,7 +163,7 @@ export const expansionEntries = ({ expansion }: ValueSet): unknown[] => {
 };
 
 /** The codes of a value set's `compose.include` concepts, each with its include's system. */
-export const composedCodings = ({ compose }: ValueSet): Coding[] =>
+export const composeCodings = ({ compose }: ValueSet): Coding[] =>
   objectsOf<ValueSetInclude>(compose?.include).flatMap(({ system, concept }) =>
     objectsOf<ValueSetConcept>(concept).flatMap((entry) =>
       codingOf(entry, system),
@@ -166,7 +179,7 @@ export const valueSetCodings = (vs: ValueSet): Coding[] =>
     objectsOf<ValueSetExpansionEntry>(expansionEntries(vs)).flatMap((entry) =>
       codingOf(entry, entry.system),
     )
-  : composedCodings(vs);
+  : composeCodings(vs);
 
 /** A name for a value set in pickers: its title, else its id. */
 export const valueSetLabel = (vs: ValueSet): string =>

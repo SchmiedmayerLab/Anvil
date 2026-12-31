@@ -54,6 +54,18 @@ const exactDecimal = (raw: string): ExactDecimal | undefined => {
   };
 };
 
+/**
+ * A JSON number's spelling as text that is equal for spellings of the same decimal value, such
+ * as `80` and `80.0`, or undefined when it is not a number.
+ */
+export const decimalValueText = (raw: string): string | undefined => {
+  const decimal = exactDecimal(raw);
+  return (
+    decimal &&
+    `${decimal.negative ? "-" : ""}0.${decimal.digits}e${decimal.exponent}`
+  );
+};
+
 /** Whether the JSON spelling of a number retains the decimal value from a text input. */
 export const preservesDecimal = (text: string, value: number): boolean => {
   if (!Number.isFinite(value)) return false;

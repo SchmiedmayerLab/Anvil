@@ -210,8 +210,12 @@ const en = {
   removeLanguageMessage:
     "This removes every {language} text from the questionnaire. You can undo it.",
   removeLanguageConfirm: "Remove",
+  removeLanguageBlocked:
+    "Some of its translations are in a JSON element of a wrong type. Repair them in the JSON to remove the language",
   noSourceLanguage:
     "Set the source language first. Translations are stored next to the source texts.",
+  invalidSourceLanguage:
+    "The source language is not a language tag. Set it again; the translations stay as they are.",
   noTranslations: "The questionnaire has no translations yet. Add a language.",
   chooseLanguage: "Choose a language to translate the {source} texts.",
   progress: "{translated} of {total} translated",
@@ -225,6 +229,8 @@ const en = {
   inLanguage: "{label} in {language}",
   noTranslation: "No {language} text",
   changedSince: "Changed since the saved version",
+  translationBlocked:
+    "The JSON element of this text has a wrong type. Repair it in the JSON to translate the text",
   noChanges: "No changes since the saved version.",
   wordingChanges: "Wording",
   structureChanges: "Structure and conditions",
@@ -475,8 +481,12 @@ const de: typeof en = {
   removeLanguageMessage:
     "Damit werden alle Texte in {language} aus dem Fragebogen entfernt. Sie können das rückgängig machen.",
   removeLanguageConfirm: "Entfernen",
+  removeLanguageBlocked:
+    "Einige Übersetzungen stehen in einem JSON-Element mit falschem Typ. Korrigieren Sie sie im JSON, um die Sprache zu entfernen",
   noSourceLanguage:
     "Legen Sie zuerst die Originalsprache fest. Übersetzungen stehen neben den Originaltexten.",
+  invalidSourceLanguage:
+    "Die Originalsprache ist kein Sprach-Tag. Legen Sie sie neu fest; die Übersetzungen bleiben erhalten.",
   noTranslations:
     "Der Fragebogen hat noch keine Übersetzungen. Fügen Sie eine Sprache hinzu.",
   chooseLanguage:
@@ -492,6 +502,8 @@ const de: typeof en = {
   inLanguage: "{label} in {language}",
   noTranslation: "Kein Text in {language}",
   changedSince: "Seit der gespeicherten Version geändert",
+  translationBlocked:
+    "Das JSON-Element dieses Textes hat einen falschen Typ. Korrigieren Sie es im JSON, um den Text zu übersetzen",
   noChanges: "Keine Änderungen seit der gespeicherten Version.",
   wordingChanges: "Wortlaut",
   structureChanges: "Struktur und Bedingungen",

@@ -101,6 +101,21 @@ describe("controls for plugin fields", () => {
     expect(changes).toEqual([undefined]);
   });
 
+  it("shows a refused JSON value as invalid when the reason has no text", () => {
+    const { container, getByRole } = render(
+      <JsonValueInput
+        value={{ a: 1 }}
+        onChange={() => {
+          throw new Error("");
+        }}
+      />,
+    );
+    const input = query(container, "textarea");
+    fireEvent.change(input, { target: { value: '{"a": 2}' } });
+    expect(input).toHaveProperty("ariaInvalid", "true");
+    expect(getByRole("alert").textContent).toBe("Invalid JSON");
+  });
+
   it("edits a JSON value outside an editor and rejects numbers that would lose precision", () => {
     const changes: unknown[] = [];
     const { container, getByText } = render(

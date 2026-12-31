@@ -10,12 +10,10 @@ import {
   type Coding,
   type CodeableConcept,
   type EditorDocument,
-  type Element,
   type Extension,
   type ItemData,
   type QuestionnaireItem,
   type RootData,
-  translationExtensionUrl,
   UCUM_SYSTEM,
   UNIT_URL,
   UNIT_VALUE_SET_URL,
@@ -93,13 +91,9 @@ const quantityCoding = (
     ...(display === undefined ? {} : { display }),
   };
 };
-/** Gives a UCUM unit its code as display, which has no translations. */
+/** Gives a UCUM unit its code as display; readers translate no UCUM display, so its extensions stay. */
 const correctDisplay = (coding: Coding) => {
-  if (coding.system !== UCUM_SYSTEM) return;
-  coding.display = coding.code;
-  if (!isObject<Element>(coding._display)) return;
-  removeExtension(coding._display, translationExtensionUrl);
-  if (Object.keys(coding._display).length === 0) delete coding._display;
+  if (coding.system === UCUM_SYSTEM) coding.display = coding.code;
 };
 const labelFor = (entry: CatalogEntry) => {
   const words = entry.id.replaceAll("-", " ");

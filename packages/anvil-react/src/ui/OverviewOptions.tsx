@@ -7,7 +7,7 @@
 //
 
 import {
-  composedCodings,
+  composeCodings,
   type EditorDocument,
   expansionEntries,
   getChoice,
@@ -143,7 +143,7 @@ const lacksComposed = (valueSet: ValueSet): boolean => {
   const listed = new Set(
     valueSetCodings(valueSet).map((coding) => key(coding)),
   );
-  return composedCodings(valueSet).some((coding) => !listed.has(key(coding)));
+  return composeCodings(valueSet).some((coding) => !listed.has(key(coding)));
 };
 
 /** How many codes a value set states, and whether the list can differ from its options. */

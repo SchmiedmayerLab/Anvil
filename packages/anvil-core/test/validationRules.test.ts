@@ -27,6 +27,7 @@ import {
   validateQuestionnaire,
   valueSetCodings,
   valueSetLabel,
+  unitChoices,
   type Element,
   type Questionnaire,
   type ValidationIssue,
@@ -222,6 +223,173 @@ describe("contained resources", () => {
     expect(paths(issues, "anvil.valueSet.code")).toEqual([
       "Questionnaire.contained[0].compose.include[1].concept[1].code",
     ]);
+  });
+
+  it("reads units from compose and starting options from the first level of the expansion", () => {
+    const system = "http://unitsofmeasure.org";
+    const units = valueSet("units", {
+      compose: { include: [{ system, concept: [{ code: "kg" }] }] },
+      expansion: {
+        timestamp: "2026-10-01T12:00:00Z",
+        contains: [{ system, code: "g", contains: [{ system, code: "kg" }] }],
+      },
+    });
+    const weight = question("weight", "quantity", {
+      extension: [
+        {
+          url: "http://hl7.org/fhir/StructureDefinition/questionnaire-unitValueSet",
+          valueCanonical: "#units",
+        },
+      ],
+    });
+    const issuesWith = (code: string) =>
+      validateQuestionnaire(
+        questionnaire({
+          contained: [units],
+          item: [
+            weight,
+            question("unit", "choice", {
+              answerValueSet: "#units",
+              initial: [{ valueCoding: { system, code } }],
+            }),
+          ],
+        }),
+      );
+    const document = fromQuestionnaire(
+      questionnaire({ contained: [units], item: [weight] }) as Questionnaire,
+    );
+    expect(
+      unitChoices(defined(document.items[0], "weight").data, document),
+    ).toEqual([{ system, code: "kg" }]);
+    expect(messages(issuesWith("kg"), "anvil.initial.not-used")).toEqual([
+      "Grove cannot open a questionnaire with this starting value.",
+    ]);
+    expect(messages(issuesWith("g"), "anvil.initial.not-used")).toEqual([]);
+    expect(
+      messages(
+        validateQuestionnaire(
+          questionnaire({
+            contained: [
+              valueSet("units", {
+                compose: { include: [{ system, concept: [{ code: "kg" }] }] },
+                expansion: { contains: [{ display: "Mass" }] },
+              }),
+            ],
+            item: [weight],
+          }),
+        ),
+        "anvil.valueSet.empty",
+      ),
+    ).toEqual([]);
+  });
+
+  it("refuses a starting Coding found only beneath an uncoded first-level entry", () => {
+    const system = "http://unitsofmeasure.org";
+    const issues = validateQuestionnaire(
+      questionnaire({
+        contained: [
+          valueSet("units", {
+            expansion: {
+              timestamp: "2026-10-01T12:00:00Z",
+              contains: [
+                { display: "Mass", contains: [{ system, code: "kg" }] },
+              ],
+            },
+          }),
+        ],
+        item: [
+          question("unit", "choice", {
+            answerValueSet: "#units",
+            initial: [{ valueCoding: { system, code: "kg" } }],
+          }),
+        ],
+      }),
+    );
+    expect(messages(issues, "anvil.valueSet.grove-options")).toHaveLength(1);
+    expect(messages(issues, "anvil.initial.not-used")).toEqual([
+      "Grove cannot open a questionnaire with this starting value.",
+    ]);
+  });
+
+  it("warns about an expansion entry without a system and a code at the first level", () => {
+    const system = "http://unitsofmeasure.org";
+    const issuesWith = (contains: unknown[]) =>
+      validateQuestionnaire(
+        questionnaire({
+          contained: [
+            valueSet("units", {
+              expansion: { timestamp: "2026-10-01T12:00:00Z", contains },
+            }),
+          ],
+          item: [question("unit", "choice", { answerValueSet: "#units" })],
+        }),
+      );
+    const nested = { display: "Mass", contains: [{ system, code: "kg" }] };
+    expect(
+      issuesWith([nested, { system, code: "g" }, null])
+        .filter(({ code }) => code === "anvil.valueSet.grove-options")
+        .map(({ path }) => path),
+    ).toEqual(["Questionnaire.item[0].answerValueSet"]);
+    expect(
+      messages(
+        issuesWith([{ system, code: "g" }, null]),
+        "anvil.valueSet.grove-options",
+      ),
+    ).toHaveLength(1);
+    expect(
+      messages(
+        issuesWith([{ system, code: "g" }]),
+        "anvil.valueSet.grove-options",
+      ),
+    ).toEqual([]);
+  });
+
+  it("warns about an answer value set from which Grove reads no options", () => {
+    const system = "https://example.org/colors";
+    const warnings = (compose: unknown) =>
+      messages(
+        validateQuestionnaire(
+          questionnaire({
+            contained: [valueSet("colors", { compose })],
+            item: [question("color", "choice", { answerValueSet: "#colors" })],
+          }),
+        ),
+        "anvil.valueSet.grove-options",
+      ).length;
+    const filter = [{ property: "color", op: "=", value: "red" }];
+    expect(warnings({ include: [{ system, filter }] })).toBe(1);
+    expect(warnings({ include: [{ concept: [{ code: "red" }] }] })).toBe(1);
+    const red = { include: [{ system, concept: [{ code: "red" }] }] };
+    expect(warnings(red)).toBe(0);
+    const withExpansion = (contains: unknown) =>
+      messages(
+        validateQuestionnaire(
+          questionnaire({
+            contained: [
+              valueSet("colors", {
+                compose: red,
+                expansion: { timestamp: "2026-10-01T12:00:00Z", contains },
+              }),
+            ],
+            item: [question("color", "choice", { answerValueSet: "#colors" })],
+          }),
+        ),
+        "anvil.valueSet.grove-options",
+      ).length;
+    expect(withExpansion({ system, code: "blue" })).toBe(1);
+    expect(withExpansion([])).toBe(0);
+    expect(withExpansion(null)).toBe(0);
+    expect(
+      messages(
+        validateQuestionnaire(
+          questionnaire({
+            contained: [valueSet("colors", { compose: red, expansion: [] })],
+            item: [question("color", "choice", { answerValueSet: "#colors" })],
+          }),
+        ),
+        "anvil.valueSet.grove-options",
+      ),
+    ).toHaveLength(1);
   });
 
   it("reports answer value sets that point at other resource types", () => {

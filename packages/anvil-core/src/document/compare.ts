@@ -12,19 +12,26 @@
  * linkId and texts by their key, so the versions need no shared editor state.
  */
 import {
+  questionnaireTranslatableTexts,
   translatableTexts,
   translationExtensionUrl,
 } from "@schmiedmayerlab/grove-fhir/questionnaire-translation";
-import { isObject } from "../json";
-import { type EditorDocument, toQuestionnaire } from "./model";
+import { decimalValueText, isObject } from "../json";
+import { readDocument, type SourceNode } from "../json/reader";
+import {
+  type EditorDocument,
+  type EditorItem,
+  fromQuestionnaire,
+  toQuestionnaire,
+} from "./model";
+import { identityName, positionName } from "./names";
 import {
   type DocumentText,
-  documentLanguages,
   documentTexts,
   sameLanguage,
   translationOf,
 } from "./translations";
-import { walkItems } from "./tree";
+import { uniqueLinkIds, walkItems } from "./tree";
 
 /** A text named for a change list: its key, the item's linkId and the kind of text. */
 interface ChangedText {
@@ -48,8 +55,20 @@ export type QuestionnaireChange =
   /** Elements of the questionnaire other than its texts and items changed. */
   | { kind: "details"; elements: string[] };
 
+/** A JSON value with the members of each object in one order; lists keep theirs. */
+const ordered = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(ordered);
+  if (!isObject(value)) return value;
+  return Object.fromEntries(
+    Object.keys(value)
+      .toSorted((left, right) => left.localeCompare(right))
+      .map((key) => [key, ordered(value[key])]),
+  );
+};
+
 const same = (left: unknown, right: unknown) =>
-  JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+  JSON.stringify(ordered(left ?? null)) ===
+  JSON.stringify(ordered(right ?? null));
 
 /** Stands in front of a blank string, so that the catalog walk finds blank texts too. */
 const blank = "\u0000";
@@ -68,26 +87,140 @@ const markBlankStrings = (value: unknown): unknown => {
     : value;
 };
 
+/** Names the decimal value of a number; an object, so the catalog walk never takes it for a text. */
+const number = "\u0001";
+
+/**
+ * Each number as its decimal value, read from its spelling in the JSON text
+ * where the text has the same number, such as `80.00000000000000001`.
+ */
+const decimalValues = (
+  value: unknown,
+  node: SourceNode | undefined,
+  text: string,
+): unknown => {
+  if (Array.isArray(value))
+    return value.map((entry, index) =>
+      decimalValues(
+        entry,
+        node?.kind === "array" ? node.elements[index] : undefined,
+        text,
+      ),
+    );
+  if (isObject(value))
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [
+        key,
+        decimalValues(
+          entry,
+          node?.kind === "object" ? node.members.get(key)?.node : undefined,
+          text,
+        ),
+      ]),
+    );
+  if (typeof value !== "number") return value;
+  const spelling =
+    node?.kind === "primitive" && node.value === value ?
+      text.slice(node.start, node.end)
+    : String(value);
+  return { [number]: decimalValueText(spelling) ?? spelling };
+};
+
+/** The member a reader takes from a `content` part: its `valueString` before its `valueMarkdown`. */
+const contentMember = (part: Record<string, unknown>) =>
+  part.valueString === undefined || part.valueString === null ?
+    "valueMarkdown"
+  : "valueString";
+
+/**
+ * What a translation holds besides the language and content that the wording compares: readers
+ * take the language from the first `lang` part and the content from the first `content` part.
+ */
+const translationRest = (
+  translation: Record<string, unknown>,
+  read: string[],
+): unknown[] => {
+  const parts: unknown[] =
+    Array.isArray(translation.extension) ? translation.extension : [];
+  const objects = parts.filter((part) => isObject(part));
+  const lang = objects.find((part) => part.url === "lang");
+  const language = lang?.valueCode;
+  // Readers skip a translation without a language, and one after the first into its language,
+  // so all of it is structure.
+  if (
+    typeof language !== "string" ||
+    read.some((other) => sameLanguage(other, language))
+  )
+    return [translation];
+  read.push(language);
+  const content = objects.find((part) => part.url === "content");
+  const members = new Map<unknown, string>([[lang, "valueCode"]]);
+  if (content && typeof content[contentMember(content)] === "string")
+    members.set(content, contentMember(content));
+  const rest = Object.fromEntries(
+    Object.entries(translation).filter(
+      ([key]) => key !== "url" && key !== "extension",
+    ),
+  );
+  const others = parts.flatMap((part) => {
+    const member = members.get(part);
+    if (!isObject(part) || member === undefined) return [part];
+    const kept = Object.entries(part).filter(
+      ([key]) => key !== "url" && key !== member,
+    );
+    return kept.length > 0 ?
+        [{ url: part.url, ...Object.fromEntries(kept) }]
+      : [];
+  });
+  if (others.length === 0 && Object.keys(rest).length === 0) return [];
+  // The language stays with what remains, so data that moves to another language is a change.
+  return [
+    {
+      ...rest,
+      language: language.toLowerCase(),
+      ...(others.length > 0 && { extension: others }),
+    },
+  ];
+};
+
+const readJson = (text: string | undefined): SourceNode | undefined => {
+  if (text === undefined) return undefined;
+  try {
+    return readDocument(text);
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * The document as plain JSON without its texts and their translations. Other
- * extensions on a text stay, so adding one is a change of structure.
+ * extensions on a text stay, so adding one is a change of structure. A string
+ * answer option is also the answer's value, so it stays as well. With the
+ * document's JSON text, numbers compare by the decimal value they are written with.
  */
-const withoutTexts = (document: EditorDocument) => {
-  const copy = markBlankStrings(toQuestionnaire(document)) as Record<
-    string,
-    unknown
-  >;
-  for (const { holder, member } of translatableTexts(copy)) {
+const withoutTexts = (document: EditorDocument, text?: string) => {
+  // Numbers take their spelling while the positions still match the JSON text.
+  const copy = decimalValues(
+    markBlankStrings(toQuestionnaire(document)),
+    readJson(text),
+    text ?? "",
+  ) as Record<string, unknown>;
+  const restore = showSkippedItems(copy);
+  const listed = translatableTexts(copy);
+  restore();
+  for (const { id, holder, member } of listed) {
     const object = holder as Record<string, unknown>;
     const value = object[member];
-    Reflect.deleteProperty(object, member);
+    if (id !== "optionString") Reflect.deleteProperty(object, member);
     // A blank text is not listed as wording, so its translations stay part of the structure.
     if (typeof value === "string" && value.startsWith(blank)) continue;
     const element = object[`_${member}`];
     if (!isObject(element) || !Array.isArray(element.extension)) continue;
-    const others = element.extension.filter(
-      (extension) =>
-        !isObject(extension) || extension.url !== translationExtensionUrl,
+    const read: string[] = [];
+    const others = element.extension.flatMap((extension: unknown) =>
+      isObject(extension) && extension.url === translationExtensionUrl ?
+        translationRest(extension, read)
+      : [extension],
     );
     if (others.length > 0) element.extension = others;
     else Reflect.deleteProperty(element, "extension");
@@ -100,6 +233,40 @@ const withoutTexts = (document: EditorDocument) => {
   return copy;
 };
 
+/**
+ * Lets the catalog list the texts of items it skips, such as hidden ones, until the returned
+ * function restores them: hiding an item changes no wording, only the item.
+ */
+const showSkippedItems = (questionnaire: unknown): (() => void) => {
+  const marked: Array<{ extension: Record<string, unknown>; url: unknown }> =
+    [];
+  const visit = (item: unknown) => {
+    if (!isObject(item)) return;
+    for (const extension of Array.isArray(item.extension) ? item.extension : [])
+      if (
+        isObject(extension) &&
+        questionnaireTranslatableTexts.skippedItems.some(
+          (skipped) => extension.url === skipped.extension,
+        )
+      ) {
+        marked.push({ extension, url: extension.url });
+        extension.url = `${String(extension.url)}#shown`;
+      }
+    if (Array.isArray(item.item)) item.item.forEach(visit);
+  };
+  visit(questionnaire);
+  return () => {
+    for (const { extension, url } of marked) extension.url = url;
+  };
+};
+
+/** The document with the texts of skipped items listed, for comparing wording. */
+const shownDocument = (document: EditorDocument): EditorDocument => {
+  const copy = structuredClone(toQuestionnaire(document));
+  showSkippedItems(copy);
+  return fromQuestionnaire(copy);
+};
+
 /** The members of an object other than its nested items. */
 const withoutItems = (object: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(object).filter(([key]) => key !== "item"));
@@ -110,11 +277,16 @@ interface Placed {
 }
 
 /** Each item by linkId, or by position when it has none, with its parent and its own data. */
-const placed = (document: EditorDocument) => {
-  const plain = withoutTexts(document);
+const placed = (document: EditorDocument, plain: Record<string, unknown>) => {
   const items = new Map<string, Placed>();
   /** The item names of each parent in order; the top level is "". */
   const children = new Map<string, string[]>();
+  const unique = uniqueLinkIds(document);
+  // Imported items can lack a linkId or repeat one; they match by position.
+  const nameOf = (item: EditorItem, path: readonly number[]) =>
+    unique.has(item.data.linkId) ?
+      identityName(item.data.linkId)
+    : positionName(path.join("."));
   walkItems(document.items, (item, parent, path) => {
     // The plain copy has the same item positions as the document.
     let node: unknown = plain;
@@ -123,9 +295,8 @@ const placed = (document: EditorDocument) => {
         isObject(node) && Array.isArray(node.item) ?
           node.item[index]
         : undefined;
-    // Imported items can lack a linkId; they match by position.
-    const name = (item.data.linkId as string | undefined) ?? path.join(".");
-    const parentName = parent?.data.linkId;
+    const name = nameOf(item, path);
+    const parentName = parent ? nameOf(parent, path.slice(0, -1)) : undefined;
     items.set(name, {
       data: isObject(node) ? withoutItems(node) : {},
       ...(parentName === undefined ? {} : { parent: parentName }),
@@ -148,6 +319,12 @@ const changedElements = (
 
 /** The entries of `after` outside a longest common subsequence with `before`. */
 const outOfOrder = (before: string[], after: string[]): Set<string> => {
+  // Most edits keep the order, which needs no table.
+  if (
+    before.length === after.length &&
+    before.every((name, at) => name === after[at])
+  )
+    return new Set();
   const table = Array.from({ length: before.length + 1 }, () =>
     new Array<number>(after.length + 1).fill(0),
   );
@@ -185,15 +362,13 @@ const wordingChanges = (
   edited: EditorDocument,
 ): QuestionnaireChange[] => {
   const changes: QuestionnaireChange[] = [];
-  const base = edited.root.language ?? baseline.root.language;
-  const languages = [
-    ...documentLanguages(baseline),
-    ...documentLanguages(edited),
-  ].filter(
-    (tag, index, all) =>
-      (base === undefined || !sameLanguage(tag, base)) &&
-      all.findIndex((other) => sameLanguage(other, tag)) === index,
-  );
+  // Every language a text translates into, also the source language, each once.
+  const languages = [...documentTexts(baseline), ...documentTexts(edited)]
+    .flatMap((text) => [...text.translations.keys()])
+    .filter(
+      (tag, index, all) =>
+        all.findIndex((other) => sameLanguage(other, tag)) === index,
+    );
   // Texts of an added or removed item are part of that structure change.
   const linkIds = (document: EditorDocument) => {
     const ids = new Set<string>();
@@ -239,20 +414,25 @@ const wordingChanges = (
 const structureChanges = (
   baseline: EditorDocument,
   edited: EditorDocument,
+  texts: DocumentJson,
 ): QuestionnaireChange[] => {
   const changes: QuestionnaireChange[] = [];
+  const plainBefore = withoutTexts(baseline, texts.baseline);
+  const plainAfter = withoutTexts(edited, texts.edited);
   const details = changedElements(
-    withoutItems(withoutTexts(baseline)),
-    withoutItems(withoutTexts(edited)),
+    withoutItems(plainBefore),
+    withoutItems(plainAfter),
   );
   if (details.length > 0) changes.push({ kind: "details", elements: details });
-  const before = placed(baseline);
-  const after = placed(edited);
+  const before = placed(baseline, plainBefore);
+  const after = placed(edited, plainAfter);
   // Within each parent, only the items whose order among the common items changed.
   const reordered = new Set<string>();
   for (const [parent, names] of after.children) {
     const common = (list: readonly string[], other: Map<string, Placed>) =>
-      list.filter((name) => (other.get(name)?.parent ?? "") === parent);
+      list.filter(
+        (name) => other.has(name) && (other.get(name)?.parent ?? "") === parent,
+      );
     for (const name of outOfOrder(
       common(before.children.get(parent) ?? [], after.items),
       common(names, before.items),
@@ -280,11 +460,21 @@ const structureChanges = (
   return changes;
 };
 
-/** The changes from `baseline` to `edited`: wording first, then structure. */
+/** The JSON texts of the compared documents, which keep the spelling of their numbers. */
+interface DocumentJson {
+  baseline?: string;
+  edited?: string;
+}
+
+/**
+ * The changes from `baseline` to `edited`: wording first, then structure. With
+ * their JSON texts, numbers compare by the decimal value they are written with.
+ */
 export const compareDocuments = (
   baseline: EditorDocument,
   edited: EditorDocument,
+  texts: DocumentJson = {},
 ): QuestionnaireChange[] => [
-  ...wordingChanges(baseline, edited),
-  ...structureChanges(baseline, edited),
+  ...wordingChanges(shownDocument(baseline), shownDocument(edited)),
+  ...structureChanges(baseline, edited, texts),
 ];

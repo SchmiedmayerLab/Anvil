@@ -825,7 +825,7 @@ describe("units of an applied measurement", () => {
     return { store, before, units };
   };
 
-  it("displays the UCUM code and removes translations of the display in one undo step", () => {
+  it("displays the UCUM code and keeps the extensions of the display in one undo step", () => {
     const other = { url: "urn:other", valueString: "kept" };
     const coding = {
       system: pressureUnit.system,
@@ -843,7 +843,7 @@ describe("units of an applied measurement", () => {
       option({
         ...coding,
         display: "mm[Hg]",
-        _display: { extension: [other] },
+        _display: { extension: [translated("mmHg"), other] },
       }),
     ]);
     act(() => {
@@ -857,9 +857,7 @@ describe("units of an applied measurement", () => {
       display: "mm[Hg]",
       _display: { extension: [translated("mmHg")] },
     });
-    expect(applySystolic(onlyTranslated).units()).toEqual([
-      option({ ...coding, display: "mm[Hg]" }),
-    ]);
+    expect(applySystolic(onlyTranslated).units()).toEqual([onlyTranslated]);
   });
 
   it("keeps the display and its translations of a unit outside UCUM", () => {

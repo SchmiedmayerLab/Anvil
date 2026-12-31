@@ -108,6 +108,66 @@ describe("translation view", () => {
     expect(store.text()).toBe(savedText);
   });
 
+  it("keeps a text whose JSON element has a wrong type and says how to repair it", () => {
+    const text = `${JSON.stringify(
+      {
+        ...saved,
+        item: [
+          {
+            linkId: "note",
+            type: "string",
+            text: "Anything else?",
+            _text: [{ extension: [{ url: "urn:keep", valueString: "Keep" }] }],
+          },
+        ],
+      },
+      null,
+      2,
+    )}\n`;
+    mount({}, text);
+    fireEvent.change(screen.getByLabelText("Translation language"), {
+      target: { value: "de" },
+    });
+    const field = screen.getByRole("textbox", { name: "note Text in de" });
+    expect(field).toHaveProperty("disabled", true);
+    expect(described(field)).toBe(
+      "Anything else? | The JSON element of this text has a wrong type. Repair it in the JSON to translate the text. No de text",
+    );
+  });
+
+  it("asks for a source language that is no string and keeps the translations", () => {
+    const text = `${JSON.stringify(
+      {
+        ...saved,
+        language: 23,
+        _title: {
+          extension: [translation("fr", "Titre"), translation("de", "Titel")],
+        },
+      },
+      null,
+      2,
+    )}\n`;
+    mount({ baseline: text }, text);
+    expect(
+      screen.getByText(
+        "The source language is not a language tag. Set it again; the translations stay as they are.",
+      ),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Source language"), {
+      target: { value: "en" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Set" }));
+    expect(
+      within(screen.getByLabelText("Translation language"))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["English (en)", "German (de)", "French (fr)"]);
+    fireEvent.click(screen.getByRole("button", { name: "Changes" }));
+    expect(
+      screen.getByText("Changed language of the questionnaire."),
+    ).toBeTruthy();
+  });
+
   it("keeps rows that lacked a translation while the filter is on", () => {
     mount();
     fireEvent.change(screen.getByLabelText("Translation language"), {
@@ -158,6 +218,68 @@ describe("translation view", () => {
     expect(store.text()).toBe(savedText);
   });
 
+  it("removes a language without translations without asking", () => {
+    const store = mount();
+    fireEvent.change(screen.getByLabelText("Add a language"), {
+      target: { value: "fr" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove fr" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove fr" })).toBeNull();
+    expect(store.getState().canUndo).toBe(false);
+  });
+
+  it("asks before removing a language whose only translation is on a hidden item", async () => {
+    const text = `${JSON.stringify(
+      {
+        ...saved,
+        _title: undefined,
+        item: [
+          {
+            linkId: "h",
+            type: "string",
+            text: "Hidden",
+            _text: { extension: [translation("de", "Versteckt")] },
+            extension: [
+              {
+                url: "http://hl7.org/fhir/StructureDefinition/questionnaire-hidden",
+                valueBoolean: true,
+              },
+            ],
+          },
+        ],
+      },
+      null,
+      2,
+    )}\n`;
+    const store = mount({}, text);
+    fireEvent.change(screen.getByLabelText("Add a language"), {
+      target: { value: "de" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove de" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    await waitFor(() => {
+      expect(store.text()).not.toContain("Versteckt");
+    });
+  });
+
+  it("keeps the translations of a questionnaire loaded while a removal is asked", async () => {
+    const store = mount();
+    fireEvent.click(screen.getByRole("button", { name: "Remove de" }));
+    const confirm = await screen.findByRole("button", { name: "Remove" });
+    const other = savedText.replace("Befragung", "Umfrage");
+    act(() => {
+      store.load(other);
+    });
+    fireEvent.click(confirm);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(store.text()).toBe(other);
+  });
+
   it("sets the source language of a questionnaire without one", () => {
     const store = mount(
       {},
@@ -192,6 +314,26 @@ describe("translation view", () => {
       screen.getByRole("region", { name: "Structure and conditions" })
         .textContent,
     ).toContain("Changed required of note.");
+  });
+
+  it("lists a change of a number's digits alone", () => {
+    const text = (answer: string) =>
+      `{"resourceType":"Questionnaire","status":"draft","language":"en","item":[{"linkId":"a","type":"decimal","text":"A"},{"linkId":"b","type":"string","text":"B","enableWhen":[{"question":"a","operator":"=","answerDecimal":${answer}}]}]}`;
+    const store = mount(
+      { baseline: text("80.00000000000000001") },
+      text("80.00000000000000001"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Changes" }));
+    expect(
+      screen.getByText("No changes since the saved version."),
+    ).toBeTruthy();
+    act(() => {
+      store.updateItem(at(store.getState().document.items, 1).uid, (item) => {
+        const condition = item.enableWhen?.[0];
+        if (condition) condition.answerDecimal = 80;
+      });
+    });
+    expect(screen.getByText("Changed enableWhen of b.")).toBeTruthy();
   });
 
   it("speaks German when the interface is German", () => {
@@ -244,5 +386,215 @@ describe("translation view", () => {
         .getByRole("button", { name: "Items" })
         .getAttribute("aria-pressed"),
     ).toBe("true");
+  });
+});
+
+it("offers no removal of a language that an element of a wrong type would keep", () => {
+  mount(
+    {},
+    `${JSON.stringify({
+      ...saved,
+      _title: {
+        extension: [
+          translation("fr", "Bilan"),
+          {
+            url: "http://hl7.org/fhir/StructureDefinition/translation",
+            extension: [
+              { url: "lang", valueCode: "de" },
+              { url: "content", valueString: 5 },
+            ],
+          },
+        ],
+      },
+    })}\n`,
+  );
+  const remove = screen.getByRole("button", { name: "Remove fr" });
+  expect((remove as HTMLButtonElement).disabled).toBe(true);
+  expect(remove.getAttribute("aria-describedby")).toBeTruthy();
+});
+
+it("offers no removal of a language that a hidden item of a wrong type would keep", () => {
+  mount(
+    {},
+    `${JSON.stringify({
+      ...saved,
+      item: [
+        ...(saved.item ?? []),
+        {
+          linkId: "hidden",
+          type: "display",
+          text: "Hidden",
+          extension: [
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/questionnaire-hidden",
+              valueBoolean: true,
+            },
+          ],
+          _text: {
+            extension: [
+              translation("de", "Versteckt"),
+              {
+                url: "http://hl7.org/fhir/StructureDefinition/translation",
+                extension: [
+                  { url: "lang", valueCode: "fr" },
+                  { url: "content", valueString: 42 },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    })}\n`,
+  );
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", { name: "Remove de" })
+      .disabled,
+  ).toBe(true);
+});
+
+it("keeps the data of a translation that is emptied and retyped, and removes it when left empty", () => {
+  const content = {
+    url: "content",
+    valueString: "Befragung",
+    _valueString: { extension: [{ url: "urn:source", valueString: "team A" }] },
+  };
+  const store = mount(
+    {},
+    `${JSON.stringify({
+      ...saved,
+      _title: {
+        extension: [
+          {
+            url: "http://hl7.org/fhir/StructureDefinition/translation",
+            extension: [{ url: "lang", valueCode: "de" }, content],
+          },
+        ],
+      },
+    })}\n`,
+  );
+  fireEvent.change(screen.getByLabelText("Translation language"), {
+    target: { value: "de" },
+  });
+  const title = screen.getByRole("textbox", { name: "Title in de" });
+  fireEvent.change(title, { target: { value: "" } });
+  fireEvent.change(title, { target: { value: "Umfrage" } });
+  fireEvent.blur(title);
+  expect(store.questionnaire()._title).toEqual({
+    extension: [
+      {
+        url: "http://hl7.org/fhir/StructureDefinition/translation",
+        extension: [
+          { url: "lang", valueCode: "de" },
+          { ...content, valueString: "Umfrage" },
+        ],
+      },
+    ],
+  });
+  fireEvent.change(title, { target: { value: "" } });
+  expect(store.questionnaire()._title).toBeDefined();
+  fireEvent.blur(title);
+  expect(store.questionnaire()._title).toBeUndefined();
+});
+
+it("names the texts of a value set by its id", () => {
+  const set = (id: string) => ({
+    resourceType: "ValueSet",
+    id,
+    status: "active",
+    compose: {
+      include: [
+        { system: "urn:s", concept: [{ code: "other", display: "Other" }] },
+      ],
+    },
+  });
+  mount(
+    {},
+    `${JSON.stringify({
+      ...saved,
+      contained: [set("first"), set("second")],
+      item: [
+        { linkId: "a", type: "choice", text: "A", answerValueSet: "#first" },
+        { linkId: "b", type: "choice", text: "B", answerValueSet: "#second" },
+      ],
+    })}\n`,
+  );
+  fireEvent.change(screen.getByLabelText("Translation language"), {
+    target: { value: "de" },
+  });
+  expect(
+    screen.getByRole("textbox", { name: "first Value set answer other in de" }),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("textbox", {
+      name: "second Value set answer other in de",
+    }),
+  ).toBeTruthy();
+});
+
+describe("another store", () => {
+  it("starts with the items and closes the Changes tab without a baseline", () => {
+    const { rerender } = render(
+      <AnvilEditor store={createEditorStore(savedText)} baseline={savedText} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Translations" }));
+    fireEvent.click(screen.getByRole("button", { name: "Changes" }));
+    expect(screen.getByRole("tab", { name: "Changes" })).toBeTruthy();
+    rerender(<AnvilEditor store={createEditorStore(savedText)} />);
+    expect(
+      screen
+        .getByRole("button", { name: "Items" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(
+      screen.queryByRole("complementary", { name: "Side panel" }),
+    ).toBeNull();
+  });
+
+  it("keeps the view a host controls", () => {
+    const { rerender } = render(
+      <AnvilEditor store={createEditorStore(savedText)} view="translations" />,
+    );
+    rerender(
+      <AnvilEditor store={createEditorStore(savedText)} view="translations" />,
+    );
+    expect(
+      screen
+        .getByRole("button", { name: "Translations" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+  });
+
+  it("keeps the focus where it is after a store replaces the one an item was shown from", async () => {
+    const Host = ({
+      store,
+    }: {
+      store: ReturnType<typeof createEditorStore>;
+    }) => (
+      <>
+        <input aria-label="Host field" />
+        <AnvilEditor store={store} />
+      </>
+    );
+    const { rerender } = render(<Host store={createEditorStore(savedText)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Translations" }));
+    fireEvent.change(screen.getByLabelText("Translation language"), {
+      target: { value: "de" },
+    });
+    fireEvent.click(
+      at(screen.getAllByRole("button", { name: "Show item drink" }), 0),
+    );
+    const other = createEditorStore(savedText);
+    rerender(<Host store={other} />);
+    const field = screen.getByRole("textbox", { name: "Host field" });
+    field.focus();
+    await act(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          );
+        }),
+    );
+    expect(document.activeElement).toBe(field);
   });
 });

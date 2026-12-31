@@ -246,7 +246,14 @@ export const AddItemMenu = ({
           {label}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-62">
+      <DropdownMenuContent
+        align="start"
+        className="w-62"
+        onCloseAutoFocus={(event) => {
+          // The new item's text or the host can have taken the focus meanwhile.
+          if (document.activeElement !== document.body) event.preventDefault();
+        }}
+      >
         {groups.map(([category, templates]) => (
           <DropdownMenuGroup key={category}>
             <DropdownMenuLabel>{category}</DropdownMenuLabel>
@@ -320,6 +327,8 @@ export const Outline = () => {
   const closedOutsideRef = useRef(false);
   // The row pressed by touch or pen: null for the questionnaire, undefined after another pointer.
   const pressedRef = useRef<string | null | undefined>(undefined);
+  // The selection when the context menu opened.
+  const openedWithRef = useRef<string | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
   const rows = useMemo(
     () => visibleRows(doc.items, collapsed),
@@ -343,9 +352,15 @@ export const Outline = () => {
     }
   }, [flash]);
 
+  // The questionnaire's row is at the top; the keyboard can come back to it.
+  useEffect(() => {
+    if (selection === null && treeRef.current?.contains(document.activeElement))
+      rootRef.current?.focus();
+  }, [selection]);
+
   // Keep the selected row visible, and expand collapsed ancestors of a selection made elsewhere.
   useEffect(() => {
-    if (!selection) return;
+    if (selection === null) return;
     const el = rowElementsRef.current.get(selection);
     if (el) {
       // Some environments, such as jsdom, do not implement scrollIntoView.
@@ -627,7 +642,11 @@ export const Outline = () => {
             id: "toggle",
             label: isCollapsed ? "Expand" : "Collapse",
             icon: isCollapsed ? ChevronsUpDown : ChevronsDownUp,
-            onSelect: () => toggle(uid),
+            // After a long press, an item inside can still be selected, which would open it again.
+            onSelect: () => {
+              store.select(uid);
+              toggle(uid);
+            },
           },
         ]
       : []),
@@ -688,7 +707,10 @@ export const Outline = () => {
         label: "Collapse all",
         icon: ChevronsDownUp,
         disabled: parents.length === 0,
-        onSelect: () => setCollapsed(new Set(parents)),
+        onSelect: () => {
+          store.select(null);
+          setCollapsed(new Set(parents));
+        },
       },
     ];
   };
@@ -709,10 +731,11 @@ export const Outline = () => {
       <ContextMenu
         modal={false}
         onOpenChange={(open) => {
-          // A long press can open the menu without a context menu event. The selection stays,
-          // because moving the focus to another row would close the menu.
-          if (open && pressedRef.current !== undefined)
-            setMenuFor(pressedRef.current);
+          if (!open) return;
+          openedWithRef.current = store.getState().selection;
+          // A long press can open the menu without a context menu event. The selection follows
+          // when the menu closes, because moving the focus to another row would close the menu.
+          if (pressedRef.current !== undefined) setMenuFor(pressedRef.current);
         }}
       >
         <ContextMenuTrigger asChild>
@@ -881,13 +904,26 @@ export const Outline = () => {
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            // After Escape or a chosen entry, keyboard focus goes back to the row the menu was for;
-            // after a click elsewhere, such as into a field, the focus stays there.
-            if (!closedOutsideRef.current)
-              (menuFor ?
-                rowElementsRef.current.get(menuFor)
-              : rootRef.current
-              )?.focus();
+            // After Escape or a chosen entry, the keyboard goes on with the row the menu was for,
+            // or with the row a chosen entry selected. After a click elsewhere, such as into a
+            // field, or a later move of the focus, the focus stays there. The outline is gone
+            // when the editor got another store meanwhile.
+            if (!closedOutsideRef.current && treeRef.current) {
+              const state = store.getState();
+              let selected = state.selection;
+              if (
+                selected === openedWithRef.current &&
+                (menuFor === null || findItem(state.document, menuFor))
+              ) {
+                selected = menuFor;
+                store.select(selected);
+              }
+              if (document.activeElement === document.body)
+                (selected ?
+                  rowElementsRef.current.get(selected)
+                : rootRef.current
+                )?.focus();
+            }
             closedOutsideRef.current = false;
           }}
         >

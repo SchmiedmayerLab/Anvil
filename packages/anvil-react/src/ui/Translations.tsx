@@ -12,10 +12,13 @@ import {
   documentLanguages,
   documentTexts,
   type EditorDocument,
+  hasTranslations,
+  keepsTranslations,
   isTranslated,
   type QuestionnaireChange,
   sameLanguage,
   setTranslation,
+  sourceLanguage,
   translationOf,
   translationProgress,
 } from "@schmiedmayerlab/anvil-core";
@@ -147,7 +150,10 @@ const textName = (
   const code =
     text.code ?? /\.answerOption\[(?:[^|\]]*\|)?([^\]]+)\]/.exec(text.key)?.[1];
   const named = code === undefined ? kind : `${kind} ${code}`;
-  return text.linkId ? `${text.linkId} ${named}` : named;
+  if (text.linkId) return `${text.linkId} ${named}`;
+  // A text of a contained value set is named by the value set's id.
+  const set = /^Questionnaire\.contained\[([^\]]+)\]/.exec(text.key)?.[1];
+  return set === undefined ? named : `${set} ${named}`;
 };
 
 const TextRow = ({
@@ -171,7 +177,15 @@ const TextRow = ({
   const kind = textKindLabel(t, text.kind);
   const label = textName(t, text);
   const translated = isTranslated(text, language);
-  const { itemUid } = text;
+  const { itemUid, editable } = text;
+  // An emptied field removes its translation only when the author leaves it, so retyping keeps
+  // the translation's other data, such as its id.
+  const [emptied, setEmptied] = useState(false);
+  const hints = [
+    !editable && t("translationBlocked"),
+    !translated && t("noTranslation", { language }),
+    changed && t("changedSince"),
+  ].filter(Boolean);
   return (
     <li className="anvil-tr-row">
       <span className="anvil-tr-element">
@@ -204,22 +218,26 @@ const TextRow = ({
           multiline
           rows={1}
           aria-label={t("inLanguage", { label, language })}
-          value={translationOf(text, language)}
+          value={emptied ? "" : translationOf(text, language)}
           lang={language}
           dir={direction(language)}
+          disabled={!editable}
           aria-describedby={
-            translated && !changed ? sourceId : `${sourceId} ${hintId}`
+            hints.length === 0 ? sourceId : `${sourceId} ${hintId}`
           }
-          onChange={(value) => onChange(value ?? "")}
+          onChange={(value) => {
+            setEmptied(!value);
+            if (value) onChange(value);
+          }}
+          onBlur={() => {
+            if (!emptied) return;
+            setEmptied(false);
+            onChange("");
+          }}
         />
-        {(!translated || changed) && (
+        {hints.length > 0 && (
           <span id={hintId} className="anvil-field-hint">
-            {[
-              !translated && t("noTranslation", { language }),
-              changed && t("changedSince"),
-            ]
-              .filter(Boolean)
-              .join(". ")}
+            {hints.join(". ")}
           </span>
         )}
       </span>
@@ -258,7 +276,7 @@ export const Translations = ({
     requestAnimationFrame(() =>
       globalThis.document.getElementById(addId)?.focus(),
     );
-  const source = document.root.language;
+  const source = sourceLanguage(document);
   const texts = documentTexts(document);
   // The edited language stays listed while its last translation is cleared.
   const languages = useMemo(
@@ -284,7 +302,11 @@ export const Translations = ({
   if (source === undefined) {
     return (
       <div className="anvil-translations">
-        <p>{t("noSourceLanguage")}</p>
+        <p>
+          {document.root.language === undefined ?
+            t("noSourceLanguage")
+          : t("invalidSourceLanguage")}
+        </p>
         <LanguageInput
           id={addId}
           label={t("sourceLanguage")}
@@ -327,13 +349,17 @@ export const Translations = ({
       )
     : texts;
   const remove = async (tag: string) => {
-    const ok = await confirm({
-      title: t("removeLanguageTitle", { language: tag }),
-      message: t("removeLanguageMessage", { language: tag }),
-      confirmLabel: t("removeLanguageConfirm"),
-      danger: true,
-    });
-    if (!ok) return;
+    // A language without translations is only an added one, and its removal changes nothing.
+    if (hasTranslations(document, tag)) {
+      const ok = await confirm({
+        title: t("removeLanguageTitle", { language: tag }),
+        message: t("removeLanguageMessage", { language: tag }),
+        confirmLabel: t("removeLanguageConfirm"),
+        danger: true,
+      });
+      // A questionnaire loaded meanwhile keeps its translations.
+      if (!ok || store.getState().session !== session) return;
+    }
     store.removeLanguage(tag);
     focusAdd();
   };
@@ -372,6 +398,8 @@ export const Translations = ({
       : <ul className="anvil-tr-languages">
           {translations.map((tag) => {
             const { translated, total } = translationProgress(document, tag);
+            // A translation in an element the editor cannot change would stay after the removal.
+            const kept = keepsTranslations(document, tag);
             return (
               <li key={tag}>
                 <span className="anvil-tr-language">
@@ -386,6 +414,9 @@ export const Translations = ({
                   icon={Trash2}
                   variant="danger"
                   label={t("removeLanguage", { language: tag })}
+                  {...(kept ?
+                    { disabled: true, tooltip: t("removeLanguageBlocked") }
+                  : {})}
                   onClick={() => void remove(tag)}
                 />
               </li>
@@ -441,7 +472,7 @@ export const Translations = ({
                         (translationOf(text, language) ?? ""));
                   return (
                     <TextRow
-                      key={rowKey(text)}
+                      key={`${language}:${rowKey(text)}`}
                       text={text}
                       language={language}
                       source={source}
@@ -489,13 +520,30 @@ const sourceChange = {
 } as const;
 
 /** The changes since the saved version, wording first. */
-export const Changes = ({ baseline }: { baseline: EditorDocument }) => {
+export const Changes = ({
+  baseline,
+  baselineText,
+}: {
+  baseline: EditorDocument;
+  /** The saved version's JSON, which keeps the spelling of its numbers. */
+  baselineText: string;
+}) => {
   const { t } = useUi();
   const headingId = useId();
-  const document = useEditorState((state) => state.document);
+  const { store } = useEditor();
+  const { document, revision } = useEditorState((state) => state);
+  // An edit of a number's digits alone changes the revision but not the document.
+  const edited = useMemo(
+    () => ({ document, text: store.text(), revision }),
+    [store, document, revision],
+  );
   const changes = useMemo(
-    () => compareDocuments(baseline, document),
-    [baseline, document],
+    () =>
+      compareDocuments(baseline, edited.document, {
+        baseline: baselineText,
+        edited: edited.text,
+      }),
+    [baseline, baselineText, edited],
   );
   if (changes.length === 0)
     return <p className="anvil-empty">{t("noChanges")}</p>;

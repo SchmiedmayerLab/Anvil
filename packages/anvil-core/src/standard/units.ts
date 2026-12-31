@@ -16,7 +16,8 @@ import {
   valuesEqual,
 } from "../fhir/values";
 import {
-  composedCodings,
+  composeCodings,
+  isLocalReference,
   resolveValueSet,
   type ValueSetConcept,
   type ValueSetInclude,
@@ -118,18 +119,27 @@ const textOf = (value: unknown): string | undefined =>
   typeof value === "string" && value !== "" ? value : undefined;
 
 /**
+ * The value set a question takes its units from. As in Grove, only a reference to a contained
+ * value set by its id, such as `#units`, counts.
+ */
+const unitValueSet = (item: ItemData, root?: { contained?: unknown }) => {
+  const reference: unknown = getExtension(
+    item,
+    UNIT_VALUE_SET_URL,
+  )?.valueCanonical;
+  return root && isLocalReference(reference) ?
+      resolveValueSet(root, reference)
+    : undefined;
+};
+
+/**
  * A quantity question's units as Grove reads them: its unitOption codings and the
  * `compose.include` concepts of its contained unitValueSet, each with its display or else its
  * code, and the question's own unit from questionnaire-unit or from its only unit option.
  * As in Grove, value set excludes and expansions do not count.
  */
 const questionUnits = (item: ItemData, root?: { contained?: unknown }) => {
-  const valueSet =
-    root &&
-    resolveValueSet(
-      root,
-      getExtension(item, UNIT_VALUE_SET_URL)?.valueCanonical,
-    );
+  const valueSet = unitValueSet(item, root);
   const options = [
     ...unitOptions(item).flatMap(({ ext }) => {
       const coding = unitCoding(ext);
@@ -267,10 +277,9 @@ export const unitChoices = (
   }
   if (inline.length)
     return inline.map(({ ext }) => unitCoding(ext)).filter(validUnitCoding);
-  const set =
-    document && resolveValueSet(document.root, sets[0]?.valueCanonical);
+  const set = unitValueSet(item, document?.root);
   // As in Grove, excludes and other rules do not count, and an expansion offers no units.
-  return set ? composedCodings(set) : [];
+  return set ? composeCodings(set) : [];
 };
 
 /**
@@ -448,6 +457,43 @@ const conditionUnitIssues = (ctx: ValidationContext): ValidationIssue[] => {
   );
 };
 
+/**
+ * A unit value set that offers other units in Grove than its reference or content suggest: one
+ * named by its canonical URL offers none, and one with an expansion offers its composed concepts.
+ */
+const unitValueSetIssues = (
+  v: ItemVisit,
+  root: { contained?: unknown },
+  at: number,
+): ValidationIssue[] => {
+  const reference: unknown = getExtension(
+    v.item,
+    UNIT_VALUE_SET_URL,
+  )?.valueCanonical;
+  const valueSet = resolveValueSet(root, reference);
+  if (at < 0 || !valueSet) return [];
+  const issue = (code: string, message: string) => [
+    itemIssue(v, "warning", code, message, `extension[${at}]`),
+  ];
+  if (!isLocalReference(reference)) {
+    const id = textOf(valueSet.id);
+    const example = id === undefined ? "" : `, such as "#${id}"`;
+    return issue(
+      "std.unit.reference",
+      `Grove offers units only from a value set named by its id${example}, so this question offers none`,
+    );
+  }
+  return (
+      isObject(valueSet.expansion) &&
+        objectsOf(valueSet.expansion.contains).length > 0
+    ) ?
+      issue(
+        "std.unit.expansion",
+        "Grove offers the compose.include concepts of a unit value set as units, not its expansion, whose displays the translation view lists instead",
+      )
+    : [];
+};
+
 export const validateUnits = (ctx: ValidationContext): ValidationIssue[] => {
   const issues: ValidationIssue[] = conditionUnitIssues(ctx);
   for (const v of ctx.items) {
@@ -480,6 +526,7 @@ export const validateUnits = (ctx: ValidationContext): ValidationIssue[] => {
       );
     }
     issues.push(...unitOptionIssues(v));
+    issues.push(...unitValueSetIssues(v, ctx.questionnaire, vsAt));
     const units = unitChoices(item, { root: ctx.questionnaire, items: [] });
     if (units.length > 0) issues.push(...initialUnitIssues(v, units));
   }

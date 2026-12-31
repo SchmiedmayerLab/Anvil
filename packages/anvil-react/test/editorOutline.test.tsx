@@ -195,6 +195,36 @@ const dataTransfer = () => {
 };
 
 describe("outline keyboard", () => {
+  it("scrolls nothing into view when it appears with the questionnaire selected", () => {
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      value: scrollIntoView,
+      configurable: true,
+    });
+    try {
+      const { store } = setup();
+      act(() =>
+        store.updateRoot((d) => {
+          d.title = "Renamed";
+        }),
+      );
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+    }
+  });
+
+  it("moves the focus with the selection, also to the questionnaire", () => {
+    const { container, row, key, store } = setup();
+    const root = query(container, ".anvil-row-root") as HTMLElement;
+    root.focus();
+    key({ key: "ArrowDown" });
+    expect(document.activeElement).toBe(row("intro"));
+    key({ key: "ArrowUp" });
+    expect(store.getState().selection).toBeNull();
+    expect(document.activeElement).toBe(root);
+  });
+
   it("moves, nests and un-nests the selected item with Alt and the arrow keys", async () => {
     const { select, key, shape, notices } = setup();
     select("notes");
@@ -320,6 +350,18 @@ describe("outline rows", () => {
       within(row("sleep")).getByRole("button", { name: "Expand" }),
     );
     expect(queryByText("Hours?")).not.toBeNull();
+  });
+
+  it("keeps the focus on the twisty of a group it collapses with the questionnaire selected", () => {
+    const { row, select } = setup();
+    select(null);
+    const twisty = within(row("sleep")).getByRole("button", {
+      name: "Collapse",
+    });
+    twisty.focus();
+    fireEvent.click(twisty);
+    expect(row("sleep").getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(twisty);
   });
 
   it("duplicates and deletes from the row buttons", async () => {

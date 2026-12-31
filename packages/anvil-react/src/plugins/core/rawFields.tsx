@@ -123,6 +123,7 @@ const ExtensionList = ({
         {visible.map(({ ext, index }) => (
           <ExtensionCard
             key={index}
+            index={index}
             flashPath={`${coalescePrefix}/extension[${index}]`}
             ext={ext}
             registry={registry}
@@ -260,6 +261,7 @@ const extensionShapeProblem = (
 
 const ExtensionCard = ({
   ext,
+  index,
   registry,
   issues,
   onChange,
@@ -270,6 +272,8 @@ const ExtensionCard = ({
   /** Marks the card for the undo / redo highlight. */
   flashPath?: string;
   ext: Extension;
+  /** The extension's position in the element's extensions. */
+  index: number;
   registry: Registry;
   issues: ReturnType<typeof useItemIssues>;
   onChange: (ext: Extension, coalesce?: boolean) => void;
@@ -277,6 +281,8 @@ const ExtensionCard = ({
   onRemove: () => void;
 }) => {
   const def = registry.extensions.get(ext.url);
+  // An extension without a URL is named by its position.
+  const name = def?.label ?? (ext.url || `Extension ${index + 1}`);
   const valueKeys = choiceKeys(ext, "value");
   const otherKeys = Object.keys(ext).filter(
     (k) => k !== "url" && !valueKeys.includes(k),
@@ -301,14 +307,14 @@ const ExtensionCard = ({
         <div className="anvil-extension-value">
           <span className="anvil-type-tag">{type}</span>
           <ValueInput
-            aria-label={def?.label ?? ext.url}
+            aria-label={name}
             type={type}
             value={ext[valueKey]}
             onChange={(v, member) => onValueChange(valueKey, v, member)}
           />
         </div>
       : <JsonValueInput
-          aria-label={def?.label ?? ext.url}
+          aria-label={name}
           value={ext}
           onChange={(v) => {
             const problem = extensionShapeProblem(v);

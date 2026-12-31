@@ -235,6 +235,19 @@ export const collectLinkIds = (doc: EditorDocument): Set<string> => {
   return ids;
 };
 
+/** The linkIds that name exactly one item of the document. */
+export const uniqueLinkIds = (document: EditorDocument): Set<string> => {
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  walkItems(document.items, (item) => {
+    const { linkId } = item.data;
+    // Imported JSON can hold another type, which names no item.
+    if (typeof linkId === "string" && linkId)
+      (seen.has(linkId) ? repeated : seen).add(linkId);
+  });
+  return new Set([...seen].filter((linkId) => !repeated.has(linkId)));
+};
+
 /** A linkId not yet used in the document: `prefix-1`, `prefix-2`, … */
 export const uniqueLinkId = (taken: Set<string>, prefix = "item"): string => {
   let n = 1;

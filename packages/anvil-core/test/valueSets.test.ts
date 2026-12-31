@@ -9,7 +9,9 @@
 import { produce } from "immer";
 import {
   addValueSet,
+  answerQuantityUnit,
   canMoveOptionsToValueSet,
+  composeCodings,
   convertStringOptionsToCodes,
   fromQuestionnaire,
   itemsReferencing,
@@ -24,6 +26,7 @@ import {
   validateUnits,
   valueSetCodings,
   type Questionnaire,
+  type ValueSet,
 } from "../src";
 import { defined } from "../src/assert";
 import { at } from "./helpers";
@@ -192,35 +195,59 @@ describe("contained value sets: validation", () => {
 });
 
 describe("contained value sets: editing helpers", () => {
-  it("offers the composed units of a set named by its canonical URL", () => {
-    const doc = fromQuestionnaire({
-      ...base,
-      contained: [
-        {
-          resourceType: "ValueSet",
-          url: "http://example.org/units",
-          version: "1",
-          status: "active",
-          compose: { include: [{ system: UCUM, concept: [{ code: "kg" }] }] },
-          expansion: { contains: [{ system: UCUM, code: "g" }] },
-        },
-      ],
-      item: [
-        {
-          linkId: "weight",
-          type: "quantity",
-          extension: [
-            {
-              url: `${SD}/questionnaire-unitValueSet`,
-              valueCanonical: "http://example.org/units|1",
+  it("takes units from the compose of a set named by its id, as Grove does", () => {
+    const units = (valueCanonical: string) => {
+      const doc = fromQuestionnaire({
+        ...base,
+        contained: [
+          {
+            resourceType: "ValueSet",
+            id: "units",
+            url: "urn:units",
+            version: "2",
+            status: "active",
+            compose: {
+              include: [{ system: UCUM, concept: [{ code: "g" }] }],
             },
-          ],
-        },
+            expansion: {
+              contains: [{ system: UCUM, code: "mg", display: "milligram" }],
+            },
+          },
+        ],
+        item: [
+          {
+            linkId: "weight",
+            type: "quantity",
+            extension: [
+              { url: `${SD}/questionnaire-unitValueSet`, valueCanonical },
+            ],
+          },
+        ],
+      });
+      const item = at(doc.items, 0).data;
+      return {
+        choices: unitChoices(item, doc),
+        recorded: answerQuantityUnit(item, "g", doc.root),
+        issues: validateQuestionnaire(toQuestionnaire(doc), { validators })
+          .filter(({ code }) => code.startsWith("std.unit"))
+          .map(({ code, message }) => `${code}: ${message}`),
+      };
+    };
+    expect(units("#units")).toEqual({
+      choices: [{ system: UCUM, code: "g" }],
+      recorded: { system: UCUM, code: "g", unit: "g" },
+      issues: [
+        "std.unit.expansion: Grove offers the compose.include concepts of a unit value set as units, not its expansion, whose displays the translation view lists instead",
       ],
     });
-    expect(unitChoices(at(doc.items, 0).data, doc)).toEqual([
-      { system: UCUM, code: "kg" },
-    ]);
+    for (const reference of ["urn:units", "urn:units|2"])
+      expect(units(reference)).toEqual({
+        choices: [],
+        recorded: { code: "g", unit: "g" },
+        issues: [
+          'std.unit.reference: Grove offers units only from a value set named by its id, such as "#units", so this question offers none',
+        ],
+      });
   });
 
   it("renames references in answerValueSet and extensions", () => {
@@ -303,6 +330,13 @@ describe("contained value sets: editing helpers", () => {
       ],
     };
     expect(unitChoices(viaValueSet, doc).map((u) => u.code)).toEqual([
+      "never",
+      "often",
+    ]);
+  });
+
+  it("lists the composed concepts of a value set", () => {
+    expect(composeCodings(frequency as ValueSet).map((u) => u.code)).toEqual([
       "never",
       "often",
     ]);
@@ -613,7 +647,10 @@ describe("references between contained resources", () => {
   };
 
   it("counts a value set that only another value set includes as used", () => {
-    expect(problems(q)).toEqual([]);
+    // Grove reads no options from an include without a system and listed codes.
+    expect(problems(q)).toEqual([
+      "warning anvil.valueSet.grove-options Questionnaire.item[0].answerValueSet",
+    ]);
   });
 
   it("does not count a resource referring to itself, and reports includes that resolve to nothing", () => {

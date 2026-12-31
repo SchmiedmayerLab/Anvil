@@ -15,6 +15,7 @@ import {
   newUid,
   previewOccurrences,
   previewResponseItems,
+  sameLanguage,
   type PreviewOccurrence,
   initialAnswerEntries,
   documentLanguages,
@@ -61,6 +62,7 @@ import {
 import { type DefaultAnswer, identifyDefaults } from "./defaults";
 import {
   languageName,
+  localeTag,
   previewDirection,
   previewLocale,
   previewText,
@@ -289,12 +291,14 @@ const PreviewItemView = ({
         htmlFor={inputId}
         onClick={(event) => {
           select();
-          // A label only focuses form elements; a radio group or a slider takes the focus on its tab stop.
+          // A label only focuses form elements; a radio group or a slider takes the focus on its tab
+          // stop, and a group of checkboxes on its first checkbox.
           const control =
             event.currentTarget.ownerDocument.getElementById(inputId);
           if (control && !("labels" in control))
             (control.matches('[tabindex="0"]') ? control : (
-              control.querySelector<HTMLElement>('[tabindex="0"]')
+              (control.querySelector<HTMLElement>('[tabindex="0"]') ??
+              control.querySelector<HTMLElement>('[role="checkbox"]:enabled'))
             )
             )?.focus();
         }}
@@ -360,7 +364,8 @@ const PreviewItem = memo(
     previous.changeGroup === next.changeGroup &&
     previous.showDisabled === next.showDisabled &&
     previous.depth === next.depth &&
-    previous.locale?.baseName === next.locale?.baseName &&
+    (previous.locale && localeTag(previous.locale)) ===
+      (next.locale && localeTag(next.locale)) &&
     sameOccurrence(previous.occurrence, next.occurrence),
 );
 
@@ -390,16 +395,23 @@ export const Preview = ({
   const locale = translation ?? previewLocale(doc.root.language);
   const title = previewText(doc.root.title, doc.root._title, translation);
   // The languages the texts translate into, as the translation view lists them.
-  const languages = useMemo(() => {
-    const tags = new Set<string>();
-    for (const language of documentLanguages(doc, addedLanguages)) {
-      const tag = previewLocale(language)?.baseName;
-      if (tag) tags.add(tag);
-    }
-    tags.delete(previewLocale(doc.root.language)?.baseName ?? "");
-    return [...tags];
-  }, [doc, addedLanguages]);
-  const selected = previewLocale(language)?.baseName ?? "";
+  const languages = useMemo(
+    () =>
+      documentLanguages(doc, addedLanguages).filter(
+        (tag) =>
+          previewLocale(tag) !== undefined &&
+          !(
+            typeof doc.root.language === "string" &&
+            sameLanguage(tag, doc.root.language)
+          ),
+      ),
+    [doc, addedLanguages],
+  );
+  // Tags keep the way they are written, so `tl` and `fil` stay two languages.
+  const selected =
+    language === null || translation === undefined ?
+      ""
+    : (languages.find((tag) => sameLanguage(tag, language)) ?? language);
   const { owner, overrides, groups, defaults } = answerState;
   const ownsAnswers = owner.store === store && owner.session === session;
   const [showDisabled, setShowDisabled] = useState(false);
@@ -646,7 +658,7 @@ export const Preview = ({
             uid && uid === (store.getState().selection ?? "") ? uid : undefined;
         }}
         className="anvil-pv-form"
-        lang={locale?.baseName}
+        lang={locale?.toString()}
         dir={locale && previewDirection(locale)}
       >
         {title && <h2 className="anvil-pv-title">{title}</h2>}
@@ -671,7 +683,7 @@ export const Preview = ({
         renderResult?.({
           ...draft,
           items: responseItems,
-          language: locale?.baseName,
+          language: locale && localeTag(locale),
         })}
     </div>
   );
