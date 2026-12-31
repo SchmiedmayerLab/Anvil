@@ -1473,3 +1473,25 @@ it("warns about a unit without a system that a coded condition cannot match", ()
   expect(itemRows(flow)[0]?.warnings).toEqual(["option-system"]);
   expect(flow.complete).toBe(false);
 });
+
+it.each([
+  ["an omitted", { code: "kg" }],
+  ["an empty", { system: "", code: "kg" }],
+  ["a null", { system: null, code: "kg" }],
+  ["a numeric", { system: 1, code: "kg" }],
+])("warns about a fixed unit with %s system", (_, valueCoding) => {
+  const { flow } = dependent(
+    {
+      type: "quantity",
+      extension: [
+        {
+          url: "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+          valueCoding,
+        },
+      ],
+    },
+    { operator: "exists", answerBoolean: true },
+  );
+  expect(itemRows(flow)[0]?.warnings).toEqual(["option-system"]);
+  expect(flow.complete).toBe(false);
+});

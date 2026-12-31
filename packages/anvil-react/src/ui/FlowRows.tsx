@@ -117,6 +117,45 @@ interface AnswerText extends ReaderText {
  * The answer option of a condition's question that the condition compares with, and what the
  * overview shows to tell it apart from the other options.
  */
+/** The string as written, where it reads otherwise and no detail shows it yet. */
+const literalDetail = (
+  string: Option,
+  details: Detail[],
+): Detail | undefined => {
+  const literal = string.type === "String" && string.identity;
+  return (
+      literal &&
+        literal !== string.text &&
+        !details.some(({ text }) => text === literal)
+    ) ?
+      { text: quote(literal), lang: string.identityLang, literal: true }
+    : undefined;
+};
+
+/** An option without a display of its own, read as the condition names it. */
+const namedOption = (
+  entry: QuestionnaireAnswerOption,
+  answer: { type: string; value: unknown },
+  reader: ReaderLanguage,
+): Option | undefined =>
+  (
+    answer.type === "Coding" &&
+    isObject(answer.value) &&
+    isObject(entry.valueCoding) &&
+    !textOf(entry.valueCoding.display)
+  ) ?
+    readOption(
+      {
+        valueCoding: {
+          ...entry.valueCoding,
+          display: answer.value.display,
+          _display: answer.value._display,
+        },
+      } as QuestionnaireAnswerOption,
+      reader,
+    )
+  : undefined;
+
 const optionOf = (
   condition: FlowCondition,
   owner: EditorItem | undefined,
@@ -172,26 +211,7 @@ const optionOf = (
       )
     : undefined;
   const listed = options[at];
-  // An option without a display of its own reads as the condition names it.
-  const named =
-    (
-      listed &&
-      answer.type === "Coding" &&
-      isObject(answer.value) &&
-      isObject(listed.entry.valueCoding) &&
-      !textOf(listed.entry.valueCoding.display)
-    ) ?
-      readOption(
-        {
-          valueCoding: {
-            ...listed.entry.valueCoding,
-            display: answer.value.display,
-            _display: answer.value._display,
-          },
-        } as QuestionnaireAnswerOption,
-        reader,
-      )
-    : undefined;
+  const named = listed && namedOption(listed.entry, answer, reader);
   // A time keeps the spelling of the condition, which can differ from the option's.
   const spelled =
     (
@@ -203,22 +223,18 @@ const optionOf = (
     : undefined;
   const option = own ?? named ?? spelled ?? listed?.option;
   if (!option) return undefined;
-  const all: Option[] = options.map((entry, index) =>
-    index === at ? (named ?? entry.option) : entry.option,
-  );
+  const all: Option[] = options.map((entry) => entry.option);
   if (own) all.push(own);
   const details = distinguished(all)[own ? all.length - 1 : at] ?? [];
+  // A display from the condition no longer reads as the code, which then tells the option apart.
+  if (named?.code !== undefined && named.code !== named.text)
+    details.unshift({ text: named.code });
   // A participant enters a string that is not an option, or free text of an open choice, as
   // it is written, not as it is translated.
   const string: Option | undefined =
     own ?? (source.data.type === "open-choice" ? option : undefined);
-  const literal = string?.type === "String" && string.identity;
-  if (
-    literal &&
-    literal !== string.text &&
-    !details.some(({ text }) => text === literal)
-  )
-    details.push({ text: quote(literal), lang: string.identityLang });
+  const literal = string && literalDetail(string, details);
+  if (literal) details.push(literal);
   return {
     option,
     details,
@@ -265,7 +281,6 @@ const answerText = (
   const shown = texts.find((text) => text.translated && text.text) ?? texts[0];
   if (!shown?.text)
     return { text: answer, lang: undefined, translated: true, details: [] };
-  if (!shown.translated) return { ...shown, text: answer, details: [] };
   if (quoted) {
     // A translated string explains the answer; the comparison uses the string itself.
     const literal = literalOf(answerTexts.at(-1)?.text);
@@ -275,9 +290,16 @@ const answerText = (
       details:
         literal === undefined || literal === shown.text ?
           []
-        : [{ text: quote(literal), lang: reader.source?.baseName }],
+        : [
+            {
+              text: quote(literal),
+              lang: reader.source?.baseName,
+              literal: true,
+            },
+          ],
     };
   }
+  if (!shown.translated) return { ...shown, text: answer, details: [] };
   return {
     ...shown,
     text: answerCode ? `${shown.text} (${answerCode})` : shown.text,

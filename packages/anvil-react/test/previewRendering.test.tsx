@@ -159,6 +159,28 @@ describe("preview rendering", () => {
     }
   });
 
+  it("scrolls back to an item after a selection that Preview hides", () => {
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.closest(".anvil-pv-form") && this.querySelector("input"))
+        scrolled.push(this.textContent);
+    };
+    try {
+      const store = createEditorStore(questionnaire);
+      const uid = (index: number) =>
+        store.getState().document.items[index]?.uid ?? null;
+      store.select(uid(30));
+      render(<AnvilEditor store={store} />);
+      fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+      act(() => store.select(uid(1)));
+      act(() => store.select(uid(30)));
+      expect(scrolled).toHaveLength(2);
+      expect(scrolled[1]).toContain("Question 28");
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
+  });
+
   it("scrolls to a selected item once an answer shows it", () => {
     const scrolled: string[] = [];
     Element.prototype.scrollIntoView = function (this: Element) {

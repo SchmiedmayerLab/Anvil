@@ -13,6 +13,7 @@ import {
   isItemType,
   isQuestionType,
 } from "../fhir/constants";
+import { getExtensions } from "../fhir/extensions";
 import type {
   EnableWhenOperator,
   QuestionnaireEnableWhen,
@@ -43,7 +44,13 @@ import {
   invalidBehavior,
   outcomeForAnswer,
 } from "../preview/logic";
-import { UCUM_SYSTEM, unitChoices } from "../standard/units";
+import {
+  UCUM_SYSTEM,
+  UNIT_URL,
+  unitChoices,
+  unitCoding,
+  unitOptions,
+} from "../standard/units";
 import type { EditorDocument, EditorItem } from "./model";
 import { walkItems } from "./tree";
 
@@ -361,10 +368,14 @@ const itemWarningsOf = (
   doc: EditorDocument,
 ): FlowItemWarning[] => {
   const { root } = doc;
-  const units = unitChoices(data, doc).map((value) => ({
-    type: "Coding",
-    value,
-  }));
+  // The authored unit codings, also those the unit control leaves out as malformed.
+  const units = [
+    ...[
+      ...getExtensions(data, UNIT_URL),
+      ...unitOptions(data).map(({ ext }) => ext),
+    ].map(unitCoding),
+    ...unitChoices(data, doc),
+  ].map((value) => ({ type: "Coding", value }));
   const warnings: Array<[FlowItemWarning, boolean]> = [
     ["link-id", !hasOwnLinkId],
     ["type", !isItemType(data.type)],

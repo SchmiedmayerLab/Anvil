@@ -173,6 +173,8 @@ export const readerOf = (
 export interface Detail {
   text: string;
   lang?: string;
+  /** A literal whose white space matters and is shown as written. */
+  literal?: boolean;
 }
 
 /** What is shown after the text of each option: its code, and what else tells it apart from the others. */
@@ -180,10 +182,10 @@ export const distinguished = (options: readonly Option[]): Detail[][] => {
   const steps: Array<(option: Option) => Detail | undefined> = [
     ({ text, code }) =>
       code === undefined || code === text ? undefined : { text: code },
-    ({ text, identity, identityLang }) =>
+    ({ text, type, identity, identityLang }) =>
       identity === undefined || identity === text ?
         undefined
-      : { text: identity, lang: identityLang },
+      : { text: identity, lang: identityLang, literal: type === "String" },
     ({ type }) => (type === undefined ? undefined : { text: type }),
   ];
   const details = options.map((): Detail[] => []);
@@ -255,12 +257,14 @@ export const OptionLabel = ({
     <span lang={text.lang} dir="auto">
       {text.text}
     </span>
-    {details.map(({ text: detail, lang }, at) => (
+    {details.map(({ text: detail, lang, literal }, at) => (
       // The details only change together with the questionnaire.
       // eslint-disable-next-line @eslint-react/no-array-index-key
       <Fragment key={at}>
         {at === 0 ? " (" : ", "}
-        <span lang={lang}>{detail}</span>
+        <span lang={lang} className={literal ? "anvil-literal" : undefined}>
+          {detail}
+        </span>
       </Fragment>
     ))}
     {details.length > 0 && ")"}

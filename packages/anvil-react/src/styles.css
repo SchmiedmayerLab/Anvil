@@ -984,6 +984,12 @@
   overflow-wrap: anywhere;
 }
 
+/* White space that tells string answers apart, as they are written. */
+.anvil-flow .anvil-literal,
+.anvil-overview .anvil-literal {
+  white-space: pre-wrap;
+}
+
 .anvil-flow-link {
   flex: none;
   max-width: 40%;

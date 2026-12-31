@@ -120,8 +120,9 @@ const expansionExtent = (valueSet: ValueSet) => {
   };
 };
 
-/** Whether `compose` names a code that the expansion does not list. */
+/** Whether `compose` names a code that the expansion does not list, or excludes codes. */
 const lacksComposed = (valueSet: ValueSet): boolean => {
+  if (listOf(valueSet.compose?.exclude).length > 0) return true;
   const key = ({ system, code }: { system?: unknown; code?: unknown }) =>
     JSON.stringify([system, code]);
   const listed = new Set(

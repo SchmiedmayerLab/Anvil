@@ -814,6 +814,15 @@ describe("questionnaire overview", () => {
         options: ["r"],
       },
       {
+        name: "an expansion and excluded codes",
+        fields: {
+          compose: { exclude: [{ system, concept: [{ code: "b" }] }] },
+          expansion: { contains: [{ system, code: "r" }] },
+        },
+        note: rules,
+        options: ["r"],
+      },
+      {
         name: "a whole code system",
         fields: {
           compose: {
@@ -1208,6 +1217,8 @@ describe("questionnaire overview", () => {
     it("show white space of a compared free text", () => {
       const container = render2({ type: "string" }, { answerString: "Yes " });
       expect(spoken(container).at(-1)).toBe('2 wenn, a = “Yes” ("Yes ")');
+      // Print and screens keep the white space as written.
+      expect(query(container, ".anvil-literal").textContent).toBe('"Yes "');
     });
 
     it("keep the precision of a compared time", () => {
@@ -1324,6 +1335,19 @@ describe("questionnaire overview", () => {
       expect(query(container, ".anvil-overview-options").textContent).toContain(
         "1 Text ohne Übersetzung für Englisch (en).",
       );
+    });
+
+    it("name the system of codes without a display that the condition names", () => {
+      const container = render2(
+        {
+          answerOption: [
+            { valueCoding: { system: "urn:a", code: "1" } },
+            { valueCoding: { system: "urn:b", code: "1" } },
+          ],
+        },
+        { answerCoding: { system: "urn:b", code: "1", display: "Yes" } },
+      );
+      expect(spoken(container).at(-1)).toBe("2 wenn, a = Yes (1, urn:b)");
     });
 
     it("name the system of codes that only their systems tell apart", () => {

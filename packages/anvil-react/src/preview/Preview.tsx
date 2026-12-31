@@ -568,6 +568,8 @@ export const Preview = ({
       return;
     }
     if (selection === shownRef.current) return;
+    // A selection that Preview does not show yet is remembered by being none.
+    shownRef.current = undefined;
     const item = `[data-uid=${JSON.stringify(selection)}]`;
     // The toolbar stays above the items while they scroll and covers what lies beneath it.
     const covered = toolbarRef.current?.offsetHeight ?? 0;
