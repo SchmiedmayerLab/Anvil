@@ -230,6 +230,41 @@ describe("translation view", () => {
     expect(store.getState().canUndo).toBe(false);
   });
 
+  it("asks before removing a language whose only translation is on a hidden item", async () => {
+    const text = `${JSON.stringify(
+      {
+        ...saved,
+        _title: undefined,
+        item: [
+          {
+            linkId: "h",
+            type: "string",
+            text: "Hidden",
+            _text: { extension: [translation("de", "Versteckt")] },
+            extension: [
+              {
+                url: "http://hl7.org/fhir/StructureDefinition/questionnaire-hidden",
+                valueBoolean: true,
+              },
+            ],
+          },
+        ],
+      },
+      null,
+      2,
+    )}\n`;
+    const store = mount({}, text);
+    fireEvent.change(screen.getByLabelText("Add a language"), {
+      target: { value: "de" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove de" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    await waitFor(() => {
+      expect(store.text()).not.toContain("Versteckt");
+    });
+  });
+
   it("keeps the translations of a questionnaire loaded while a removal is asked", async () => {
     const store = mount();
     fireEvent.click(screen.getByRole("button", { name: "Remove de" }));

@@ -12,6 +12,7 @@ import {
   documentLanguages,
   documentTexts,
   type EditorDocument,
+  hasTranslations,
   isTranslated,
   type QuestionnaireChange,
   sameLanguage,
@@ -333,8 +334,8 @@ export const Translations = ({
       )
     : texts;
   const remove = async (tag: string) => {
-    // A language without translations is only an added one, and its removal changes no text.
-    if (documentLanguages(document).some((known) => sameLanguage(known, tag))) {
+    // A language without translations is only an added one, and its removal changes nothing.
+    if (hasTranslations(document, tag)) {
       const ok = await confirm({
         title: t("removeLanguageTitle", { language: tag }),
         message: t("removeLanguageMessage", { language: tag }),

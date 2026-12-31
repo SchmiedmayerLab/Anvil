@@ -12,6 +12,7 @@
  */
 import { FHIR_PATTERNS } from "../fhir/values";
 import {
+  containedValueSets,
   findLocalReferences,
   VALUE_SET_STATUSES,
   valueSetCodings,
@@ -174,17 +175,23 @@ const checkContainedValueSet = (
   if (!other && codes.length === 0)
     root("warning", "anvil.valueSet.empty", `${name} has no codes yet`);
   const { expansion } = resource;
-  // The Grove FHIR guide lists the displays of compose only for a value set without an expansion.
+  // The Grove FHIR guide lists the displays of compose only for a value set whose expansion is
+  // absent or empty, and the editor offers them unless the expansion lists codes.
+  const emptyJson =
+    expansion === undefined ||
+    expansion === null ||
+    expansion === "" ||
+    (Array.isArray(expansion) && expansion.length === 0) ||
+    (isObject(expansion) && Object.keys(expansion).length === 0);
   if (
-    isObject(expansion) &&
-    Object.keys(expansion).length > 0 &&
-    objectsOf(expansion.contains).length === 0 &&
+    !emptyJson &&
+    !(isObject(expansion) && objectsOf(expansion.contains).length > 0) &&
     codes.length > 0
   )
     root(
       "warning",
       "anvil.valueSet.expansion",
-      `${name} has an expansion without codes, so it offers its compose.include concepts, and the translation view does not list their displays`,
+      `${name} has an expansion that lists no codes, so it offers its compose.include concepts, and the translation view does not list their displays`,
       "expansion",
     );
 };
@@ -354,6 +361,24 @@ export const checkContained = (ctx: ValidationContext): ValidationIssue[] => {
         message: problem.message,
         path: r.path,
       });
+  }
+  // A canonical without a version names the first of the contained value sets with its URL.
+  for (const visit of ctx.items) {
+    const reference: unknown = visit.item.answerValueSet;
+    if (typeof reference !== "string" || reference.includes("|")) continue;
+    const named = containedValueSets(q).filter(
+      ({ valueSet }) => valueSet.url === reference,
+    );
+    if (named.length > 1)
+      issues.push(
+        itemIssue(
+          visit,
+          "warning",
+          "anvil.valueSet.ambiguous",
+          `${named.length} contained value sets have the URL ${reference}, so add "|" and a version to name one`,
+          "answerValueSet",
+        ),
+      );
   }
   return issues;
 };

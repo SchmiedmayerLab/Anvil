@@ -20,10 +20,8 @@ import { readDocument, type SourceNode } from "../json/reader";
 import { type EditorDocument, toQuestionnaire } from "./model";
 import {
   type DocumentText,
-  documentLanguages,
   documentTexts,
   sameLanguage,
-  sourceLanguage,
   translationOf,
 } from "./translations";
 import { walkItems } from "./tree";
@@ -121,6 +119,23 @@ const decimalValues = (
   return number + (decimalValueText(spelling) ?? spelling);
 };
 
+/** What a translation holds besides its language and content, which the wording compares. */
+const translationRest = (translation: Record<string, unknown>): unknown[] => {
+  const rest = Object.fromEntries(
+    Object.entries(translation).filter(
+      ([key]) => key !== "url" && key !== "extension",
+    ),
+  );
+  const parts: unknown[] =
+    Array.isArray(translation.extension) ? translation.extension : [];
+  const others = parts.filter(
+    (part) =>
+      !isObject(part) || (part.url !== "lang" && part.url !== "content"),
+  );
+  if (others.length === 0 && Object.keys(rest).length === 0) return [];
+  return [{ ...rest, ...(others.length > 0 && { extension: others }) }];
+};
+
 const readJson = (text: string | undefined): SourceNode | undefined => {
   if (text === undefined) return undefined;
   try {
@@ -137,11 +152,10 @@ const readJson = (text: string | undefined): SourceNode | undefined => {
  * document's JSON text, numbers compare by the decimal value they are written with.
  */
 const withoutTexts = (document: EditorDocument, text?: string) => {
-  const copy = decimalValues(
-    markBlankStrings(toQuestionnaire(document)),
-    readJson(text),
-    text ?? "",
-  ) as Record<string, unknown>;
+  const copy = markBlankStrings(toQuestionnaire(document)) as Record<
+    string,
+    unknown
+  >;
   for (const { id, holder, member } of translatableTexts(copy)) {
     const object = holder as Record<string, unknown>;
     const value = object[member];
@@ -150,9 +164,10 @@ const withoutTexts = (document: EditorDocument, text?: string) => {
     if (typeof value === "string" && value.startsWith(blank)) continue;
     const element = object[`_${member}`];
     if (!isObject(element) || !Array.isArray(element.extension)) continue;
-    const others = element.extension.filter(
-      (extension) =>
-        !isObject(extension) || extension.url !== translationExtensionUrl,
+    const others = element.extension.flatMap((extension: unknown) =>
+      isObject(extension) && extension.url === translationExtensionUrl ?
+        translationRest(extension)
+      : [extension],
     );
     if (others.length > 0) element.extension = others;
     else Reflect.deleteProperty(element, "extension");
@@ -162,7 +177,11 @@ const withoutTexts = (document: EditorDocument, text?: string) => {
   // Language tags compare without regard to case.
   if (typeof copy.language === "string")
     copy.language = copy.language.toLowerCase();
-  return copy;
+  // Numbers become comparable text only after the texts are gone, so a number is never wording.
+  return decimalValues(copy, readJson(text), text ?? "") as Record<
+    string,
+    unknown
+  >;
 };
 
 /** The members of an object other than its nested items. */
@@ -249,15 +268,13 @@ const wordingChanges = (
   edited: EditorDocument,
 ): QuestionnaireChange[] => {
   const changes: QuestionnaireChange[] = [];
-  const base = sourceLanguage(edited) ?? sourceLanguage(baseline);
-  const languages = [
-    ...documentLanguages(baseline),
-    ...documentLanguages(edited),
-  ].filter(
-    (tag, index, all) =>
-      (base === undefined || !sameLanguage(tag, base)) &&
-      all.findIndex((other) => sameLanguage(other, tag)) === index,
-  );
+  // Every language a text translates into, also the source language, each once.
+  const languages = [...documentTexts(baseline), ...documentTexts(edited)]
+    .flatMap((text) => [...text.translations.keys()])
+    .filter(
+      (tag, index, all) =>
+        all.findIndex((other) => sameLanguage(other, tag)) === index,
+    );
   // Texts of an added or removed item are part of that structure change.
   const linkIds = (document: EditorDocument) => {
     const ids = new Set<string>();
