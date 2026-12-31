@@ -22,6 +22,7 @@ import {
   documentLanguages,
   documentTexts,
   sameLanguage,
+  sourceLanguage,
   translationOf,
 } from "./translations";
 import { walkItems } from "./tree";
@@ -185,7 +186,7 @@ const wordingChanges = (
   edited: EditorDocument,
 ): QuestionnaireChange[] => {
   const changes: QuestionnaireChange[] = [];
-  const base = edited.root.language ?? baseline.root.language;
+  const base = sourceLanguage(edited) ?? sourceLanguage(baseline);
   const languages = [
     ...documentLanguages(baseline),
     ...documentLanguages(edited),

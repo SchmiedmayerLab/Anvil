@@ -197,6 +197,14 @@ export const documentTexts = (document: EditorDocument): DocumentText[] => {
   return texts;
 };
 
+/** The language of the source texts, when the questionnaire states one as a string. */
+export const sourceLanguage = (
+  document: EditorDocument,
+): string | undefined => {
+  const { language }: { language?: unknown } = document.root;
+  return typeof language === "string" ? language : undefined;
+};
+
 /** The translation of a text into `language`, compared without regard to case. */
 export const translationOf = (
   text: DocumentText,

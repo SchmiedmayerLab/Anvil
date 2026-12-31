@@ -145,6 +145,8 @@ const en = {
   removeLanguageConfirm: "Remove",
   noSourceLanguage:
     "Set the source language first. Translations are stored next to the source texts.",
+  invalidSourceLanguage:
+    "The source language is not a language tag. Set it again; the translations stay as they are.",
   noTranslations: "The questionnaire has no translations yet. Add a language.",
   chooseLanguage: "Choose a language to translate the {source} texts.",
   progress: "{translated} of {total} translated",
@@ -344,6 +346,8 @@ const de: typeof en = {
   removeLanguageConfirm: "Entfernen",
   noSourceLanguage:
     "Legen Sie zuerst die Originalsprache fest. Übersetzungen stehen neben den Originaltexten.",
+  invalidSourceLanguage:
+    "Die Originalsprache ist kein Sprach-Tag. Legen Sie sie neu fest; die Übersetzungen bleiben erhalten.",
   noTranslations:
     "Der Fragebogen hat noch keine Übersetzungen. Fügen Sie eine Sprache hinzu.",
   chooseLanguage:

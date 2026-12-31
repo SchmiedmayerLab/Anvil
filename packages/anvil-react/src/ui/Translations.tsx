@@ -16,6 +16,7 @@ import {
   type QuestionnaireChange,
   sameLanguage,
   setTranslation,
+  sourceLanguage,
   translationOf,
   translationProgress,
 } from "@schmiedmayerlab/anvil-core";
@@ -259,7 +260,7 @@ export const Translations = ({
     requestAnimationFrame(() =>
       globalThis.document.getElementById(addId)?.focus(),
     );
-  const source = document.root.language;
+  const source = sourceLanguage(document);
   const texts = documentTexts(document);
   // The edited language stays listed while its last translation is cleared.
   const languages = useMemo(
@@ -285,7 +286,11 @@ export const Translations = ({
   if (source === undefined) {
     return (
       <div className="anvil-translations">
-        <p>{t("noSourceLanguage")}</p>
+        <p>
+          {document.root.language === undefined ?
+            t("noSourceLanguage")
+          : t("invalidSourceLanguage")}
+        </p>
         <LanguageInput
           id={addId}
           label={t("sourceLanguage")}

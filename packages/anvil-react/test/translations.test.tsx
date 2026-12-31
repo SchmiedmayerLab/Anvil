@@ -135,6 +135,39 @@ describe("translation view", () => {
     );
   });
 
+  it("asks for a source language that is no string and keeps the translations", () => {
+    const text = `${JSON.stringify(
+      {
+        ...saved,
+        language: 23,
+        _title: {
+          extension: [translation("fr", "Titre"), translation("de", "Titel")],
+        },
+      },
+      null,
+      2,
+    )}\n`;
+    mount({ baseline: text }, text);
+    expect(
+      screen.getByText(
+        "The source language is not a language tag. Set it again; the translations stay as they are.",
+      ),
+    ).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Source language"), {
+      target: { value: "en" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Set" }));
+    expect(
+      within(screen.getByLabelText("Translation language"))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["English (en)", "German (de)", "French (fr)"]);
+    fireEvent.click(screen.getByRole("button", { name: "Changes" }));
+    expect(
+      screen.getByText("Changed language of the questionnaire."),
+    ).toBeTruthy();
+  });
+
   it("keeps rows that lacked a translation while the filter is on", () => {
     mount();
     fireEvent.change(screen.getByLabelText("Translation language"), {

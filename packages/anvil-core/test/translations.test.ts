@@ -699,3 +699,21 @@ describe("JSON elements of a wrong type", () => {
     });
   });
 });
+
+describe("a source language that is no string", () => {
+  it("compares the translations without one", () => {
+    const version = (german: string) =>
+      fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        language: 23 as never,
+        title: "Title",
+        _title: {
+          extension: [translation("fr", "Titre"), translation("de", german)],
+        },
+      });
+    expect(compareDocuments(version("Titel"), version("Name"))).toEqual([
+      expect.objectContaining({ kind: "translation", language: "de" }),
+    ]);
+  });
+});
