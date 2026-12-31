@@ -70,20 +70,33 @@ const editableList = (list: unknown): boolean =>
 const extensionsOf = (element: JsonObject): unknown[] =>
   Array.isArray(element.extension) ? element.extension : [];
 
+/** Whether a content part holds its text only as a string `valueString` or `valueMarkdown`. */
+const textContent = (part: JsonObject): boolean =>
+  Object.keys(part).every(
+    (key) =>
+      !key.startsWith("value") ||
+      ((key === "valueString" || key === "valueMarkdown") &&
+        typeof part[key] === "string"),
+  );
+
+/** Whether the editor can change a translation in place: its parts are objects and its content text. */
+const editableTranslation = (extension: unknown): boolean =>
+  !isObject(extension) ||
+  extension.url !== translationExtensionUrl ||
+  (editableList(extension.extension) &&
+    extensionsOf(extension).every(
+      (part) => !isObject(part) || part.url !== "content" || textContent(part),
+    ));
+
 /**
  * Whether a string's JSON element can hold translations as readers find them: it is absent, or an
- * object whose extension list and the parts of its translations are editable lists.
+ * object whose extension list is an editable list of editable translations and other extensions.
  */
 const takesTranslations = (element: unknown): boolean =>
   element === undefined ||
   (isObject(element) &&
     editableList(element.extension) &&
-    extensionsOf(element).every(
-      (extension) =>
-        !isObject(extension) ||
-        extension.url !== translationExtensionUrl ||
-        editableList(extension.extension),
-    ));
+    extensionsOf(element).every(editableTranslation));
 
 const holdsTranslations = (holder: JsonObject, member: string): boolean =>
   takesTranslations(holder[`_${member}`]);
@@ -104,8 +117,6 @@ const identity = (name: string, entry: JsonObject): string | undefined => {
       return codeName(entry.valueCoding) ?? text(entry.valueString);
     case "contained":
       return text(entry.id);
-    case "include":
-      return text(entry.system);
     case "concept":
       return text(entry.code);
     case "contains":
@@ -117,10 +128,10 @@ const identity = (name: string, entry: JsonObject): string | undefined => {
 
 /**
  * How an entry of a list is named in a key: an answer option by its system
- * and code or its string value, an extension by its URL and occurrence, a
- * contained resource by its id, a value set include by its system, a concept by
- * its code and an expansion entry by its system and code, and anything else, or
- * a name that repeats in the list, by position.
+ * and code or its string value, an extension by its code or by its URL and
+ * occurrence, a contained resource by its id, a concept by its code and an
+ * expansion entry by its system and code, and anything else, or a name that
+ * repeats in the list, by position.
  */
 const entryName = (list: unknown, name: string, index: number): string => {
   const entries: unknown[] = Array.isArray(list) ? list : [];
@@ -144,6 +155,58 @@ const entryName = (list: unknown, name: string, index: number): string => {
   return repeats ? String(index) : own;
 };
 
+const conceptsOf = (include: unknown): unknown[] =>
+  isObject(include) && Array.isArray(include.concept) ? include.concept : [];
+
+/** A value set include by its system, which other includes can share, or else by position. */
+const includeName = (includes: unknown[], index: number): string => {
+  const entry = includes[index];
+  return (isObject(entry) ? text(entry.system) : undefined) ?? String(index);
+};
+
+/**
+ * A concept by its code, unique among the concepts of the includes with its system, so a
+ * concept keeps its name when includes are reordered; otherwise by its positions.
+ */
+const conceptName = (
+  includes: unknown[],
+  includeIndex: number,
+  index: number,
+): string => {
+  const entry = includes[includeIndex];
+  const system = isObject(entry) ? text(entry.system) : undefined;
+  const concept = conceptsOf(entry)[index];
+  const code = isObject(concept) ? text(concept.code) : undefined;
+  if (system === undefined || code === undefined)
+    return entryName(conceptsOf(entry), "concept", index);
+  const sharing = includes
+    .filter((other) => isObject(other) && other.system === system)
+    .flatMap(conceptsOf)
+    .filter((other) => isObject(other) && other.code === code).length;
+  return sharing > 1 ? `${includeIndex}.${index}` : code;
+};
+
+/** The member `name` of a node, or the JSON element `_name` of a primitive or absent one. */
+const memberValue = (node: unknown, name: string): unknown => {
+  const container = isObject(node) ? node : {};
+  return typeof container[name] === "object" && container[name] !== null ?
+      container[name]
+    : container[`_${name}`];
+};
+
+/** How the entry at `at` of the list `name` is named in a key; a concept by its include. */
+const listEntryName = (
+  name: string,
+  list: unknown[],
+  at: number,
+  include: { list: unknown[]; index: number } | undefined,
+): string => {
+  if (name === "include") return includeName(list, at);
+  if (name === "concept" && include)
+    return conceptName(include.list, include.index, at);
+  return entryName(list, name, at);
+};
+
 /**
  * The path from the text's own item, named by linkId, with answer options and
  * extensions named by what they are: a text keeps its key when its item moves
@@ -154,6 +217,8 @@ const keyOf = (path: string, document: EditorDocument): string => {
   let node: unknown = document.root;
   let items = document.items;
   let key = "Questionnaire";
+  // The include list and position of a value set include, which names its concepts.
+  let include: { list: unknown[]; index: number } | undefined;
   for (const step of steps) {
     const match = /^([A-Za-z]\w*)(?:\[(\d+)\])?$/.exec(step);
     const [, name = step, index] = match ?? [];
@@ -168,18 +233,16 @@ const keyOf = (path: string, document: EditorDocument): string => {
         : `${key}.${step}`;
       continue;
     }
-    const container = isObject(node) ? node : {};
-    const value =
-      typeof container[name] === "object" && container[name] !== null ?
-        container[name]
-      : container[`_${name}`];
+    const value = memberValue(node, name);
     if (index === undefined) {
       key += `.${name}`;
       node = value;
     } else {
-      key += `.${name}[${entryName(value, name, Number(index))}]`;
-      node =
-        Array.isArray(value) ? (value as unknown[])[Number(index)] : undefined;
+      const at = Number(index);
+      const list: unknown[] = Array.isArray(value) ? value : [];
+      key += `.${name}[${listEntryName(name, list, at, include)}]`;
+      include = name === "include" ? { list, index: at } : undefined;
+      node = list[at];
     }
   }
   return key;
@@ -364,11 +427,8 @@ const setContent = (
   content: string,
 ): void => {
   const part = parts(translation).find((entry) => entry.url === "content");
-  // Readers take a `valueString` that is present first, so only a part without one keeps Markdown.
-  if (
-    typeof part?.valueMarkdown === "string" &&
-    (part.valueString === undefined || part.valueString === null)
-  )
+  // Readers take `valueString` first, so only a part without one keeps Markdown.
+  if (typeof part?.valueMarkdown === "string" && part.valueString === undefined)
     part.valueMarkdown = content;
   else if (part) part.valueString = content;
   else if (Array.isArray(translation.extension))
@@ -464,6 +524,7 @@ const findTranslations = (
           Reflect.deleteProperty(value, key);
       } else if (
         key.startsWith("_") &&
+        editableList(element) &&
         Array.isArray(element) &&
         element.some(removable)
       ) {

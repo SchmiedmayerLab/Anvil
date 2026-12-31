@@ -80,7 +80,7 @@ const markBlankStrings = (value: unknown): unknown => {
     : value;
 };
 
-/** Stands in front of the decimal value of a number. */
+/** Names the decimal value of a number; an object, so the catalog walk never takes it for a text. */
 const number = "\u0001";
 
 /**
@@ -116,7 +116,13 @@ const decimalValues = (
     node?.kind === "primitive" && node.value === value ?
       text.slice(node.start, node.end)
     : String(value);
-  return number + (decimalValueText(spelling) ?? spelling);
+  return { [number]: decimalValueText(spelling) ?? spelling };
+};
+
+/** The values of a translation's parts that the wording compares. */
+const recognizedValues: Readonly<Record<string, readonly string[]>> = {
+  lang: ["valueCode"],
+  content: ["valueString", "valueMarkdown"],
 };
 
 /** What a translation holds besides its language and content, which the wording compares. */
@@ -128,10 +134,23 @@ const translationRest = (translation: Record<string, unknown>): unknown[] => {
   );
   const parts: unknown[] =
     Array.isArray(translation.extension) ? translation.extension : [];
-  const others = parts.filter(
-    (part) =>
-      !isObject(part) || (part.url !== "lang" && part.url !== "content"),
-  );
+  const others = parts.flatMap((part) => {
+    const values =
+      (
+        isObject(part) &&
+        typeof part.url === "string" &&
+        Object.hasOwn(recognizedValues, part.url)
+      ) ?
+        recognizedValues[part.url]
+      : undefined;
+    if (!isObject(part) || !values) return [part];
+    const kept = Object.entries(part).filter(
+      ([key]) => key !== "url" && !values.includes(key),
+    );
+    return kept.length > 0 ?
+        [{ url: part.url, ...Object.fromEntries(kept) }]
+      : [];
+  });
   if (others.length === 0 && Object.keys(rest).length === 0) return [];
   return [{ ...rest, ...(others.length > 0 && { extension: others }) }];
 };
@@ -152,10 +171,12 @@ const readJson = (text: string | undefined): SourceNode | undefined => {
  * document's JSON text, numbers compare by the decimal value they are written with.
  */
 const withoutTexts = (document: EditorDocument, text?: string) => {
-  const copy = markBlankStrings(toQuestionnaire(document)) as Record<
-    string,
-    unknown
-  >;
+  // Numbers take their spelling while the positions still match the JSON text.
+  const copy = decimalValues(
+    markBlankStrings(toQuestionnaire(document)),
+    readJson(text),
+    text ?? "",
+  ) as Record<string, unknown>;
   for (const { id, holder, member } of translatableTexts(copy)) {
     const object = holder as Record<string, unknown>;
     const value = object[member];
@@ -177,11 +198,7 @@ const withoutTexts = (document: EditorDocument, text?: string) => {
   // Language tags compare without regard to case.
   if (typeof copy.language === "string")
     copy.language = copy.language.toLowerCase();
-  // Numbers become comparable text only after the texts are gone, so a number is never wording.
-  return decimalValues(copy, readJson(text), text ?? "") as Record<
-    string,
-    unknown
-  >;
+  return copy;
 };
 
 /** The members of an object other than its nested items. */
