@@ -27,7 +27,11 @@ import type {
   ValueType,
 } from "../fhir/types";
 import { choiceKeys, valuesEqual } from "../fhir/values";
-import { resolveValueSet, valueSetCodings } from "../fhir/valueSets";
+import {
+  resolveValueSet,
+  valueSetCodings,
+  type ValueSet,
+} from "../fhir/valueSets";
 import { isObject, objectsOf } from "../json";
 import { validValue } from "../preview/comparison";
 import { cyclicEnablement, enableExpression } from "../preview/logic";
@@ -774,9 +778,37 @@ const checkAuthoring = (ctx: ValidationContext): ValidationIssue[] => {
         ),
       );
     }
+    if (
+      (item.type === "choice" || item.type === "open-choice") &&
+      !nonEmpty(item.answerOption) &&
+      hasUncodedExpansionEntry(
+        resolveValueSet(ctx.questionnaire, item.answerValueSet),
+      )
+    ) {
+      issues.push(
+        itemIssue(
+          v,
+          "warning",
+          "anvil.valueSet.uncoded-entry",
+          "Grove cannot open a questionnaire whose answer value set has an expansion entry without a system and a code at its first level.",
+          "answerValueSet",
+        ),
+      );
+    }
   }
   return issues;
 };
+
+/** Whether the first level of a value set's expansion, from which Grove takes the options, has an entry without a system or a code. */
+const hasUncodedExpansionEntry = (valueSet: ValueSet | undefined): boolean =>
+  isObject(valueSet?.expansion) &&
+  objectsOf<Record<string, unknown>>(valueSet.expansion.contains).some(
+    ({ system, code }) =>
+      typeof system !== "string" ||
+      system === "" ||
+      typeof code !== "string" ||
+      code === "",
+  );
 
 /** Starting values that participants do not get, which Preview therefore leaves out, too. */
 const checkStartingValues = (ctx: ValidationContext): ValidationIssue[] =>

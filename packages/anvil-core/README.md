@@ -132,9 +132,10 @@ Preview starts with the answers Grove starts with: the initially selected option
 An initial Quantity is recorded in the unit of its question, and one without a value is no answer.
 An initial `dateTime` is read in the local time zone, in whole seconds.
 Validation warns with `anvil.initial.not-used` about a starting value that Grove leaves out or uses only in part, and about an attachment, a Reference, or a Coding outside the options of its question, with which Grove cannot open the questionnaire.
+It warns with `anvil.valueSet.uncoded-entry` about an answer value set whose expansion has an entry without a system and a code at its first level, from which Grove takes the options.
 A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown.
 A fraction of a second keeps the precision it is written with, so the order of `12:00:00` and `12:00:00.0` is unknown.
-A time that Preview records, such as a starting time or a selected option, has no trailing zeros in its fraction; an answer of a stored response keeps them.
+A starting time and a selected time option lose the trailing zeros of their fraction; a typed time and an answer of a stored response keep them.
 A leap second follows the second before it and precedes the next one.
 A `dateTime` without a time compares with the calendar day the other value states in its own offset.
 A Coding equals another when both have a code and their systems and codes are the same, character for character.

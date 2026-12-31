@@ -233,6 +233,33 @@ describe("contained resources", () => {
     ).toEqual(["Grove cannot open a questionnaire with this starting value."]);
   });
 
+  it("warns about an expansion entry without a system and a code at the first level", () => {
+    const system = "http://unitsofmeasure.org";
+    const issuesWith = (contains: unknown[]) =>
+      validateQuestionnaire(
+        questionnaire({
+          contained: [
+            valueSet("units", {
+              expansion: { timestamp: "2026-10-01T12:00:00Z", contains },
+            }),
+          ],
+          item: [question("unit", "choice", { answerValueSet: "#units" })],
+        }),
+      );
+    const nested = { display: "Mass", contains: [{ system, code: "kg" }] };
+    expect(
+      issuesWith([nested, { system, code: "g" }])
+        .filter(({ code }) => code === "anvil.valueSet.uncoded-entry")
+        .map(({ path }) => path),
+    ).toEqual(["Questionnaire.item[0].answerValueSet"]);
+    expect(
+      messages(
+        issuesWith([{ system, code: "g" }]),
+        "anvil.valueSet.uncoded-entry",
+      ),
+    ).toEqual([]);
+  });
+
   it("reports answer value sets that point at other resource types", () => {
     const issues = validateQuestionnaire(
       questionnaire({

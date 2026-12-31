@@ -1264,6 +1264,43 @@ it("accepts any text as the key of an answer or a group", () => {
   expect(new Set(q?.children.map(({ key }) => key)).size).toBe(4);
 });
 
+it("gives an answer without a key a key that no supplied key has", () => {
+  const { items } = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      {
+        linkId: "q",
+        type: "string",
+        repeats: true,
+        item: [{ linkId: "child", type: "string" }],
+      },
+      {
+        linkId: "why",
+        type: "string",
+        enableWhen: [{ question: "child", operator: "=", answerString: "yes" }],
+      },
+    ],
+  });
+  const occurrences = previewOccurrences(items, {
+    recorded: true,
+    answers: ({ item, key }) => {
+      if (item.data.linkId === "q")
+        return [
+          { type: "String", value: "a", key: "1" },
+          { type: "String", value: "b" },
+        ];
+      return item.data.linkId === "child" && key.includes("@answer:1/") ?
+          [{ type: "String", value: "yes" }]
+        : undefined;
+    },
+  });
+  const [q, why] = occurrences;
+  expect(q?.answers.map(({ key }) => key)).toEqual(["1", "1'"]);
+  expect(new Set(q?.children.map(({ key }) => key)).size).toBe(2);
+  expect(why?.state).toBe("disabled");
+});
+
 it("equals no quantity with a condition whose system is empty", () => {
   const { items } = fromQuestionnaire({
     resourceType: "Questionnaire",

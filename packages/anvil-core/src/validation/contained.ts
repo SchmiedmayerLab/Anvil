@@ -174,8 +174,10 @@ const checkContainedValueSet = (
   }
   const valueSet = resource as unknown as ValueSet;
   // Units come from `compose`, also when the options come from an expansion.
-  const codings = [...valueSetCodings(valueSet), ...composeCodings(valueSet)];
-  if (!other && codings.length === 0)
+  const empty =
+    valueSetCodings(valueSet).length === 0 &&
+    composeCodings(valueSet).length === 0;
+  if (!other && empty)
     root("warning", "anvil.valueSet.empty", `${name} has no codes yet`);
 };
 

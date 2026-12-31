@@ -166,10 +166,15 @@ export const expandOccurrences = (
     const types = input.recorded ? answerTypesOf(item.data) : undefined;
     // A stored response can hold answers that do not count; they stay visible to the caller.
     const values = input.recorded ? supplied : supplied.slice(0, limit);
-    const answers = values.map((answer, index) => ({
-      ...answer,
-      key: answer.key ?? String(index),
-    }));
+    // An answer without a key gets its position, unless a supplied key already names it.
+    const taken = new Set(values.map(({ key }) => key));
+    const answers = values.map((answer, index) => {
+      if (answer.key !== undefined) return { ...answer, key: answer.key };
+      let key = String(index);
+      while (taken.has(key)) key += "'";
+      taken.add(key);
+      return { ...answer, key };
+    });
     const contexts = answers
       .map((answer, answerIndex) => ({ answer, answerIndex }))
       .filter(
