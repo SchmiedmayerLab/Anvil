@@ -132,10 +132,10 @@ const codingOf = (
     ]
   : [];
 
-/** Every entry of an expansion in document order, nested levels included, as the JSON holds it. */
+/** Every entry of an expansion's `contains` lists in document order, nested levels included, as the JSON holds it. */
 export const expansionEntries = ({ expansion }: ValueSet): unknown[] => {
   const listed = (contains: unknown): unknown[] =>
-    contains === undefined ? [] : [contains].flat();
+    Array.isArray(contains) ? contains : [];
   const entries: unknown[] = [];
   // Without recursion, so imported JSON of any depth can be read.
   const open = listed(expansion?.contains).toReversed();

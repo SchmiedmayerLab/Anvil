@@ -543,6 +543,80 @@ describe("questionnaire overview", () => {
       },
     );
 
+    it("do not read values of a type or shape that options cannot have", () => {
+      expect(
+        optionsOf({
+          answerOption: [
+            { valueUnknown: "hello" },
+            { valueBoolean: "false" },
+            { valueInteger: 1.5 },
+            { valueString: "Fine" },
+          ],
+        }),
+      ).toEqual({
+        notes: ["Options that cannot be read: 3."],
+        options: [
+          "Option 1 cannot be read",
+          "Option 2 cannot be read",
+          "Option 3 cannot be read",
+          "Fine",
+        ],
+      });
+    });
+
+    it("read a value set in its own language in the language of the questionnaire", () => {
+      const english = {
+        extension: [
+          {
+            url: translationExtensionUrl,
+            extension: [
+              { url: "lang", valueCode: "en" },
+              { url: "content", valueString: "Yes" },
+            ],
+          },
+        ],
+      };
+      const { container } = render(
+        <QuestionnaireOverview
+          questionnaire={
+            {
+              ...questionnaire,
+              contained: [
+                {
+                  resourceType: "ValueSet",
+                  id: "answers",
+                  language: "de",
+                  compose: {
+                    include: [
+                      {
+                        system,
+                        concept: [
+                          { code: "y", display: "Ja", _display: english },
+                        ],
+                      },
+                    ],
+                  },
+                },
+              ],
+              item: [
+                {
+                  linkId: "a",
+                  type: "choice",
+                  text: "A",
+                  answerValueSet: "#answers",
+                },
+              ],
+            } as unknown as Questionnaire
+          }
+        />,
+      );
+      const option = query(container, ".anvil-overview-options li span");
+      expect([option.textContent, option.getAttribute("lang")]).toEqual([
+        "Yes",
+        "en",
+      ]);
+    });
+
     it("name a starting answer that cannot be read", () => {
       expect(
         optionsOf({
@@ -765,6 +839,14 @@ describe("questionnaire overview", () => {
           expansion: { offset: 10, total: 200, contains: [{ code: "r" }] },
         },
         note: `${rules} 1 of 200 options are listed.`,
+        options: ["r"],
+      },
+      {
+        name: "a nested list that is not a list",
+        fields: {
+          expansion: { contains: [{ code: "r", contains: { code: "g" } }] },
+        },
+        note: "Codes of the value set that cannot be read: 1. 1 of 2 options are listed.",
         options: ["r"],
       },
       {
@@ -1103,6 +1185,23 @@ describe("questionnaire overview", () => {
       />,
     );
     expect(getByRole("alert").textContent).toContain("Questionnaire.item[0]");
+  });
+
+  it("explains in German that the questionnaire cannot be shown", () => {
+    const { getByRole } = render(
+      <QuestionnaireOverview
+        questionnaire={
+          { ...questionnaire, item: [null] } as unknown as Questionnaire
+        }
+        uiLocale="de"
+      />,
+    );
+    const alert = getByRole("alert");
+    expect(alert.lang).toBe("de");
+    expect(alert.textContent).toMatch(
+      /^Der Fragebogen kann nicht angezeigt werden: /,
+    );
+    expect(query(alert, "span").getAttribute("lang")).toBe("en");
   });
 
   it("shows that the analysis is incomplete and where", () => {

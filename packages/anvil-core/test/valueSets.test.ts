@@ -419,6 +419,15 @@ describe("moving answer options into a shared value set", () => {
     ).toEqual(["Well", "Poorly", "Not sure"]);
   });
 
+  it("offers only the codes of nested lists", () => {
+    expect(
+      valueSetCodings({
+        resourceType: "ValueSet",
+        expansion: { contains: [{ code: "a", contains: { code: "b" } }] },
+      } as never).map(({ code }) => code),
+    ).toEqual(["a"]);
+  });
+
   it("turns text options into codes on the way", () => {
     const q: Questionnaire = {
       resourceType: "Questionnaire",

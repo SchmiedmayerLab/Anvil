@@ -147,6 +147,7 @@ const en = {
     "The value set has further rules or is not complete here, so its options can differ from this list.",
   codesUnreadable: "Codes of the value set that cannot be read: {count}.",
   overviewIncomplete: "The analysis is incomplete",
+  overviewUnreadable: "The questionnaire cannot be shown:",
   overviewIncompleteText:
     "The marked items and conditions could not be evaluated fully. When items appear can differ from what this graph shows.",
   overviewLegend:
@@ -400,6 +401,7 @@ const de: typeof en = {
     "Die Wertemenge hat weitere Regeln oder liegt hier nicht vollständig vor, daher können ihre Optionen von dieser Liste abweichen.",
   codesUnreadable: "Nicht lesbare Codes der Wertemenge: {count}.",
   overviewIncomplete: "Die Auswertung ist unvollständig",
+  overviewUnreadable: "Der Fragebogen kann nicht angezeigt werden:",
   overviewIncompleteText:
     "Die markierten Elemente und Bedingungen konnten nicht vollständig ausgewertet werden. Wann Elemente erscheinen, kann von dieser Darstellung abweichen.",
   overviewLegend:

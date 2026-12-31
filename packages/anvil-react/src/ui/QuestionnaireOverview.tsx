@@ -96,14 +96,16 @@ const textOf = (value: unknown): string | undefined =>
  * It needs no editor and shows only the questionnaire, never answers.
  */
 export const QuestionnaireOverview = (props: QuestionnaireOverviewProps) => {
-  const { questionnaire, className } = props;
+  const { questionnaire, className, uiLocale = "en" } = props;
   const problem = useMemo(
     () => describeShapeProblem(questionnaire),
     [questionnaire],
   );
+  const { locale, t } = useMemo(() => uiText(uiLocale), [uiLocale]);
+  // The finding itself is English.
   return problem ?
-      <p className={cn("anvil-overview", className)} role="alert">
-        {problem}
+      <p className={cn("anvil-overview", className)} role="alert" lang={locale}>
+        {t("overviewUnreadable")} <span lang="en">{problem}</span>
       </p>
     : <Overview {...props} />;
 };

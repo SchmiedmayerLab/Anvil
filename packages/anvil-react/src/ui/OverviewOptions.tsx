@@ -12,6 +12,7 @@ import {
   getChoice,
   hasItemControl,
   initialAnswerEntries,
+  INITIAL_VALUE_TYPES,
   isObject,
   type ItemData,
   objectsOf,
@@ -77,7 +78,12 @@ const expansionExtent = (valueSet: ValueSet) => {
   const { offset, total: declared, parameter } = valueSet.expansion ?? {};
   const total = count(declared);
   const entries = expansionEntries(valueSet);
-  const stated = entries.length;
+  // A nested `contains` that is not a list states codes that cannot be read.
+  const stated =
+    entries.length +
+    objectsOf<ValueSetExpansionEntry>(entries).filter(
+      ({ contains }) => contains !== undefined && !Array.isArray(contains),
+    ).length;
   const isPage =
     (count(offset) ?? 0) > 0 ||
     listOf(parameter).some(
@@ -171,7 +177,7 @@ const startingAnswers = (
       selected.add(option);
     if (equal.length === 0)
       others.push({
-        ...(readOption({ ...source }, reader) ?? {
+        ...(readOption({ ...source }, reader, INITIAL_VALUE_TYPES) ?? {
           ...NO_DISPLAY,
           text: t("startUnreadable"),
         }),

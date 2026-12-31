@@ -7,6 +7,7 @@
 //
 
 import {
+  ANSWER_OPTION_VALUE_TYPES,
   choiceKeys,
   type EditorDocument,
   formatValue,
@@ -19,6 +20,7 @@ import {
   UCUM_SYSTEM,
   type ValueSet,
   valueSetCodings,
+  type ValueType,
 } from "@schmiedmayerlab/anvil-core";
 import { Fragment } from "react";
 import {
@@ -80,13 +82,34 @@ const readCoding = (
   );
 };
 
+/** Whether a primitive value has the JSON type of its FHIR type. */
+const isPrimitive = (type: string, value: unknown): boolean => {
+  switch (type) {
+    case "Boolean":
+      return typeof value === "boolean";
+    case "Integer":
+      return Number.isInteger(value);
+    case "Decimal":
+      return typeof value === "number" && Number.isFinite(value);
+    default:
+      return typeof value === "string";
+  }
+};
+
 /** The value of an answer option or a starting answer as text; undefined when it cannot be read. */
 export const readOption = (
   option: QuestionnaireAnswerOption,
   reader: ReaderLanguage,
+  /** The value types the element allows. */
+  types: readonly ValueType[] = ANSWER_OPTION_VALUE_TYPES,
 ) => {
   const choice = getChoice(option, "value");
-  if (!choice || choiceKeys(option, "value").length > 1) return undefined;
+  if (
+    !choice ||
+    choiceKeys(option, "value").length > 1 ||
+    !types.includes(choice.type as ValueType)
+  )
+    return undefined;
   const { type, value } = choice;
   if (type === "String") {
     const text = named(readerText(value, option._valueString, reader));
@@ -100,10 +123,8 @@ export const readOption = (
     );
   }
   if (!isObject(value)) {
-    const expected =
-      type === "Integer" || type === "Decimal" ? "number" : "string";
     const text =
-      typeof value === expected ?
+      isPrimitive(type, value) ?
         named(NO_DISPLAY, formatValue(type, value))
       : undefined;
     return text && { ...text, type };
@@ -121,14 +142,19 @@ export const readOption = (
 export const listOf = (value: unknown): unknown[] =>
   value === undefined ? [] : [value].flat();
 
-/** A contained value set can state a language of its own. */
+/**
+ * A contained value set can state a language of its own. Its texts are then read in the
+ * language of the questionnaire, unless the reader asks for another.
+ */
 export const readerOf = (
   valueSet: ValueSet | undefined,
   reader: ReaderLanguage,
-): ReaderLanguage => ({
-  ...reader,
-  source: previewLocale(valueSet?.language) ?? reader.source,
-});
+): ReaderLanguage => {
+  const own = previewLocale(valueSet?.language);
+  return own ?
+      { language: reader.language ?? reader.source, source: own }
+    : reader;
+};
 
 export interface Detail {
   text: string;
