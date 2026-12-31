@@ -510,9 +510,17 @@ const hasTranslationInto = (
  * Removes every translation into `language` from a JSON element, also one written in another
  * case. Returns whether the element is empty then.
  */
-const dropTranslations = (element: JsonObject, language: string): boolean => {
-  const kept = extensionsOf(element).filter(
-    (extension) => !isTranslationInto(extension, language),
+const dropTranslations = (
+  element: JsonObject,
+  language: string,
+  onlyFirst = false,
+): boolean => {
+  const extensions = extensionsOf(element);
+  const first = extensions.findIndex((extension) =>
+    isTranslationInto(extension, language),
+  );
+  const kept = extensions.filter((extension, at) =>
+    onlyFirst ? at !== first : !isTranslationInto(extension, language),
   );
   if (kept.length > 0) element.extension = kept;
   else Reflect.deleteProperty(element, "extension");
@@ -526,11 +534,12 @@ const writeTranslation = (
   content: string,
 ): void => {
   const elementKey = `_${member}`;
+  // Clearing removes the translation that readers take, as an edit changes only that one.
   if (content === "") {
     const current = holder[elementKey];
     if (
       hasTranslationInto(current, language) &&
-      dropTranslations(current, language)
+      dropTranslations(current, language, true)
     )
       Reflect.deleteProperty(holder, elementKey);
     return;

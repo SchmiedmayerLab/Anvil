@@ -12,12 +12,18 @@
  * linkId and texts by their key, so the versions need no shared editor state.
  */
 import {
+  questionnaireTranslatableTexts,
   translatableTexts,
   translationExtensionUrl,
 } from "@schmiedmayerlab/grove-fhir/questionnaire-translation";
 import { decimalValueText, isObject } from "../json";
 import { readDocument, type SourceNode } from "../json/reader";
-import { type EditorDocument, type EditorItem, toQuestionnaire } from "./model";
+import {
+  type EditorDocument,
+  type EditorItem,
+  fromQuestionnaire,
+  toQuestionnaire,
+} from "./model";
 import { identityName, positionName } from "./names";
 import {
   type DocumentText,
@@ -192,7 +198,10 @@ const withoutTexts = (document: EditorDocument, text?: string) => {
     readJson(text),
     text ?? "",
   ) as Record<string, unknown>;
-  for (const { id, holder, member } of translatableTexts(copy)) {
+  const restore = showSkippedItems(copy);
+  const listed = translatableTexts(copy);
+  restore();
+  for (const { id, holder, member } of listed) {
     const object = holder as Record<string, unknown>;
     const value = object[member];
     if (id !== "optionString") Reflect.deleteProperty(object, member);
@@ -215,6 +224,40 @@ const withoutTexts = (document: EditorDocument, text?: string) => {
   if (typeof copy.language === "string")
     copy.language = copy.language.toLowerCase();
   return copy;
+};
+
+/**
+ * Lets the catalog list the texts of items it skips, such as hidden ones, until the returned
+ * function restores them: hiding an item changes no wording, only the item.
+ */
+const showSkippedItems = (questionnaire: unknown): (() => void) => {
+  const marked: Array<{ extension: Record<string, unknown>; url: unknown }> =
+    [];
+  const visit = (item: unknown) => {
+    if (!isObject(item)) return;
+    for (const extension of Array.isArray(item.extension) ? item.extension : [])
+      if (
+        isObject(extension) &&
+        questionnaireTranslatableTexts.skippedItems.some(
+          (skipped) => extension.url === skipped.extension,
+        )
+      ) {
+        marked.push({ extension, url: extension.url });
+        extension.url = `${String(extension.url)}#shown`;
+      }
+    if (Array.isArray(item.item)) item.item.forEach(visit);
+  };
+  visit(questionnaire);
+  return () => {
+    for (const { extension, url } of marked) extension.url = url;
+  };
+};
+
+/** The document with the texts of skipped items listed, for comparing wording. */
+const shownDocument = (document: EditorDocument): EditorDocument => {
+  const copy = structuredClone(toQuestionnaire(document));
+  showSkippedItems(copy);
+  return fromQuestionnaire(copy);
 };
 
 /** The members of an object other than its nested items. */
@@ -380,7 +423,9 @@ const structureChanges = (
   const reordered = new Set<string>();
   for (const [parent, names] of after.children) {
     const common = (list: readonly string[], other: Map<string, Placed>) =>
-      list.filter((name) => (other.get(name)?.parent ?? "") === parent);
+      list.filter(
+        (name) => other.has(name) && (other.get(name)?.parent ?? "") === parent,
+      );
     for (const name of outOfOrder(
       common(before.children.get(parent) ?? [], after.items),
       common(names, before.items),
@@ -423,6 +468,6 @@ export const compareDocuments = (
   edited: EditorDocument,
   texts: DocumentJson = {},
 ): QuestionnaireChange[] => [
-  ...wordingChanges(baseline, edited),
+  ...wordingChanges(shownDocument(baseline), shownDocument(edited)),
   ...structureChanges(baseline, edited, texts),
 ];

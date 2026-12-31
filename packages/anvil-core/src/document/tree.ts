@@ -239,7 +239,9 @@ export const uniqueLinkIds = (document: EditorDocument): Set<string> => {
   const repeated = new Set<string>();
   walkItems(document.items, (item) => {
     const { linkId } = item.data;
-    if (linkId) (seen.has(linkId) ? repeated : seen).add(linkId);
+    // Imported JSON can hold another type, which names no item.
+    if (typeof linkId === "string" && linkId)
+      (seen.has(linkId) ? repeated : seen).add(linkId);
   });
   return new Set([...seen].filter((linkId) => !repeated.has(linkId)));
 };

@@ -21,6 +21,7 @@ import {
   isTranslated,
   type Questionnaire,
   type QuestionnaireAnswerOption,
+  setExtensionValue,
   setTranslation,
   toQuestionnaire,
   translationOf,
@@ -1456,5 +1457,85 @@ describe("sixth review cases", () => {
     expect(
       validateQuestionnaire(toQuestionnaire(document)).map(({ code }) => code),
     ).toContain("anvil.translation.element");
+  });
+});
+
+describe("seventh review cases", () => {
+  it("clears only the first translation into a language and keeps later ones", () => {
+    const later = { ...translation("DE", "Guten Tag"), id: "later" };
+    const document = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      language: "en",
+      title: "Hi",
+      _title: { extension: [translation("de", "Hallo"), later] },
+    });
+    setTranslation(document, "Questionnaire.title", "de", "");
+    expect(toQuestionnaire(document)._title).toEqual({ extension: [later] });
+  });
+
+  it("fails to edit the extensions of an element that holds a string instead of a list", () => {
+    const store = createEditorStore({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        {
+          linkId: "name",
+          type: "string",
+          text: "Your name",
+          extension: "legacy information",
+        },
+      ],
+    } as never);
+    expect(() => {
+      store.update((document) => {
+        const data = document.items[0]?.data;
+        if (data) setExtensionValue(data, "urn:hint", "String", "x");
+      });
+    }).toThrow(RangeError);
+    expect(store.text()).toContain("legacy information");
+  });
+
+  it("reports no wording change when a question is hidden", () => {
+    const version = (hidden: boolean) =>
+      fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        language: "en",
+        item: [
+          {
+            linkId: "a",
+            type: "string",
+            text: "Name",
+            _text: { extension: [translation("de", "Name")] },
+            ...(hidden ?
+              {
+                extension: [
+                  {
+                    url: "http://hl7.org/fhir/StructureDefinition/questionnaire-hidden",
+                    valueBoolean: true,
+                  },
+                ],
+              }
+            : {}),
+          },
+        ],
+      });
+    expect(compareDocuments(version(false), version(true))).toEqual([
+      { kind: "changed", item: "a", elements: ["extension"] },
+    ]);
+    expect(compareDocuments(version(true), version(false))).toEqual([
+      { kind: "changed", item: "a", elements: ["extension"] },
+    ]);
+  });
+
+  it("names no item by a linkId that is not a string", () => {
+    const document = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      language: "en",
+      item: [{ linkId: 123, type: "string", text: "Name" }],
+    } as never);
+    expect(documentTexts(document)[0]?.key).toBe("Questionnaire.item[#0].text");
   });
 });
