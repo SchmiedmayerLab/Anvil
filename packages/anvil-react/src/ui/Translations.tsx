@@ -171,7 +171,12 @@ const TextRow = ({
   const kind = textKindLabel(t, text.kind);
   const label = textName(t, text);
   const translated = isTranslated(text, language);
-  const { itemUid } = text;
+  const { itemUid, editable } = text;
+  const hints = [
+    !editable && t("translationBlocked"),
+    !translated && t("noTranslation", { language }),
+    changed && t("changedSince"),
+  ].filter(Boolean);
   return (
     <li className="anvil-tr-row">
       <span className="anvil-tr-element">
@@ -207,19 +212,15 @@ const TextRow = ({
           value={translationOf(text, language)}
           lang={language}
           dir={direction(language)}
+          disabled={!editable}
           aria-describedby={
-            translated && !changed ? sourceId : `${sourceId} ${hintId}`
+            hints.length === 0 ? sourceId : `${sourceId} ${hintId}`
           }
           onChange={(value) => onChange(value ?? "")}
         />
-        {(!translated || changed) && (
+        {hints.length > 0 && (
           <span id={hintId} className="anvil-field-hint">
-            {[
-              !translated && t("noTranslation", { language }),
-              changed && t("changedSince"),
-            ]
-              .filter(Boolean)
-              .join(". ")}
+            {hints.join(". ")}
           </span>
         )}
       </span>

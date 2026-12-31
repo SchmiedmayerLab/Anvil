@@ -108,6 +108,33 @@ describe("translation view", () => {
     expect(store.text()).toBe(savedText);
   });
 
+  it("keeps a text whose JSON element has a wrong type and says how to repair it", () => {
+    const text = `${JSON.stringify(
+      {
+        ...saved,
+        item: [
+          {
+            linkId: "note",
+            type: "string",
+            text: "Anything else?",
+            _text: [{ extension: [{ url: "urn:keep", valueString: "Keep" }] }],
+          },
+        ],
+      },
+      null,
+      2,
+    )}\n`;
+    mount({}, text);
+    fireEvent.change(screen.getByLabelText("Translation language"), {
+      target: { value: "de" },
+    });
+    const field = screen.getByRole("textbox", { name: "note Text in de" });
+    expect(field).toHaveProperty("disabled", true);
+    expect(described(field)).toBe(
+      "Anything else? | The JSON element of this text has a wrong type. Repair it in the JSON to translate the text. No de text",
+    );
+  });
+
   it("keeps rows that lacked a translation while the filter is on", () => {
     mount();
     fireEvent.change(screen.getByLabelText("Translation language"), {

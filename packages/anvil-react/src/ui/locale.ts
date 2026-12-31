@@ -158,6 +158,8 @@ const en = {
   inLanguage: "{label} in {language}",
   noTranslation: "No {language} text",
   changedSince: "Changed since the saved version",
+  translationBlocked:
+    "The JSON element of this text has a wrong type. Repair it in the JSON to translate the text",
   noChanges: "No changes since the saved version.",
   wordingChanges: "Wording",
   structureChanges: "Structure and conditions",
@@ -357,6 +359,8 @@ const de: typeof en = {
   inLanguage: "{label} in {language}",
   noTranslation: "Kein Text in {language}",
   changedSince: "Seit der gespeicherten Version geändert",
+  translationBlocked:
+    "Das JSON-Element dieses Textes hat einen falschen Typ. Korrigieren Sie es im JSON, um den Text zu übersetzen",
   noChanges: "Keine Änderungen seit der gespeicherten Version.",
   wordingChanges: "Wortlaut",
   structureChanges: "Struktur und Bedingungen",

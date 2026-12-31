@@ -19,6 +19,7 @@ import {
   setTranslation,
   translationOf,
   translationProgress,
+  validateQuestionnaire,
 } from "../src";
 import { at } from "./helpers";
 
@@ -630,5 +631,71 @@ describe("review cases", () => {
         text: "valueSetDisplay",
       }),
     ]);
+  });
+});
+
+describe("JSON elements of a wrong type", () => {
+  const keep = { url: "urn:keep", valueString: "Keep me" };
+  it.each([
+    ["a list", { _title: [{ extension: [keep] }] }],
+    ["an element with a string extension", { _title: { extension: "x" } }],
+    ["a string", { _title: "x" }],
+  ])("keeps %s and reports it until it is repaired", (_name, element) => {
+    const text = JSON.stringify(
+      {
+        resourceType: "Questionnaire",
+        status: "draft",
+        language: "en",
+        title: "Title",
+        ...element,
+        item: [
+          {
+            linkId: "q",
+            type: "string",
+            text: "Question",
+            _text: element._title,
+          },
+        ],
+      },
+      null,
+      2,
+    );
+    const store = createEditorStore(text);
+    const { document } = store.getState();
+    expect(
+      documentTexts(document).map(({ path, editable }) => [path, editable]),
+    ).toEqual([
+      ["Questionnaire.title", false],
+      ["Questionnaire.item[0].text", false],
+    ]);
+    expect(() =>
+      store.update((draft) => {
+        setTranslation(draft, "Questionnaire.title", "de", "Titel");
+      }),
+    ).toThrow(RangeError);
+    expect(store.text()).toBe(text);
+    expect(
+      validateQuestionnaire(store.questionnaire())
+        .filter(({ code }) => code === "anvil.translation.element")
+        .map(({ path, itemPath, linkId }) => ({ path, itemPath, linkId })),
+    ).toEqual([
+      { path: "Questionnaire.title", itemPath: undefined, linkId: undefined },
+      { path: "Questionnaire.item[0].text", itemPath: [0], linkId: "q" },
+    ]);
+  });
+
+  it("takes a translation next to a single extension without its list", () => {
+    const document = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      language: "en",
+      title: "Title",
+      _title: { extension: keep as never },
+    });
+    expect(documentTexts(document)[0]?.editable).toBe(true);
+    setTranslation(document, "Questionnaire.title", "de", "Titel");
+    expect(document.root._title).toEqual({
+      extension: [keep, translation("de", "Titel")],
+    });
   });
 });

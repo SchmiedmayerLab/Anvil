@@ -124,6 +124,7 @@ store.removeLanguage("fr");
 ```
 
 `documentTexts` returns each text with its FHIRPath, its source text, its translations, its item and a `key` that names items by linkId, so the same text can be found in another version of the questionnaire.
+A text whose JSON element, such as `_text`, has a wrong type is not `editable`: the element stays as it is, `setTranslation` throws, and validation reports `anvil.translation.element` until it is repaired.
 Language tags compare without regard to case.
 `setTranslation` with empty content removes the translation and keeps the string's other extensions and the source text of everything else.
 `store.removeLanguage` removes every translation into a language as one undoable step.

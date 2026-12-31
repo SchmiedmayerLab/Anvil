@@ -20,7 +20,12 @@ import {
 } from "@schmiedmayerlab/grove-fhir/questionnaire-translation";
 import { editableExtensions } from "../fhir/extensions";
 import { isObject } from "../json";
-import { itemPathOf } from "../validation/types";
+import {
+  itemIssue,
+  itemPathOf,
+  type ValidationContext,
+  type ValidationIssue,
+} from "../validation/types";
 import { type EditorDocument, toQuestionnaire } from "./model";
 import { itemAtPath, walkItems } from "./tree";
 
@@ -46,7 +51,29 @@ export interface DocumentText {
   code?: string;
   /** Translation content by language tag, as written. */
   translations: ReadonlyMap<string, string | undefined>;
+  /**
+   * Whether the string's JSON element, such as `_text`, can hold translations. One of a wrong
+   * type, such as a list, stays as it is and takes no translation until it is repaired.
+   */
+  editable: boolean;
 }
+
+type JsonObject = Record<string, unknown>;
+
+/**
+ * Whether the JSON element of a string member can hold translations: it is absent, or an object
+ * whose extension list is absent, a list, or a single extension.
+ */
+const holdsTranslations = (holder: JsonObject, member: string): boolean => {
+  const element = holder[`_${member}`];
+  if (element === undefined) return true;
+  return (
+    isObject(element) &&
+    (element.extension === undefined ||
+      Array.isArray(element.extension) ||
+      isObject(element.extension))
+  );
+};
 
 /**
  * How an entry of a list is named in a key: an answer option by its system
@@ -159,6 +186,7 @@ export const documentTexts = (document: EditorDocument): DocumentText[] => {
         : {}),
         ...(item ? { itemUid: item.uid, linkId: item.data.linkId } : {}),
         translations,
+        editable: holdsTranslations(text.holder, text.member),
       },
     };
   });
@@ -209,8 +237,6 @@ export const translationProgress = (
     total: texts.length,
   };
 };
-
-type JsonObject = Record<string, unknown>;
 
 /** The object that holds the string at `path` in `document` and the string's member name. */
 const holderAt = (
@@ -272,6 +298,10 @@ export const setTranslation = (
 ): void => {
   const found = holderAt(document, path);
   if (!found) throw new RangeError(`No text at ${path}`);
+  if (!holdsTranslations(found.holder, found.member))
+    throw new RangeError(
+      `The JSON element of ${path} cannot hold translations`,
+    );
   writeTranslation(found.holder, found.member, language, content);
 };
 
@@ -370,3 +400,25 @@ export const removeTranslations = (
     return undefined;
   });
 };
+
+/** Texts whose JSON element has a type that cannot hold translations. */
+export const checkTranslations = (ctx: ValidationContext): ValidationIssue[] =>
+  translatableTexts(ctx.questionnaire).flatMap(({ path, holder, member }) => {
+    if (holdsTranslations(holder, member)) return [];
+    const message = `${path} cannot take translations until its JSON element _${member} is an object with an extension list`;
+    const visit = ctx.items.find(
+      (candidate) =>
+        candidate.itemPath.join() === (itemPathOf(path) ?? []).join(),
+    );
+    return [
+      visit ?
+        itemIssue(
+          visit,
+          "error",
+          "anvil.translation.element",
+          message,
+          path.slice(visit.path.length + 1),
+        )
+      : { severity: "error", code: "anvil.translation.element", message, path },
+    ];
+  });

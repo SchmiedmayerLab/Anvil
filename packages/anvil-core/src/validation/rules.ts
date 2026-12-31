@@ -11,6 +11,7 @@
  * that catch mistakes FHIR allows but that break forms in practice.
  */
 import type { EditorItem } from "../document/model";
+import { checkTranslations } from "../document/translations";
 import {
   allowedEnableWhenAnswerTypes,
   allowedInitialTypes,
@@ -797,4 +798,5 @@ export const CORE_RULES = [
   checkUndecidedBranches,
   checkContained,
   checkAuthoring,
+  checkTranslations,
 ];
