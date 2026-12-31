@@ -78,10 +78,14 @@ const expansionExtent = (valueSet: ValueSet) => {
   const { offset, total: declared, parameter } = valueSet.expansion ?? {};
   const total = count(declared);
   const entries = expansionEntries(valueSet);
-  // A nested `contains` that is not a list states codes that cannot be read.
+  const read = objectsOf<ValueSetExpansionEntry>(entries);
+  // A heading without a code groups codes and is none, and a nested `contains` that is not
+  // a list states codes that cannot be read.
   const stated =
-    entries.length +
-    objectsOf<ValueSetExpansionEntry>(entries).filter(
+    entries.length -
+    read.filter(({ abstract, code }) => abstract === true && code === undefined)
+      .length +
+    read.filter(
       ({ contains }) => contains !== undefined && !Array.isArray(contains),
     ).length;
   const isPage =

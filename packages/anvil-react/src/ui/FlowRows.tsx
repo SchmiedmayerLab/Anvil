@@ -21,6 +21,7 @@ import {
   getChoice,
   isObject,
   ITEM_TYPE_LABELS,
+  recordedTime,
   type QuestionnaireAnswerOption,
   type Severity,
   type ValidationIssue,
@@ -141,9 +142,12 @@ const optionOf = (
   if (offered.entries.length === 0) return undefined;
   const index = offered.entries.findIndex((entry) => {
     const value = getChoice(entry, "value");
+    // Preview records a time option without trailing zeros in its fraction.
+    const recorded = (time: unknown) =>
+      answer.type === "Time" ? recordedTime(time) : time;
     return (
       value?.type === answer.type &&
-      valuesEqual(answer.type, value.value, answer.value)
+      valuesEqual(answer.type, recorded(value.value), recorded(answer.value))
     );
   });
   const options = offered.entries.flatMap((entry) => {
@@ -152,7 +156,7 @@ const optionOf = (
   });
   const at = options.findIndex(({ entry }) => entry === offered.entries[index]);
   // An answer that is none of the options is told apart from them as one more.
-  const own =
+  const own: Option | undefined =
     at < 0 ?
       readOption(
         // The condition holds the answer as an option holds its value.
@@ -160,19 +164,31 @@ const optionOf = (
           [`value${answer.type}`]: answer.value,
           ...(answer.type === "String" && { _valueString: rule._answerString }),
         } as QuestionnaireAnswerOption,
-        offered.reader,
+        reader,
       )
     : undefined;
-  const all = options.map(({ option }) => option).concat(own ?? []);
+  const all: Option[] = options.map(({ option }) => option);
+  if (own) all.push(own);
   const option = own ?? options[at]?.option;
-  return (
-    option && {
-      option,
-      details: distinguished(all)[own ? all.length - 1 : at] ?? [],
-      reader: offered.reader,
-      unlisted: own !== undefined,
-    }
-  );
+  if (!option) return undefined;
+  const details = distinguished(all)[own ? all.length - 1 : at] ?? [];
+  // A participant enters an unlisted string as it is written, not as it is translated.
+  const literal = own?.type === "String" && own.identity;
+  if (
+    literal &&
+    literal !== own.text &&
+    !details.some(({ text }) => text === literal)
+  )
+    details.push({ text: `“${literal}”`, lang: own.identityLang });
+  return {
+    option,
+    details,
+    reader: own ? reader : offered.reader,
+    // Free text of an open choice is an answer too.
+    unlisted:
+      own !== undefined &&
+      !(source.data.type === "open-choice" && answer.type === "String"),
+  };
 };
 
 /** What a condition compares with, in the reader's language where the answer has a text. */

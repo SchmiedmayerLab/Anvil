@@ -431,13 +431,16 @@ const entryAnswers = (
   expected: PreviewAnswer,
   doc: EditorDocument,
 ): PreviewAnswer[] => {
-  const { type } = source.data;
+  const { type, answerOption } = source.data;
   if (type === "choice" || type === "open-choice") return [];
   if (expected.type !== "Quantity" || !isObject(expected.value))
-    return otherPrecisions(expected).map((value) => ({
-      type: expected.type,
-      value,
-    }));
+    // A question with options of its own offers them instead of an entry.
+    return objectsOf(answerOption).length > 0 ?
+        []
+      : otherPrecisions(expected).map((value) => ({
+          type: expected.type,
+          value,
+        }));
   const { value } = expected.value;
   const codes = unitChoices(source.data, doc).map(({ code }) => code);
   return (codes.length > 0 ? codes : [undefined]).map((code) => ({
@@ -453,6 +456,15 @@ const leavesOpen = (
   expected: PreviewAnswer,
   doc: EditorDocument,
 ): boolean => {
+  const { answerValueSet } = source.data;
+  // Grove may record a code of a value set that is not contained differently, as Preview says.
+  if (
+    operator !== "exists" &&
+    typeof answerValueSet === "string" &&
+    objectsOf(source.data.answerOption).length === 0 &&
+    !resolveValueSet(doc.root, answerValueSet)
+  )
+    return true;
   const answerTypes = allowedEnableWhenAnswerTypes(source.data);
   return [
     ...optionAnswers(source.data, doc.root),

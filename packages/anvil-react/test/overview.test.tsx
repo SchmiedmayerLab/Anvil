@@ -854,6 +854,19 @@ describe("questionnaire overview", () => {
         options: ["r"],
       },
       {
+        name: "a heading without a code",
+        fields: {
+          expansion: {
+            total: 1,
+            contains: [
+              { abstract: true, display: "Group", contains: [{ code: "r" }] },
+            ],
+          },
+        },
+        note: rules,
+        options: ["r"],
+      },
+      {
         name: "a nested list that is not a list",
         fields: {
           expansion: { contains: [{ code: "r", contains: { code: "g" } }] },
@@ -1114,6 +1127,46 @@ describe("questionnaire overview", () => {
       );
       expect(spoken(container).at(-1)).toBe(
         "2 wenn, a = Yes (1, urn:b), Vergleicht mit keiner der aufgeführten Optionen",
+      );
+    });
+
+    it("find a time option however many zeros end its fraction", () => {
+      const container = render2(
+        { answerOption: [{ valueTime: "12:00:00.500" }] },
+        { answerTime: "12:00:00.5" },
+      );
+      expect(spoken(container).at(-1)).toBe("2 wenn, a = 12:00:00.500");
+    });
+
+    it("show the string a participant enters for a translated open choice", () => {
+      const container = render2(
+        {
+          type: "open-choice",
+          answerOption: [
+            { valueCoding: { system, code: "y", display: "Yes" } },
+          ],
+        },
+        { answerString: "Under review", _answerString: german("In Prüfung") },
+        "de",
+      );
+      expect(spoken(container).at(-1)).toBe(
+        "2 wenn, a = “In Prüfung” (“Under review”)",
+      );
+    });
+
+    it("read an unlisted answer in the language of the questionnaire", () => {
+      const container = render2(
+        { answerValueSet: "#v" },
+        { answerCoding: { system: "urn:a", code: "2", display: "Other" } },
+        "de",
+        "de",
+      );
+      const [answer] = container.querySelectorAll(
+        ".anvil-flow-condition .anvil-flow-text span[lang]",
+      );
+      expect(answer?.getAttribute("lang")).toBe("en");
+      expect(spoken(container).at(-1)).toContain(
+        "Keine Übersetzung für Deutsch (de)",
       );
     });
 

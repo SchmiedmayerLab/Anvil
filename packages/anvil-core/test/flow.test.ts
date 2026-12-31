@@ -7,6 +7,7 @@
 //
 
 import {
+  type AnswerMap,
   type EditorDocument,
   type FlowConditionRow,
   type FlowItemRow,
@@ -1135,8 +1136,8 @@ const dependent = (
   return { doc, flow: layoutFlow(doc) };
 };
 
-/** How Preview evaluates the condition on `a` alone, with the starting answers. */
-const previewState = (doc: EditorDocument) => {
+/** How Preview evaluates the condition on `a` alone, with the starting answers or others. */
+const previewState = (doc: EditorDocument, answers?: AnswerMap) => {
   const [question, , shown] = doc.items;
   if (!question || !shown) return undefined;
   const alone = {
@@ -1146,7 +1147,7 @@ const previewState = (doc: EditorDocument) => {
   const items = [question, alone];
   return previewEnablement(
     items,
-    initialAnswerMap(items, doc.root),
+    answers ?? initialAnswerMap(items, doc.root),
     doc.root,
   ).get(alone.uid);
 };
@@ -1426,4 +1427,30 @@ it.each(["", " "])("treats the coding system %j as none", (system) => {
   expect(itemRows(flow)[0]?.warnings).toEqual(["option-system"]);
   expect(conditionRows(flow)[0]?.condition.warnings).toEqual(["no-system"]);
   expect(flow.complete).toBe(false);
+});
+
+it("stays complete with a date question that offers options of its own", () => {
+  expect(
+    dependent(
+      { type: "date", answerOption: [{ valueDate: "2026-01-01" }] },
+      { operator: "=", answerDate: "2026-01-01" },
+    ).flow.complete,
+  ).toBe(true);
+});
+
+it("leaves a comparison with a value set that is not contained open, as Preview does", () => {
+  const { doc, flow } = dependent(
+    { type: "choice", answerValueSet: "https://example.org/colors" },
+    { operator: "=", answerCoding: { system: "urn:colors", code: "red" } },
+  );
+  expect(conditionRows(flow)[0]?.condition.warnings).toEqual(["open"]);
+  expect(flow.complete).toBe(false);
+  expect(
+    previewState(
+      doc,
+      new Map([
+        ["a", [{ type: "Coding", value: { system: "urn:colors", code: "Ω" } }]],
+      ]),
+    ),
+  ).toBe("notEvaluated");
 });
