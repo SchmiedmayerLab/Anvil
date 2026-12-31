@@ -86,8 +86,9 @@ const readCoding = (
     text && {
       ...text,
       type: "Coding",
-      code: textOf(code),
-      identity: textOf(system),
+      // As Preview compares them, character for character.
+      code: literalOf(code),
+      identity: literalOf(system),
       codeMissing: code === undefined,
     }
   );
@@ -200,10 +201,7 @@ export const distinguished = (options: readonly Option[]): Detail[][] => {
   const labels = () =>
     options.map(({ text }, index) =>
       // As a page shows them, where white space has no length.
-      JSON.stringify([
-        text.replaceAll(/\s+/g, " "),
-        details[index]?.map((detail) => detail.text),
-      ]),
+      optionLabelText(text, details[index] ?? []).replaceAll(/\s+/g, " "),
     );
   steps.forEach((step, level) => {
     const shown = labels();

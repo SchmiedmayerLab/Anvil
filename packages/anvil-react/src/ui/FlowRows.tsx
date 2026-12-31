@@ -427,13 +427,19 @@ interface FlowGeometry {
   edgesAt: ReadonlyArray<readonly FlowEdge[]>;
 }
 
-export const flowGeometry = ({
-  rows,
-  edges,
-  lanes,
-}: FlowLayout): FlowGeometry => {
+/**
+ * Where the lanes of the edges lie. A bounded gutter, as a page fits it, draws dense lanes closer
+ * than they can be told apart; the editor keeps them apart and scrolls instead.
+ */
+export const flowGeometry = (
+  { rows, edges, lanes }: FlowLayout,
+  bounded = false,
+): FlowGeometry => {
+  const narrowest = bounded ? 0 : 3;
   const laneWidth =
-    lanes > 0 ? Math.max(3, Math.min(LANE_WIDTH, MAX_GUTTER / lanes)) : 0;
+    lanes > 0 ?
+      Math.max(narrowest, Math.min(LANE_WIDTH, MAX_GUTTER / lanes))
+    : 0;
   const gutter = 8 + lanes * laneWidth;
   const edgesAt: FlowEdge[][] = rows.map(() => []);
   for (const edge of edges)

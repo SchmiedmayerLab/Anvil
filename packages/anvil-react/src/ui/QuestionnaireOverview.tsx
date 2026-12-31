@@ -132,7 +132,7 @@ const Overview = ({
   const entries = nest(
     flowRowViews({
       flow,
-      geometry: flowGeometry(flow),
+      geometry: flowGeometry(flow, true),
       t,
       locale,
       reader,

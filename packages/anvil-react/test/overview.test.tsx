@@ -783,11 +783,66 @@ describe("questionnaire overview", () => {
           },
         }),
       );
-      expect(notes).toContain(
+      expect(notes.join(" ")).toContain(
         "Starting answers with which Grove cannot open the questionnaire: 1.",
       );
       expect(options).toEqual(["a", "b (preselected)"]);
     });
+
+    it("note that Grove offers only the first level of an expansion", () => {
+      expect(
+        optionsOf(
+          fromSet,
+          colors({
+            expansion: {
+              contains: [
+                { system, code: "a", contains: [{ system, code: "b" }] },
+              ],
+            },
+          }),
+        ).notes,
+      ).toContain(rules);
+    });
+
+    it("tell apart options whose labels read the same", () => {
+      expect(
+        optionsOf({
+          answerOption: [
+            { valueCoding: { system, code: "n", display: "No" } },
+            { valueCoding: { system, code: "No (n)" } },
+            { valueCoding: { system, code: "P", display: "Pass" } },
+            { valueCoding: { system, code: "P ", display: "Pass" } },
+          ],
+        }).options,
+      ).toEqual([
+        `No (n, ${system})`,
+        `No (n) (${system})`,
+        "Pass (P)",
+        'Pass ("P ")',
+      ]);
+    });
+
+    it.each([
+      ["attachment", { valueAttachment: { url: "https://example.org/a" } }],
+      ["reference", { valueReference: { reference: "Patient/1" } }],
+    ])(
+      "say that Grove cannot open the questionnaire with a starting %s",
+      (type, initial) => {
+        const { container } = render(
+          <QuestionnaireOverview
+            questionnaire={
+              {
+                ...questionnaire,
+                item: [{ linkId: "a", type, text: "A", initial: [initial] }],
+              } as unknown as Questionnaire
+            }
+          />,
+        );
+        expect(query(container, ".anvil-overview-options").textContent).toBe(
+          "Starting answers with which Grove cannot open the questionnaire: 1.",
+        );
+      },
+    );
 
     it("read UCUM displays of a value set in every language", () => {
       const { notes, options } = optionsOf(fromSet, {
@@ -1549,6 +1604,43 @@ describe("questionnaire overview", () => {
       ).toBeNull();
     },
   );
+
+  it("fits the lanes of a dense graph into a gutter a page can print", () => {
+    const count = 100;
+    const { container } = render(
+      <QuestionnaireOverview
+        questionnaire={
+          {
+            ...questionnaire,
+            item: [
+              ...Array.from({ length: count }, (_, index) => ({
+                linkId: `q${index}`,
+                type: "boolean",
+                text: `Q${index}`,
+              })),
+              ...Array.from({ length: count }, (_, index) => ({
+                linkId: `d${index}`,
+                type: "display",
+                text: `D${index}`,
+                enableWhen: [
+                  {
+                    question: `q${index}`,
+                    operator: "exists",
+                    answerBoolean: true,
+                  },
+                ],
+              })),
+            ],
+          } as unknown as Questionnaire
+        }
+      />,
+    );
+    const margins = [
+      ...container.querySelectorAll<HTMLElement>(".anvil-flow-row"),
+    ].map((row) => Number.parseFloat(row.style.marginLeft));
+    expect(margins).toHaveLength(3 * count);
+    expect(Math.max(...margins)).toBeLessThanOrEqual(8 + 120 + 16);
+  });
 
   it("explains what keeps malformed input from being shown", () => {
     const { getByRole } = render(

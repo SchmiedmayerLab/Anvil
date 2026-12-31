@@ -1280,6 +1280,11 @@ it.each([
     },
   ],
   [
+    "a leap second",
+    { type: "time" },
+    { operator: "=", answerTime: "23:59:60" },
+  ],
+  [
     "options of the same precision",
     { type: "choice", answerOption: [{ valueDate: "2025-01-01" }] },
     { operator: "=", answerDate: "2025-01-01" },

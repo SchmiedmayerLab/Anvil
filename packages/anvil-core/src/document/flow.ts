@@ -33,6 +33,7 @@ import {
   combine,
   answerOutcome,
   expectedAnswer,
+  isValidPreviewTemporalValue,
   matchesQuestion,
   validValue,
 } from "../preview/comparison";
@@ -441,10 +442,15 @@ const startingAnswers = (
 const otherPrecisions = ({ type, value }: PreviewAnswer): unknown[] => {
   if (typeof value !== "string") return [value];
   const day = (date: string) => (date + "-01-01").slice(0, 10);
-  if (type === "Date") return [value.slice(0, 4), day(value)];
-  if (type === "Time") return [value.slice(0, 8), `${value.slice(0, 8)}.5`];
-  if (type !== "DateTime") return [value];
-  return [value.slice(0, 4), `${day(value)}T00:00:00Z`];
+  let probes = [value];
+  if (type === "Date") probes = [value.slice(0, 4), day(value)];
+  if (type === "Time") probes = [value.slice(0, 8), `${value.slice(0, 8)}.5`];
+  if (type === "DateTime")
+    probes = [value.slice(0, 4), `${day(value)}T00:00:00Z`];
+  // Only values Preview accepts, so no fraction of a leap second.
+  return type === "Date" || type === "DateTime" || type === "Time" ?
+      probes.filter((probe) => isValidPreviewTemporalValue(type, probe))
+    : probes;
 };
 
 /**

@@ -112,8 +112,12 @@ const expansionExtent = (valueSet: ValueSet) => {
       listOf(parameter).some(
         (entry) => isObject(entry) && entry.name === "filter",
       ) ||
+      // Grove offers only the first level of an expansion.
       objectsOf<ValueSetExpansionEntry>(entries).some(
-        ({ abstract, inactive }) => abstract === true || inactive === true,
+        ({ abstract, inactive, contains }) =>
+          abstract === true ||
+          inactive === true ||
+          (Array.isArray(contains) && contains.length > 0),
       ) ||
       // A total below the codes listed contradicts them.
       (total !== undefined && total < stated) ||
@@ -186,10 +190,6 @@ const startingAnswers = (
     entries.length > used.length ?
       [t("startingFirst", { count: entries.length })]
     : [];
-  const refused = omittedStartingValues(item, document.root).filter(
-    (omitted) => omitted.refused,
-  ).length;
-  if (refused > 0) notes.push(t("startRefused", { count: refused }));
   for (const { source, answer } of used) {
     const equal = options.filter((option) => {
       const value = getChoice(option, "value");
@@ -314,15 +314,22 @@ export const OverviewOptions = (props: Context) => {
   const source = optionSource(item, document, reader);
   const { own, valueSet } = source;
   const hasValueSet = item.answerValueSet !== undefined;
+  // Any question can start with an answer that keeps Grove from opening the questionnaire.
+  const refused = omittedStartingValues(item, document.root).filter(
+    (omitted) => omitted.refused,
+  ).length;
+  const refusal =
+    refused > 0 ? t("startRefused", { count: refused }) : undefined;
   if (!isChoice(item)) {
-    if (own.length === 0 && !hasValueSet) return null;
+    const unused = own.length > 0 || hasValueSet;
     // A question of another type can offer options of its own, but no value set.
     if (own.length === 0 || !usesOptions(item))
-      return (
-        <div className="anvil-overview-options">
-          <p>{t("optionsUnused")}</p>
-        </div>
-      );
+      return unused || refusal ?
+          <div className="anvil-overview-options">
+            {unused && <p>{t("optionsUnused")}</p>}
+            {refusal && <p>{refusal}</p>}
+          </div>
+        : null;
   }
 
   const fromValueSet = own.length === 0 && hasValueSet;
@@ -337,6 +344,7 @@ export const OverviewOptions = (props: Context) => {
   else if (fromValueSet)
     offer = (context) => valueSetOffer(source, title, context);
   const { options, total, notes } = offer(props);
+  if (refusal) notes.push(refusal);
   const details = distinguished(options);
   const preselected = options.flatMap((option, index) =>
     option.preselected ? [index] : [],
