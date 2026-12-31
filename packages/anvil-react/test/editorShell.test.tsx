@@ -9,12 +9,19 @@
 import {
   createEditorStore,
   toQuestionnaire,
+  type EditorStore,
   type Questionnaire,
 } from "@schmiedmayerlab/anvil-core";
+import {
+  Dialog as GroveDialog,
+  DialogContent,
+  DialogTitle,
+} from "@schmiedmayerlab/grove-design-system/components/Dialog";
 import {
   Toaster,
   toast,
 } from "@schmiedmayerlab/grove-design-system/components/Toaster";
+import { GroveProvider } from "@schmiedmayerlab/grove-design-system/GroveProvider";
 import {
   act,
   cleanup,
@@ -23,7 +30,12 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { StrictMode, useLayoutEffect, useState } from "react";
+import {
+  StrictMode,
+  useLayoutEffect,
+  useState,
+  type ComponentProps,
+} from "react";
 import {
   AnvilEditor,
   defaultPlugins,
@@ -101,6 +113,8 @@ const buttonIn = (dialog: HTMLElement, label: string) =>
   );
 
 const settle = () => act(() => Promise.resolve());
+
+const router = { Link: (props: ComponentProps<"a">) => <a {...props} /> };
 /** Dialogs start listening for outside clicks, and handle them, after timers. */
 const afterTimers = () =>
   act(() => new Promise((resolve) => setTimeout(resolve, 0)));
@@ -187,6 +201,106 @@ describe("notices", () => {
     expect(doc().title).toBe("Check-in");
   });
 
+  it("run their action once", async () => {
+    let runs = 0;
+    const Save = () => {
+      const { notify } = useEditor();
+      return (
+        <button
+          type="button"
+          onClick={() =>
+            notify("info", "Saved", {
+              action: { label: "Count", run: () => runs++ },
+            })
+          }
+        >
+          Save
+        </button>
+      );
+    };
+    setup(q, { toolbar: { end: <Save /> } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const count = await screen.findByRole("button", { name: "Count" });
+    fireEvent.click(count);
+    fireEvent.click(count);
+    expect(runs).toBe(1);
+  });
+
+  it("leave a host notice with the same key alone on the next change", async () => {
+    const Notify = ({
+      message,
+      noticeKey,
+    }: {
+      message: string;
+      noticeKey: string;
+    }) => {
+      const { notify } = useEditor();
+      return (
+        <button
+          type="button"
+          onClick={() => notify("info", message, { key: noticeKey })}
+        >
+          {message}
+        </button>
+      );
+    };
+    const { store, notices } = setup(q, {
+      toolbar: {
+        end: (
+          <>
+            <Notify message="History saved" noticeKey="history" />
+            <Notify message="Later" noticeKey="later" />
+          </>
+        ),
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "History saved" }));
+    await expect.poll(notices).toContain("History saved");
+    rename(store, "Changed");
+    // A later notice shows once the change has been handled.
+    fireEvent.click(screen.getByRole("button", { name: "Later" }));
+    await expect.poll(notices).toContain("Later");
+    expect(
+      [
+        ...noticeList().querySelectorAll(
+          '[data-sonner-toast][data-removed="false"]',
+        ),
+      ].map((notice) => notice.textContent),
+    ).toEqual(["Later", "History saved"]);
+  });
+
+  it("offer no undo for a redo that the host changed again meanwhile", async () => {
+    const store = createEditorStore(q);
+    let edited = false;
+    const onChange = (questionnaire: Questionnaire) => {
+      if (questionnaire.title !== "Edited" || edited) return;
+      edited = true;
+      store.updateRoot(
+        (d) => {
+          d.title = "Host edit";
+        },
+        { label: "Host edit" },
+      );
+    };
+    render(<AnvilEditor store={store} onChange={onChange} />);
+    act(() =>
+      store.updateRoot((d) => {
+        d.title = "Edited";
+      }),
+    );
+    edited = false;
+    // The host's change above came with the first one; undo both, then redo the first.
+    act(() => store.undo(2));
+    act(() => store.select(at(store.getState().document.items, 0).uid));
+    act(() => store.redo());
+    expect(store.questionnaire().title).toBe("Host edit");
+    const undo = await screen
+      .findByRole("button", { name: "Undo" }, { timeout: 500 })
+      .catch(() => undefined);
+    if (undo) fireEvent.click(undo);
+    expect(store.questionnaire().title).toBe("Host edit");
+  });
+
   it("leave with the next change, which their action would undo", async () => {
     const { store, notices } = setup();
     rename(store, "Changed");
@@ -247,6 +361,15 @@ describe("notices", () => {
 });
 
 describe("undo and redo shortcuts", () => {
+  const AskButton = () => {
+    const { confirm } = useEditor();
+    return (
+      <button type="button" onClick={() => void confirm({ title: "Go?" })}>
+        Ask
+      </button>
+    );
+  };
+
   const ToolbarFields = () => (
     <>
       <textarea aria-label="Notes field" />
@@ -288,6 +411,181 @@ describe("undo and redo shortcuts", () => {
     ]);
   });
 
+  it("leave a key without focus to the host after the editor used last got another store", () => {
+    const [first, second] = [setup(), setup()];
+    fireEvent.pointerDown(within(first.container).getByRole("tree"));
+    const other = createEditorStore(q);
+    rename(other, "Edited");
+    first.rerender(<AnvilEditor store={other} />);
+    const undo = () =>
+      fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(undo()).toBe(true);
+    expect(other.questionnaire().title).toBe("Edited");
+    fireEvent.pointerDown(within(first.container).getByRole("tree"));
+    expect(undo()).toBe(false);
+    expect(other.questionnaire().title).not.toBe("Edited");
+    expect(second.doc().title).toBe("Check-in");
+  });
+
+  it("leave the editor around another one unused when the inner one is used", () => {
+    const Outer = ({ inner }: { inner: EditorStore }) => (
+      <AnvilEditor
+        store={outer}
+        toolbar={{ end: <AnvilEditor store={inner} /> }}
+      />
+    );
+    const outer = createEditorStore(q);
+    const first = createEditorStore(q);
+    const { rerender, getAllByRole } = render(<Outer inner={first} />);
+    rename(outer, "Edited");
+    fireEvent.pointerDown(at(getAllByRole("tree"), 0));
+    const second = createEditorStore(q);
+    rename(second, "Edited");
+    rerender(<Outer inner={second} />);
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(outer.questionnaire().title).toBe("Edited");
+    expect(second.questionnaire().title).toBe("Edited");
+  });
+
+  it("leave the editor around another one unused when the inner one asks", async () => {
+    const Outer = ({ inner }: { inner: EditorStore }) => (
+      <AnvilEditor
+        store={outer}
+        toolbar={{
+          end: <AnvilEditor store={inner} toolbar={{ end: <AskButton /> }} />,
+        }}
+      />
+    );
+    const outer = createEditorStore(q);
+    const { rerender, getByRole } = render(
+      <Outer inner={createEditorStore(q)} />,
+    );
+    rename(outer, "Edited");
+    fireEvent.click(getByRole("button", { name: "Ask" }));
+    await screen.findByRole("dialog", { name: "Go?" });
+    rerender(<Outer inner={createEditorStore(q)} />);
+    await afterTimers();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(outer.questionnaire().title).toBe("Edited");
+  });
+
+  it("leave the editor around another one alone in the inner one's notices", async () => {
+    const outer = createEditorStore(q);
+    const inner = createEditorStore(q);
+    render(
+      <AnvilEditor
+        store={outer}
+        toolbar={{ end: <AnvilEditor store={inner} /> }}
+      />,
+    );
+    rename(outer, "Edited");
+    rename(inner, "Inner");
+    act(() => inner.undo());
+    const redo = await screen.findByRole("button", { name: "Redo" });
+    redo.focus();
+    fireEvent.keyDown(redo, { key: "z", ctrlKey: true });
+    expect(outer.questionnaire().title).toBe("Edited");
+  });
+
+  it("leave a key without focus to the host after another store came while the focus stayed", () => {
+    const [first] = [setup(), setup()];
+    const preview = within(first.container).getByRole("button", {
+      name: "Preview",
+    });
+    preview.focus();
+    const other = createEditorStore(q);
+    rename(other, "Edited");
+    first.rerender(<AnvilEditor store={other} />);
+    preview.blur();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(other.questionnaire().title).toBe("Edited");
+  });
+
+  it("apply without focus to an editor that took a key with another store", () => {
+    const [first] = [setup(), setup()];
+    const preview = within(first.container).getByRole("button", {
+      name: "Preview",
+    });
+    preview.focus();
+    const other = createEditorStore(q);
+    rename(other, "Edited");
+    first.rerender(<AnvilEditor store={other} />);
+    fireEvent.keyDown(preview, { key: "z", ctrlKey: true });
+    expect(other.questionnaire().title).toBe("Check-in");
+    preview.blur();
+    fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
+    expect(other.questionnaire().title).toBe("Edited");
+  });
+
+  it("apply without focus to the only editor, also in strict mode", () => {
+    const store = createEditorStore(q);
+    rename(store, "Edited");
+    render(
+      <StrictMode>
+        <AnvilEditor store={store} />
+      </StrictMode>,
+    );
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(store.questionnaire().title).toBe("Check-in");
+    fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
+    expect(store.questionnaire().title).toBe("Edited");
+  });
+
+  it("apply without focus to another store whose toolbar field took the focus", () => {
+    const { rerender } = setup();
+    const other = createEditorStore(q);
+    rename(other, "Edited");
+    rerender(
+      <AnvilEditor
+        store={other}
+        toolbar={{ end: <input aria-label="Search" autoFocus /> }}
+      />,
+    );
+    const search = screen.getByLabelText("Search");
+    expect(document.activeElement).toBe(search);
+    search.blur();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(other.questionnaire().title).toBe("Check-in");
+    fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
+    expect(other.questionnaire().title).toBe("Edited");
+  });
+
+  it("leave a key to the text field that another store took away", () => {
+    const { rerender, getByLabelText } = setup();
+    const title = getByLabelText("Title");
+    title.focus();
+    const other = createEditorStore(q);
+    rename(other, "Edited");
+    rerender(<AnvilEditor store={other} />);
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "z",
+      ctrlKey: true,
+    });
+    expect(other.questionnaire().title).toBe("Edited");
+  });
+
+  it("apply without focus to the editor that a step's callback moved the focus to", () => {
+    const previews = () => screen.getAllByRole("button", { name: "Preview" });
+    const [first, second] = [createEditorStore(q), createEditorStore(q)];
+    rename(first, "Edited");
+    rename(second, "Edited");
+    render(
+      <>
+        <AnvilEditor store={first} onChange={() => at(previews(), 1).focus()} />
+        <AnvilEditor store={second} />
+      </>,
+    );
+    const preview = at(previews(), 0);
+    preview.focus();
+    fireEvent.keyDown(preview, { key: "z", ctrlKey: true });
+    expect(document.activeElement).toBe(at(previews(), 1));
+    at(previews(), 1).blur();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect([first, second].map((store) => store.questionnaire().title)).toEqual(
+      ["Check-in", "Check-in"],
+    );
+  });
+
   it("leave a key without focus to the host while no editor of several was used", () => {
     const [first, second] = [setup(), setup()];
     for (const { store } of [first, second]) rename(store, "Edited");
@@ -318,13 +616,27 @@ describe("undo and redo shortcuts", () => {
     expect(inner.questionnaire().title).not.toBe("Edited");
   });
 
-  it("follow a change that a notice undid or redid", () => {
+  it("follow the action of a notice", async () => {
     const [first, second] = [setup(), setup()];
     for (const { store } of [first, second]) rename(store, "Edited");
+    act(() => second.store.undo());
+    fireEvent.pointerDown(within(first.container).getByRole("tree"));
+    fireEvent.click(
+      await within(second.container).findByRole("button", { name: "Redo" }),
+    );
+    expect(second.doc().title).toBe("Edited");
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(first.doc().title).toBe("Edited");
+    expect(second.doc().title).not.toBe("Edited");
+  });
+
+  it("stay with the editor used last when the host undoes in another", () => {
+    const [first, second] = [setup(), setup()];
+    for (const { store } of [first, second]) rename(store, "Edited");
+    act(() => first.store.undo());
     fireEvent.pointerDown(within(first.container).getByRole("tree"));
     act(() => second.store.undo());
-    act(() => second.store.redo());
-    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
     expect(first.doc().title).toBe("Edited");
     expect(second.doc().title).not.toBe("Edited");
   });
@@ -352,6 +664,139 @@ describe("undo and redo shortcuts", () => {
       ".anvil-editor .anvil-editor button",
     ) as HTMLElement;
     fireEvent.keyDown(button, { key: "z", ctrlKey: true });
+    expect(doc().title).toBe("Edited");
+  });
+
+  it("leave the editors alone in the dialog of an editor inside another", async () => {
+    const Embedded = ({ store }: { store: EditorStore }) => {
+      const [root, setRoot] = useState<HTMLDivElement | null>(null);
+      return (
+        <div ref={setRoot}>
+          <GroveProvider router={router} root={root}>
+            <AnvilEditor store={store} toolbar={{ end: <AskButton /> }} />
+          </GroveProvider>
+        </div>
+      );
+    };
+    const inner = createEditorStore(q);
+    const { store, doc, getByRole } = setup(q, {
+      toolbar: { end: <Embedded store={inner} /> },
+    });
+    for (const each of [store, inner]) {
+      rename(each, "One");
+      rename(each, "Two");
+      act(() => each.undo());
+    }
+    fireEvent.click(getByRole("button", { name: "Ask" }));
+    const dialog = await screen.findByRole("dialog", { name: "Go?" });
+    const ok = buttonIn(dialog, "OK");
+    expect(fireEvent.keyDown(ok, { key: "z", ctrlKey: true })).toBe(true);
+    expect(
+      fireEvent.keyDown(ok, { key: "z", ctrlKey: true, shiftKey: true }),
+    ).toBe(true);
+    expect([doc().title, inner.questionnaire().title]).toEqual(["One", "One"]);
+    fireEvent.click(buttonIn(dialog, "Cancel"));
+    await settle();
+
+    const innerEditor = defined(
+      getByRole("button", { name: "Ask" }).closest<HTMLElement>(
+        ".anvil-editor",
+      ),
+      "the inner editor",
+    );
+    fireEvent.contextMenu(
+      within(innerEditor).getByRole("treeitem", { name: /Mood/ }),
+    );
+    const menu = screen.getByRole("menu", { name: "Actions for “Mood?”" });
+    expect(innerEditor.contains(menu)).toBe(false);
+    const entry = at(within(menu).getAllByRole("menuitem"), 0);
+    expect(fireEvent.keyDown(entry, { key: "z", ctrlKey: true })).toBe(true);
+    expect([doc().title, inner.questionnaire().title]).toEqual(["One", "One"]);
+  });
+
+  it("apply in an editor inside a dialog of the host", () => {
+    const store = createEditorStore(q);
+    const { getByRole } = render(
+      <div role="dialog" aria-label="Host">
+        <AnvilEditor store={store} />
+      </div>,
+    );
+    rename(store, "Edited");
+    fireEvent.keyDown(getByRole("tree"), { key: "z", ctrlKey: true });
+    expect(store.questionnaire().title).toBe("Check-in");
+    fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
+    expect(store.questionnaire().title).toBe("Edited");
+  });
+
+  it("apply without focus beside host dialogs that are closed or not modal", () => {
+    const store = createEditorStore(q);
+    render(
+      <>
+        <dialog aria-modal="true" aria-label="Closed" />
+        <GroveDialog open modal={false}>
+          <DialogContent aria-describedby={undefined}>
+            <DialogTitle>Open</DialogTitle>
+          </DialogContent>
+        </GroveDialog>
+        <AnvilEditor store={store} />
+      </>,
+    );
+    rename(store, "Edited");
+    expect(screen.getByRole("dialog", { name: "Open" })).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(store.questionnaire().title).toBe("Check-in");
+  });
+  it("apply without focus to a shown editor only", () => {
+    const Tabs = ({ shown }: { shown: "first" | "second" }) => (
+      <>
+        <div hidden={shown !== "first"}>
+          <AnvilEditor store={first} />
+        </div>
+        <div aria-hidden={shown !== "second"}>
+          <AnvilEditor store={second} />
+        </div>
+      </>
+    );
+    const [first, second] = [createEditorStore(q), createEditorStore(q)];
+    for (const store of [first, second]) rename(store, "Edited");
+    const { rerender, getAllByRole } = render(<Tabs shown="first" />);
+    fireEvent.pointerDown(at(getAllByRole("tree"), 0));
+    rerender(<Tabs shown="second" />);
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(first.questionnaire().title).toBe("Edited");
+    expect(second.questionnaire().title).toBe("Check-in");
+
+    // Hidden by a style, which only a browser can tell.
+    rerender(<Tabs shown="first" />);
+    const root = defined(
+      at(getAllByRole("tree", { hidden: true }), 0).closest<HTMLElement>(
+        ".anvil-editor",
+      ),
+      "the first editor",
+    );
+    Object.defineProperty(root, "checkVisibility", {
+      // Hidden by `visibility: hidden`, which the browser checks only when asked.
+      value: (options?: CheckVisibilityOptions) =>
+        options?.visibilityProperty !== true,
+    });
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(first.questionnaire().title).toBe("Edited");
+  });
+
+  it("leave a key without focus alone while a dialog asks", async () => {
+    const { store, doc, getByRole } = setup(q, {
+      toolbar: { end: <AskButton /> },
+    });
+    rename(store, "Edited");
+    fireEvent.click(getByRole("button", { name: "Ask" }));
+    const ok = buttonIn(
+      await screen.findByRole("dialog", { name: "Go?" }),
+      "OK",
+    );
+    ok.blur();
+    expect(fireEvent.keyDown(document.body, { key: "z", ctrlKey: true })).toBe(
+      true,
+    );
     expect(doc().title).toBe("Edited");
   });
 
@@ -515,6 +960,24 @@ describe("history menus", () => {
     expect(document.activeElement).toBe(button("Undo"));
   });
 
+  it("moves the focus to the other button after the last step by keyboard", () => {
+    const utils = setup();
+    rename(utils.store, "One");
+    const button = (kind: "Undo" | "Redo") =>
+      query(history(utils, kind), "button") as HTMLElement;
+    button("Undo").focus();
+    fireEvent.keyDown(button("Undo"), { key: "z", ctrlKey: true });
+    expect(utils.doc().title).toBe("Check-in");
+    expect(document.activeElement).toBe(button("Redo"));
+    fireEvent.keyDown(button("Redo"), {
+      key: "z",
+      metaKey: true,
+      shiftKey: true,
+    });
+    expect(utils.doc().title).toBe("One");
+    expect(document.activeElement).toBe(button("Undo"));
+  });
+
   it("opens on hover while the keyboard is in the list of another editor", () => {
     const [first, second] = [setup(), setup()];
     for (const { store } of [first, second]) rename(store, "One");
@@ -523,6 +986,29 @@ describe("history menus", () => {
     fireEvent.keyDown(undo, { key: "ArrowDown" });
     fireEvent.mouseEnter(history(second, "Undo"));
     expect(within(second.container).getByRole("menu")).toBeTruthy();
+  });
+
+  it("tells its lists from those of an editor inside its toolbar", () => {
+    const inner = createEditorStore(q);
+    const outer = setup(q, { toolbar: { end: <AnvilEditor store={inner} /> } });
+    rename(outer.store, "One");
+    rename(inner, "Inner");
+    const [outerUndo, innerUndo] = screen
+      .getAllByRole("button", { name: /^Undo \(/ })
+      .map((button) => defined(button.parentElement, "the history control"));
+    const innerControl = defined(innerUndo, "the inner control");
+    const outerControl = defined(outerUndo, "the outer control");
+    (query(innerControl, "button") as HTMLElement).focus();
+    fireEvent.keyDown(innerControl, { key: "ArrowDown" });
+    fireEvent.mouseEnter(outerControl);
+    expect(within(outerControl).getByRole("menu")).toBeTruthy();
+    fireEvent.mouseLeave(outerControl);
+
+    // With no step left in either list, the focus does not go to the inner editor.
+    fireEvent.keyDown(outerControl, { key: "ArrowDown" });
+    expect(document.activeElement?.getAttribute("role")).toBe("menuitem");
+    act(() => outer.store.load(q, { resetHistory: true }));
+    expect(innerControl.contains(document.activeElement)).toBe(false);
   });
 
   it("leaves Escape to the host when the focus is outside the editor", () => {
@@ -565,6 +1051,46 @@ describe("history menus", () => {
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
     expect(first.doc().title).toBe("One");
     expect(second.doc().title).not.toBe("Edited");
+  });
+
+  it("leaves the focus where the host moved it when a step is chosen", () => {
+    const field = document.createElement("input");
+    document.body.append(field);
+    try {
+      const utils = setup(q, { onChange: () => field.focus() });
+      rename(utils.store, "One");
+      rename(utils.store, "Two");
+      field.blur();
+      const undo = history(utils, "Undo");
+      (query(undo, "button") as HTMLElement).focus();
+      fireEvent.keyDown(undo, { key: "ArrowDown" });
+      fireEvent.click(document.activeElement as HTMLElement);
+      expect(utils.doc().title).toBe("One");
+      expect(document.activeElement).toBe(field);
+    } finally {
+      field.remove();
+    }
+  });
+
+  it("does not take the focus later for a list the host kept from opening", () => {
+    const field = document.createElement("input");
+    document.body.append(field);
+    const takeFocus = () => field.focus();
+    try {
+      const utils = setup();
+      rename(utils.store, "One");
+      const undo = history(utils, "Undo");
+      (query(undo, "button") as HTMLElement).focus();
+      window.addEventListener("keydown", takeFocus);
+      fireEvent.keyDown(undo, { key: "ArrowDown" });
+      window.removeEventListener("keydown", takeFocus);
+      expect(document.activeElement).toBe(field);
+      fireEvent.mouseEnter(undo);
+      expect(document.activeElement).toBe(field);
+    } finally {
+      window.removeEventListener("keydown", takeFocus);
+      field.remove();
+    }
   });
 
   it("keeps the focus when a shortcut removes the focused step", () => {
@@ -798,6 +1324,23 @@ describe("confirmation dialog", () => {
     target.focus();
     await afterTimers();
     expect(document.activeElement).toBe(target);
+  });
+
+  it("gives the focus to nothing of the store that replaced the one asked about", async () => {
+    const other = setup();
+    rename(other.store, "Edited");
+    const { getByRole, rerender } = setup(q, { toolbar: { end: <Ask /> } });
+    const ask = getByRole("button", { name: /^Ask/ });
+    ask.focus();
+    fireEvent.click(ask);
+    await settle();
+    const replacement = createEditorStore(q);
+    rename(replacement, "Edited");
+    rerender(<AnvilEditor store={replacement} toolbar={{ end: <Ask /> }} />);
+    await afterTimers();
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(replacement.questionnaire().title).toBe("Edited");
   });
 
   it("gives the focus back to its own outline, not to an editor inside its toolbar", async () => {

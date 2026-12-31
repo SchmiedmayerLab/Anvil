@@ -28,7 +28,11 @@ import type {
   ValueType,
 } from "../fhir/types";
 import { choiceKeys, valuesEqual } from "../fhir/values";
-import { resolveValueSet, valueSetCodings } from "../fhir/valueSets";
+import {
+  resolveValueSet,
+  valueSetCodings,
+  type ValueSet,
+} from "../fhir/valueSets";
 import { isObject, objectsOf } from "../json";
 import { validValue } from "../preview/comparison";
 import { cyclicEnablement, enableExpression } from "../preview/logic";
@@ -775,8 +779,64 @@ const checkAuthoring = (ctx: ValidationContext): ValidationIssue[] => {
         ),
       );
     }
+    if (
+      (item.type === "choice" || item.type === "open-choice") &&
+      !nonEmpty(item.answerOption) &&
+      groveRefusesOptions(
+        resolveValueSet(ctx.questionnaire, item.answerValueSet),
+      )
+    ) {
+      issues.push(
+        itemIssue(
+          v,
+          "warning",
+          "anvil.valueSet.grove-options",
+          "Grove cannot open a questionnaire with this answer value set: it reads the options from the first level of the expansion, each with a system and a code, and only when that level is empty from compose, where every include needs a system and listed codes.",
+          "answerValueSet",
+        ),
+      );
+    }
   }
   return issues;
+};
+
+const hasSystemAndCode = (entry: unknown, codeOnly = false): boolean =>
+  isObject(entry) &&
+  (codeOnly || (typeof entry.system === "string" && entry.system !== "")) &&
+  typeof entry.code === "string" &&
+  entry.code !== "";
+
+/**
+ * Whether Grove refuses to read the options of an answer value set: from a non-empty first level
+ * of its expansion, every entry with a system and a code; else from `compose.include`, each with a
+ * system and listed codes.
+ */
+const groveRefusesOptions = (valueSet: ValueSet | undefined): boolean => {
+  if (!valueSet) return false;
+  const { expansion } = valueSet;
+  // Grove's decoder reads `null` as absent.
+  if (expansion != null && !isObject(expansion)) return true;
+  const contains = expansion?.contains;
+  if (contains != null && !Array.isArray(contains)) return true;
+  if (Array.isArray(contains) && contains.length > 0)
+    return !contains.every((entry: unknown) => hasSystemAndCode(entry));
+  const includes =
+    isObject(valueSet.compose) ? valueSet.compose.include : undefined;
+  return (
+    !Array.isArray(includes) ||
+    includes.length === 0 ||
+    !includes.every(
+      (include: unknown) =>
+        isObject(include) &&
+        typeof include.system === "string" &&
+        include.system !== "" &&
+        Array.isArray(include.concept) &&
+        include.concept.length > 0 &&
+        include.concept.every((concept: unknown) =>
+          hasSystemAndCode(concept, true),
+        ),
+    )
+  );
 };
 
 /** Starting values that participants do not get, which Preview therefore leaves out, too. */

@@ -15,6 +15,7 @@ import {
   canonicalValueSets,
   findLocalReferences,
   VALUE_SET_STATUSES,
+  composeCodings,
   valueSetCodings,
   type ValueSet,
   type ValueSetConcept,
@@ -171,8 +172,10 @@ const checkContainedValueSet = (
     if (checkInclude(include, `compose.include[${j}]`, name, root))
       other = true;
   }
-  const codes = valueSetCodings(resource as unknown as ValueSet);
-  if (!other && codes.length === 0)
+  const valueSet = resource as unknown as ValueSet;
+  const codes = valueSetCodings(valueSet);
+  // Units come from `compose`, also when the options come from an expansion.
+  if (!other && codes.length === 0 && composeCodings(valueSet).length === 0)
     root("warning", "anvil.valueSet.empty", `${name} has no codes yet`);
   const { expansion } = resource;
   // The Grove FHIR guide lists the displays of compose only for a value set whose expansion is

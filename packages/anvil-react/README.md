@@ -55,6 +55,7 @@ The editor follows the light and dark theme that `GroveProvider` applies.
 Wrap the application in `GroveProvider` with `colorScheme="system"` to follow the system appearance.
 Without `GroveProvider`, the editor uses the light theme.
 Menus and dialogs render into `document.body`, or into the `root` element of the surrounding `GroveProvider`.
+In a modal `<dialog>` element, which leaves the rest of the page inert, pass an element inside it as `root`.
 To embed the editor in a part of a page with its own theme, pass that part as `root`:
 
 ```tsx
@@ -79,7 +80,7 @@ export const EmbeddedEditor = ({ store }: { store: EditorStore }) => {
 ```
 
 Give the editor a height where its panes are side by side.
-Below 861 pixels they are stacked, and the editor takes the height of its content:
+In windows narrower than 861 pixels they are stacked, and the editor takes the height of its content:
 
 ```css
 @media (min-width: 861px) {
@@ -89,7 +90,10 @@ Below 861 pixels they are stacked, and the editor takes the height of its conten
 }
 ```
 
-Without `root`, `GroveProvider` themes the whole page.
+The breakpoint depends on the width of the window, not of the editor.
+Side by side, the columns of the panes are at least 920 pixels wide with the side panel open, or 820 pixels in windows up to 1100 pixels wide, so give the editor at least that width.
+
+Without `root`, a `GroveProvider` with `colorScheme` or `themes` themes the whole page.
 
 The provider sets the theme's variables and colors as inline styles on this element, so give it an element of its own.
 An element that clips its content or has a CSS transform also clips or moves the menus inside it.
@@ -116,6 +120,10 @@ export function QuestionnaireEditor({
   return <AnvilEditor store={store} onChange={() => onSave(store.text())} />;
 }
 ```
+
+The store starts from the first `questionnaire`.
+To edit another questionnaire, render the component with a different `key` so that it creates a new store.
+Take the key from the host's own record of the opened document: the questionnaire's `id` is editable and changes while the author types.
 
 ## Host Properties
 
@@ -318,6 +326,7 @@ Plugins can supply labels and highlight targets.
 
 `useEditor()` also gives fields `notify(kind, message)` for notices and `confirm({ title, message })` for a confirmation dialog.
 Notices show in the editor's own Grove toaster, so a host's toaster neither repeats nor hides them.
+For other dialogs, `Dialog` takes a `title`, an optional `description` that also describes the dialog to assistive technology, and `onClose`; with `closeOnOutsideClick={false}`, a click outside it does not close it.
 
 The standalone app adds its own plugins in [`packages/anvil/src/plugins`](../anvil/src/plugins/index.ts).
 

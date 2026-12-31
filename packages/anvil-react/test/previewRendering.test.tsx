@@ -111,6 +111,33 @@ describe("preview rendering", () => {
     );
   });
 
+  it("moves the focus to a group of checkboxes from its question's label", () => {
+    render(
+      <AnvilEditor
+        store={createEditorStore({
+          ...questionnaire,
+          item: [
+            {
+              linkId: "fruit",
+              type: "choice",
+              text: "Fruit?",
+              repeats: true,
+              answerOption: [
+                { valueCoding: { code: "apple", display: "Apple" } },
+                { valueCoding: { code: "pear", display: "Pear" } },
+              ],
+            },
+          ],
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(screen.getByText("Fruit?", { selector: "label" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("checkbox", { name: "Apple" }),
+    );
+  });
+
   it("lays out radio groups right to left for a right-to-left questionnaire", () => {
     render(
       <AnvilEditor

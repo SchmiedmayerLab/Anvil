@@ -1190,6 +1190,39 @@ it("reads no stored answer beneath one that does not count", () => {
   expect(why?.state).toBe("disabled");
 });
 
+it("compares the written fraction of a stored time and the shortened one of the form", () => {
+  const { items } = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      {
+        linkId: "time",
+        type: "choice",
+        answerOption: [{ valueTime: "12:00:00.10", initialSelected: true }],
+      },
+      {
+        linkId: "why",
+        type: "string",
+        enableWhen: [
+          { question: "time", operator: "=", answerTime: "12:00:00.1" },
+        ],
+      },
+    ],
+  });
+  const stateWith = (recorded: boolean) =>
+    previewOccurrences(items, {
+      recorded,
+      answers: ({ item }) =>
+        item.data.linkId === "time" ?
+          [{ type: "Time", value: "12:00:00.10" }]
+        : undefined,
+    })[1]?.state;
+  expect([stateWith(false), stateWith(true)]).toEqual([
+    "enabled",
+    "notEvaluated",
+  ]);
+});
+
 it("accepts any text as the key of an answer or a group", () => {
   const { items } = fromQuestionnaire({
     resourceType: "Questionnaire",
@@ -1198,6 +1231,7 @@ it("accepts any text as the key of an answer or a group", () => {
       {
         linkId: "q",
         type: "string",
+        repeats: true,
         item: [
           {
             linkId: "g",
@@ -1213,10 +1247,116 @@ it("accepts any text as the key of an answer or a group", () => {
     groupInstances: () => ["\udc00"],
     answers: ({ item }) =>
       item.data.linkId === "q" ?
-        [{ type: "String", value: "a", key: "\ud800" }]
+        [
+          { type: "String", value: "a", key: "\ud800" },
+          { type: "String", value: "b", key: "\ud801" },
+          { type: "String", value: "c", key: "\\ud800" },
+          { type: "String", value: "d", key: "%ud800" },
+        ]
       : undefined,
   });
-  expect(q?.children[0]?.children[0]?.state).toBe("enabled");
+  expect(q?.children.map(({ state }) => state)).toEqual([
+    "enabled",
+    "enabled",
+    "enabled",
+    "enabled",
+  ]);
+  expect(new Set(q?.children.map(({ key }) => key)).size).toBe(4);
+});
+
+it("gives an answer without a key a key that no supplied key has", () => {
+  const { items } = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      {
+        linkId: "q",
+        type: "string",
+        repeats: true,
+        item: [{ linkId: "child", type: "string" }],
+      },
+      {
+        linkId: "why",
+        type: "string",
+        enableWhen: [{ question: "child", operator: "=", answerString: "yes" }],
+      },
+    ],
+  });
+  const occurrences = previewOccurrences(items, {
+    recorded: true,
+    answers: ({ item, key }) => {
+      if (item.data.linkId === "q")
+        return [
+          { type: "String", value: "a", key: "1" },
+          { type: "String", value: "b" },
+          { type: "String", value: "c", key: "1" },
+        ];
+      return item.data.linkId === "child" && key.includes("@answer:1/") ?
+          [{ type: "String", value: "yes" }]
+        : undefined;
+    },
+  });
+  const [q, why] = occurrences;
+  expect(q?.answers.map(({ key }) => key)).toEqual(["1", "1'1", "1'2"]);
+  expect(new Set(q?.children.map(({ key }) => key)).size).toBe(3);
+  expect(why?.state).toBe("disabled");
+});
+
+it("gives an answer whose key is null its position", () => {
+  const { items } = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      {
+        linkId: "q",
+        type: "string",
+        item: [{ linkId: "child", type: "string" }],
+      },
+    ],
+  });
+  const [q] = previewOccurrences(items, {
+    answers: ({ item }) =>
+      item.data.linkId === "q" ?
+        [{ type: "String", value: "Ada", key: null as unknown as string }]
+      : undefined,
+  });
+  expect(q?.answers.map(({ key }) => key)).toEqual(["0"]);
+  expect(q?.children[0]?.state).toBe("enabled");
+});
+
+it("keeps a later supplied key for its answer", () => {
+  const { items } = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: [
+      {
+        linkId: "q",
+        type: "string",
+        repeats: true,
+        item: [{ linkId: "child", type: "string" }],
+      },
+      {
+        linkId: "why",
+        type: "string",
+        enableWhen: [{ question: "child", operator: "=", answerString: "yes" }],
+      },
+    ],
+  });
+  const [q, why] = previewOccurrences(items, {
+    recorded: true,
+    answers: ({ item, key }) => {
+      if (item.data.linkId === "q")
+        return [
+          { type: "String", value: "a" },
+          { type: "String", value: "b", key: "0" },
+        ];
+      return item.data.linkId === "child" && key.includes("@answer:0/") ?
+          [{ type: "String", value: "yes" }]
+        : undefined;
+    },
+  });
+  expect(q?.answers.map(({ key }) => key)).toEqual(["0'1", "0"]);
+  expect(why?.state).toBe("enabled");
 });
 
 it("equals no quantity with a condition whose system is empty", () => {

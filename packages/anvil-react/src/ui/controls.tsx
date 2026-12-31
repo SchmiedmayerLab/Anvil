@@ -900,7 +900,7 @@ const ObjectJsonInput = ({
             onChange(parsed);
             setError(undefined);
           } catch (err) {
-            setError(err instanceof Error ? err.message : "Invalid JSON");
+            setError((err instanceof Error && err.message) || "Invalid JSON");
           }
         }}
       />
