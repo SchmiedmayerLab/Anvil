@@ -249,7 +249,14 @@ const startingAnswers = (
 ) => {
   const selected = new Set<object>();
   const others: Option[] = [];
-  for (const { source, answer } of initialAnswerEntries(item, document.root)) {
+  const entries = initialAnswerEntries(item, document.root);
+  // A question with one answer starts with the first.
+  const used = item.repeats ? entries : entries.slice(0, 1);
+  const notes =
+    entries.length > used.length ?
+      [t("startingFirst", { count: entries.length })]
+    : [];
+  for (const { source, answer } of used) {
     const equal = options.filter((option) => {
       const value = getChoice(option, "value");
       return (
@@ -269,7 +276,7 @@ const startingAnswers = (
         preselected: true,
       });
   }
-  return { selected, others };
+  return { selected, others, notes };
 };
 
 /** Says how many of the texts have no translation, as a sentence. */
@@ -298,7 +305,7 @@ const ownOffer = (
   }));
   const others = starting.others.map((other) => ({ ...other, unlisted: true }));
   const unreadable = options.filter(({ type }) => type === undefined).length;
-  const notes: string[] = [];
+  const notes = [...starting.notes];
   const reference: unknown = item.answerValueSet;
   if (typeof reference === "string")
     notes.push(t("optionsTwice", { reference }));
@@ -329,7 +336,7 @@ const valueSetOffer = (
   });
   const { stated, total, isOpen } =
     valueSet ? extentOf(valueSet) : { stated: 0, total: 0, isOpen: false };
-  const notes: string[] = [];
+  const notes = [...starting.notes];
   if (textOf(item.answerValueSet) === undefined)
     notes.push(t("valueSetUnreadable"));
   else if (stated === 0) notes.push(t("valueSetUnlisted"));
@@ -349,11 +356,15 @@ const valueSetOffer = (
 
 /** A question without options of its own or a value set; it can still start with an answer. */
 const emptyOffer = (context: Context): Offer => {
-  const options = startingAnswers([], context).others;
+  const { others: options, notes } = startingAnswers([], context);
   return {
     options,
     total: 0,
-    notes: [context.t("noOptions"), ...untranslatedNotes(options, context)],
+    notes: [
+      context.t("noOptions"),
+      ...notes,
+      ...untranslatedNotes(options, context),
+    ],
   };
 };
 

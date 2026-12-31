@@ -136,6 +136,8 @@ const en = {
   optionsFirst: "Only {count} options are listed.",
   optionsPreselected: "{count} options are preselected.",
   startUnreadable: "A starting answer that cannot be read",
+  startingFirst:
+    "The question takes one answer and starts with the first of its {count} starting answers.",
   optionsUnreadable: "Options that cannot be read: {count}.",
   preselected: "preselected",
   valueSetUnlisted: "The questionnaire does not contain its codes.",
@@ -387,6 +389,8 @@ const de: typeof en = {
   optionsFirst: "Nur {count} Optionen sind aufgeführt.",
   optionsPreselected: "{count} Optionen sind vorausgewählt.",
   startUnreadable: "Eine nicht lesbare Startantwort",
+  startingFirst:
+    "Die Frage nimmt eine Antwort an und beginnt mit der ersten ihrer {count} Startantworten.",
   optionsUnreadable: "Nicht lesbare Optionen: {count}.",
   preselected: "vorausgewählt",
   valueSetUnlisted: "Der Fragebogen enthält ihre Codes nicht.",

@@ -504,6 +504,45 @@ describe("questionnaire overview", () => {
       ).toEqual(["Office (preselected)"]);
     });
 
+    it.each([
+      {
+        name: "selected options",
+        item: {
+          answerOption: [
+            { valueString: "Yes", initialSelected: true },
+            { valueString: "No", initialSelected: true },
+          ],
+        },
+        options: ["Yes (preselected)", "No"],
+      },
+      {
+        name: "initial codings",
+        item: {
+          answerOption: [
+            { valueCoding: { system, code: "y" } },
+            { valueCoding: { system, code: "n" } },
+          ],
+          initial: [
+            { valueCoding: { system, code: "n" } },
+            { valueCoding: { system, code: "y" } },
+          ],
+        },
+        options: ["y", "n (preselected)"],
+      },
+    ])(
+      "start a question with one answer with the first of its $name",
+      ({ item, options }) => {
+        const first =
+          "The question takes one answer and starts with the first of its 2 starting answers.";
+        expect(optionsOf(item)).toEqual({ notes: [first], options });
+        expect(optionsOf({ ...item, repeats: true }).options).toEqual(
+          options.map((option) =>
+            option.replace(/ \(preselected\)|$/, " (preselected)"),
+          ),
+        );
+      },
+    );
+
     it("name a starting answer that cannot be read", () => {
       expect(
         optionsOf({
