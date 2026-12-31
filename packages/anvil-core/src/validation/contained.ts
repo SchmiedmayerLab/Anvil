@@ -19,7 +19,7 @@ import {
   type ValueSetConcept,
   type ValueSetInclude,
 } from "../fhir/valueSets";
-import { indexedObjectsOf, isObject } from "../json";
+import { indexedObjectsOf, isObject, objectsOf } from "../json";
 import { withArticle } from "../text";
 import {
   itemIssue,
@@ -170,8 +170,23 @@ const checkContainedValueSet = (
     if (checkInclude(include, `compose.include[${j}]`, name, root))
       other = true;
   }
-  if (!other && valueSetCodings(resource as unknown as ValueSet).length === 0)
+  const codes = valueSetCodings(resource as unknown as ValueSet);
+  if (!other && codes.length === 0)
     root("warning", "anvil.valueSet.empty", `${name} has no codes yet`);
+  const { expansion } = resource;
+  // The Grove FHIR guide lists the displays of compose only for a value set without an expansion.
+  if (
+    isObject(expansion) &&
+    Object.keys(expansion).length > 0 &&
+    objectsOf(expansion.contains).length === 0 &&
+    codes.length > 0
+  )
+    root(
+      "warning",
+      "anvil.valueSet.expansion",
+      `${name} has an expansion without codes, so it offers its compose.include concepts, and the translation view does not list their displays`,
+      "expansion",
+    );
 };
 
 /** Checks of one contained resource (an object) at index `i`. */

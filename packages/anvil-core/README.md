@@ -124,12 +124,13 @@ store.removeLanguage("fr");
 ```
 
 `documentTexts` returns each text with its FHIRPath, its source text, its translations, its item and a `key` that names items by linkId, so the same text can be found in another version of the questionnaire.
-A text whose JSON element, such as `_text`, has a wrong type is not `editable`: the element stays as it is, `setTranslation` throws, and validation reports `anvil.translation.element` until it is repaired.
+A text whose JSON element, such as `_text`, is no object with a list of extensions is not `editable`: the element stays as it is, `setTranslation` throws, and validation reports `anvil.translation.element` until it is repaired.
 Language tags compare without regard to case.
 `setTranslation` with empty content removes the translation and keeps the string's other extensions and the source text of everything else.
 `store.removeLanguage` removes every translation into a language as one undoable step.
 `compareDocuments(baseline, edited)` lists the changes from a saved version: changed source texts and translations, and added, removed, moved and reordered items, changed item elements and questionnaire details.
 It names answer options by system and code or by their string, and value set concepts by their code, so a reorder changes no text; a string answer option is also its answer, so changing one also changes `answerOption`.
+`compareDocuments(baseline, edited, { baseline, edited })` with the JSON texts of both versions compares numbers by the decimal value they are written with, such as `80.00000000000000001`.
 
 ## Preview Enablement
 

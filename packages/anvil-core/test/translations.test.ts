@@ -685,19 +685,44 @@ describe("JSON elements of a wrong type", () => {
     ]);
   });
 
-  it("takes a translation next to a single extension without its list", () => {
+  it.each([
+    ["a single translation without its list", translation("de", "Alt")],
+    ["a list with a number", [translation("de", "Alt"), 1]],
+  ])("keeps %s, which readers do not take", (_name, extension) => {
     const document = fromQuestionnaire({
       resourceType: "Questionnaire",
       status: "draft",
       language: "en",
       title: "Title",
-      _title: { extension: keep as never },
+      _title: { extension: extension as never },
     });
-    expect(documentTexts(document)[0]?.editable).toBe(true);
-    setTranslation(document, "Questionnaire.title", "de", "Titel");
-    expect(document.root._title).toEqual({
-      extension: [keep, translation("de", "Titel")],
+    expect(documentTexts(document)[0]?.editable).toBe(false);
+    expect(() => {
+      setTranslation(document, "Questionnaire.title", "de", "Neu");
+    }).toThrow(RangeError);
+    expect(document.root._title).toEqual({ extension });
+  });
+
+  it("writes the content readers take from a part whose string has a wrong type", () => {
+    const document = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      language: "en",
+      title: "Title",
+      _title: {
+        extension: [
+          {
+            url: "http://hl7.org/fhir/StructureDefinition/translation",
+            extension: [
+              { url: "lang", valueCode: "de" },
+              { url: "content", valueString: 12, valueMarkdown: "Alt" },
+            ],
+          },
+        ],
+      } as never,
     });
+    setTranslation(document, "Questionnaire.title", "de", "Neu");
+    expect(translationOf(at(documentTexts(document), 0), "de")).toBe("Neu");
   });
 });
 
@@ -908,5 +933,68 @@ describe("texts of a document that changes", () => {
     expect(documentTexts(document)).toBe(texts);
     expect(Object.isFrozen(texts)).toBe(true);
     expect(Object.isFrozen(texts[0])).toBe(true);
+  });
+});
+
+describe("further review cases", () => {
+  it("names unit options by their code, so a reorder changes no text", () => {
+    const unit = (code: string) => ({
+      url: "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+      valueCoding: { system: "urn:units", code, display: code.toUpperCase() },
+    });
+    const version = (codes: string[]) =>
+      fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        language: "en",
+        item: [
+          {
+            linkId: "q",
+            type: "quantity",
+            text: "Q",
+            extension: codes.map(unit),
+          },
+        ],
+      });
+    expect(
+      compareDocuments(version(["cup", "tbsp"]), version(["tbsp", "cup"])),
+    ).toEqual([{ kind: "changed", item: "q", elements: ["extension"] }]);
+  });
+
+  it("compares numbers by the decimal value their JSON text spells", () => {
+    const text = (answer: string) =>
+      `{"resourceType":"Questionnaire","status":"draft","item":[{"linkId":"a","type":"decimal"},{"linkId":"b","type":"string","enableWhen":[{"question":"a","operator":"=","answerDecimal":${answer}}]}]}`;
+    const changes = (before: string, after: string) =>
+      compareDocuments(
+        createEditorStore(text(before)).getState().document,
+        createEditorStore(text(after)).getState().document,
+        { baseline: text(before), edited: text(after) },
+      );
+    expect(changes("80.00000000000000001", "80")).toEqual([
+      { kind: "changed", item: "b", elements: ["enableWhen"] },
+    ]);
+    expect(changes("80", "80.0")).toEqual([]);
+  });
+
+  it("warns about an expansion without codes, whose compose texts are not listed", () => {
+    const issues = validateQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      contained: [
+        {
+          resourceType: "ValueSet",
+          id: "vs",
+          status: "active",
+          compose: {
+            include: [{ system: "urn:s", concept: [{ code: "cup" }] }],
+          },
+          expansion: { timestamp: "2026-10-01T00:00:00Z", total: 0 },
+        },
+      ],
+      item: [{ linkId: "q", type: "choice", answerValueSet: "#vs" }],
+    }).filter(({ code }) => code === "anvil.valueSet.expansion");
+    expect(issues.map(({ path }) => path)).toEqual([
+      "Questionnaire.contained[0].expansion",
+    ]);
   });
 });

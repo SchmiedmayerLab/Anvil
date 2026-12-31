@@ -15,7 +15,8 @@ import {
   translatableTexts,
   translationExtensionUrl,
 } from "@schmiedmayerlab/grove-fhir/questionnaire-translation";
-import { isObject } from "../json";
+import { decimalValueText, isObject } from "../json";
+import { readDocument, type SourceNode } from "../json/reader";
 import { type EditorDocument, toQuestionnaire } from "./model";
 import {
   type DocumentText,
@@ -81,16 +82,66 @@ const markBlankStrings = (value: unknown): unknown => {
     : value;
 };
 
+/** Stands in front of the decimal value of a number. */
+const number = "\u0001";
+
+/**
+ * Each number as its decimal value, read from its spelling in the JSON text
+ * where the text has the same number, such as `80.00000000000000001`.
+ */
+const decimalValues = (
+  value: unknown,
+  node: SourceNode | undefined,
+  text: string,
+): unknown => {
+  if (Array.isArray(value))
+    return value.map((entry, index) =>
+      decimalValues(
+        entry,
+        node?.kind === "array" ? node.elements[index] : undefined,
+        text,
+      ),
+    );
+  if (isObject(value))
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [
+        key,
+        decimalValues(
+          entry,
+          node?.kind === "object" ? node.members.get(key)?.node : undefined,
+          text,
+        ),
+      ]),
+    );
+  if (typeof value !== "number") return value;
+  const spelling =
+    node?.kind === "primitive" && node.value === value ?
+      text.slice(node.start, node.end)
+    : String(value);
+  return number + (decimalValueText(spelling) ?? spelling);
+};
+
+const readJson = (text: string | undefined): SourceNode | undefined => {
+  if (text === undefined) return undefined;
+  try {
+    return readDocument(text);
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * The document as plain JSON without its texts and their translations. Other
  * extensions on a text stay, so adding one is a change of structure. A string
- * answer option is also the answer's value, so it stays as well.
+ * answer option is also the answer's value, so it stays as well. With the
+ * document's JSON text, numbers compare by the decimal value they are written with.
  */
-const withoutTexts = (document: EditorDocument) => {
-  const copy = markBlankStrings(toQuestionnaire(document)) as Record<
-    string,
-    unknown
-  >;
+const withoutTexts = (document: EditorDocument, text?: string) => {
+  const copy = decimalValues(
+    markBlankStrings(toQuestionnaire(document)),
+    readJson(text),
+    text ?? "",
+  ) as Record<string, unknown>;
   for (const { id, holder, member } of translatableTexts(copy)) {
     const object = holder as Record<string, unknown>;
     const value = object[member];
@@ -124,8 +175,7 @@ interface Placed {
 }
 
 /** Each item by linkId, or by position when it has none, with its parent and its own data. */
-const placed = (document: EditorDocument) => {
-  const plain = withoutTexts(document);
+const placed = (document: EditorDocument, plain: Record<string, unknown>) => {
   const items = new Map<string, Placed>();
   /** The item names of each parent in order; the top level is "". */
   const children = new Map<string, string[]>();
@@ -253,15 +303,18 @@ const wordingChanges = (
 const structureChanges = (
   baseline: EditorDocument,
   edited: EditorDocument,
+  texts: DocumentJson,
 ): QuestionnaireChange[] => {
   const changes: QuestionnaireChange[] = [];
+  const plainBefore = withoutTexts(baseline, texts.baseline);
+  const plainAfter = withoutTexts(edited, texts.edited);
   const details = changedElements(
-    withoutItems(withoutTexts(baseline)),
-    withoutItems(withoutTexts(edited)),
+    withoutItems(plainBefore),
+    withoutItems(plainAfter),
   );
   if (details.length > 0) changes.push({ kind: "details", elements: details });
-  const before = placed(baseline);
-  const after = placed(edited);
+  const before = placed(baseline, plainBefore);
+  const after = placed(edited, plainAfter);
   // Within each parent, only the items whose order among the common items changed.
   const reordered = new Set<string>();
   for (const [parent, names] of after.children) {
@@ -294,11 +347,21 @@ const structureChanges = (
   return changes;
 };
 
-/** The changes from `baseline` to `edited`: wording first, then structure. */
+/** The JSON texts of the compared documents, which keep the spelling of their numbers. */
+interface DocumentJson {
+  baseline?: string;
+  edited?: string;
+}
+
+/**
+ * The changes from `baseline` to `edited`: wording first, then structure. With
+ * their JSON texts, numbers compare by the decimal value they are written with.
+ */
 export const compareDocuments = (
   baseline: EditorDocument,
   edited: EditorDocument,
+  texts: DocumentJson = {},
 ): QuestionnaireChange[] => [
   ...wordingChanges(baseline, edited),
-  ...structureChanges(baseline, edited),
+  ...structureChanges(baseline, edited, texts),
 ];

@@ -61,8 +61,9 @@ export interface DocumentText {
 type JsonObject = Record<string, unknown>;
 
 /**
- * Whether the JSON element of a string member can hold translations: it is absent, or an object
- * whose extension list is absent, a list, or a single extension.
+ * Whether the JSON element of a string member can hold translations as readers find them: it is
+ * absent, or an object whose extension list is absent or a list of objects, where null marks an
+ * absent entry.
  */
 const holdsTranslations = (holder: JsonObject, member: string): boolean => {
   const element = holder[`_${member}`];
@@ -70,8 +71,10 @@ const holdsTranslations = (holder: JsonObject, member: string): boolean => {
   return (
     isObject(element) &&
     (element.extension === undefined ||
-      Array.isArray(element.extension) ||
-      isObject(element.extension))
+      (Array.isArray(element.extension) &&
+        element.extension.every(
+          (extension) => extension === null || isObject(extension),
+        )))
   );
 };
 
@@ -115,6 +118,9 @@ const entryName = (list: unknown, name: string, index: number): string => {
     if (!isObject(entry)) return String(at);
     if (name === "extension" && typeof entry.url === "string") {
       const { url } = entry;
+      // A coded extension, such as a unit option, is named by its code.
+      const coded = codeName(entry.valueCoding);
+      if (coded !== undefined) return `${url}#${coded}`;
       const occurrence = entries
         .slice(0, at)
         .filter((other) => isObject(other) && other.url === url).length;
@@ -348,10 +354,10 @@ const setContent = (
   content: string,
 ): void => {
   const part = parts(translation).find((entry) => entry.url === "content");
-  // Readers take `valueString` first, so a part with both keeps its Markdown as it is.
+  // Readers take a `valueString` that is present first, so only a part without one keeps Markdown.
   if (
     typeof part?.valueMarkdown === "string" &&
-    typeof part.valueString !== "string"
+    (part.valueString === undefined || part.valueString === null)
   )
     part.valueMarkdown = content;
   else if (part) part.valueString = content;
@@ -365,11 +371,9 @@ const setContent = (
   }
 };
 
-/** The extensions of a JSON element, also a single one without its list. */
-const extensionsOf = (element: JsonObject): unknown[] => {
-  if (Array.isArray(element.extension)) return element.extension;
-  return isObject(element.extension) ? [element.extension] : [];
-};
+/** The extension list of a JSON element; readers take no other form. */
+const extensionsOf = (element: JsonObject): unknown[] =>
+  Array.isArray(element.extension) ? element.extension : [];
 
 const hasTranslationInto = (
   element: unknown,
