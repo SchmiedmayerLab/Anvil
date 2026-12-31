@@ -353,6 +353,17 @@ describe("contained resources", () => {
       ).length;
     expect(withExpansion({ system, code: "blue" })).toBe(1);
     expect(withExpansion([])).toBe(0);
+    expect(
+      messages(
+        validateQuestionnaire(
+          questionnaire({
+            contained: [valueSet("colors", { compose: red, expansion: [] })],
+            item: [question("color", "choice", { answerValueSet: "#colors" })],
+          }),
+        ),
+        "anvil.valueSet.grove-options",
+      ),
+    ).toHaveLength(1);
   });
 
   it("reports answer value sets that point at other resource types", () => {
