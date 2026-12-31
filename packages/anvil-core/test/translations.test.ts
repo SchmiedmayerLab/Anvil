@@ -842,3 +842,71 @@ describe("answer options and value set concepts in changes", () => {
     ]);
   });
 });
+
+describe("removing a language from lists of primitives", () => {
+  it("keeps the positions and other extensions of the list", () => {
+    const keep = { url: "urn:keep", valueString: "Keep" };
+    const store = createEditorStore({
+      resourceType: "Questionnaire",
+      status: "draft",
+      language: "en",
+      title: "Title",
+      _title: { extension: [translation("de", "Titel")] },
+      subjectType: ["Patient", "Group", "Device"],
+      _subjectType: [
+        { extension: [translation("de", "Patient")] },
+        { extension: [keep, translation("de", "Gruppe")] },
+        null,
+      ],
+      code: [{ system: "urn:s", code: "c" }],
+    } as unknown as Questionnaire);
+    store.removeLanguage("de");
+    const exported = store.questionnaire() as Record<string, unknown>;
+    expect(exported._title).toBeUndefined();
+    expect(exported._subjectType).toEqual([null, { extension: [keep] }, null]);
+
+    const single = createEditorStore({
+      resourceType: "Questionnaire",
+      status: "draft",
+      subjectType: ["Patient"],
+      _subjectType: [{ extension: [translation("de", "Patient")] }],
+    } as unknown as Questionnaire);
+    single.removeLanguage("de");
+    expect(
+      (single.questionnaire() as Record<string, unknown>)._subjectType,
+    ).toBeUndefined();
+  });
+});
+
+describe("texts of a document that changes", () => {
+  it("reads the texts again after an edit of a mutable document", () => {
+    const document = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      language: "en",
+      title: "Title",
+    });
+    expect(translationProgress(document, "de")).toEqual({
+      translated: 0,
+      total: 1,
+    });
+    setTranslation(document, "Questionnaire.title", "de", "Titel");
+    expect(translationProgress(document, "de")).toEqual({
+      translated: 1,
+      total: 1,
+    });
+  });
+
+  it("keeps the texts of a store's document and does not let them change", () => {
+    const store = createEditorStore({
+      resourceType: "Questionnaire",
+      status: "draft",
+      title: "Title",
+    });
+    const { document } = store.getState();
+    const texts = documentTexts(document);
+    expect(documentTexts(document)).toBe(texts);
+    expect(Object.isFrozen(texts)).toBe(true);
+    expect(Object.isFrozen(texts[0])).toBe(true);
+  });
+});

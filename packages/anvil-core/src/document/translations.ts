@@ -178,13 +178,15 @@ const byItem = (left: readonly number[], right: readonly number[]) => {
   return left.length - right.length;
 };
 
-const textCache = new WeakMap<EditorDocument, DocumentText[]>();
+const textCache = new WeakMap<EditorDocument, readonly DocumentText[]>();
 
 /**
  * Every text of the document that a participant sees: the questionnaire's
  * own texts first, then each item's texts in document order.
  */
-export const documentTexts = (document: EditorDocument): DocumentText[] => {
+export const documentTexts = (
+  document: EditorDocument,
+): readonly DocumentText[] => {
   const cached = textCache.get(document);
   if (cached) return cached;
   const found = translatableTexts(toQuestionnaire(document)).map((text) => {
@@ -213,10 +215,13 @@ export const documentTexts = (document: EditorDocument): DocumentText[] => {
       },
     };
   });
-  const texts = found
-    .toSorted((left, right) => byItem(left.itemPath, right.itemPath))
-    .map(({ text }) => text);
-  textCache.set(document, texts);
+  const texts = Object.freeze(
+    found
+      .toSorted((left, right) => byItem(left.itemPath, right.itemPath))
+      .map(({ text }) => Object.freeze(text)),
+  );
+  // Only a frozen document, such as a store's, keeps its texts; a mutable one can change.
+  if (Object.isFrozen(document)) textCache.set(document, texts);
   return texts;
 };
 
@@ -360,27 +365,62 @@ const setContent = (
   }
 };
 
+/** The extensions of a JSON element, also a single one without its list. */
+const extensionsOf = (element: JsonObject): unknown[] => {
+  if (Array.isArray(element.extension)) return element.extension;
+  return isObject(element.extension) ? [element.extension] : [];
+};
+
+const hasTranslationInto = (
+  element: unknown,
+  language: string,
+): element is JsonObject =>
+  isObject(element) &&
+  extensionsOf(element).some((extension) =>
+    isTranslationInto(extension, language),
+  );
+
+/**
+ * Removes every translation into `language` from a JSON element, also one written in another
+ * case. Returns whether the element is empty then.
+ */
+const dropTranslations = (element: JsonObject, language: string): boolean => {
+  const kept = extensionsOf(element).filter(
+    (extension) => !isTranslationInto(extension, language),
+  );
+  if (kept.length > 0) element.extension = kept;
+  else Reflect.deleteProperty(element, "extension");
+  return Object.keys(element).length === 0;
+};
+
 const writeTranslation = (
   holder: JsonObject,
   member: string,
   language: string,
   content: string,
 ): void => {
+  const elementKey = `_${member}`;
+  if (content === "") {
+    const current = holder[elementKey];
+    if (
+      hasTranslationInto(current, language) &&
+      dropTranslations(current, language)
+    )
+      Reflect.deleteProperty(holder, elementKey);
+    return;
+  }
   // A translation of Markdown is Markdown.
   const valueKey = member === "valueMarkdown" ? "valueMarkdown" : "valueString";
-  const elementKey = `_${member}`;
   const element: JsonObject =
     isObject(holder[elementKey]) ? holder[elementKey] : {};
   const extensions: unknown[] = editableExtensions(element);
   const index = extensions.findIndex((extension) =>
     isTranslationInto(extension, language),
   );
-  // Every translation into the language goes, also one written in another case, except the one kept.
-  const keep = content === "" ? -1 : index;
-  for (let at = extensions.length - 1; at >= 0; at--)
-    if (at !== keep && isTranslationInto(extensions[at], language))
-      extensions.splice(at, 1);
-  if (content !== "" && index < 0)
+  // The first translation into the language takes the content, and the others go.
+  for (let at = extensions.length - 1; at > index; at--)
+    if (isTranslationInto(extensions[at], language)) extensions.splice(at, 1);
+  if (index < 0)
     extensions.push({
       url: translationExtensionUrl,
       extension: [
@@ -388,11 +428,8 @@ const writeTranslation = (
         { url: "content", [valueKey]: content },
       ],
     });
-  else if (content !== "")
-    setContent(extensions[index] as JsonObject, valueKey, content);
-  if (extensions.length === 0) Reflect.deleteProperty(element, "extension");
-  if (Object.keys(element).length > 0) holder[elementKey] = element;
-  else Reflect.deleteProperty(holder, elementKey);
+  else setContent(extensions[index] as JsonObject, valueKey, content);
+  holder[elementKey] = element;
 };
 
 /**
@@ -412,15 +449,27 @@ export const removeTranslations = (
     if (!isObject(value)) return;
     for (const key of Object.keys(value)) {
       const element = value[key];
-      if (
+      if (key.startsWith("_") && hasTranslationInto(element, language)) {
+        if (dropTranslations(element, language))
+          Reflect.deleteProperty(value, key);
+      } else if (
         key.startsWith("_") &&
-        isObject(element) &&
-        Array.isArray(element.extension) &&
-        element.extension.some((extension) =>
-          isTranslationInto(extension, language),
-        )
-      )
-        writeTranslation(value, key.slice(1), language, "");
+        Array.isArray(element) &&
+        element.some((entry) => hasTranslationInto(entry, language))
+      ) {
+        // The elements of a list of primitives keep their positions; an empty one is null.
+        const entries = element.map((entry: unknown) =>
+          (
+            hasTranslationInto(entry, language) &&
+            dropTranslations(entry, language)
+          ) ?
+            null
+          : entry,
+        );
+        if (entries.every((entry) => entry === null))
+          Reflect.deleteProperty(value, key);
+        else value[key] = entries;
+      }
       // Translatable strings can sit inside a string's extensions, such as a Markdown text.
       visit(value[key]);
     }
