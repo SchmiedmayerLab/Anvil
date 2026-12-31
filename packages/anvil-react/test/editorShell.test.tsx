@@ -264,6 +264,38 @@ describe("notices", () => {
     ).toEqual(["Later", "History saved"]);
   });
 
+  it("offer no undo for a redo that the host changed again meanwhile", async () => {
+    const store = createEditorStore(q);
+    let edited = false;
+    const onChange = (questionnaire: Questionnaire) => {
+      if (questionnaire.title !== "Edited" || edited) return;
+      edited = true;
+      store.updateRoot(
+        (d) => {
+          d.title = "Host edit";
+        },
+        { label: "Host edit" },
+      );
+    };
+    render(<AnvilEditor store={store} onChange={onChange} />);
+    act(() =>
+      store.updateRoot((d) => {
+        d.title = "Edited";
+      }),
+    );
+    edited = false;
+    // The host's change above came with the first one; undo both, then redo the first.
+    act(() => store.undo(2));
+    act(() => store.select(at(store.getState().document.items, 0).uid));
+    act(() => store.redo());
+    expect(store.questionnaire().title).toBe("Host edit");
+    const undo = await screen
+      .findByRole("button", { name: "Undo" }, { timeout: 500 })
+      .catch(() => undefined);
+    if (undo) fireEvent.click(undo);
+    expect(store.questionnaire().title).toBe("Host edit");
+  });
+
   it("leave with the next change, which their action would undo", async () => {
     const { store, notices } = setup();
     rename(store, "Changed");
@@ -448,6 +480,20 @@ describe("undo and redo shortcuts", () => {
     redo.focus();
     fireEvent.keyDown(redo, { key: "z", ctrlKey: true });
     expect(outer.questionnaire().title).toBe("Edited");
+  });
+
+  it("leave a key without focus to the host after another store came while the focus stayed", () => {
+    const [first] = [setup(), setup()];
+    const preview = within(first.container).getByRole("button", {
+      name: "Preview",
+    });
+    preview.focus();
+    const other = createEditorStore(q);
+    rename(other, "Edited");
+    first.rerender(<AnvilEditor store={other} />);
+    preview.blur();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(other.questionnaire().title).toBe("Edited");
   });
 
   it("leave a key without focus to the host while no editor of several was used", () => {
@@ -684,6 +730,22 @@ describe("undo and redo shortcuts", () => {
     ok.blur();
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
     expect(other.doc().title).toBe("Edited");
+  });
+
+  it("leave a key without focus alone while a host dialog is open", () => {
+    const store = createEditorStore(q);
+    render(
+      <>
+        <div role="dialog" aria-label="Host" aria-modal="true" />
+        <AnvilEditor
+          store={store}
+          toolbar={{ end: <span role="status" aria-live="polite" /> }}
+        />
+      </>,
+    );
+    rename(store, "Edited");
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(store.questionnaire().title).toBe("Edited");
   });
 
   it("leave a key without focus alone while a dialog asks", async () => {

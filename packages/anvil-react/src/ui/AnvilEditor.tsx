@@ -303,8 +303,11 @@ export const AnvilEditor = ({
       if (
         focus.select !== undefined &&
         focus.select !== store.getState().selection
-      )
+      ) {
         store.select(focus.select);
+        // A host's onChange can have changed the document again in between.
+        if (store.getState().revision !== revision) return;
+      }
       setFlash({
         session,
         id: move.id,
@@ -416,21 +419,17 @@ const markUsedBy = (event: SyntheticEvent, root: HTMLDivElement | null) => {
   markUsed(root);
 };
 
-/** The number of open dialogs of the editors on the page. */
-let openDialogs = 0;
+/** Open modal dialogs: native ones, marked ones, and those of the design system, also an editor's. */
+const MODAL_DIALOG =
+  'dialog:modal, [aria-modal="true"], [role="dialog"][data-state="open"]:not([aria-modal="false"])';
 
-/**
- * Whether an editor is shown and no modal dialog is open in front of it: no dialog of any editor,
- * and no other one. A modal dialog of the design system hides the rest of the page from assistive
- * technology, and a native one makes it inert.
- */
+/** Whether an editor is shown and no modal dialog that is shown is open in front of it. */
 const isAvailable = (root: HTMLDivElement) =>
-  openDialogs === 0 &&
   !root.closest('[hidden], [inert], [aria-hidden="true"]') &&
   (!("checkVisibility" in root) ||
     root.checkVisibility({ visibilityProperty: true })) &&
-  [...document.querySelectorAll("dialog:modal")].every((dialog) =>
-    dialog.contains(root),
+  [...document.querySelectorAll(MODAL_DIALOG)].every(
+    (dialog) => dialog.contains(root) || dialog.closest("[hidden]"),
   );
 
 /** The editor that takes a shortcut while nothing has the focus: of those available, the one used last, or the only one. */
@@ -467,18 +466,24 @@ const EditorLayout = ({
       s.open && s.tab === tab ? { ...s, open: false } : { open: true, tab },
     );
 
-  // Each store starts unused, unless a field of the toolbar has taken the focus before.
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;
     editors.unshift(root);
+    // A field of the toolbar can have taken the focus before.
     if (
       document.activeElement?.closest<HTMLDivElement>(".anvil-editor") === root
     )
       markUsed(root);
     return () => {
       editors.splice(editors.indexOf(root), 1);
-      usedEditors.delete(root);
+    };
+  }, [rootRef]);
+  // Another store is unused until the next interaction, also while the focus stays in the editor.
+  useEffect(() => {
+    const root = rootRef.current;
+    return () => {
+      if (root) usedEditors.delete(root);
     };
   }, [rootRef, sessionId]);
 
@@ -1008,12 +1013,6 @@ export const Dialog = ({
   );
   const editorRoot = use(EditorRootContext);
   const session = use(EditorSessionContext);
-  useEffect(() => {
-    openDialogs++;
-    return () => {
-      openDialogs--;
-    };
-  }, []);
   return (
     <GroveDialog
       open

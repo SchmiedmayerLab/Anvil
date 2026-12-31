@@ -523,11 +523,10 @@ describe("add item menu", () => {
       fireEvent.click(
         within(getByRole("menu")).getByRole("menuitem", { name: "Group" }),
       );
-      // The host takes the focus; the new item's text can ask for it as well.
+      // The host takes the focus before the menu gives it back and the new item's text asks for it.
       field.focus();
-      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-      expect(document.activeElement).not.toBe(button);
-      expect(document.activeElement).not.toBe(document.body);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(document.activeElement).toBe(field);
     } finally {
       field.remove();
     }

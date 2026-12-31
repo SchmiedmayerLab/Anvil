@@ -121,6 +121,9 @@ export function QuestionnaireEditor({
 }
 ```
 
+The store starts from the first `questionnaire`.
+To edit another questionnaire, render the component with a different `key`, such as the questionnaire's id, so that it creates a new store.
+
 ## Host Properties
 
 | Property              | Purpose                                                                       |
