@@ -261,6 +261,34 @@ describe("contained resources", () => {
     ).toEqual([]);
   });
 
+  it("refuses a starting Coding found only beneath an uncoded first-level entry", () => {
+    const system = "http://unitsofmeasure.org";
+    const issues = validateQuestionnaire(
+      questionnaire({
+        contained: [
+          valueSet("units", {
+            expansion: {
+              timestamp: "2026-10-01T12:00:00Z",
+              contains: [
+                { display: "Mass", contains: [{ system, code: "kg" }] },
+              ],
+            },
+          }),
+        ],
+        item: [
+          question("unit", "choice", {
+            answerValueSet: "#units",
+            initial: [{ valueCoding: { system, code: "kg" } }],
+          }),
+        ],
+      }),
+    );
+    expect(messages(issues, "anvil.valueSet.uncoded-entry")).toHaveLength(1);
+    expect(messages(issues, "anvil.initial.not-used")).toEqual([
+      "Grove cannot open a questionnaire with this starting value.",
+    ]);
+  });
+
   it("warns about an expansion entry without a system and a code at the first level", () => {
     const system = "http://unitsofmeasure.org";
     const issuesWith = (contains: unknown[]) =>

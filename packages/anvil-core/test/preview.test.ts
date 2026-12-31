@@ -1289,6 +1289,8 @@ it("gives an answer without a key a key that no supplied key has", () => {
         return [
           { type: "String", value: "a", key: "1" },
           { type: "String", value: "b" },
+          { type: "String", value: "c", key: "1" },
+          { type: "String", value: "d", key: null as unknown as string },
         ];
       return item.data.linkId === "child" && key.includes("@answer:1/") ?
           [{ type: "String", value: "yes" }]
@@ -1296,8 +1298,8 @@ it("gives an answer without a key a key that no supplied key has", () => {
     },
   });
   const [q, why] = occurrences;
-  expect(q?.answers.map(({ key }) => key)).toEqual(["1", "1'"]);
-  expect(new Set(q?.children.map(({ key }) => key)).size).toBe(2);
+  expect(q?.answers.map(({ key }) => key)).toEqual(["1", "1'", "1''", "3"]);
+  expect(new Set(q?.children.map(({ key }) => key)).size).toBe(4);
   expect(why?.state).toBe("disabled");
 });
 
