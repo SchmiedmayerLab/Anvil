@@ -1233,3 +1233,121 @@ describe("fourth review cases", () => {
     ).toEqual(["q"]);
   });
 });
+
+describe("fifth review cases", () => {
+  it("writes no translation into an element that has an object next to its JSON element", () => {
+    const store = createEditorStore({
+      resourceType: "Questionnaire",
+      status: "draft",
+      language: "en",
+      item: [
+        {
+          linkId: "q",
+          type: "display",
+          text: {
+            extension: [{ url: "urn:other", valueMarkdown: "Other" }],
+          },
+          _text: {
+            extension: [
+              {
+                url: "http://hl7.org/fhir/StructureDefinition/rendering-markdown",
+                valueMarkdown: "Visible",
+              },
+            ],
+          },
+        },
+      ],
+    } as never);
+    const text = documentTexts(store.getState().document).find(
+      ({ source }) => source === "Visible",
+    );
+    expect(text?.editable).toBe(false);
+  });
+
+  it("compares the items of a repeated linkId by position", () => {
+    const version = (first: string) =>
+      fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        language: "en",
+        item: [
+          { linkId: "x", type: "display", text: first },
+          { linkId: "x", type: "display", text: "B" },
+        ],
+      });
+    expect(compareDocuments(version("A"), version("A"))).toEqual([]);
+    expect(compareDocuments(version("A"), version("B"))).toEqual([
+      expect.objectContaining({ kind: "source", change: "changed" }),
+    ]);
+  });
+
+  it("compares translation content that readers cannot take as structure", () => {
+    const version = (content: number) =>
+      fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        language: "en",
+        title: "Hi",
+        _title: {
+          extension: [
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/translation",
+              extension: [
+                { url: "lang", valueCode: "de" },
+                { url: "content", valueString: content },
+              ],
+            },
+          ],
+        },
+      } as never);
+    expect(compareDocuments(version(42), version(43))).toEqual([
+      { kind: "details", elements: ["_title"] },
+    ]);
+  });
+
+  it("warns about a canonical with an empty version that fits several value sets", () => {
+    const set = (version: string) => ({
+      resourceType: "ValueSet",
+      id: `v${version}`,
+      url: "urn:q",
+      version,
+      status: "active",
+      compose: { include: [{ system: "urn:s", concept: [{ code: "a" }] }] },
+    });
+    const issues = validateQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      contained: [set("1"), set("2")] as never,
+      item: [{ linkId: "q", type: "choice", answerValueSet: "urn:q|" }],
+    });
+    expect(issues.map(({ code }) => code)).toContain(
+      "anvil.valueSet.ambiguous",
+    );
+  });
+
+  it("names the concepts of a large value set in time", () => {
+    const concepts = Array.from({ length: 20000 }, (_, index) => ({
+      code: `c${index}`,
+      display: `Concept ${index}`,
+    }));
+    const document = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      language: "en",
+      contained: [
+        {
+          resourceType: "ValueSet",
+          id: "vs",
+          status: "active",
+          compose: { include: [{ system: "urn:s", concept: concepts }] },
+        },
+      ],
+      item: [{ linkId: "q", type: "choice", text: "Q", answerValueSet: "#vs" }],
+    });
+    const started = performance.now();
+    const texts = documentTexts(document);
+    // Naming each concept by a scan of all others took about 12 s for 20,000 concepts.
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(new Set(texts.map(({ key }) => key)).size).toBe(texts.length);
+  });
+});

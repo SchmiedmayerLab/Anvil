@@ -108,13 +108,26 @@ export const resolveValueSet = (
     const resource = resolveContained(root, ref)?.resource;
     return isValueSet(resource) ? resource : undefined;
   }
-  if (typeof ref !== "string") return undefined;
+  return canonicalValueSets(root, ref)[0];
+};
+
+/**
+ * The contained ValueSets a canonical `url` with an optional `|version` names, in order; an
+ * empty version names every version. The first is the one it resolves to.
+ */
+export const canonicalValueSets = (
+  root: { contained?: unknown },
+  ref: unknown,
+): ValueSet[] => {
+  if (typeof ref !== "string") return [];
   const [url = "", version = ""] = ref.split(/\|(.*)/s);
-  if (!url) return undefined;
-  return containedValueSets(root).find(
-    ({ valueSet }) =>
-      valueSet.url === url && (!version || valueSet.version === version),
-  )?.valueSet;
+  if (!url) return [];
+  return containedValueSets(root)
+    .filter(
+      ({ valueSet }) =>
+        valueSet.url === url && (!version || valueSet.version === version),
+    )
+    .map(({ valueSet }) => valueSet);
 };
 
 const codingOf = (

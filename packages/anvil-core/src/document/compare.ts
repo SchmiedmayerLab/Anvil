@@ -17,14 +17,14 @@ import {
 } from "@schmiedmayerlab/grove-fhir/questionnaire-translation";
 import { decimalValueText, isObject } from "../json";
 import { readDocument, type SourceNode } from "../json/reader";
-import { type EditorDocument, toQuestionnaire } from "./model";
+import { type EditorDocument, type EditorItem, toQuestionnaire } from "./model";
 import {
   type DocumentText,
   documentTexts,
   sameLanguage,
   translationOf,
 } from "./translations";
-import { walkItems } from "./tree";
+import { uniqueLinkIds, walkItems } from "./tree";
 
 /** A text named for a change list: its key, the item's linkId and the kind of text. */
 interface ChangedText {
@@ -119,33 +119,37 @@ const decimalValues = (
   return { [number]: decimalValueText(spelling) ?? spelling };
 };
 
-/** The values of a translation's parts that the wording compares. */
-const recognizedValues: Readonly<Record<string, readonly string[]>> = {
-  lang: ["valueCode"],
-  content: ["valueString", "valueMarkdown"],
-};
+/** The member a reader takes from a `content` part: its `valueString` before its `valueMarkdown`. */
+const contentMember = (part: Record<string, unknown>) =>
+  part.valueString === undefined || part.valueString === null ?
+    "valueMarkdown"
+  : "valueString";
 
-/** What a translation holds besides its language and content, which the wording compares. */
+/**
+ * What a translation holds besides the language and content that the wording compares: readers
+ * take the language from the first `lang` part and the content from the first `content` part.
+ */
 const translationRest = (translation: Record<string, unknown>): unknown[] => {
+  const parts: unknown[] =
+    Array.isArray(translation.extension) ? translation.extension : [];
+  const objects = parts.filter((part) => isObject(part));
+  const lang = objects.find((part) => part.url === "lang");
+  // Readers skip a translation without a language, so all of it is structure.
+  if (typeof lang?.valueCode !== "string") return [translation];
+  const content = objects.find((part) => part.url === "content");
+  const read = new Map<unknown, string>([[lang, "valueCode"]]);
+  if (content && typeof content[contentMember(content)] === "string")
+    read.set(content, contentMember(content));
   const rest = Object.fromEntries(
     Object.entries(translation).filter(
       ([key]) => key !== "url" && key !== "extension",
     ),
   );
-  const parts: unknown[] =
-    Array.isArray(translation.extension) ? translation.extension : [];
   const others = parts.flatMap((part) => {
-    const values =
-      (
-        isObject(part) &&
-        typeof part.url === "string" &&
-        Object.hasOwn(recognizedValues, part.url)
-      ) ?
-        recognizedValues[part.url]
-      : undefined;
-    if (!isObject(part) || !values) return [part];
+    const member = read.get(part);
+    if (!isObject(part) || member === undefined) return [part];
     const kept = Object.entries(part).filter(
-      ([key]) => key !== "url" && !values.includes(key),
+      ([key]) => key !== "url" && key !== member,
     );
     return kept.length > 0 ?
         [{ url: part.url, ...Object.fromEntries(kept) }]
@@ -215,6 +219,10 @@ const placed = (document: EditorDocument, plain: Record<string, unknown>) => {
   const items = new Map<string, Placed>();
   /** The item names of each parent in order; the top level is "". */
   const children = new Map<string, string[]>();
+  const unique = uniqueLinkIds(document);
+  // Imported items can lack a linkId or repeat one; they match by position.
+  const nameOf = (item: EditorItem, path: readonly number[]) =>
+    unique.has(item.data.linkId) ? item.data.linkId : path.join(".");
   walkItems(document.items, (item, parent, path) => {
     // The plain copy has the same item positions as the document.
     let node: unknown = plain;
@@ -223,9 +231,8 @@ const placed = (document: EditorDocument, plain: Record<string, unknown>) => {
         isObject(node) && Array.isArray(node.item) ?
           node.item[index]
         : undefined;
-    // Imported items can lack a linkId; they match by position.
-    const name = (item.data.linkId as string | undefined) ?? path.join(".");
-    const parentName = parent?.data.linkId;
+    const name = nameOf(item, path);
+    const parentName = parent ? nameOf(parent, path.slice(0, -1)) : undefined;
     items.set(name, {
       data: isObject(node) ? withoutItems(node) : {},
       ...(parentName === undefined ? {} : { parent: parentName }),

@@ -27,7 +27,7 @@ import {
   type ValidationIssue,
 } from "../validation/types";
 import { type EditorDocument, toQuestionnaire } from "./model";
-import { itemAtPath, walkItems } from "./tree";
+import { itemAtPath, uniqueLinkIds, walkItems } from "./tree";
 
 export { sameLanguage, textTranslations, translationExtensionUrl };
 
@@ -126,85 +126,122 @@ const identity = (name: string, entry: JsonObject): string | undefined => {
   }
 };
 
+/** The names as they are, and a name that repeats in the list as its position. */
+const uniqueNames = (names: string[]): string[] => {
+  const counts = new Map<string, number>();
+  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return names.map((name, at) =>
+    (counts.get(name) ?? 0) > 1 ? String(at) : name,
+  );
+};
+
 /**
- * How an entry of a list is named in a key: an answer option by its system
+ * How the entries of a list are named in a key: an answer option by its system
  * and code or its string value, an extension by its code or by its URL and
- * occurrence, a contained resource by its id, a concept by its code and an
- * expansion entry by its system and code, and anything else, or a name that
- * repeats in the list, by position.
+ * occurrence, a contained resource by its id, a value set include by its system,
+ * and anything else, or a name that repeats in the list, by position.
  */
-const entryName = (list: unknown, name: string, index: number): string => {
-  const entries: unknown[] = Array.isArray(list) ? list : [];
-  const nameOf = (entry: unknown, at: number): string => {
-    if (!isObject(entry)) return String(at);
-    if (name === "extension" && typeof entry.url === "string") {
-      const { url } = entry;
-      // A coded extension, such as a unit option, is named by its code.
-      const coded = codeName(entry.valueCoding);
-      if (coded !== undefined) return `${url}#${coded}`;
-      const occurrence = entries
-        .slice(0, at)
-        .filter((other) => isObject(other) && other.url === url).length;
-      return `${url}#${occurrence}`;
-    }
-    return identity(name, entry) ?? String(at);
-  };
-  const own = nameOf(entries[index], index);
-  const repeats =
-    entries.filter((entry, at) => nameOf(entry, at) === own).length > 1;
-  return repeats ? String(index) : own;
+const entryNames = (entries: unknown[], name: string): string[] => {
+  if (name === "include")
+    return entries.map(
+      (entry, at) =>
+        (isObject(entry) ? text(entry.system) : undefined) ?? String(at),
+    );
+  const occurrences = new Map<string, number>();
+  return uniqueNames(
+    entries.map((entry, at) => {
+      if (!isObject(entry)) return String(at);
+      if (name === "extension" && typeof entry.url === "string") {
+        const { url } = entry;
+        // A coded extension, such as a unit option, is named by its code.
+        const coded = codeName(entry.valueCoding);
+        if (coded !== undefined) return `${url}#${coded}`;
+        const occurrence = occurrences.get(url) ?? 0;
+        occurrences.set(url, occurrence + 1);
+        return `${url}#${occurrence}`;
+      }
+      return identity(name, entry) ?? String(at);
+    }),
+  );
 };
 
 const conceptsOf = (include: unknown): unknown[] =>
   isObject(include) && Array.isArray(include.concept) ? include.concept : [];
 
-/** A value set include by its system, which other includes can share, or else by position. */
-const includeName = (includes: unknown[], index: number): string => {
-  const entry = includes[index];
-  return (isObject(entry) ? text(entry.system) : undefined) ?? String(index);
+/**
+ * The names of the concepts of each include: a concept by its code, unique among the concepts
+ * of the includes with its system, so a concept keeps its name when includes are reordered;
+ * otherwise by its positions.
+ */
+const conceptNames = (includes: unknown[]): string[][] => {
+  const systemOf = (include: unknown) =>
+    isObject(include) ? text(include.system) : undefined;
+  const codeOf = (concept: unknown) =>
+    isObject(concept) ? text(concept.code) : undefined;
+  const counts = new Map<string, number>();
+  for (const include of includes)
+    for (const concept of conceptsOf(include)) {
+      const system = systemOf(include);
+      const code = codeOf(concept);
+      if (system === undefined || code === undefined) continue;
+      const name = `${system}|${code}`;
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+  return includes.map((include, includeIndex) => {
+    const concepts = conceptsOf(include);
+    const system = systemOf(include);
+    if (system === undefined) return entryNames(concepts, "concept");
+    return concepts.map((concept, index) => {
+      const code = codeOf(concept);
+      if (code !== undefined && counts.get(`${system}|${code}`) === 1)
+        return code;
+      return `${includeIndex}.${index}`;
+    });
+  });
 };
+
+/** The names of the lists of one document, each computed once. */
+interface KeyNames {
+  unique: ReadonlySet<string>;
+  lists: Map<unknown[], string[]>;
+  concepts: Map<unknown[], string[][]>;
+}
 
 /**
- * A concept by its code, unique among the concepts of the includes with its system, so a
- * concept keeps its name when includes are reordered; otherwise by its positions.
+ * The member `name` of a node, or the JSON element `_name` of a primitive or absent one, as the
+ * catalog names both `name`. A node with an object `name` next to `_name` is ambiguous and gives
+ * nothing, so no text is written into the wrong one.
  */
-const conceptName = (
-  includes: unknown[],
-  includeIndex: number,
-  index: number,
-): string => {
-  const entry = includes[includeIndex];
-  const system = isObject(entry) ? text(entry.system) : undefined;
-  const concept = conceptsOf(entry)[index];
-  const code = isObject(concept) ? text(concept.code) : undefined;
-  if (system === undefined || code === undefined)
-    return entryName(conceptsOf(entry), "concept", index);
-  const sharing = includes
-    .filter((other) => isObject(other) && other.system === system)
-    .flatMap(conceptsOf)
-    .filter((other) => isObject(other) && other.code === code).length;
-  return sharing > 1 ? `${includeIndex}.${index}` : code;
-};
-
-/** The member `name` of a node, or the JSON element `_name` of a primitive or absent one. */
 const memberValue = (node: unknown, name: string): unknown => {
   const container = isObject(node) ? node : {};
-  return typeof container[name] === "object" && container[name] !== null ?
-      container[name]
-    : container[`_${name}`];
+  const value = container[name];
+  const element = container[`_${name}`];
+  if (typeof value !== "object" || value === null) return element;
+  return element === undefined ? value : undefined;
 };
 
 /** How the entry at `at` of the list `name` is named in a key; a concept by its include. */
 const listEntryName = (
+  names: KeyNames,
   name: string,
   list: unknown[],
   at: number,
   include: { list: unknown[]; index: number } | undefined,
 ): string => {
-  if (name === "include") return includeName(list, at);
-  if (name === "concept" && include)
-    return conceptName(include.list, include.index, at);
-  return entryName(list, name, at);
+  if (name === "concept" && include) {
+    let all = names.concepts.get(include.list);
+    if (!all) {
+      all = conceptNames(include.list);
+      names.concepts.set(include.list, all);
+    }
+    return all[include.index]?.[at] ?? String(at);
+  }
+  let own = names.lists.get(list);
+  if (!own) {
+    own = entryNames(list, name);
+    names.lists.set(list, own);
+  }
+  return own[at] ?? String(at);
 };
 
 /**
@@ -212,7 +249,11 @@ const listEntryName = (
  * extensions named by what they are: a text keeps its key when its item moves
  * or another entry is inserted before it.
  */
-const keyOf = (path: string, document: EditorDocument): string => {
+const keyOf = (
+  path: string,
+  document: EditorDocument,
+  names: KeyNames,
+): string => {
   const steps = path.split(".").slice(1);
   let node: unknown = document.root;
   let items = document.items;
@@ -226,9 +267,10 @@ const keyOf = (path: string, document: EditorDocument): string => {
       const item = items[Number(index)];
       node = item?.data;
       items = item?.children ?? [];
-      // A text's own item names it, so ancestors are not part of the key.
+      // A text's own item names it, so ancestors are not part of the key; a linkId that
+      // repeats names no item, which then goes by position.
       key =
-        item?.data.linkId ?
+        item && names.unique.has(item.data.linkId) ?
           `Questionnaire.item[${item.data.linkId}]`
         : `${key}.${step}`;
       continue;
@@ -240,7 +282,7 @@ const keyOf = (path: string, document: EditorDocument): string => {
     } else {
       const at = Number(index);
       const list: unknown[] = Array.isArray(value) ? value : [];
-      key += `.${name}[${listEntryName(name, list, at, include)}]`;
+      key += `.${name}[${listEntryName(names, name, list, at, include)}]`;
       include = name === "include" ? { list, index: at } : undefined;
       node = list[at];
     }
@@ -268,6 +310,11 @@ export const documentTexts = (
 ): readonly DocumentText[] => {
   const cached = textCache.get(document);
   if (cached) return cached;
+  const names: KeyNames = {
+    unique: uniqueLinkIds(document),
+    lists: new Map(),
+    concepts: new Map(),
+  };
   const found = translatableTexts(toQuestionnaire(document)).map((text) => {
     const itemPath = itemPathOf(text.path) ?? [];
     const item =
@@ -283,14 +330,17 @@ export const documentTexts = (
       text: {
         kind: text.id,
         path: text.path,
-        key: keyOf(text.path, document),
+        key: keyOf(text.path, document, names),
         source: text.source,
         ...(typeof text.holder.code === "string" ?
           { code: text.holder.code }
         : {}),
         ...(item ? { itemUid: item.uid, linkId: item.data.linkId } : {}),
         translations,
-        editable: holdsTranslations(text.holder, text.member),
+        // The catalog reads a copy, so the element must also be found where edits write.
+        editable:
+          holdsTranslations(text.holder, text.member) &&
+          holderAt(document, text.path) !== undefined,
       },
     };
   });
@@ -373,11 +423,7 @@ const holderAt = (
       items = item.children;
       continue;
     }
-    // A step into a primitive, or into one that is absent, goes into its JSON element `_name`.
-    const value =
-      typeof node[name] === "object" && node[name] !== null ?
-        node[name]
-      : node[`_${name}`];
+    const value = memberValue(node, name);
     node =
       index === undefined ? value : (
         (value as unknown[] | undefined)?.[Number(index)]

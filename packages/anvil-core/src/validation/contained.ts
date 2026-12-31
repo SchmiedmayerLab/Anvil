@@ -12,7 +12,7 @@
  */
 import { FHIR_PATTERNS } from "../fhir/values";
 import {
-  containedValueSets,
+  canonicalValueSets,
   findLocalReferences,
   VALUE_SET_STATUSES,
   valueSetCodings,
@@ -362,20 +362,17 @@ export const checkContained = (ctx: ValidationContext): ValidationIssue[] => {
         path: r.path,
       });
   }
-  // A canonical without a version names the first of the contained value sets with its URL.
+  // A canonical that fits several contained value sets names the first of them.
   for (const visit of ctx.items) {
     const reference: unknown = visit.item.answerValueSet;
-    if (typeof reference !== "string" || reference.includes("|")) continue;
-    const named = containedValueSets(q).filter(
-      ({ valueSet }) => valueSet.url === reference,
-    );
+    const named = canonicalValueSets(q, reference);
     if (named.length > 1)
       issues.push(
         itemIssue(
           visit,
           "warning",
           "anvil.valueSet.ambiguous",
-          `${named.length} contained value sets have the URL ${reference}, so add "|" and a version to name one`,
+          `${named.length} contained value sets fit ${String(reference)}, so name one by "|" and a version that only it has`,
           "answerValueSet",
         ),
       );
