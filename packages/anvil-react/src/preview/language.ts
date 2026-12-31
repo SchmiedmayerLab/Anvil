@@ -57,7 +57,7 @@ const translations = (metadata: unknown): Map<string, string> => {
     { _text: metadata },
     "text",
   )) {
-    const tag = previewLocale(language)?.baseName;
+    const tag = previewLocale(language)?.toString();
     if (tag && !contentByLanguage.has(tag))
       contentByLanguage.set(tag, content ?? "");
   }
@@ -70,7 +70,7 @@ const translationFor = (
   locale: Intl.Locale,
 ): string | undefined => {
   const contentByLanguage = translations(metadata);
-  return [locale.baseName, locale.language]
+  return [locale.toString(), locale.language]
     .map((tag) => contentByLanguage.get(tag))
     .find((text) => text?.trim());
 };

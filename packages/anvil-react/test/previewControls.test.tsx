@@ -1730,6 +1730,33 @@ describe("translated displays", () => {
     },
   );
 
+  it("keeps a private-use language apart from its primary language", () => {
+    const { store, root } = preview([
+      {
+        linkId: "t",
+        type: "display",
+        text: "Hello",
+        _text: {
+          extension: ["fr", "fr-x-formal"].map((language) => ({
+            url: "http://hl7.org/fhir/StructureDefinition/translation",
+            extension: [
+              { url: "lang", valueCode: language },
+              {
+                url: "content",
+                valueString: language === "fr" ? "Bonjour" : "Salutations",
+              },
+            ],
+          })),
+        },
+      },
+    ]);
+    act(() => {
+      store.setLanguage("fr-x-formal");
+    });
+    expect(root().textContent).toContain("Salutations");
+    expect(root().textContent).not.toContain("Bonjour");
+  });
+
   it("reads the exact language, then the primary language, then the source", () => {
     const text = (...languages: string[]) => ({
       linkId: languages.join(),

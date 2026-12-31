@@ -389,6 +389,41 @@ describe("translation view", () => {
   });
 });
 
+it("names the texts of a value set by its id", () => {
+  const set = (id: string) => ({
+    resourceType: "ValueSet",
+    id,
+    status: "active",
+    compose: {
+      include: [
+        { system: "urn:s", concept: [{ code: "other", display: "Other" }] },
+      ],
+    },
+  });
+  mount(
+    {},
+    `${JSON.stringify({
+      ...saved,
+      contained: [set("first"), set("second")],
+      item: [
+        { linkId: "a", type: "choice", text: "A", answerValueSet: "#first" },
+        { linkId: "b", type: "choice", text: "B", answerValueSet: "#second" },
+      ],
+    })}\n`,
+  );
+  fireEvent.change(screen.getByLabelText("Translation language"), {
+    target: { value: "de" },
+  });
+  expect(
+    screen.getByRole("textbox", { name: "first Value set answer other in de" }),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("textbox", {
+      name: "second Value set answer other in de",
+    }),
+  ).toBeTruthy();
+});
+
 describe("another store", () => {
   it("starts with the items and closes the Changes tab without a baseline", () => {
     const { rerender } = render(

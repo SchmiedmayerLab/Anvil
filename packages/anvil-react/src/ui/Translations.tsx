@@ -149,7 +149,10 @@ const textName = (
   const code =
     text.code ?? /\.answerOption\[(?:[^|\]]*\|)?([^\]]+)\]/.exec(text.key)?.[1];
   const named = code === undefined ? kind : `${kind} ${code}`;
-  return text.linkId ? `${text.linkId} ${named}` : named;
+  if (text.linkId) return `${text.linkId} ${named}`;
+  // A text of a contained value set is named by the value set's id.
+  const set = /^Questionnaire\.contained\[([^\]]+)\]/.exec(text.key)?.[1];
+  return set === undefined ? named : `${set} ${named}`;
 };
 
 const TextRow = ({

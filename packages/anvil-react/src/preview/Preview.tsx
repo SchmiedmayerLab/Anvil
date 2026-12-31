@@ -346,7 +346,7 @@ const PreviewItem = memo(
     previous.changeGroup === next.changeGroup &&
     previous.showDisabled === next.showDisabled &&
     previous.depth === next.depth &&
-    previous.locale?.baseName === next.locale?.baseName &&
+    previous.locale?.toString() === next.locale?.toString() &&
     sameOccurrence(previous.occurrence, next.occurrence),
 );
 
@@ -379,13 +379,13 @@ export const Preview = ({
   const languages = useMemo(() => {
     const tags = new Set<string>();
     for (const language of documentLanguages(doc, addedLanguages)) {
-      const tag = previewLocale(language)?.baseName;
+      const tag = previewLocale(language)?.toString();
       if (tag) tags.add(tag);
     }
-    tags.delete(previewLocale(doc.root.language)?.baseName ?? "");
+    tags.delete(previewLocale(doc.root.language)?.toString() ?? "");
     return [...tags];
   }, [doc, addedLanguages]);
-  const selected = previewLocale(language)?.baseName ?? "";
+  const selected = previewLocale(language)?.toString() ?? "";
   const { owner, overrides, groups, defaults } = answerState;
   const ownsAnswers = owner.store === store && owner.session === session;
   const [showDisabled, setShowDisabled] = useState(false);
@@ -582,7 +582,7 @@ export const Preview = ({
       <div
         key={owner.generation}
         className="anvil-pv-form"
-        lang={locale?.baseName}
+        lang={locale?.toString()}
         dir={locale && previewDirection(locale)}
       >
         {title && <h2 className="anvil-pv-title">{title}</h2>}
@@ -607,7 +607,7 @@ export const Preview = ({
         renderResult?.({
           ...draft,
           items: responseItems,
-          language: locale?.baseName,
+          language: locale?.toString(),
         })}
     </div>
   );
