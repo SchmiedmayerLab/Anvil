@@ -127,10 +127,6 @@ const isTextEntry = (el: Element | null): boolean => {
 
 const NO_PANELS: readonly SidePanelDefinition[] = [];
 
-/** Open modal dialogs: those of the design system, a native one opened with `showModal()`, or a marked one. */
-const OPEN_MODAL =
-  '[role="dialog"][data-state="open"], dialog:modal, [aria-modal="true"]';
-
 /** Numbers the editors' toasters on the page. */
 let toasterCount = 0;
 
@@ -408,10 +404,22 @@ const markUsedBy = (event: SyntheticEvent, root: HTMLDivElement | null) => {
   markUsed(root);
 };
 
-/** The editor that takes a shortcut while nothing has the focus: the one used last, or the only one. */
+/**
+ * Whether an editor is shown and not behind a modal dialog. A modal dialog of the design system
+ * hides the rest of the page from assistive technology, and a native one makes it inert.
+ */
+const isAvailable = (root: HTMLDivElement) =>
+  !root.closest('[hidden], [inert], [aria-hidden="true"]') &&
+  (!("checkVisibility" in root) || root.checkVisibility()) &&
+  [...document.querySelectorAll("dialog:modal")].every((dialog) =>
+    dialog.contains(root),
+  );
+
+/** The editor that takes a shortcut while nothing has the focus: of those available, the one used last, or the only one. */
 const activeEditor = () => {
-  const last = editors.at(-1);
-  return last && (editors.length === 1 || usedEditors.has(last)) ?
+  const available = editors.filter(isAvailable);
+  const last = available.at(-1);
+  return last && (available.length === 1 || usedEditors.has(last)) ?
       last
     : undefined;
 };
@@ -479,14 +487,6 @@ const EditorLayout = ({
         '[role="dialog"], [data-radix-popper-content-wrapper], [data-sonner-toaster]',
       );
       if (portal && !portal.contains(editor ?? null)) return;
-      // While a modal dialog is open, a key without focus is not for the editor behind it.
-      if (
-        nowhere &&
-        [...document.querySelectorAll(OPEN_MODAL)].some(
-          (dialog) => !dialog.contains(editor ?? null),
-        )
-      )
-        return;
       if (!editor || editor !== rootRef.current || isTextEntry(target)) return;
       const { canUndo, canRedo } = store.getState();
       const key = event.key.toLowerCase();
@@ -783,8 +783,12 @@ const HistoryButton = ({
       else if (last) last.focus();
       else focusButtonRef.current = true;
     }
-    if (focusButtonRef.current) {
-      focusButtonRef.current = false;
+    // Only while the focus is still here or nowhere; the host can have moved it meanwhile.
+    const active = document.activeElement;
+    if (
+      focusButtonRef.current &&
+      (active === document.body || ref.current?.contains(active))
+    ) {
       // The other control is a sibling; the toolbar's host content can hold another editor's.
       const button = "button:not(:disabled)";
       const focused =
@@ -794,6 +798,7 @@ const HistoryButton = ({
         );
       focused?.focus();
     }
+    focusButtonRef.current = false;
     if (!focusFirstRef.current) return;
     const first = entries()[0];
     if (first) {

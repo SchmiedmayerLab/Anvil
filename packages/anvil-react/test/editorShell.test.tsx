@@ -549,26 +549,56 @@ describe("undo and redo shortcuts", () => {
     expect(store.questionnaire().title).toBe("Edited");
   });
 
-  it("apply without focus beside a host dialog only while it is not modal", () => {
+  it("apply without focus beside host dialogs that are closed or not modal", () => {
     const store = createEditorStore(q);
-    const Page = ({ modal }: { modal: boolean }) => (
+    render(
       <>
+        <div role="dialog" aria-label="Closed" aria-modal="true" hidden />
         <div
           role="dialog"
-          aria-label="Host"
-          aria-modal={modal}
-          hidden={!modal}
+          aria-label="Open"
+          aria-modal="false"
+          data-state="open"
         />
         <AnvilEditor store={store} />
-      </>
+      </>,
     );
-    const { rerender } = render(<Page modal={false} />);
     rename(store, "Edited");
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
     expect(store.questionnaire().title).toBe("Check-in");
-    rerender(<Page modal />);
-    fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
-    expect(store.questionnaire().title).toBe("Check-in");
+  });
+
+  it("apply without focus to a shown editor only", () => {
+    const Tabs = ({ shown }: { shown: "first" | "second" }) => (
+      <>
+        <div hidden={shown !== "first"}>
+          <AnvilEditor store={first} />
+        </div>
+        <div aria-hidden={shown !== "second"}>
+          <AnvilEditor store={second} />
+        </div>
+      </>
+    );
+    const [first, second] = [createEditorStore(q), createEditorStore(q)];
+    for (const store of [first, second]) rename(store, "Edited");
+    const { rerender, getAllByRole } = render(<Tabs shown="first" />);
+    fireEvent.pointerDown(at(getAllByRole("tree"), 0));
+    rerender(<Tabs shown="second" />);
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(first.questionnaire().title).toBe("Edited");
+    expect(second.questionnaire().title).toBe("Check-in");
+
+    // Hidden by a style, which only a browser can tell.
+    rerender(<Tabs shown="first" />);
+    const root = defined(
+      at(getAllByRole("tree", { hidden: true }), 0).closest<HTMLElement>(
+        ".anvil-editor",
+      ),
+      "the first editor",
+    );
+    Object.defineProperty(root, "checkVisibility", { value: () => false });
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(first.questionnaire().title).toBe("Edited");
   });
 
   it("leave a key without focus alone while a dialog asks", async () => {
@@ -839,6 +869,25 @@ describe("history menus", () => {
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
     expect(first.doc().title).toBe("One");
     expect(second.doc().title).not.toBe("Edited");
+  });
+
+  it("leaves the focus where the host moved it when a step is chosen", () => {
+    const field = document.createElement("input");
+    document.body.append(field);
+    try {
+      const utils = setup(q, { onChange: () => field.focus() });
+      rename(utils.store, "One");
+      rename(utils.store, "Two");
+      field.blur();
+      const undo = history(utils, "Undo");
+      (query(undo, "button") as HTMLElement).focus();
+      fireEvent.keyDown(undo, { key: "ArrowDown" });
+      fireEvent.click(document.activeElement as HTMLElement);
+      expect(utils.doc().title).toBe("One");
+      expect(document.activeElement).toBe(field);
+    } finally {
+      field.remove();
+    }
   });
 
   it("keeps the focus when a shortcut removes the focused step", () => {

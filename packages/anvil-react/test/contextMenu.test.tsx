@@ -94,6 +94,14 @@ const settleDialog = async (name: string | RegExp, button: string | RegExp) => {
   expect(screen.queryByRole("dialog")).toBeNull();
 };
 
+/** Presses `target` by touch long enough to open its context menu, with fake timers. */
+const longPress = (target: HTMLElement) => {
+  fireEvent.pointerDown(target, { pointerType: "touch" });
+  act(() => {
+    vi.advanceTimersByTime(1000);
+  });
+};
+
 describe("focus after a dialog", () => {
   /** A host button that asks for a confirmation, and can disable itself while it is open. */
   const AskButton = ({ disables }: { disables?: boolean }) => {
@@ -245,10 +253,7 @@ describe("outline context menu", () => {
     act(() => store.select(uid("mood")));
     vi.useFakeTimers();
     try {
-      fireEvent.pointerDown(row("sleep"), { pointerType: "touch" });
-      act(() => {
-        vi.advanceTimersByTime(1000);
-      });
+      longPress(row("sleep"));
       fireEvent.keyDown(getByRole("menu"), { key: "Escape" });
       act(() => {
         vi.runOnlyPendingTimers();
@@ -265,12 +270,6 @@ describe("outline context menu", () => {
 
   it("selects nothing that is gone when a long-press menu closes", () => {
     const { getByRole, row, store, rerender } = setup();
-    const longPress = (target: HTMLElement) => {
-      fireEvent.pointerDown(target, { pointerType: "touch" });
-      act(() => {
-        vi.advanceTimersByTime(1000);
-      });
-    };
     const escape = () => {
       fireEvent.keyDown(getByRole("menu"), { key: "Escape" });
       act(() => {
@@ -298,6 +297,51 @@ describe("outline context menu", () => {
       expect(store.getState().selection).toBeNull();
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("collapses from a long press while an item inside is selected", () => {
+    const { getByRole, row, store, uid } = setup();
+    const choose = (name: string) => {
+      fireEvent.click(
+        within(getByRole("menu")).getByRole("menuitem", { name }),
+      );
+      act(() => {
+        vi.runOnlyPendingTimers();
+      });
+    };
+    vi.useFakeTimers();
+    try {
+      act(() => store.select(uid("hours")));
+      longPress(row("sleep"));
+      choose("Collapse");
+      expect(row("sleep").getAttribute("aria-expanded")).toBe("false");
+
+      fireEvent.click(row("sleep").querySelector("button") as HTMLElement);
+      act(() => store.select(uid("hours")));
+      longPress(getByRole("treeitem", { name: /Check-in/ }));
+      choose("Collapse all");
+      expect(row("sleep").getAttribute("aria-expanded")).toBe("false");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves the focus where it went after the menu closed", async () => {
+    const { getByRole, row, store, uid } = setup();
+    const field = document.createElement("input");
+    document.body.append(field);
+    try {
+      fireEvent.contextMenu(row("mood"));
+      fireEvent.click(
+        within(getByRole("menu")).getByRole("menuitem", { name: /Duplicate/ }),
+      );
+      field.focus();
+      await settle();
+      expect(document.activeElement).toBe(field);
+      expect(store.getState().selection).not.toBe(uid("mood"));
+    } finally {
+      field.remove();
     }
   });
 

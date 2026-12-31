@@ -634,7 +634,11 @@ export const Outline = () => {
             id: "toggle",
             label: isCollapsed ? "Expand" : "Collapse",
             icon: isCollapsed ? ChevronsUpDown : ChevronsDownUp,
-            onSelect: () => toggle(uid),
+            // After a long press, an item inside can still be selected, which would open it again.
+            onSelect: () => {
+              store.select(uid);
+              toggle(uid);
+            },
           },
         ]
       : []),
@@ -695,7 +699,10 @@ export const Outline = () => {
         label: "Collapse all",
         icon: ChevronsDownUp,
         disabled: parents.length === 0,
-        onSelect: () => setCollapsed(new Set(parents)),
+        onSelect: () => {
+          store.select(null);
+          setCollapsed(new Set(parents));
+        },
       },
     ];
   };
@@ -890,23 +897,24 @@ export const Outline = () => {
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             // After Escape or a chosen entry, the keyboard goes on with the row the menu was for,
-            // or with the row a chosen entry selected; after a click elsewhere, such as into a
-            // field, the focus stays there.
-            // The outline is gone when the editor got another store meanwhile.
+            // or with the row a chosen entry selected. After a click elsewhere, such as into a
+            // field, or a later move of the focus, the focus stays there. The outline is gone
+            // when the editor got another store meanwhile.
             if (!closedOutsideRef.current && treeRef.current) {
-              const { selection: current, document } = store.getState();
-              let selected = current;
+              const state = store.getState();
+              let selected = state.selection;
               if (
                 selected === openedWithRef.current &&
-                (menuFor === null || findItem(document, menuFor))
+                (menuFor === null || findItem(state.document, menuFor))
               ) {
                 selected = menuFor;
                 store.select(selected);
               }
-              (selected ?
-                rowElementsRef.current.get(selected)
-              : rootRef.current
-              )?.focus();
+              if (document.activeElement === document.body)
+                (selected ?
+                  rowElementsRef.current.get(selected)
+                : rootRef.current
+                )?.focus();
             }
             closedOutsideRef.current = false;
           }}
