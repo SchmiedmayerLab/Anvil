@@ -1539,3 +1539,36 @@ describe("seventh review cases", () => {
     expect(documentTexts(document)[0]?.key).toBe("Questionnaire.item[#0].text");
   });
 });
+
+describe("eighth review cases", () => {
+  it("reports data of a translation that moves to another language", () => {
+    const reviewed = {
+      _valueString: {
+        extension: [{ url: "urn:reviewed", valueBoolean: true }],
+      },
+    };
+    const version = (on: "de" | "fr") =>
+      fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        language: "en",
+        title: "Hi",
+        _title: {
+          extension: (["de", "fr"] as const).map((language) => ({
+            url: "http://hl7.org/fhir/StructureDefinition/translation",
+            extension: [
+              { url: "lang", valueCode: language },
+              {
+                url: "content",
+                valueString: language === "de" ? "Hallo" : "Salut",
+                ...(language === on ? reviewed : {}),
+              },
+            ],
+          })),
+        },
+      } as never);
+    expect(compareDocuments(version("de"), version("fr"))).toEqual([
+      { kind: "details", elements: ["_title"] },
+    ]);
+  });
+});

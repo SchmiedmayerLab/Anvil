@@ -212,7 +212,7 @@ An answer to a question that declares no unit keeps the unit it states, as the g
 A condition whose Quantity has a unit code without a system cannot be evaluated, and one with a system but no code equals no answer and orders none.
 Ordered conditions match only answers in the same coded unit, and an ordered condition without a coded unit is false while the question has no answer and unevaluated otherwise.
 With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit while its question offers a unit with both a system and a code.
-`std.unit.reference` warns about a contained unit value set named by its canonical URL, which offers no units, and `std.unit.expansion` about one with an expansion, whose entries are not offered.
+`std.unit.reference` warns about a contained unit value set named by its canonical URL, which offers no units, and `std.unit.expansion` about one with an expansion, whose entries are not offered while the translation view lists their displays.
 
 Preview reads a contained unit value set only when the caller passes the questionnaire root.
 

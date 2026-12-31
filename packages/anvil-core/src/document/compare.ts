@@ -173,7 +173,14 @@ const translationRest = (
       : [];
   });
   if (others.length === 0 && Object.keys(rest).length === 0) return [];
-  return [{ ...rest, ...(others.length > 0 && { extension: others }) }];
+  // The language stays with what remains, so data that moves to another language is a change.
+  return [
+    {
+      ...rest,
+      language: language.toLowerCase(),
+      ...(others.length > 0 && { extension: others }),
+    },
+  ];
 };
 
 const readJson = (text: string | undefined): SourceNode | undefined => {
