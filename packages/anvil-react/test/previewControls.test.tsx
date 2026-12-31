@@ -443,27 +443,27 @@ it.each(["17.5", "2147483648"])(
   },
 );
 
-it("applies an integer option that is out of range when it is selected again", () => {
-  const { item, shown } = preview([
-    {
-      linkId: "c",
-      type: "choice",
-      answerOption: [
-        { valueInteger: 2147483648, initialSelected: true },
-        { valueInteger: 1 },
-      ],
-    },
-    shownWhen("answered", {
-      question: "c",
-      operator: "exists",
-      answerBoolean: true,
-    }),
-  ]);
-  expect(shown("answered")).toBe(true);
-  fireEvent.click(within(item("c")).getByLabelText("1"));
-  fireEvent.click(within(item("c")).getByLabelText("2147483648"));
-  expect(shown("answered")).toBe(true);
-});
+it.each(["choice", "integer"] as const)(
+  "applies a selected integer option that is out of range (%s)",
+  (type) => {
+    const { item, shown } = preview([
+      {
+        linkId: "c",
+        type,
+        answerOption: [{ valueInteger: 2147483648 }, { valueInteger: 1 }],
+      },
+      shownWhen("answered", {
+        question: "c",
+        operator: "exists",
+        answerBoolean: true,
+      }),
+    ]);
+    expect(shown("answered")).toBe(false);
+    fireEvent.click(within(item("c")).getByLabelText("1"));
+    fireEvent.click(within(item("c")).getByLabelText("2147483648"));
+    expect(shown("answered")).toBe(true);
+  },
+);
 
 describe("preview choice controls", () => {
   it("lists option labels and selects one option at a time", () => {

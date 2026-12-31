@@ -19,6 +19,8 @@ import {
   type FlowRow,
   enableExpression,
   getChoice,
+  initialAnswerEntries,
+  INITIAL_VALUE_TYPES,
   isObject,
   ITEM_TYPE_LABELS,
   recordedTime,
@@ -150,6 +152,21 @@ const namedDetails = (all: Option[], at: number, named: Option): Detail[] => {
   );
 };
 
+/** The starting answers of a question as the overview lists them. */
+const startingOptions = (
+  source: EditorItem,
+  document: EditorDocument,
+  reader: ReaderLanguage,
+): Option[] =>
+  initialAnswerEntries(source.data, document.root).flatMap(({ answer }) => {
+    const option = readOption(
+      { [`value${answer.type}`]: answer.value },
+      reader,
+      INITIAL_VALUE_TYPES,
+    );
+    return option ? [option] : [];
+  });
+
 /** An option without a display of its own, read as the condition names it. */
 const namedOption = (
   entry: QuestionnaireAnswerOption,
@@ -197,7 +214,8 @@ const optionOf = (
   const answer = getChoice(rule, "answer");
   if (!answer) return undefined;
   const offered = optionSource(source.data, document, reader);
-  if (offered.entries.length === 0) return undefined;
+  const starting = startingOptions(source, document, reader);
+  if (offered.entries.length + starting.length === 0) return undefined;
   const index = offered.entries.findIndex((entry) => {
     const value = getChoice(entry, "value");
     // Preview records a time option of another question type without trailing zeros in its
@@ -241,7 +259,8 @@ const optionOf = (
     : undefined;
   const option = own ?? named ?? spelled ?? listed?.option;
   if (!option) return undefined;
-  const all: Option[] = options.map((entry) => entry.option);
+  // Starting answers tell the condition's answer apart, too, also beside a value set elsewhere.
+  const all: Option[] = [...options.map((entry) => entry.option), ...starting];
   if (own) all.push(own);
   const position = own ? all.length - 1 : at;
   const details =
@@ -261,6 +280,7 @@ const optionOf = (
     // Free text of an open choice is an answer too.
     unlisted:
       own !== undefined &&
+      offered.entries.length > 0 &&
       !(source.data.type === "open-choice" && answer.type === "String"),
   };
 };

@@ -1239,6 +1239,81 @@ describe("questionnaire overview", () => {
     ]);
   });
 
+  it("reads the text of the questionnaire in the language it is written in", () => {
+    const { container } = render(
+      <QuestionnaireOverview
+        questionnaire={
+          {
+            ...questionnaire,
+            language: "en-US",
+            item: [
+              {
+                linkId: "a",
+                type: "string",
+                text: "Favorite color",
+                _text: {
+                  extension: [
+                    {
+                      url: translationExtensionUrl,
+                      extension: [
+                        { url: "lang", valueCode: "en" },
+                        { url: "content", valueString: "Favourite colour" },
+                      ],
+                    },
+                  ],
+                },
+              },
+            ],
+          } as unknown as Questionnaire
+        }
+        language="en-US"
+      />,
+    );
+    expect(query(container, ".anvil-flow-item").textContent).toContain(
+      "Favorite color",
+    );
+  });
+
+  it("notes a starting answer that Grove uses only in part", () => {
+    const { container } = render(
+      <QuestionnaireOverview
+        questionnaire={
+          {
+            ...questionnaire,
+            item: [
+              {
+                linkId: "w",
+                type: "quantity",
+                text: "Weight",
+                extension: [
+                  {
+                    url: "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+                    valueCoding: {
+                      system: "http://unitsofmeasure.org",
+                      code: "kg",
+                    },
+                  },
+                ],
+                initial: [
+                  {
+                    valueQuantity: {
+                      value: 150,
+                      system: "http://unitsofmeasure.org",
+                      code: "[lb_av]",
+                    },
+                  },
+                ],
+              },
+            ],
+          } as unknown as Questionnaire
+        }
+      />,
+    );
+    expect(query(container, ".anvil-overview-options").textContent).toBe(
+      "Starting answers that Grove leaves out or uses only in part: 1.",
+    );
+  });
+
   describe("conditions on options that read the same", () => {
     const render2 = (
       item: object,
@@ -1493,6 +1568,19 @@ describe("questionnaire overview", () => {
         expect(spoken(container).at(-1)).toBe(text);
       },
     );
+
+    it("name the system of a code that a starting answer has in another system", () => {
+      const container = render2(
+        {
+          answerValueSet: "https://example.org/places",
+          initial: [{ valueCoding: { system: "urn:country", code: "CA" } }],
+        },
+        { answerCoding: { system: "urn:state", code: "CA" } },
+      );
+      expect(spoken(container).at(-1)).toBe(
+        "2 wenn, a = CA (urn:state), Hat für manche Antworten kein Ergebnis",
+      );
+    });
 
     it("name the system of codes that only their systems tell apart", () => {
       const container = render2(

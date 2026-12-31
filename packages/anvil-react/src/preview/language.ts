@@ -127,7 +127,8 @@ export const readerText = (
   const text =
     typeof value === "string" && value.trim() ? value.trim() : undefined;
   const own = { text, lang: source?.baseName, translated: true };
-  if (!text || !language) return own;
+  // The language the questionnaire is written in reads its own text, not a translation.
+  if (!text || !language || language.baseName === source?.baseName) return own;
   const translation = translationFor(metadata, language)?.trim();
   if (translation)
     return { text: translation, lang: language.baseName, translated: true };

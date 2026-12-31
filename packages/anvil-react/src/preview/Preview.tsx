@@ -458,12 +458,11 @@ export const Preview = ({
               item.data.type === "open-choice" ||
               isValidPreviewTemporalValue(answer.type, answer.value)
             );
-          // An entered number that is no integer stays a draft as well; an option is no entry.
+          // An entered number that is no integer stays a draft as well; a selected option is no entry.
           if (
             answer.type === "Integer" &&
             nextOverrides.has(key) &&
-            item.data.type !== "choice" &&
-            item.data.type !== "open-choice"
+            !(answer as AnswerWithOrigin)[fromOption]
           )
             return isValidPreviewIntegerValue(answer.value);
           const units = declaredUnits.get(item.uid);

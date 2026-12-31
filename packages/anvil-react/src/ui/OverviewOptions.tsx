@@ -318,20 +318,23 @@ export const OverviewOptions = (props: Context) => {
   const source = optionSource(item, document, reader);
   const { own, valueSet } = source;
   const hasValueSet = item.answerValueSet !== undefined;
-  // Any question can start with an answer that keeps Grove from opening the questionnaire.
-  const refused = omittedStartingValues(item, document.root).filter(
-    (omitted) => omitted.refused,
-  ).length;
-  const refusal =
-    refused > 0 ? t("startRefused", { count: refused }) : undefined;
+  // Any question can start with an answer that Grove changes, leaves out or cannot open.
+  const omitted = omittedStartingValues(item, document.root);
+  const refused = omitted.filter((entry) => entry.refused).length;
+  const starts = [
+    ...(refused > 0 ? [t("startRefused", { count: refused })] : []),
+    ...(omitted.length > refused ?
+      [t("startChanged", { count: omitted.length - refused })]
+    : []),
+  ];
   if (!isChoice(item)) {
     const unused = own.length > 0 || hasValueSet;
     // A question of another type can offer options of its own, but no value set.
     if (own.length === 0 || !usesOptions(item))
-      return unused || refusal ?
+      return unused || starts.length > 0 ?
           <div className="anvil-overview-options">
             {unused && <p>{t("optionsUnused")}</p>}
-            {refusal && <p>{refusal}</p>}
+            {starts.length > 0 && <p>{starts.join(" ")}</p>}
           </div>
         : null;
   }
@@ -348,7 +351,7 @@ export const OverviewOptions = (props: Context) => {
   else if (fromValueSet)
     offer = (context) => valueSetOffer(source, title, context);
   const { options, total, notes } = offer(props);
-  if (refusal) notes.push(refusal);
+  notes.push(...starts);
   const details = distinguished(options);
   const preselected = options.flatMap((option, index) =>
     option.preselected ? [index] : [],
