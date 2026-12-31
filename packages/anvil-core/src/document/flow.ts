@@ -8,6 +8,7 @@
 
 import { defined } from "../assert";
 import {
+  allowedEnableWhenAnswerTypes,
   ENABLE_WHEN_ANSWER_TYPES,
   isItemType,
   isQuestionType,
@@ -24,7 +25,7 @@ import {
   hasPartialQuantityUnit,
   valuesEqual,
 } from "../fhir/values";
-import { resolveValueSet } from "../fhir/valueSets";
+import { resolveValueSet, valueSetCodings } from "../fhir/valueSets";
 import { isObject, objectsOf } from "../json";
 import type { PreviewAnswer } from "../plugins/types";
 import {
@@ -37,11 +38,11 @@ import {
 import {
   cyclicEnablement,
   enableExpression,
+  hasUnevaluatedExpression,
   initialAnswers,
   invalidBehavior,
   outcomeForAnswer,
 } from "../preview/logic";
-import { offeredCodings } from "../preview/startingAnswers";
 import { UCUM_SYSTEM, unitChoices } from "../standard/units";
 import type { EditorDocument, EditorItem } from "./model";
 import { walkItems } from "./tree";
@@ -311,14 +312,11 @@ const readsOtherInstance = (
   );
 };
 
-const lacksSystem = (condition: QuestionnaireEnableWhen): boolean => {
-  const answer = getChoice(condition, "answer");
-  return (
-    answer?.type === "Coding" &&
-    isObject(answer.value) &&
-    answer.value.system === undefined
-  );
-};
+/** A Coding without a system to compare: none, an empty one, or one that is not a string. */
+const lacksSystem = ({ type, value }: { type: string; value: unknown }) =>
+  type === "Coding" &&
+  isObject(value) &&
+  (typeof value.system !== "string" || value.system.trim() === "");
 
 const warningsOf = (
   condition: QuestionnaireEnableWhen,
@@ -333,7 +331,8 @@ const warningsOf = (
   const warnings: FlowConditionWarning[] = [];
   if (source && readsOtherInstance(item, source, tree.parents, tree.order))
     warnings.push("other-instance");
-  if (lacksSystem(condition)) warnings.push("no-system");
+  const answer = getChoice(condition, "answer");
+  if (answer && lacksSystem(answer)) warnings.push("no-system");
   if (open) warnings.push("open");
   return warnings;
 };
@@ -367,11 +366,10 @@ const itemWarningsOf = (
     [
       "option-system",
       [...optionAnswers(data, root), ...startingAnswers(data, root)].some(
-        ({ type, value }) =>
-          type === "Coding" && isObject(value) && value.system === undefined,
+        lacksSystem,
       ),
     ],
-    ["expression", holdsExpression(data)],
+    ["expression", holdsExpression(data) || hasUnevaluatedExpression(data)],
   ];
   return warnings.flatMap(([warning, found]) => (found ? [warning] : []));
 };
@@ -385,7 +383,7 @@ const isDecided = (row: FlowRow): boolean =>
     hasReadableConditions(row.item)
   : row.condition.evaluated && row.condition.warnings.length === 0;
 
-/** The values of an item's answer options, or else the codes Grove offers from its value set. */
+/** The values of an item's answer options, or else the codes Preview offers from its value set. */
 const optionAnswers = (
   data: EditorItem["data"],
   root: EditorDocument["root"],
@@ -396,7 +394,7 @@ const optionAnswers = (
   });
   if (own.length > 0) return own;
   const valueSet = resolveValueSet(root, data.answerValueSet);
-  return (valueSet ? offeredCodings(valueSet) : []).map((value) => ({
+  return (valueSet ? valueSetCodings(valueSet) : []).map((value) => ({
     type: "Coding",
     value,
   }));
@@ -411,21 +409,22 @@ const startingAnswers = (
   return data.repeats === true ? answers : answers.slice(0, 1);
 };
 
-/** A temporal value at the precision Grove records an entry with: a full date, and whole seconds. */
-const recordedPrecision = ({ type, value }: PreviewAnswer): unknown => {
-  if (typeof value !== "string") return value;
+/**
+ * Entries of a temporal value at a coarser and a finer precision than its own, which Preview
+ * accepts as typed: the year, and a full date, time or a fraction of a second.
+ */
+const otherPrecisions = ({ type, value }: PreviewAnswer): unknown[] => {
+  if (typeof value !== "string") return [value];
   const day = (date: string) => (date + "-01-01").slice(0, 10);
-  if (type === "Date") return day(value);
-  if (type === "Time") return value.slice(0, 8);
-  if (type !== "DateTime") return value;
-  return value.includes("T") ?
-      value.replace(/\.\d+/, "")
-    : `${day(value)}T00:00:00Z`;
+  if (type === "Date") return [value.slice(0, 4), day(value)];
+  if (type === "Time") return [value.slice(0, 8), `${value.slice(0, 8)}.5`];
+  if (type !== "DateTime") return [value];
+  return [value.slice(0, 4), `${day(value)}T00:00:00Z`];
 };
 
 /**
  * Answers a participant can enter in a question without options that come closest to the
- * expected value: the value at the precision Grove records, or the number in each unit.
+ * expected value: the value at other precisions, or the number in each unit.
  */
 const entryAnswers = (
   source: EditorItem,
@@ -435,7 +434,10 @@ const entryAnswers = (
   const { type } = source.data;
   if (type === "choice" || type === "open-choice") return [];
   if (expected.type !== "Quantity" || !isObject(expected.value))
-    return [{ type: expected.type, value: recordedPrecision(expected) }];
+    return otherPrecisions(expected).map((value) => ({
+      type: expected.type,
+      value,
+    }));
   const { value } = expected.value;
   const codes = unitChoices(source.data, doc).map(({ code }) => code);
   return (codes.length > 0 ? codes : [undefined]).map((code) => ({
@@ -450,16 +452,24 @@ const leavesOpen = (
   operator: EnableWhenOperator,
   expected: PreviewAnswer,
   doc: EditorDocument,
-): boolean =>
-  [
+): boolean => {
+  const answerTypes = allowedEnableWhenAnswerTypes(source.data);
+  return [
     ...optionAnswers(source.data, doc.root),
     ...startingAnswers(source.data, doc.root),
     ...entryAnswers(source, expected, doc),
   ].some(
     (answer) =>
-      outcomeForAnswer(source.data, operator, expected, answer, doc.root) ===
-      undefined,
+      outcomeForAnswer(
+        source.data,
+        operator,
+        expected,
+        answer,
+        doc.root,
+        answerTypes,
+      ) === undefined,
   );
+};
 
 /** Inline options and starting answers can rule out a comparison that free text does not meet either. */
 const optionsAllow = (
@@ -479,8 +489,16 @@ const optionsAllow = (
     answerOption.length === 0
   )
     return true;
+  const answerTypes = allowedEnableWhenAnswerTypes(source.data);
   const allows = (answer: PreviewAnswer) =>
-    outcomeForAnswer(source.data, operator, expected, answer, root) !== false;
+    outcomeForAnswer(
+      source.data,
+      operator,
+      expected,
+      answer,
+      root,
+      answerTypes,
+    ) !== false;
   return (
     answerOption.some((option) => !getChoice(option, "value")) ||
     [

@@ -312,6 +312,8 @@ export const outcomeForAnswer = (
   expected: PreviewAnswer,
   answer: PreviewAnswer,
   root: Container,
+  /** The answer types of the question, from {@link allowedEnableWhenAnswerTypes}. */
+  answerTypes: readonly string[] = allowedEnableWhenAnswerTypes(item),
 ): boolean | undefined =>
   operator !== "exists" && isRecordingOpen(item, answer, root) ?
     undefined
@@ -319,7 +321,7 @@ export const outcomeForAnswer = (
       operator,
       expected,
       [recordedAnswer(item, answer, root)],
-      allowedEnableWhenAnswerTypes(item),
+      answerTypes,
     );
 
 /** Evaluate each item occurrence with answers in questionnaire document order. */

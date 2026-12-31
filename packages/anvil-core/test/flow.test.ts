@@ -1171,6 +1171,40 @@ it.each([
     { operator: "<", answerDateTime: "2025-01-01T10:00:00.5Z" },
   ],
   [
+    "an entry of a coarser precision than a full date",
+    { type: "date" },
+    { operator: "=", answerDate: "2025-03-01" },
+  ],
+  [
+    "an entry with a fraction of a second",
+    { type: "time" },
+    { operator: "=", answerTime: "12:30:00" },
+  ],
+  [
+    "an entry of a year",
+    { type: "dateTime" },
+    { operator: "=", answerDateTime: "2025-03-01T12:30:00Z" },
+  ],
+  [
+    "a nested value set code without a system",
+    {
+      type: "choice",
+      answerValueSet: "#v",
+      contained: [
+        {
+          resourceType: "ValueSet",
+          id: "v",
+          expansion: {
+            contains: [
+              { system: "urn:a", code: "x", contains: [{ code: "x" }] },
+            ],
+          },
+        },
+      ],
+    },
+    { operator: "=", answerCoding: { system: "urn:a", code: "x" } },
+  ],
+  [
     "an ordered quantity in another unit",
     { type: "quantity", extension: [unitOption("kg"), unitOption("[lb_av]")] },
     {
@@ -1189,24 +1223,23 @@ it.each([
   ],
 ])(
   "is incomplete with a comparison that is open for %s",
-  (_name, question, condition) => {
-    const { doc, flow } = dependent(question, condition);
+  (_name, item, condition) => {
+    const { contained, ...question } = item as {
+      type: string;
+      contained?: object[];
+    };
+    const { doc, flow } = dependent(question, condition, contained);
     const [open] = conditionRows(flow);
     expect(open?.condition).toMatchObject({ evaluated: true });
     expect(open?.condition.warnings).toEqual(["open"]);
     expect(flow.complete).toBe(false);
     // Preview leaves the same comparison open for the starting answer, where there is one.
-    if (question.type === "choice")
+    if ("answerOption" in question)
       expect(previewState(doc)).toBe("notEvaluated");
   },
 );
 
 it.each([
-  [
-    "a full date",
-    { type: "date" },
-    { operator: ">", answerDate: "2025-03-01" },
-  ],
   [
     "a quantity in the only unit",
     { type: "quantity", extension: [unitOption("kg")] },
@@ -1325,4 +1358,72 @@ it.each([
     answerUnreadable: true,
     evaluated: false,
   });
+});
+
+it.each([
+  ["date", { answerDate: "2025-03-01" }, { type: "Date", value: "2025-03" }],
+  ["date", { answerDate: "2025" }, { type: "Date", value: "2025-03-01" }],
+  ["time", { answerTime: "12:30:00" }, { type: "Time", value: "12:30:00.5" }],
+  [
+    "dateTime",
+    { answerDateTime: "2025-03-01T12:30:00Z" },
+    { type: "DateTime", value: "2025" },
+  ],
+])(
+  "agrees with Preview that an entry in a %s question can leave a comparison open",
+  (type, answer, entry) => {
+    const doc = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        { linkId: "a", type },
+        {
+          linkId: "b",
+          type: "display",
+          enableWhen: [{ question: "a", operator: "=", ...answer }],
+        },
+      ],
+    } as never);
+    expect(
+      previewEnablement(doc.items, new Map([["a", [entry]]])).get(
+        doc.items[1]?.uid ?? "",
+      ),
+    ).toBe("notEvaluated");
+    expect(layoutFlow(doc).complete).toBe(false);
+  },
+);
+
+it.each([
+  ["without an expression", { valueString: "%a" }],
+  ["with an expression of the wrong type", { valueExpression: "%a" }],
+])("is incomplete with a calculated expression %s", (_name, value) => {
+  const flow = layout([
+    {
+      linkId: "a",
+      type: "integer",
+      extension: [
+        {
+          url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+          ...value,
+        },
+      ],
+    },
+  ] as QuestionnaireItem[]);
+  expect(itemRows(flow)[0]?.warnings).toEqual(["expression"]);
+  expect(flow.complete).toBe(false);
+});
+
+it.each(["", " "])("treats the coding system %j as none", (system) => {
+  const coding = { system, code: "y" };
+  const flow = layout([
+    { linkId: "a", type: "choice", answerOption: [{ valueCoding: coding }] },
+    {
+      linkId: "b",
+      type: "display",
+      enableWhen: [{ question: "a", operator: "=", answerCoding: coding }],
+    },
+  ]);
+  expect(itemRows(flow)[0]?.warnings).toEqual(["option-system"]);
+  expect(conditionRows(flow)[0]?.condition.warnings).toEqual(["no-system"]);
+  expect(flow.complete).toBe(false);
 });

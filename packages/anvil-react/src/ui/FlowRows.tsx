@@ -21,6 +21,7 @@ import {
   getChoice,
   isObject,
   ITEM_TYPE_LABELS,
+  type QuestionnaireAnswerOption,
   type Severity,
   type ValidationIssue,
   valuesEqual,
@@ -119,13 +120,25 @@ const optionOf = (
   owner: EditorItem | undefined,
   source: EditorItem | undefined,
   { document, reader }: Pick<FlowRowsOptions, "document" | "reader">,
-): { option: Option; details: Detail[] } | undefined => {
+):
+  | {
+      option: Option;
+      details: Detail[];
+      /** The reader of the options' texts, which a value set can change. */
+      reader: ReaderLanguage;
+      /** The answer is none of the options. */
+      unlisted: boolean;
+    }
+  | undefined => {
   const { enableWhen } = owner?.data ?? {};
   const rule: unknown =
     Array.isArray(enableWhen) ? enableWhen[condition.index] : undefined;
-  const answer = isObject(rule) ? getChoice(rule, "answer") : undefined;
-  if (!answer || !source || condition.answerUnreadable) return undefined;
+  if (!isObject(rule) || !source || condition.answerUnreadable)
+    return undefined;
+  const answer = getChoice(rule, "answer");
+  if (!answer) return undefined;
   const offered = optionSource(source.data, document, reader);
+  if (offered.entries.length === 0) return undefined;
   const index = offered.entries.findIndex((entry) => {
     const value = getChoice(entry, "value");
     return (
@@ -138,11 +151,26 @@ const optionOf = (
     return option ? [{ entry, option }] : [];
   });
   const at = options.findIndex(({ entry }) => entry === offered.entries[index]);
-  const found = options[at];
+  // An answer that is none of the options is told apart from them as one more.
+  const own =
+    at < 0 ?
+      readOption(
+        // The condition holds the answer as an option holds its value.
+        {
+          [`value${answer.type}`]: answer.value,
+          ...(answer.type === "String" && { _valueString: rule._answerString }),
+        } as QuestionnaireAnswerOption,
+        offered.reader,
+      )
+    : undefined;
+  const all = options.map(({ option }) => option).concat(own ?? []);
+  const option = own ?? options[at]?.option;
   return (
-    found && {
-      option: found.option,
-      details: distinguished(options.map(({ option }) => option))[at] ?? [],
+    option && {
+      option,
+      details: distinguished(all)[own ? all.length - 1 : at] ?? [],
+      reader: offered.reader,
+      unlisted: own !== undefined,
     }
   );
 };
@@ -701,7 +729,15 @@ const conditionView = (
   const answer = answerText(condition, match, reader, t);
   const notes = [
     ...findings,
-    ...(answer.translated ? [] : [untranslatedNote(0, reader, t, locale)]),
+    ...((
+      match?.unlisted &&
+      (condition.operator === "=" || condition.operator === "!=")
+    ) ?
+      [t("conditionUnlisted")]
+    : []),
+    ...(answer.translated ?
+      []
+    : [untranslatedNote(0, match?.reader ?? reader, t, locale)]),
   ];
   let operator = t("noOperator");
   if (condition.operator === "exists")

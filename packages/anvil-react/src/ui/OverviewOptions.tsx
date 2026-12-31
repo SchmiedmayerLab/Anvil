@@ -55,7 +55,7 @@ const usesOptions = (item: ItemData): boolean => {
     case "quantity":
       return false;
     case "boolean":
-      return !!item.repeats;
+      return item.repeats === true;
     case "integer":
     case "decimal":
       return !hasItemControl(item, "slider");
@@ -159,7 +159,7 @@ const startingAnswers = (
   const others: Option[] = [];
   const entries = initialAnswerEntries(item, document.root);
   // A question with one answer starts with the first.
-  const used = item.repeats ? entries : entries.slice(0, 1);
+  const used = item.repeats === true ? entries : entries.slice(0, 1);
   const notes =
     entries.length > used.length ?
       [t("startingFirst", { count: entries.length })]
@@ -173,7 +173,7 @@ const startingAnswers = (
       );
     });
     // A question with one answer selects the first of equal options.
-    for (const option of item.repeats ? equal : equal.slice(0, 1))
+    for (const option of item.repeats === true ? equal : equal.slice(0, 1))
       selected.add(option);
     if (equal.length === 0)
       others.push({
@@ -254,7 +254,12 @@ const valueSetOffer = (
     unlisted: stated > 0,
   }));
   // The row of the question counts its own texts, but not those of a value set.
-  notes.push(...untranslatedNotes([title, ...options, ...others], context));
+  notes.push(
+    ...untranslatedNotes([title, ...options, ...others], {
+      ...context,
+      reader,
+    }),
+  );
   return { options: [...options, ...others], total, notes };
 };
 

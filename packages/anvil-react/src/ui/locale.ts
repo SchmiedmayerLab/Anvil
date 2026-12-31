@@ -73,6 +73,7 @@ const en = {
   otherInstance: "Can read another instance of a repeating item",
   noSystem: "Matches only a coding without a system",
   conditionOpen: "Has no outcome for some answers",
+  conditionUnlisted: "Compares with none of the listed options",
   conditionInvalid: "Cannot be evaluated",
   untranslated:
     "{count, plural, =0 {No translation into {language}} one {# text without a translation into {language}} other {# texts without a translation into {language}}}",
@@ -327,6 +328,7 @@ const de: typeof en = {
     "Kann eine andere Instanz eines wiederholten Elements auswerten",
   noSystem: "Passt nur zu einer Codierung ohne System",
   conditionOpen: "Hat für manche Antworten kein Ergebnis",
+  conditionUnlisted: "Vergleicht mit keiner der aufgeführten Optionen",
   conditionInvalid: "Kann nicht ausgewertet werden",
   untranslated:
     "{count, plural, =0 {Keine Übersetzung für {language}} one {# Text ohne Übersetzung für {language}} other {# Texte ohne Übersetzung für {language}}}",

@@ -617,6 +617,18 @@ describe("questionnaire overview", () => {
       ]);
     });
 
+    it("start with one answer where repeats is not a boolean", () => {
+      expect(
+        optionsOf({
+          repeats: "false",
+          answerOption: [
+            { valueString: "Yes", initialSelected: true },
+            { valueString: "No", initialSelected: true },
+          ],
+        }).options,
+      ).toEqual(["Yes (preselected)", "No"]);
+    });
+
     it("name a starting answer that cannot be read", () => {
       expect(
         optionsOf({
@@ -1031,12 +1043,33 @@ describe("questionnaire overview", () => {
   });
 
   describe("conditions on options that read the same", () => {
-    const render2 = (item: object, condition: object, language?: string) =>
+    const render2 = (
+      item: object,
+      condition: object,
+      language?: string,
+      valueSetLanguage?: string,
+    ) =>
       render(
         <QuestionnaireOverview
           questionnaire={
             {
               ...questionnaire,
+              contained: [
+                {
+                  resourceType: "ValueSet",
+                  id: "v",
+                  language: valueSetLanguage,
+                  expansion: {
+                    contains: [
+                      {
+                        system: "urn:a",
+                        code: "1",
+                        display: valueSetLanguage ? "Ja" : "Yes",
+                      },
+                    ],
+                  },
+                },
+              ],
               item: [
                 { linkId: "a", type: "choice", text: "A", ...item },
                 {
@@ -1072,6 +1105,31 @@ describe("questionnaire overview", () => {
         ["“Selten”", "de"],
         ["Sometimes", "en"],
       ]);
+    });
+
+    it("name the system of an answer that is none of the options", () => {
+      const container = render2(
+        { answerValueSet: "#v" },
+        { answerCoding: { system: "urn:b", code: "1", display: "Yes" } },
+      );
+      expect(spoken(container).at(-1)).toBe(
+        "2 wenn, a = Yes (1, urn:b), Vergleicht mit keiner der aufgeführten Optionen",
+      );
+    });
+
+    it("name the language a value set is read in", () => {
+      const container = render2(
+        { answerValueSet: "#v" },
+        { answerCoding: { system: "urn:a", code: "1" } },
+        undefined,
+        "de",
+      );
+      expect(spoken(container).at(-1)).toBe(
+        "2 wenn, a = Ja (1), Keine Übersetzung für Englisch (en)",
+      );
+      expect(query(container, ".anvil-overview-options").textContent).toContain(
+        "1 Text ohne Übersetzung für Englisch (en).",
+      );
     });
 
     it("name the system of codes that only their systems tell apart", () => {
