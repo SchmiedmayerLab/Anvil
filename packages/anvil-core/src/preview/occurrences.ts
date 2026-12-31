@@ -102,9 +102,19 @@ interface Container {
 
 const initialGroupKey = "first";
 
-/** An identifier as part of a key; one that is not well-formed text cannot be encoded for a URI. */
+/**
+ * An identifier as part of a key. A lone surrogate cannot be encoded for a URI, so it becomes `%u`
+ * and four hex digits, which `encodeURIComponent` never writes.
+ */
 const keyPart = (id: string): string =>
-  encodeURIComponent(id.replaceAll(/\p{Surrogate}/gu, "\uFFFD"));
+  id
+    .split(/(\p{Surrogate})/u)
+    .map((part, index) =>
+      index % 2 === 1 ?
+        `%u${part.charCodeAt(0).toString(16).padStart(4, "0")}`
+      : encodeURIComponent(part),
+    )
+    .join("");
 
 export const expandOccurrences = (
   items: readonly EditorItem[],
@@ -156,10 +166,28 @@ export const expandOccurrences = (
     const types = input.recorded ? answerTypesOf(item.data) : undefined;
     // A stored response can hold answers that do not count; they stay visible to the caller.
     const values = input.recorded ? supplied : supplied.slice(0, limit);
-    const answers = values.map((answer, index) => ({
-      ...answer,
-      key: answer.key ?? String(index),
-    }));
+    // Each answer gets a key of its own: the supplied one, or its position, with a numbered mark
+    // added while another answer has that key.
+    const keys = values.map(({ key }) =>
+      typeof key === "string" ? key : undefined,
+    );
+    const taken = new Set(keys);
+    const used = new Set<string>();
+    const marks = new Map<string, number>();
+    const answers = values.map((answer, index) => {
+      let key = keys[index];
+      if (key === undefined || used.has(key)) {
+        const base = key ?? String(index);
+        key = base;
+        while (taken.has(key) || used.has(key)) {
+          const mark = (marks.get(base) ?? 0) + 1;
+          marks.set(base, mark);
+          key = `${base}'${mark}`;
+        }
+      }
+      used.add(key);
+      return { ...answer, key };
+    });
     const contexts = answers
       .map((answer, answerIndex) => ({ answer, answerIndex }))
       .filter(

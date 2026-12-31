@@ -573,7 +573,10 @@ describe("references between contained resources", () => {
   };
 
   it("counts a value set that only another value set includes as used", () => {
-    expect(problems(q)).toEqual([]);
+    // Grove reads no options from an include without a system and listed codes.
+    expect(problems(q)).toEqual([
+      "warning anvil.valueSet.grove-options Questionnaire.item[0].answerValueSet",
+    ]);
   });
 
   it("does not count a resource referring to itself, and reports includes that resolve to nothing", () => {
