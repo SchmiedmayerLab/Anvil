@@ -146,16 +146,19 @@ interface Session {
   /** Set once the editor shows another store or is gone; later notices and questions are dropped. */
   ended: boolean;
   /** The id of each notice shown, by its key or else by the id. */
-  notices: Map<string, string>;
+  notices: Map<string | symbol, string>;
   /** Answers the open question. */
   answer?: (ok: boolean) => void;
-  dismiss: (key: string) => void;
+  dismiss: (key: string | symbol) => void;
 }
 
 let sessionCount = 0;
 
+/** The key of the notice after an undo or redo, apart from the keys that plugins and hosts give. */
+const HISTORY_NOTICE = Symbol("history notice");
+
 const createSession = (): Session => {
-  const notices = new Map<string, string>();
+  const notices = new Map<string | symbol, string>();
   return {
     id: ++sessionCount,
     ended: false,
@@ -210,11 +213,16 @@ export const AnvilEditor = ({
   // Notices, questions and highlights belong to the store they came from and end with it.
   const session = useMemo(createSession, [store]);
   const notify = useCallback(
-    (kind: NoticeKind, message: string, options: NoticeOptions = {}) => {
+    (
+      kind: NoticeKind,
+      message: string,
+      options: NoticeOptions = {},
+      ownKey?: symbol,
+    ) => {
       if (session.ended) return;
       const { action } = options;
       const id = `${toasterId}-${++noticeCount}`;
-      const key = options.key ?? id;
+      const key = ownKey ?? options.key ?? id;
       session.dismiss(key);
       const forget = () => {
         if (session.notices.get(key) === id) session.notices.delete(key);
@@ -281,7 +289,7 @@ export const AnvilEditor = ({
       const { lastHistoryMove: move, revision } = store.getState();
       if (!move || move.id === last) {
         // Another change made the notice's undo or redo stand for that change.
-        if (revision !== shown) session.dismiss("history");
+        if (revision !== shown) session.dismiss(HISTORY_NOTICE);
         shown = revision;
         return;
       }
@@ -311,13 +319,17 @@ export const AnvilEditor = ({
       const what =
         n === 1 && first ? describeStep(first, registry) : `${n} changes`;
       const undo = move.kind === "undo";
-      notify("info", `${undo ? "Undid" : "Redid"}: ${what}`, {
-        key: "history",
-        action: {
-          label: undo ? "Redo" : "Undo",
-          run: () => (undo ? store.redo(n) : store.undo(n)),
+      notify(
+        "info",
+        `${undo ? "Undid" : "Redid"}: ${what}`,
+        {
+          action: {
+            label: undo ? "Redo" : "Undo",
+            run: () => (undo ? store.redo(n) : store.undo(n)),
+          },
         },
-      });
+        HISTORY_NOTICE,
+      );
     });
   }, [store, registry, notify, session]);
 
@@ -404,16 +416,16 @@ const markUsedBy = (event: SyntheticEvent, root: HTMLDivElement | null) => {
   markUsed(root);
 };
 
-/** The number of open dialogs of each editor, by its root element. */
-const openDialogs = new WeakMap<Element, number>();
+/** The number of open dialogs of the editors on the page. */
+let openDialogs = 0;
 
 /**
- * Whether an editor is shown and not behind a modal dialog: its own, or another one. A modal
- * dialog of the design system hides the rest of the page from assistive technology, and a native
- * one makes it inert.
+ * Whether an editor is shown and no modal dialog is open in front of it: no dialog of any editor,
+ * and no other one. A modal dialog of the design system hides the rest of the page from assistive
+ * technology, and a native one makes it inert.
  */
 const isAvailable = (root: HTMLDivElement) =>
-  !openDialogs.get(root) &&
+  openDialogs === 0 &&
   !root.closest('[hidden], [inert], [aria-hidden="true"]') &&
   (!("checkVisibility" in root) ||
     root.checkVisibility({ visibilityProperty: true })) &&
@@ -477,6 +489,10 @@ const EditorLayout = ({
     const onKey = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
       if (event.defaultPrevented) return;
+      const key = event.key.toLowerCase();
+      const undo = key === "z" && !event.shiftKey;
+      const redo = key === "y" || (key === "z" && event.shiftKey);
+      if (!undo && !redo) return;
       const target = event.target instanceof Element ? event.target : null;
       const nowhere =
         !target ||
@@ -495,10 +511,8 @@ const EditorLayout = ({
       if (portal && !portal.contains(editor ?? null)) return;
       if (!editor || editor !== rootRef.current || isTextEntry(target)) return;
       const { canUndo, canRedo } = store.getState();
-      const key = event.key.toLowerCase();
-      if (key === "z" && !event.shiftKey && canUndo) store.undo();
-      else if ((key === "y" || (key === "z" && event.shiftKey)) && canRedo)
-        store.redo();
+      if (undo && canUndo) store.undo();
+      else if (redo && canRedo) store.redo();
       else return;
       event.preventDefault();
     };
@@ -865,7 +879,10 @@ const HistoryButton = ({
       onBlur={(event) => {
         // A button that a shortcut disables can lose the focus with a blur event.
         if (!event.target.matches(":disabled")) focusedRef.current = null;
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+        if (event.currentTarget.contains(event.relatedTarget)) return;
+        // A list that the keyboard asked for no longer takes the focus once it is elsewhere.
+        focusFirstRef.current = false;
+        setOpen(false);
       }}
       onKeyDown={onKeyDown}
     >
@@ -992,13 +1009,11 @@ export const Dialog = ({
   const editorRoot = use(EditorRootContext);
   const session = use(EditorSessionContext);
   useEffect(() => {
-    const root = editorRoot?.current;
-    if (!root) return undefined;
-    openDialogs.set(root, (openDialogs.get(root) ?? 0) + 1);
+    openDialogs++;
     return () => {
-      openDialogs.set(root, (openDialogs.get(root) ?? 1) - 1);
+      openDialogs--;
     };
-  }, [editorRoot]);
+  }, []);
   return (
     <GroveDialog
       open

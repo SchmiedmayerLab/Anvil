@@ -221,6 +221,49 @@ describe("notices", () => {
     expect(runs).toBe(1);
   });
 
+  it("leave a host notice with the same key alone on the next change", async () => {
+    const Notify = ({
+      message,
+      noticeKey,
+    }: {
+      message: string;
+      noticeKey: string;
+    }) => {
+      const { notify } = useEditor();
+      return (
+        <button
+          type="button"
+          onClick={() => notify("info", message, { key: noticeKey })}
+        >
+          {message}
+        </button>
+      );
+    };
+    const { store, notices } = setup(q, {
+      toolbar: {
+        end: (
+          <>
+            <Notify message="History saved" noticeKey="history" />
+            <Notify message="Later" noticeKey="later" />
+          </>
+        ),
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "History saved" }));
+    await expect.poll(notices).toContain("History saved");
+    rename(store, "Changed");
+    // A later notice shows once the change has been handled.
+    fireEvent.click(screen.getByRole("button", { name: "Later" }));
+    await expect.poll(notices).toContain("Later");
+    expect(
+      [
+        ...noticeList().querySelectorAll(
+          '[data-sonner-toast][data-removed="false"]',
+        ),
+      ].map((notice) => notice.textContent),
+    ).toEqual(["Later", "History saved"]);
+  });
+
   it("leave with the next change, which their action would undo", async () => {
     const { store, notices } = setup();
     rename(store, "Changed");
@@ -627,6 +670,22 @@ describe("undo and redo shortcuts", () => {
     expect(doc().title).toBe("Edited");
   });
 
+  it("leave a key without focus alone in every editor while a dialog asks", async () => {
+    const other = setup(q, {
+      toolbar: { end: <span role="status" aria-live="polite" /> },
+    });
+    rename(other.store, "Edited");
+    const { getByRole } = setup(q, { toolbar: { end: <AskButton /> } });
+    fireEvent.click(getByRole("button", { name: "Ask" }));
+    const ok = buttonIn(
+      await screen.findByRole("dialog", { name: "Go?" }),
+      "OK",
+    );
+    ok.blur();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(other.doc().title).toBe("Edited");
+  });
+
   it("leave a key without focus alone while a dialog asks", async () => {
     const { store, doc, getByRole } = setup(q, {
       toolbar: { end: <AskButton /> },
@@ -912,6 +971,27 @@ describe("history menus", () => {
       expect(utils.doc().title).toBe("One");
       expect(document.activeElement).toBe(field);
     } finally {
+      field.remove();
+    }
+  });
+
+  it("does not take the focus later for a list the host kept from opening", () => {
+    const field = document.createElement("input");
+    document.body.append(field);
+    const takeFocus = () => field.focus();
+    try {
+      const utils = setup();
+      rename(utils.store, "One");
+      const undo = history(utils, "Undo");
+      (query(undo, "button") as HTMLElement).focus();
+      window.addEventListener("keydown", takeFocus);
+      fireEvent.keyDown(undo, { key: "ArrowDown" });
+      window.removeEventListener("keydown", takeFocus);
+      expect(document.activeElement).toBe(field);
+      fireEvent.mouseEnter(undo);
+      expect(document.activeElement).toBe(field);
+    } finally {
+      window.removeEventListener("keydown", takeFocus);
       field.remove();
     }
   });
