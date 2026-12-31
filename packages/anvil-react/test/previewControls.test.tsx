@@ -1757,6 +1757,39 @@ describe("translated displays", () => {
     expect(root().textContent).not.toContain("Bonjour");
   });
 
+  it("keeps two tags apart that a locale writes the same way", () => {
+    const { store, root } = preview([
+      {
+        linkId: "t",
+        type: "display",
+        text: "Hello",
+        _text: {
+          extension: [
+            ["tl", "Tagalog"],
+            ["fil", "Filipino"],
+          ].map(([language, content]) => ({
+            url: "http://hl7.org/fhir/StructureDefinition/translation",
+            extension: [
+              { url: "lang", valueCode: language },
+              { url: "content", valueString: content },
+            ],
+          })),
+        },
+      },
+    ]);
+    act(() => {
+      store.setLanguage("fil");
+    });
+    expect(root().textContent).toContain("Filipino");
+    const select = root().querySelector("select");
+    expect(select?.value).toBe("fil");
+    expect([...(select?.options ?? [])].map(({ value }) => value)).toEqual([
+      "",
+      "fil",
+      "tl",
+    ]);
+  });
+
   it("reads the exact language, then the primary language, then the source", () => {
     const text = (...languages: string[]) => ({
       linkId: languages.join(),

@@ -389,6 +389,30 @@ describe("translation view", () => {
   });
 });
 
+it("offers no removal of a language that an element of a wrong type would keep", () => {
+  mount(
+    {},
+    `${JSON.stringify({
+      ...saved,
+      _title: {
+        extension: [
+          translation("fr", "Bilan"),
+          {
+            url: "http://hl7.org/fhir/StructureDefinition/translation",
+            extension: [
+              { url: "lang", valueCode: "de" },
+              { url: "content", valueString: 5 },
+            ],
+          },
+        ],
+      },
+    })}\n`,
+  );
+  const remove = screen.getByRole("button", { name: "Remove fr" });
+  expect((remove as HTMLButtonElement).disabled).toBe(true);
+  expect(remove.getAttribute("aria-describedby")).toBeTruthy();
+});
+
 it("names the texts of a value set by its id", () => {
   const set = (id: string) => ({
     resourceType: "ValueSet",

@@ -143,6 +143,8 @@ const en = {
   removeLanguageMessage:
     "This removes every {language} text from the questionnaire. You can undo it.",
   removeLanguageConfirm: "Remove",
+  removeLanguageBlocked:
+    "Some of its translations are in a JSON element of a wrong type. Repair them in the JSON to remove the language",
   noSourceLanguage:
     "Set the source language first. Translations are stored next to the source texts.",
   invalidSourceLanguage:
@@ -344,6 +346,8 @@ const de: typeof en = {
   removeLanguageMessage:
     "Damit werden alle Texte in {language} aus dem Fragebogen entfernt. Sie können das rückgängig machen.",
   removeLanguageConfirm: "Entfernen",
+  removeLanguageBlocked:
+    "Einige Übersetzungen stehen in einem JSON-Element mit falschem Typ. Korrigieren Sie sie im JSON, um die Sprache zu entfernen",
   noSourceLanguage:
     "Legen Sie zuerst die Originalsprache fest. Übersetzungen stehen neben den Originaltexten.",
   invalidSourceLanguage:

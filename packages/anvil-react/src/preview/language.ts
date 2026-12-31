@@ -8,6 +8,7 @@
 
 import {
   type Coding,
+  sameLanguage,
   textTranslations,
   UCUM_SYSTEM,
 } from "@schmiedmayerlab/anvil-core";
@@ -17,10 +18,15 @@ const RTL_SCRIPTS = new Set(
   "Adlm Arab Hebr Mand Mend Nkoo Rohg Samr Syrc Thaa Yezi".split(" "),
 );
 
+/** The tag each locale was made from; `Intl.Locale` writes some tags another way, such as `tl` as `fil`. */
+const writtenTags = new WeakMap<Intl.Locale, string>();
+
 export const previewLocale = (language: unknown): Intl.Locale | undefined => {
   if (typeof language !== "string") return undefined;
   try {
-    return new Intl.Locale(language);
+    const locale = new Intl.Locale(language);
+    writtenTags.set(locale, language);
+    return locale;
   } catch {
     return undefined;
   }
@@ -50,28 +56,24 @@ export const controlDirection = ({
   return shown && previewDirection(shown);
 };
 
-/** The first translation of each language decides, as in the Grove FHIR guide, even when it is blank. */
-const translations = (metadata: unknown): Map<string, string> => {
-  const contentByLanguage = new Map<string, string>();
-  for (const { language, content } of textTranslations(
-    { _text: metadata },
-    "text",
-  )) {
-    const tag = previewLocale(language)?.toString();
-    if (tag && !contentByLanguage.has(tag))
-      contentByLanguage.set(tag, content ?? "");
-  }
-  return contentByLanguage;
-};
-
-/** The translation for a reader: into the exact language, otherwise into its primary language. */
+/**
+ * The translation for a reader: into the language as written, compared without regard to case as
+ * in the Grove FHIR guide, then into the same locale written another way, then into its primary
+ * language. The first translation of each language decides, even when it is blank.
+ */
 const translationFor = (
   metadata: unknown,
   locale: Intl.Locale,
 ): string | undefined => {
-  const contentByLanguage = translations(metadata);
-  return [locale.toString(), locale.language]
-    .map((tag) => contentByLanguage.get(tag))
+  const entries = textTranslations({ _text: metadata }, "text");
+  const written = writtenTags.get(locale) ?? locale.toString();
+  const matches: Array<(language: string) => boolean> = [
+    (language) => sameLanguage(language, written),
+    (language) => previewLocale(language)?.toString() === locale.toString(),
+    (language) => previewLocale(language)?.toString() === locale.language,
+  ];
+  return matches
+    .map((match) => entries.find(({ language }) => match(language))?.content)
     .find((text) => text?.trim());
 };
 

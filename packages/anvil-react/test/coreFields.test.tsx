@@ -935,6 +935,29 @@ describe("value set fields", () => {
       };
     };
 
+  it("counts a question that names a value set by its canonical URL without its id", () => {
+    const { field } = setup({
+      resourceType: "Questionnaire",
+      status: "draft",
+      contained: [
+        {
+          resourceType: "ValueSet",
+          id: "answers",
+          url: "urn:answers",
+          version: "2",
+          status: "active",
+          compose: { include: [{ system: "urn:s", concept: [{ code: "a" }] }] },
+        },
+      ],
+      item: [{ linkId: "q", type: "choice", answerValueSet: "urn:answers|2" }],
+    });
+    expect(
+      within(field("core.q.valueSets")).getByRole("region", {
+        name: "Value set answers",
+      }).textContent,
+    ).toContain("Used by 1 question.");
+  });
+
   it("summarises each value set and its use", () => {
     const { field, getAllByRole } = setup(withValueSets());
     const sets = within(field("core.q.valueSets"));

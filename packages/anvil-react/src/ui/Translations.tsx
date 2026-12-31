@@ -386,6 +386,14 @@ export const Translations = ({
       : <ul className="anvil-tr-languages">
           {translations.map((tag) => {
             const { translated, total } = translationProgress(document, tag);
+            // A translation in an element the editor cannot change would stay after the removal.
+            const kept = texts.some(
+              (text) =>
+                !text.editable &&
+                [...text.translations.keys()].some((other) =>
+                  sameLanguage(other, tag),
+                ),
+            );
             return (
               <li key={tag}>
                 <span className="anvil-tr-language">
@@ -400,6 +408,9 @@ export const Translations = ({
                   icon={Trash2}
                   variant="danger"
                   label={t("removeLanguage", { language: tag })}
+                  {...(kept ?
+                    { disabled: true, tooltip: t("removeLanguageBlocked") }
+                  : {})}
                   onClick={() => void remove(tag)}
                 />
               </li>
