@@ -277,12 +277,14 @@ const PreviewItemView = ({
         htmlFor={inputId}
         onClick={(event) => {
           select();
-          // A label only focuses form elements; a radio group or a slider takes the focus on its tab stop.
+          // A label only focuses form elements; a radio group or a slider takes the focus on its tab
+          // stop, and a group of checkboxes on its first checkbox.
           const control =
             event.currentTarget.ownerDocument.getElementById(inputId);
           if (control && !("labels" in control))
             (control.matches('[tabindex="0"]') ? control : (
-              control.querySelector<HTMLElement>('[tabindex="0"]')
+              (control.querySelector<HTMLElement>('[tabindex="0"]') ??
+              control.querySelector<HTMLElement>('[role="checkbox"]:enabled'))
             )
             )?.focus();
         }}

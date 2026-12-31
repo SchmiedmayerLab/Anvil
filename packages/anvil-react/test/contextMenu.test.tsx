@@ -94,6 +94,14 @@ const settleDialog = async (name: string | RegExp, button: string | RegExp) => {
   expect(screen.queryByRole("dialog")).toBeNull();
 };
 
+/** Presses `target` by touch long enough to open its context menu, with fake timers. */
+const longPress = (target: HTMLElement) => {
+  fireEvent.pointerDown(target, { pointerType: "touch" });
+  act(() => {
+    vi.advanceTimersByTime(1000);
+  });
+};
+
 describe("focus after a dialog", () => {
   /** A host button that asks for a confirmation, and can disable itself while it is open. */
   const AskButton = ({ disables }: { disables?: boolean }) => {
@@ -238,6 +246,117 @@ describe("outline context menu", () => {
     await press("Escape");
     expect(queryByRole("menu")).toBeNull();
     expect(document.activeElement).toBe(row("hours"));
+  });
+
+  it("leaves the keyboard on the row of a long press after Escape", async () => {
+    const { getByRole, row, store, uid } = setup();
+    act(() => store.select(uid("mood")));
+    vi.useFakeTimers();
+    try {
+      longPress(row("sleep"));
+      fireEvent.keyDown(getByRole("menu"), { key: "Escape" });
+      act(() => {
+        vi.runOnlyPendingTimers();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(document.activeElement).toBe(row("sleep"));
+    fireEvent.keyDown(row("sleep"), { key: "Delete" });
+    expect(
+      await screen.findByRole("dialog", { name: "Delete “Sleep”?" }),
+    ).toBeTruthy();
+  });
+
+  it("selects nothing that is gone when a long-press menu closes", () => {
+    const { getByRole, row, store, rerender } = setup();
+    const escape = () => {
+      fireEvent.keyDown(getByRole("menu"), { key: "Escape" });
+      act(() => {
+        vi.runOnlyPendingTimers();
+      });
+    };
+    vi.useFakeTimers();
+    try {
+      longPress(row("sleep"));
+      act(() => store.load({ resourceType: "Questionnaire", status: "draft" }));
+      escape();
+      expect(store.getState().selection).toBeNull();
+      expect(document.activeElement).toBe(
+        getByRole("treeitem", { selected: true }),
+      );
+
+      act(() => store.load(q));
+      longPress(getByRole("treeitem", { name: /Mood/ }));
+      expect(getByRole("menu")).toBeTruthy();
+      // The outline starts anew with the other store, which closes the menu.
+      rerender(<AnvilEditor store={createEditorStore(q)} />);
+      act(() => {
+        vi.runOnlyPendingTimers();
+      });
+      expect(store.getState().selection).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("collapses from a long press while an item inside is selected", () => {
+    const { getByRole, row, store, uid } = setup();
+    const choose = (name: string) => {
+      fireEvent.click(
+        within(getByRole("menu")).getByRole("menuitem", { name }),
+      );
+      act(() => {
+        vi.runOnlyPendingTimers();
+      });
+    };
+    vi.useFakeTimers();
+    try {
+      act(() => store.select(uid("hours")));
+      longPress(row("sleep"));
+      choose("Collapse");
+      expect(row("sleep").getAttribute("aria-expanded")).toBe("false");
+
+      fireEvent.click(row("sleep").querySelector("button") as HTMLElement);
+      act(() => store.select(uid("hours")));
+      longPress(getByRole("treeitem", { name: /Check-in/ }));
+      choose("Collapse all");
+      expect(row("sleep").getAttribute("aria-expanded")).toBe("false");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves the focus where it went after the menu closed", async () => {
+    const { getByRole, row, store, uid } = setup();
+    const field = document.createElement("input");
+    document.body.append(field);
+    try {
+      fireEvent.contextMenu(row("mood"));
+      fireEvent.click(
+        within(getByRole("menu")).getByRole("menuitem", { name: /Duplicate/ }),
+      );
+      field.focus();
+      await settle();
+      expect(document.activeElement).toBe(field);
+      expect(store.getState().selection).not.toBe(uid("mood"));
+    } finally {
+      field.remove();
+    }
+  });
+
+  it("leaves the keyboard on the row an action selected", async () => {
+    const { getByRole, row, linkIds, store } = setup();
+    fireEvent.contextMenu(row("mood"));
+    fireEvent.click(
+      within(getByRole("menu")).getByRole("menuitem", { name: /Duplicate/ }),
+    );
+    await settle();
+    const copy = getByRole("treeitem", { selected: true });
+    expect(copy.dataset.uid).toBe(store.getState().selection);
+    expect(document.activeElement).toBe(copy);
+    fireEvent.keyDown(copy, { key: "ArrowUp", altKey: true });
+    expect(linkIds()).toEqual(["mood-copy", "mood", "sleep"]);
   });
 
   it("copies the link ID and asks before deleting", async () => {

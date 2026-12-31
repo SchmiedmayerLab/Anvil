@@ -10,6 +10,7 @@ import {
   createEditorStore,
   toQuestionnaire,
   type Questionnaire,
+  type QuestionnaireItem,
 } from "@schmiedmayerlab/anvil-core";
 import {
   act,
@@ -76,6 +77,29 @@ const change = (element: Element, value: string) =>
   fireEvent.change(element, { target: { value } });
 
 describe("other extensions", () => {
+  it("names the fields of extensions without a URL by their position", () => {
+    const { selectItem, field } = setup({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        {
+          linkId: "n",
+          type: "integer",
+          extension: [
+            { url: url("anywhere"), valueInteger: 1 },
+            {
+              extension: [{ url: "inner", valueString: "v" }],
+            } as unknown as NonNullable<QuestionnaireItem["extension"]>[0],
+          ],
+        },
+      ],
+    });
+    selectItem();
+    const list = within(field("core.extensions"));
+    expect(list.getByText("(no url)")).toBeTruthy();
+    expect(list.getByLabelText("Extension 2").tagName).toBe("TEXTAREA");
+  });
+
   it("lists unmanaged extensions and edits their values", () => {
     const { selectItem, field, item } = setup({
       resourceType: "Questionnaire",
@@ -110,14 +134,7 @@ describe("other extensions", () => {
       url: url("anywhere"),
       valueInteger: 7,
     });
-    change(
-      list().getByLabelText(
-        (_, element) =>
-          element?.getAttribute("aria-label") === "" &&
-          element.tagName === "INPUT",
-      ),
-      "named",
-    );
+    change(list().getByLabelText("Extension 3"), "named");
     expect(item().extension?.[2]).toEqual({ url: "", valueString: "named" });
 
     // Extensions that are not a single simple value are edited as JSON.
