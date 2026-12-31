@@ -397,14 +397,15 @@ interface SideState {
 
 /** The editors of the page; the last one was used last. */
 const editors: HTMLDivElement[] = [];
-/** Editors used since their store came, and those whose store another replaced before they were used again. */
-const editorUse = new WeakMap<HTMLDivElement, "used" | "replaced">();
+/** The session of its store that each editor started with, and the one it was used in last. */
+const firstSession = new WeakMap<HTMLDivElement, string | undefined>();
+const usedSession = new WeakMap<HTMLDivElement, string | undefined>();
 
 const markUsed = (root: HTMLDivElement | null) => {
   const index = root ? editors.indexOf(root) : -1;
   if (!root || index < 0) return;
   editors.push(...editors.splice(index, 1));
-  editorUse.set(root, "used");
+  usedSession.set(root, root.dataset.session);
 };
 
 /** The events an editor marked itself used by. */
@@ -428,14 +429,19 @@ const isAvailable = (root: HTMLDivElement) =>
 
 /**
  * The editor that takes a shortcut while nothing has the focus: of those available, the one used
- * last, or the only one unless its store was replaced since.
+ * last with its current store, or the only one while it has the store it started with.
  */
 const activeEditor = () => {
   const available = editors.filter(isAvailable);
   const last = available.at(-1);
   if (!last) return undefined;
-  const use = editorUse.get(last);
-  return use === "used" || (available.length === 1 && !use) ? last : undefined;
+  const session = last.dataset.session;
+  return (
+      usedSession.get(last) === session ||
+        (available.length === 1 && firstSession.get(last) === session)
+    ) ?
+      last
+    : undefined;
 };
 
 const EditorLayout = ({
@@ -467,6 +473,7 @@ const EditorLayout = ({
     const root = rootRef.current;
     if (!root) return undefined;
     editors.unshift(root);
+    firstSession.set(root, root.dataset.session);
     // A field of the toolbar can have taken the focus before.
     if (
       document.activeElement?.closest<HTMLDivElement>(".anvil-editor") === root
@@ -476,13 +483,6 @@ const EditorLayout = ({
       editors.splice(editors.indexOf(root), 1);
     };
   }, [rootRef]);
-  // Another store is unused until the next interaction, also while the focus stays in the editor.
-  useEffect(() => {
-    const root = rootRef.current;
-    return () => {
-      if (root) editorUse.set(root, "replaced");
-    };
-  }, [rootRef, sessionId]);
 
   // Undo / redo shortcuts for the document. They apply when focus is in the editor (or
   // nowhere, for the editor used last), but not in a text field, which keeps the browser's
@@ -528,6 +528,7 @@ const EditorLayout = ({
     <div
       ref={rootRef}
       className={cn("anvil-editor", className)}
+      data-session={sessionId}
       onFocus={(event) => markUsedBy(event, rootRef.current)}
       onPointerDown={(event) => markUsedBy(event, rootRef.current)}
     >

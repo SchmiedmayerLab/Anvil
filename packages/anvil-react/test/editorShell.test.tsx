@@ -517,6 +517,39 @@ describe("undo and redo shortcuts", () => {
     expect(other.questionnaire().title).toBe("Edited");
   });
 
+  it("apply without focus to the only editor, also in strict mode", () => {
+    const store = createEditorStore(q);
+    rename(store, "Edited");
+    render(
+      <StrictMode>
+        <AnvilEditor store={store} />
+      </StrictMode>,
+    );
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(store.questionnaire().title).toBe("Check-in");
+    fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
+    expect(store.questionnaire().title).toBe("Edited");
+  });
+
+  it("apply without focus to another store whose toolbar field took the focus", () => {
+    const { rerender } = setup();
+    const other = createEditorStore(q);
+    rename(other, "Edited");
+    rerender(
+      <AnvilEditor
+        store={other}
+        toolbar={{ end: <input aria-label="Search" autoFocus /> }}
+      />,
+    );
+    const search = screen.getByLabelText("Search");
+    expect(document.activeElement).toBe(search);
+    search.blur();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(other.questionnaire().title).toBe("Check-in");
+    fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
+    expect(other.questionnaire().title).toBe("Edited");
+  });
+
   it("leave a key to the text field that another store took away", () => {
     const { rerender, getByLabelText } = setup();
     const title = getByLabelText("Title");
