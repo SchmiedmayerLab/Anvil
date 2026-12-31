@@ -16,6 +16,7 @@ import {
   indentItem,
   isTranslated,
   type Questionnaire,
+  type QuestionnaireAnswerOption,
   setTranslation,
   translationOf,
   translationProgress,
@@ -714,6 +715,130 @@ describe("a source language that is no string", () => {
       });
     expect(compareDocuments(version("Titel"), version("Name"))).toEqual([
       expect.objectContaining({ kind: "translation", language: "de" }),
+    ]);
+  });
+});
+
+describe("answer options and value set concepts in changes", () => {
+  const withOptions = (answerOption: QuestionnaireAnswerOption[]) =>
+    fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      language: "en",
+      item: [{ linkId: "q", type: "choice", text: "Q", answerOption }],
+    });
+  const kinds = (
+    before: QuestionnaireAnswerOption[],
+    after: QuestionnaireAnswerOption[],
+  ) =>
+    compareDocuments(withOptions(before), withOptions(after)).map((change) => {
+      if (change.kind === "changed") return `changed ${change.elements.join()}`;
+      return change.kind === "source" ? `source ${change.change}` : change.kind;
+    });
+  const never = { valueString: "Never" };
+  const always = { valueString: "Always" };
+  const coded = (code: string, display = code.toUpperCase()) => ({
+    valueCoding: { system: "urn:s", code, display },
+  });
+
+  it("reports reordered, inserted and removed string options as structure", () => {
+    expect(kinds([never, always], [always, never])).toEqual([
+      "changed answerOption",
+    ]);
+    expect(kinds([never], [never, always])).toEqual([
+      "source added",
+      "changed answerOption",
+    ]);
+    expect(kinds([never, always], [always])).toEqual([
+      "source removed",
+      "changed answerOption",
+    ]);
+    expect(
+      kinds(
+        [never],
+        [{ ...never, _valueString: { extension: [translation("de", "Nie")] } }],
+      ),
+    ).toEqual(["translation"]);
+  });
+
+  it("reports reordered, inserted and removed coded options as structure", () => {
+    const [a, b] = [coded("a"), coded("b")];
+    expect(kinds([a, b], [b, a])).toEqual(["changed answerOption"]);
+    expect(kinds([a], [a, b])).toEqual([
+      "source added",
+      "changed answerOption",
+    ]);
+    expect(kinds([a, b], [b])).toEqual([
+      "source removed",
+      "changed answerOption",
+    ]);
+    expect(kinds([a], [coded("a", "Changed")])).toEqual(["source changed"]);
+  });
+
+  it("compares objects without regard to the order of their members", () => {
+    expect(
+      kinds(
+        [{ valueCoding: { system: "urn:s", code: "a" } }],
+        [{ valueCoding: { code: "a", system: "urn:s" } }],
+      ),
+    ).toEqual([]);
+  });
+
+  it("names value set concepts and expansion entries by their codes", () => {
+    const concept = (code: string) => ({ code, display: code.toUpperCase() });
+    const withSet = (codes: string[]) =>
+      fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        language: "en",
+        contained: [
+          {
+            resourceType: "ValueSet",
+            id: "composed",
+            status: "active",
+            compose: {
+              include: [{ system: "urn:s", concept: codes.map(concept) }],
+            },
+          },
+          {
+            resourceType: "ValueSet",
+            id: "expanded",
+            status: "active",
+            expansion: {
+              contains: codes.map((code) => ({
+                system: "urn:s",
+                ...concept(code),
+              })),
+            },
+          },
+        ],
+        item: [
+          {
+            linkId: "a",
+            type: "choice",
+            text: "A",
+            answerValueSet: "#composed",
+          },
+          {
+            linkId: "b",
+            type: "choice",
+            text: "B",
+            answerValueSet: "#expanded",
+          },
+        ],
+      });
+    expect(compareDocuments(withSet(["x", "y"]), withSet(["y", "x"]))).toEqual([
+      { kind: "details", elements: ["contained"] },
+    ]);
+    expect(
+      documentTexts(withSet(["x", "y"]))
+        .filter(({ kind }) => kind.startsWith("valueSet"))
+        .map(({ key }) => key),
+    ).toEqual([
+      "Questionnaire.contained[composed].compose.include[urn:s].concept[x].display",
+      "Questionnaire.contained[composed].compose.include[urn:s].concept[y].display",
+      "Questionnaire.contained[expanded].expansion.contains[urn:s|x].display",
+      "Questionnaire.contained[expanded].expansion.contains[urn:s|y].display",
     ]);
   });
 });

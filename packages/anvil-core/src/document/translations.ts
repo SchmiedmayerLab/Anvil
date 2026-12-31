@@ -75,10 +75,39 @@ const holdsTranslations = (holder: JsonObject, member: string): boolean => {
   );
 };
 
+const text = (value: unknown) =>
+  typeof value === "string" ? value : undefined;
+
+/** A coding named by its system and code, or undefined without a code. */
+const codeName = (coding: unknown): string | undefined => {
+  if (!isObject(coding) || typeof coding.code !== "string") return undefined;
+  return `${text(coding.system) ?? ""}|${coding.code}`;
+};
+
+/** What names an entry of the list `name` in a key, or undefined to name it by position. */
+const identity = (name: string, entry: JsonObject): string | undefined => {
+  switch (name) {
+    case "answerOption":
+      return codeName(entry.valueCoding) ?? text(entry.valueString);
+    case "contained":
+      return text(entry.id);
+    case "include":
+      return text(entry.system);
+    case "concept":
+      return text(entry.code);
+    case "contains":
+      return codeName(entry);
+    default:
+      return undefined;
+  }
+};
+
 /**
  * How an entry of a list is named in a key: an answer option by its system
- * and code or its string value, an extension by its URL and occurrence, and
- * anything else, or a name that repeats in the list, by position.
+ * and code or its string value, an extension by its URL and occurrence, a
+ * contained resource by its id, a value set include by its system, a concept by
+ * its code and an expansion entry by its system and code, and anything else, or
+ * a name that repeats in the list, by position.
  */
 const entryName = (list: unknown, name: string, index: number): string => {
   const entries: unknown[] = Array.isArray(list) ? list : [];
@@ -91,13 +120,7 @@ const entryName = (list: unknown, name: string, index: number): string => {
         .filter((other) => isObject(other) && other.url === url).length;
       return `${url}#${occurrence}`;
     }
-    if (name !== "answerOption") return String(at);
-    const coding = entry.valueCoding;
-    if (isObject(coding) && typeof coding.code === "string")
-      return `${typeof coding.system === "string" ? coding.system : ""}|${coding.code}`;
-    return typeof entry.valueString === "string" ?
-        entry.valueString
-      : String(at);
+    return identity(name, entry) ?? String(at);
   };
   const own = nameOf(entries[index], index);
   const repeats =

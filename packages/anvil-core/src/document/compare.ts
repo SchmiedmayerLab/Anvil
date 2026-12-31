@@ -49,8 +49,20 @@ export type QuestionnaireChange =
   /** Elements of the questionnaire other than its texts and items changed. */
   | { kind: "details"; elements: string[] };
 
+/** A JSON value with the members of each object in one order; lists keep theirs. */
+const ordered = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(ordered);
+  if (!isObject(value)) return value;
+  return Object.fromEntries(
+    Object.keys(value)
+      .toSorted((left, right) => left.localeCompare(right))
+      .map((key) => [key, ordered(value[key])]),
+  );
+};
+
 const same = (left: unknown, right: unknown) =>
-  JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+  JSON.stringify(ordered(left ?? null)) ===
+  JSON.stringify(ordered(right ?? null));
 
 /** Stands in front of a blank string, so that the catalog walk finds blank texts too. */
 const blank = "\u0000";
@@ -71,17 +83,18 @@ const markBlankStrings = (value: unknown): unknown => {
 
 /**
  * The document as plain JSON without its texts and their translations. Other
- * extensions on a text stay, so adding one is a change of structure.
+ * extensions on a text stay, so adding one is a change of structure. A string
+ * answer option is also the answer's value, so it stays as well.
  */
 const withoutTexts = (document: EditorDocument) => {
   const copy = markBlankStrings(toQuestionnaire(document)) as Record<
     string,
     unknown
   >;
-  for (const { holder, member } of translatableTexts(copy)) {
+  for (const { id, holder, member } of translatableTexts(copy)) {
     const object = holder as Record<string, unknown>;
     const value = object[member];
-    Reflect.deleteProperty(object, member);
+    if (id !== "optionString") Reflect.deleteProperty(object, member);
     // A blank text is not listed as wording, so its translations stay part of the structure.
     if (typeof value === "string" && value.startsWith(blank)) continue;
     const element = object[`_${member}`];

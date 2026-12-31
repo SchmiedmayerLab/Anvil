@@ -129,6 +129,7 @@ Language tags compare without regard to case.
 `setTranslation` with empty content removes the translation and keeps the string's other extensions and the source text of everything else.
 `store.removeLanguage` removes every translation into a language as one undoable step.
 `compareDocuments(baseline, edited)` lists the changes from a saved version: changed source texts and translations, and added, removed, moved and reordered items, changed item elements and questionnaire details.
+It names answer options by system and code or by their string, and value set concepts by their code, so a reorder changes no text; a string answer option is also its answer, so changing one also changes `answerOption`.
 
 ## Preview Enablement
 
