@@ -468,12 +468,22 @@ const EditorLayout = ({
   sidePanels: readonly SidePanelDefinition[];
 }) => {
   const { store } = useEditor();
-  const [ownView, setOwnView] = useState<EditorView>("items");
-  const shownView = view ?? ownView;
+  // The editor's own view belongs to the store it was chosen for.
+  const [ownView, setOwnView] = useState<{
+    session: number;
+    view: EditorView;
+  }>({ session: sessionId, view: "items" });
+  const shownView =
+    view ?? (ownView.session === sessionId ? ownView.view : "items");
   const changeView = (next: EditorView) => {
-    setOwnView(next);
+    setOwnView({ session: sessionId, view: next });
     onViewChange?.(next);
   };
+  // Work deferred to a later frame applies only while its store is still the editor's.
+  const sessionRef = useRef(sessionId);
+  useEffect(() => {
+    sessionRef.current = sessionId;
+  }, [sessionId]);
   const { t } = useUi();
   const saved = useMemo(() => readBaseline(baseline), [baseline]);
   const panels = useMemo(
@@ -493,8 +503,12 @@ const EditorLayout = ({
   );
   // Closed at first: the preview, JSON, flow and issues open on demand.
   const [side, setSide] = useState<SideState>({ open: false, tab: "preview" });
-  if (!showJsonPanel && side.tab === "json")
-    setSide({ open: false, tab: "preview" });
+  // A tab that is no longer offered, such as Changes without a baseline, closes.
+  const offered =
+    ["preview", "flow", "issues"].includes(side.tab) ||
+    (showJsonPanel && side.tab === "json") ||
+    panels.some((panel) => panel.id === side.tab);
+  if (!offered) setSide({ open: false, tab: "preview" });
   /** Show `tab`, or close the panel when that tab is already showing. */
   const toggleSide = (tab: string) =>
     setSide((s) =>
@@ -581,9 +595,10 @@ const EditorLayout = ({
                 changeView("items");
                 // The outline renders on the next frame, and expands the item's ancestors on the one after.
                 requestAnimationFrame(() =>
-                  requestAnimationFrame(() =>
-                    selectedRow(rootRef.current)?.focus(),
-                  ),
+                  requestAnimationFrame(() => {
+                    if (sessionRef.current === sessionId)
+                      selectedRow(rootRef.current)?.focus();
+                  }),
                 );
               }}
               baseline={saved}

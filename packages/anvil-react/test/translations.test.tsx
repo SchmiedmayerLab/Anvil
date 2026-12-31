@@ -306,3 +306,71 @@ describe("translation view", () => {
     ).toBe("true");
   });
 });
+
+describe("another store", () => {
+  it("starts with the items and closes the Changes tab without a baseline", () => {
+    const { rerender } = render(
+      <AnvilEditor store={createEditorStore(savedText)} baseline={savedText} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Translations" }));
+    fireEvent.click(screen.getByRole("button", { name: "Changes" }));
+    expect(screen.getByRole("tab", { name: "Changes" })).toBeTruthy();
+    rerender(<AnvilEditor store={createEditorStore(savedText)} />);
+    expect(
+      screen
+        .getByRole("button", { name: "Items" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(
+      screen.queryByRole("complementary", { name: "Side panel" }),
+    ).toBeNull();
+  });
+
+  it("keeps the view a host controls", () => {
+    const { rerender } = render(
+      <AnvilEditor store={createEditorStore(savedText)} view="translations" />,
+    );
+    rerender(
+      <AnvilEditor store={createEditorStore(savedText)} view="translations" />,
+    );
+    expect(
+      screen
+        .getByRole("button", { name: "Translations" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+  });
+
+  it("keeps the focus where it is after a store replaces the one an item was shown from", async () => {
+    const Host = ({
+      store,
+    }: {
+      store: ReturnType<typeof createEditorStore>;
+    }) => (
+      <>
+        <input aria-label="Host field" />
+        <AnvilEditor store={store} />
+      </>
+    );
+    const { rerender } = render(<Host store={createEditorStore(savedText)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Translations" }));
+    fireEvent.change(screen.getByLabelText("Translation language"), {
+      target: { value: "de" },
+    });
+    fireEvent.click(
+      at(screen.getAllByRole("button", { name: "Show item drink" }), 0),
+    );
+    const other = createEditorStore(savedText);
+    rerender(<Host store={other} />);
+    const field = screen.getByRole("textbox", { name: "Host field" });
+    field.focus();
+    await act(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          );
+        }),
+    );
+    expect(document.activeElement).toBe(field);
+  });
+});
