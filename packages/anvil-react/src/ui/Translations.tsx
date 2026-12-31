@@ -178,6 +178,9 @@ const TextRow = ({
   const label = textName(t, text);
   const translated = isTranslated(text, language);
   const { itemUid, editable } = text;
+  // An emptied field removes its translation only when the author leaves it, so retyping keeps
+  // the translation's other data, such as its id.
+  const [emptied, setEmptied] = useState(false);
   const hints = [
     !editable && t("translationBlocked"),
     !translated && t("noTranslation", { language }),
@@ -215,14 +218,22 @@ const TextRow = ({
           multiline
           rows={1}
           aria-label={t("inLanguage", { label, language })}
-          value={translationOf(text, language)}
+          value={emptied ? "" : translationOf(text, language)}
           lang={language}
           dir={direction(language)}
           disabled={!editable}
           aria-describedby={
             hints.length === 0 ? sourceId : `${sourceId} ${hintId}`
           }
-          onChange={(value) => onChange(value ?? "")}
+          onChange={(value) => {
+            setEmptied(!value);
+            if (value) onChange(value);
+          }}
+          onBlur={() => {
+            if (!emptied) return;
+            setEmptied(false);
+            onChange("");
+          }}
         />
         {hints.length > 0 && (
           <span id={hintId} className="anvil-field-hint">
@@ -461,7 +472,7 @@ export const Translations = ({
                         (translationOf(text, language) ?? ""));
                   return (
                     <TextRow
-                      key={rowKey(text)}
+                      key={`${language}:${rowKey(text)}`}
                       text={text}
                       language={language}
                       source={source}

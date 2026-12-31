@@ -452,6 +452,50 @@ it("offers no removal of a language that a hidden item of a wrong type would kee
   ).toBe(true);
 });
 
+it("keeps the data of a translation that is emptied and retyped, and removes it when left empty", () => {
+  const content = {
+    url: "content",
+    valueString: "Befragung",
+    _valueString: { extension: [{ url: "urn:source", valueString: "team A" }] },
+  };
+  const store = mount(
+    {},
+    `${JSON.stringify({
+      ...saved,
+      _title: {
+        extension: [
+          {
+            url: "http://hl7.org/fhir/StructureDefinition/translation",
+            extension: [{ url: "lang", valueCode: "de" }, content],
+          },
+        ],
+      },
+    })}\n`,
+  );
+  fireEvent.change(screen.getByLabelText("Translation language"), {
+    target: { value: "de" },
+  });
+  const title = screen.getByRole("textbox", { name: "Title in de" });
+  fireEvent.change(title, { target: { value: "" } });
+  fireEvent.change(title, { target: { value: "Umfrage" } });
+  fireEvent.blur(title);
+  expect(store.questionnaire()._title).toEqual({
+    extension: [
+      {
+        url: "http://hl7.org/fhir/StructureDefinition/translation",
+        extension: [
+          { url: "lang", valueCode: "de" },
+          { ...content, valueString: "Umfrage" },
+        ],
+      },
+    ],
+  });
+  fireEvent.change(title, { target: { value: "" } });
+  expect(store.questionnaire()._title).toBeDefined();
+  fireEvent.blur(title);
+  expect(store.questionnaire()._title).toBeUndefined();
+});
+
 it("names the texts of a value set by its id", () => {
   const set = (id: string) => ({
     resourceType: "ValueSet",
