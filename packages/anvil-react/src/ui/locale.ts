@@ -95,6 +95,7 @@ const en = {
   cycleDetail: "This item’s visibility depends on itself.",
   ancestorExpression: "An enclosing item uses enableWhenExpression.",
   expressionHelp: "Select the item to read its enableWhenExpression.",
+  expressionMissing: "The enableWhenExpression has no text.",
   noExpressionText: "has no expression text.",
   counts:
     "{items, plural, one {# item} other {# items}}, {conditions, plural, one {# condition} other {# conditions}}.",
@@ -350,6 +351,7 @@ const de: typeof en = {
     "Ein übergeordnetes Element verwendet enableWhenExpression.",
   expressionHelp:
     "Wählen Sie das Element aus, um enableWhenExpression zu lesen.",
+  expressionMissing: "Der enableWhenExpression hat keinen Text.",
   noExpressionText: "enthält keinen Ausdruckstext.",
   counts:
     "{items, plural, one {# Element} other {# Elemente}}, {conditions, plural, one {# Bedingung} other {# Bedingungen}}.",

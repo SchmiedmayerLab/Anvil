@@ -17,6 +17,7 @@ import {
   type FlowItemWarning,
   type FlowLayout,
   type FlowRow,
+  enableExpression,
   getChoice,
   isObject,
   ITEM_TYPE_LABELS,
@@ -331,6 +332,8 @@ export interface FlowRowsOptions {
   untranslated?: ReadonlyMap<string, number>;
   /** Show the warnings about items, which the editor reports as validation findings. */
   itemWarnings?: boolean;
+  /** Show the text of each enableWhenExpression, for rows that cannot be selected to read it. */
+  expressions?: boolean;
   selection?: string | null;
   issuesOf?: (uid: string, index: number) => readonly ValidationIssue[];
   coreIssues?: ReadonlySet<ValidationIssue>;
@@ -523,9 +526,33 @@ const Localized = ({ text }: { text: ReaderText }) => (
   </span>
 );
 
+/** The text of an item's enableWhenExpression, or a note that it has none. */
+const expressionView = (item: EditorItem, t: UiText) => {
+  const expression = enableExpression(item.data)?.valueExpression;
+  const text = isObject(expression) ? textOf(expression.expression) : undefined;
+  if (text === undefined) {
+    const missing = t("expressionMissing");
+    return {
+      text: missing,
+      content: <span className="anvil-muted">{missing}</span>,
+    };
+  }
+  return {
+    text,
+    content: <code className="anvil-flow-expression">{text}</code>,
+  };
+};
+
 const itemView = (
   row: FlowItemRow,
-  { t, locale, reader, untranslated, itemWarnings }: FlowRowsOptions,
+  {
+    t,
+    locale,
+    reader,
+    untranslated,
+    itemWarnings,
+    expressions,
+  }: FlowRowsOptions,
 ) => {
   const { item } = row;
   const { type } = item.data;
@@ -558,6 +585,8 @@ const itemView = (
     : []),
   ].join("; ");
   const never = !row.reachable && !row.cyclic && !row.unresolved;
+  const shownExpression =
+    expressions && row.expression ? expressionView(item, t) : undefined;
   const dependents =
     row.dependents.length > 0 &&
     t("dependents", { count: row.dependents.length });
@@ -567,7 +596,8 @@ const itemView = (
     notes,
     linkId && `linkId ${linkId}`,
     row.cyclic && t("dependencyCycle"),
-    row.expression && "enableWhenExpression",
+    row.expression &&
+      ["enableWhenExpression", shownExpression?.text].filter(Boolean).join(" "),
     row.unresolved && t("unresolved"),
     never && t("neverSpoken"),
     dependents,
@@ -612,10 +642,14 @@ const itemView = (
         </span>
       )}
       {row.expression && (
-        <span className="anvil-flow-diagnostic" title={t("expressionHelp")}>
+        <span
+          className="anvil-flow-diagnostic"
+          title={shownExpression ? undefined : t("expressionHelp")}
+        >
           {t("expression")}
         </span>
       )}
+      {shownExpression?.content}
       {row.unresolved && !row.expression && (
         <span
           className="anvil-flow-diagnostic"

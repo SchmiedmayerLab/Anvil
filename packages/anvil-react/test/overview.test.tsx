@@ -1176,6 +1176,46 @@ describe("questionnaire overview", () => {
     },
   );
 
+  it.each([
+    ["en", { expression: "%age >= 18" }, "%age >= 18"],
+    ["de", {}, "Der enableWhenExpression hat keinen Text."],
+  ])(
+    "shows the text of an enableWhenExpression in %s",
+    (uiLocale, valueExpression, text) => {
+      const { container } = render(
+        <QuestionnaireOverview
+          questionnaire={
+            {
+              ...questionnaire,
+              item: [
+                {
+                  linkId: "a",
+                  type: "display",
+                  text: "A",
+                  extension: [
+                    {
+                      url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+                      valueExpression: {
+                        language: "text/fhirpath",
+                        ...valueExpression,
+                      },
+                    },
+                  ],
+                },
+              ],
+            } as unknown as Questionnaire
+          }
+          uiLocale={uiLocale}
+        />,
+      );
+      const row = query(container, ".anvil-flow-item");
+      expect(row.textContent).toContain(text);
+      expect(
+        query(row, ".anvil-flow-diagnostic").getAttribute("title"),
+      ).toBeNull();
+    },
+  );
+
   it("explains what keeps malformed input from being shown", () => {
     const { getByRole } = render(
       <QuestionnaireOverview

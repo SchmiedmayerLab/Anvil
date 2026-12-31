@@ -139,6 +139,7 @@ const Overview = ({
       document: doc,
       untranslated: untranslatedTexts(doc, reader),
       itemWarnings: true,
+      expressions: true,
     }),
   );
   const facts = [
