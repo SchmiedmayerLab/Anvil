@@ -169,7 +169,7 @@ export const listOf = (value: unknown): unknown[] =>
  * A contained value set can state a language of its own. Its texts are then read in the
  * language of the questionnaire, unless the reader asks for another.
  */
-export const readerOf = (
+const readerOf = (
   valueSet: ValueSet | undefined,
   reader: ReaderLanguage,
 ): ReaderLanguage => {
