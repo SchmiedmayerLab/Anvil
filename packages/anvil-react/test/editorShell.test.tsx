@@ -38,6 +38,7 @@ import {
   type ComponentProps,
 } from "react";
 import { flushSync } from "react-dom";
+import { renderToString } from "react-dom/server";
 import {
   AnvilEditor,
   defaultPlugins,
@@ -1466,8 +1467,9 @@ describe("history menus", () => {
     rename(utils.store, "One");
     await openByKey(utils, "Undo");
     act(() => (document.activeElement as HTMLElement).blur());
-    await waitFor(() => expect(menus()).toEqual([]));
+    // At once, before any timer.
     expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(true);
+    expect(menus()).toEqual([]);
     expect(document.activeElement).toBe(document.body);
   });
 
@@ -1488,6 +1490,26 @@ describe("history menus", () => {
       expect(query(container, "dialog").contains(menu)).toBe(true);
     } finally {
       root.remove();
+    }
+  });
+
+  it("opens the list on a click alone, as assistive technology sends it", () => {
+    const utils = setup();
+    rename(utils.store, "One");
+    act(() => toggle(utils, "Undo").click());
+    expect(menus()).toEqual(["Undo history"]);
+  });
+
+  it("renders on a server, where there are no element classes", () => {
+    const store = createEditorStore(q);
+    rename(store, "One");
+    vi.stubGlobal("HTMLDialogElement", undefined);
+    try {
+      expect(renderToString(<AnvilEditor store={store} />)).toContain(
+        "Undo history",
+      );
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 
