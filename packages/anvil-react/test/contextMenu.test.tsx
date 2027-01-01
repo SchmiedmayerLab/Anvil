@@ -226,6 +226,26 @@ describe("outline context menu", () => {
     expect(store.getState().selection).toBeNull();
   });
 
+  it("opens no menu after a long press when the host loaded another questionnaire meanwhile", () => {
+    vi.useFakeTimers();
+    try {
+      const { queryByRole, store, row } = setup();
+      act(() => row("sleep").focus());
+      const other = { resourceType: "Questionnaire", status: "draft" } as const;
+      row("mood").addEventListener("focus", () => store.load(other), {
+        once: true,
+      });
+      fireEvent.pointerDown(row("mood"), { pointerType: "touch" });
+      fireEvent.contextMenu(row("mood"));
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(queryByRole("menu")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("adds items from a submenu of templates", () => {
     const { getByRole, row, store } = setup();
     fireEvent.contextMenu(row("sleep"));
