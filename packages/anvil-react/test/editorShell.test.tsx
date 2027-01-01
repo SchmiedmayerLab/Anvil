@@ -1513,6 +1513,126 @@ describe("history menus", () => {
     }
   });
 
+  it("removes a closed list at once, also where the menu has an exit animation", async () => {
+    const style = document.createElement("style");
+    style.textContent =
+      '[role="menu"][data-state="closed"] { animation-name: exit; }';
+    document.head.append(style);
+    try {
+      const utils = setup();
+      rename(utils.store, "One");
+      await openByKey(utils, "Undo");
+      fireEvent.keyDown(document.activeElement as HTMLElement, {
+        key: "Escape",
+      });
+      expect(document.querySelectorAll('[role="menu"]')).toHaveLength(0);
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("gives a host's key handler the shortcut first inside the list", async () => {
+    const store = createEditorStore(q);
+    for (let i = 1; i <= 2; i++) rename(store, `T${i}`);
+    const handled = vi.fn();
+    const utils = render(
+      <div
+        onKeyDown={(event) => {
+          if (event.key !== "z") return;
+          handled();
+          event.stopPropagation();
+        }}
+      >
+        <AnvilEditor store={store} />
+      </div>,
+    );
+    await openByKey(utils, "Undo");
+    fireEvent.keyDown(document.activeElement as HTMLElement, {
+      key: "z",
+      ctrlKey: true,
+    });
+    expect(handled).toHaveBeenCalledOnce();
+    expect(toQuestionnaire(store.getState().document).title).toBe("T2");
+  });
+
+  it("closes its menus and takes no keys when the host hides the editor", async () => {
+    const store = createEditorStore(q);
+    rename(store, "One");
+    const utils = render(
+      <div data-testid="host">
+        <AnvilEditor store={store} />
+      </div>,
+    );
+    const host = utils.getByTestId("host");
+    const root = query(host, ".anvil-editor") as HTMLElement;
+    const open = () => document.querySelectorAll('[role="menu"]').length;
+    const title = () => toQuestionnaire(store.getState().document).title;
+    const hide = async (apply: () => void, undo: () => void) => {
+      act(apply);
+      await waitFor(() => expect(open()).toBe(0));
+      fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+      expect(title()).toBe("One");
+      act(undo);
+    };
+
+    // The history list, hidden.
+    await openByKey(utils, "Undo");
+    await hide(
+      () => host.setAttribute("hidden", ""),
+      () => host.removeAttribute("hidden"),
+    );
+
+    // The Add item menu, inert.
+    fireEvent.pointerDown(
+      within(query(root, ".anvil-outline") as HTMLElement).getByRole("button", {
+        name: "Add item",
+      }),
+      { button: 0, ctrlKey: false },
+    );
+    expect(open()).toBe(1);
+    await hide(
+      () => host.setAttribute("inert", ""),
+      () => host.removeAttribute("inert"),
+    );
+
+    // The outline's context menu, with the editor no longer displayed.
+    fireEvent.contextMenu(within(root).getByRole("tree"));
+    expect(open()).toBe(1);
+    await hide(
+      () => {
+        root.checkVisibility = () => false;
+        host.style.display = "none";
+      },
+      () => {
+        Reflect.deleteProperty(root, "checkVisibility");
+        host.style.display = "";
+      },
+    );
+
+    // The history list, behind a modal dialog.
+    const dialog = document.createElement("dialog");
+    const matches = dialog.matches.bind(dialog);
+    // jsdom has no modal dialogs.
+    dialog.matches = ((selector: string) =>
+      selector === ":modal" || matches(selector)) as typeof dialog.matches;
+    await openByKey(utils, "Undo");
+    try {
+      await hide(
+        () => {
+          document.body.append(dialog);
+          dialog.setAttribute("open", "");
+        },
+        () => {
+          dialog.remove();
+        },
+      );
+    } finally {
+      dialog.remove();
+    }
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(title()).toBe("Check-in");
+  });
+
   it("renders the list into the dialog around the editor", async () => {
     const store = createEditorStore(q);
     rename(store, "One");
