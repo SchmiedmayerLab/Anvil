@@ -12,7 +12,8 @@ import {
   type RefObject,
   use,
   useEffect,
-  useEffectEvent,
+  useLayoutEffect,
+  useRef,
 } from "react";
 
 /** The root element of the editor a component belongs to; a page can hold several editors. */
@@ -61,18 +62,46 @@ const isModal = (dialog: Element) => {
 };
 
 /**
- * Whether an editor is shown and usable: in the document, not hidden, inert or hidden from
- * assistive technology, and not behind an open modal dialog. Of several modal dialogs, each must
- * hold the editor.
+ * The modal dialog on top, which leaves everything outside it inert: the one that holds the focus,
+ * since the focus cannot leave it, or else the last one in the document.
  */
-export const isAvailable = (root: HTMLElement): boolean =>
-  root.isConnected &&
-  !root.closest('[hidden], [inert], [aria-hidden="true"]') &&
-  (!("checkVisibility" in root) ||
-    root.checkVisibility({ visibilityProperty: true })) &&
-  [...root.ownerDocument.querySelectorAll("dialog[open]")]
-    .filter(isModal)
-    .every((dialog) => dialog.contains(root));
+const topModal = (document: Document) => {
+  const modals = [...document.querySelectorAll("dialog[open]")].filter(isModal);
+  const { activeElement } = document;
+  return (
+    modals.findLast(
+      (dialog) => !!activeElement && dialog.contains(activeElement),
+    ) ?? modals.at(-1)
+  );
+};
+
+/**
+ * Whether an editor is shown and usable: in the document, not hidden, inert or hidden from
+ * assistive technology, and not behind the modal dialog on top.
+ */
+export const isAvailable = (root: HTMLElement): boolean => {
+  if (!root.isConnected) return false;
+  if (root.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
+  if (
+    "checkVisibility" in root &&
+    !root.checkVisibility({ visibilityProperty: true })
+  )
+    return false;
+  const modal = topModal(root.ownerDocument);
+  return !modal || modal.contains(root);
+};
+
+/**
+ * Whether the editor a component belongs to is available now, checked again before a menu entry
+ * acts, since a change of style alone can hide the editor without a change the menu observes.
+ */
+export const useIsAvailable = (): (() => boolean) => {
+  const rootRef = use(EditorRootContext);
+  return () => {
+    const root = rootRef?.current;
+    return !root || isAvailable(root);
+  };
+};
 
 /**
  * Closes a menu of the editor while it is open and the editor stops being available, for example
@@ -80,27 +109,23 @@ export const isAvailable = (root: HTMLElement): boolean =>
  */
 export const useCloseWhenHidden = (open: boolean, close: () => void) => {
   const rootRef = use(EditorRootContext);
-  const onHidden = useEffectEvent(close);
+  const closeRef = useRef(close);
+  useLayoutEffect(() => {
+    closeRef.current = close;
+  });
   useEffect(() => {
     const root = rootRef?.current;
     if (!open || !root) return undefined;
     const check = () => {
-      if (!isAvailable(root)) onHidden();
+      if (!isAvailable(root)) closeRef.current();
     };
-    // Hiding changes attributes around the editor, or its size to nothing.
+    // Hiding changes attributes around the editor, which style rules can depend on, or its size
+    // to nothing. Entries check again before they act.
     const changes = new MutationObserver(check);
     changes.observe(root.ownerDocument.documentElement, {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: [
-        "hidden",
-        "inert",
-        "aria-hidden",
-        "open",
-        "style",
-        "class",
-      ],
     });
     const sizes =
       typeof ResizeObserver === "undefined" ? undefined : (
