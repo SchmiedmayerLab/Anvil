@@ -71,6 +71,10 @@ const canonicalTag = (tag: string): string => {
   }
 };
 
+/** Whether two locales name the same language tag in canonical form. */
+const sameTag = (left: Intl.Locale, right: Intl.Locale): boolean =>
+  sameLanguage(canonicalTag(localeTag(left)), canonicalTag(localeTag(right)));
+
 /**
  * The translation for a reader: into the reader's language, then into its primary language. Each
  * tag is compared without regard to case, first as written and then in canonical form, so that a
@@ -153,8 +157,9 @@ export const readerText = (
   const text =
     typeof value === "string" && value.trim() ? value.trim() : undefined;
   const own = { text, lang: source?.baseName, translated: true };
-  // The language the questionnaire is written in reads its own text, not a translation.
-  if (!text || !language || language.baseName === source?.baseName) return own;
+  // The language the questionnaire is written in reads its own text, not a translation. Tags
+  // compare whole, as Preview lists them, so `he-x-formal` has translations of its own in `he`.
+  if (!text || !language || (source && sameTag(language, source))) return own;
   const translation = translationFor(metadata, language)?.trim();
   if (translation)
     return { text: translation, lang: language.baseName, translated: true };

@@ -894,7 +894,8 @@ const conditionView = (
     ) ?
       [t("conditionUnlisted")]
     : []),
-    ...(answer.translated ?
+    // A condition on whether a question is answered shows no answer to translate.
+    ...(answer.translated || condition.operator === "exists" ?
       []
     : [untranslatedNote(0, match?.reader ?? reader, t, locale)]),
   ];

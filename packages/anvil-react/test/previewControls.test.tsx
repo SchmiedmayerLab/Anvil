@@ -1902,6 +1902,48 @@ describe("translated displays", () => {
     },
   );
 
+  it("reads a value set in a language of its own in the questionnaire's language", () => {
+    const { root } = preview(
+      [{ linkId: "c", type: "choice", answerValueSet: "#v" }],
+      {
+        extra: {
+          language: "id",
+          contained: [
+            {
+              resourceType: "ValueSet",
+              id: "v",
+              status: "active",
+              language: "en",
+              expansion: {
+                timestamp: "2026-01-01",
+                contains: [
+                  {
+                    system: "urn:a",
+                    code: "y",
+                    display: "Yes",
+                    _display: {
+                      extension: [
+                        {
+                          url: "http://hl7.org/fhir/StructureDefinition/translation",
+                          extension: [
+                            { url: "lang", valueCode: "in" },
+                            { url: "content", valueString: "Ya" },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    );
+    expect(root().textContent).toContain("Ya");
+    expect(root().textContent).not.toContain("Yes");
+  });
+
   it("reads the exact language, then the primary language, then the source", () => {
     const text = (...languages: string[]) => ({
       linkId: languages.join(),

@@ -36,7 +36,12 @@ import { createContext, use } from "react";
 import { type PreviewItemProps } from "../plugins/types";
 import { uiText, useUi, type UiText } from "../ui/locale";
 import { Autocomplete, type OptionEntry } from "./Autocomplete";
-import { codingText, controlDirection, previewText } from "./language";
+import {
+  codingText,
+  controlDirection,
+  previewLocale,
+  previewText,
+} from "./language";
 import { QuantityInput } from "./QuantityInput";
 
 export type { OptionEntry } from "./Autocomplete";
@@ -62,10 +67,16 @@ export const optionEntries = (
   if (!item.answerOption?.length && document) {
     const valueSet = resolveValueSet(document.root, item.answerValueSet);
     if (valueSet) {
+      // A value set in a language of its own is read in the questionnaire's language, unless
+      // the reader asks for another, as the overview reads it.
+      const reader =
+        locale ??
+        (previewLocale(valueSet.language) &&
+          previewLocale(document.root.language));
       return valueSetCodings(valueSet).map((coding, i) => ({
         key: `vs${i}`,
         label:
-          codingText(coding, locale) ??
+          codingText(coding, reader) ??
           coding.code ??
           t("option", { number: i + 1 }),
         answer: { type: "Coding", value: coding },

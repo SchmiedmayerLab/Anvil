@@ -231,6 +231,43 @@ describe("questionnaire overview", () => {
     },
   );
 
+  it("reads a translation into a variant of the source language, as Preview does", () => {
+    const { container } = render(
+      <QuestionnaireOverview
+        questionnaire={{
+          resourceType: "Questionnaire",
+          status: "draft",
+          language: "he",
+          item: [
+            {
+              linkId: "a",
+              type: "choice",
+              answerOption: [
+                {
+                  valueString: "Plain",
+                  _valueString: {
+                    extension: [
+                      {
+                        url: "http://hl7.org/fhir/StructureDefinition/translation",
+                        extension: [
+                          { url: "lang", valueCode: "iw-x-formal" },
+                          { url: "content", valueString: "Formal" },
+                        ],
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          ],
+        }}
+        language="he-x-formal"
+      />,
+    );
+    expect(container.textContent).toContain("Formal");
+    expect(container.textContent).not.toContain("Plain");
+  });
+
   it.each([
     ["en", "en-GB"],
     ["en-US", "en"],
@@ -1639,6 +1676,15 @@ describe("questionnaire overview", () => {
         "de",
       );
       expect(spoken(container).at(-1)).toContain("als freier Text eingegeben");
+    });
+
+    it("show no answer to translate for a condition on whether an open choice without options is answered", () => {
+      const container = render2(
+        { type: "open-choice", answerValueSet: "https://example.org/other" },
+        { operator: "exists", answerString: "Other" },
+        "de",
+      );
+      expect(spoken(container).at(-1)).not.toMatch(/Übersetzung|freier Text/);
     });
 
     it("do not mark a coding of an open choice as free text", () => {
