@@ -345,6 +345,8 @@ export const Outline = () => {
   const closedOutsideRef = useRef(false);
   // The row pressed by touch or pen: null for the questionnaire, undefined after another pointer.
   const pressedRef = useRef<string | null | undefined>(undefined);
+  // The store session a press or right-click asked for the context menu in.
+  const requestRef = useRef<number>(null);
   // The selection when the context menu opened.
   const openedWithRef = useRef<string | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
@@ -750,6 +752,9 @@ export const Outline = () => {
         modal={false}
         open={menuOpen}
         onOpenChange={(open) => {
+          // A request for the menu, also a long press that opens it after a timer, stands only for
+          // the questionnaire it began on.
+          if (open && requestRef.current !== store.getState().session) return;
           setMenuOpen(open);
           if (!open) return;
           openedWithRef.current = store.getState().selection;
@@ -765,6 +770,7 @@ export const Outline = () => {
             ref={treeRef}
             onKeyDown={onKeyDown}
             onPointerDown={(event) => {
+              requestRef.current = store.getState().session;
               pressedRef.current =
                 event.pointerType === "mouse" ? undefined : rowUid(event);
             }}
@@ -782,11 +788,9 @@ export const Outline = () => {
                 : rowElementsRef.current.get(uid)
                 )?.focus();
               // The host can answer the move of the focus by loading another questionnaire; the
-              // menu is then for none of its rows.
-              if (store.getState().session !== session) {
-                event.preventDefault();
-                return;
-              }
+              // menu is then for none of its rows, and the menu's own request is refused.
+              requestRef.current = session;
+              if (store.getState().session !== session) return;
               store.select(uid);
               setMenuFor(uid);
             }}
