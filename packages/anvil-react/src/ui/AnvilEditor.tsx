@@ -362,7 +362,7 @@ export const AnvilEditor = ({
 
   const ui = useMemo(() => uiText(uiLocale), [uiLocale]);
   const markThisUsed = useCallback(() => {
-    if (!focusInOther(rootRef.current)) markUsed(rootRef.current);
+    markUsed(otherFocused(rootRef.current) ?? rootRef.current);
   }, []);
   const [portal, setPortal] = useState<HTMLElement>();
   const placePortal = useCallback(
@@ -436,29 +436,28 @@ const markUsed = (root: HTMLDivElement | null) => {
  * The innermost editor of each element that took the focus in an editor. Its notices and dialogs
  * render outside its element, into a portal that can be inside an editor around it.
  */
-const focusOwners = new WeakMap<Element, HTMLDivElement | null>();
+const focusOwners = new WeakMap<Element, HTMLDivElement>();
 
 /**
- * Whether the focus is in another editor than `root`. A handler of a key, or a listener of the host
- * that runs before the editor's, can have moved it there; that editor then stays the one used last.
+ * The editor the focus is in, when that is another than `root`. A handler of a key, or a listener
+ * of the host that runs before the editor's, can have moved it there; that editor then counts.
  */
-const focusInOther = (root: HTMLDivElement | null) => {
+const otherFocused = (root: HTMLDivElement | null) => {
   const focused = document.activeElement;
-  if (!focused) return false;
+  if (!focused) return undefined;
   const owner =
-    focusOwners.has(focused) ?
-      focusOwners.get(focused)
-    : focused.closest<HTMLDivElement>(".anvil-editor");
-  return !!owner && owner !== root;
+    focusOwners.get(focused) ??
+    focused.closest<HTMLDivElement>(".anvil-editor");
+  return owner && owner !== root ? owner : undefined;
 };
 
-/** Marks the innermost editor of a key as used, unless the focus is in another editor by now. */
+/** Marks the innermost editor of a key as used, or the editor the focus is in by now. */
 const markUsedByKey = (event: SyntheticEvent, root: HTMLDivElement | null) => {
-  if (focusInOther(root)) {
+  const other = otherFocused(root);
+  if (other) {
     usedBy.add(event.nativeEvent);
-    return;
-  }
-  markUsedBy(event, root);
+    markUsed(other);
+  } else markUsedBy(event, root);
 };
 
 /** The events an editor marked itself used by. */
@@ -471,7 +470,8 @@ const usedBy = new WeakSet<Event>();
 const markUsedBy = (event: SyntheticEvent, root: HTMLDivElement | null) => {
   if (usedBy.has(event.nativeEvent)) return;
   usedBy.add(event.nativeEvent);
-  if (event.type === "focus" && event.target instanceof Element)
+  // A focus during mounting comes before the editor has its element.
+  if (root && event.type === "focus" && event.target instanceof Element)
     focusOwners.set(event.target, root);
   markUsed(root);
 };
@@ -488,15 +488,16 @@ const isAvailable = (root: HTMLDivElement) =>
  */
 const activeEditor = () => {
   const available = editors.filter(isAvailable);
-  const last = available.at(-1);
-  if (!last) return undefined;
-  const session = last.dataset.session;
-  return (
-      usedSession.get(last) === session ||
-        (available.length === 1 && firstSession.get(last) === session)
-    ) ?
-      last
-    : undefined;
+  const [only] = available;
+  if (
+    available.length === 1 &&
+    only &&
+    firstSession.get(only) === only.dataset.session
+  )
+    return only;
+  return available.findLast(
+    (root) => usedSession.get(root) === root.dataset.session,
+  );
 };
 
 const EditorLayout = ({
@@ -572,7 +573,7 @@ const EditorLayout = ({
       event.preventDefault();
       // Before the step, so that a focus the step's callbacks move elsewhere wins, as does a
       // focus that a handler of the key moved into another editor.
-      if (!focusInOther(editor)) markUsed(editor);
+      markUsed(otherFocused(editor) ?? editor);
       if (undo) store.undo();
       else store.redo();
     };
@@ -930,12 +931,16 @@ const HistoryButton = ({
     if (!shown || !menu || !button) return undefined;
     let placed = "";
     let frame = 0;
+    // Placed again when the button moves, or when the list changes its size or is moved by a
+    // change around the editor, such as a new containing block.
     const follow = () => {
       const anchor = button.getBoundingClientRect();
+      const { left, top, width, height } = menu.getBoundingClientRect();
       const key = `${anchor.left} ${anchor.top} ${anchor.bottom} ${innerWidth} ${innerHeight}`;
-      if (key !== placed) {
-        placed = key;
+      if (`${key} ${left} ${top} ${width} ${height}` !== placed) {
         placeList(menu, anchor);
+        const after = menu.getBoundingClientRect();
+        placed = `${key} ${after.left} ${after.top} ${after.width} ${after.height}`;
       }
       frame = requestAnimationFrame(follow);
     };
@@ -1055,10 +1060,47 @@ const currentOpeners = (): readonly HTMLElement[] => {
   return [activeElement, ...((dialog && dialogOpeners.get(dialog)) ?? [])];
 };
 
+/** Whether a style makes an element the containing block of its fixed descendants. */
+const holdsFixed = (style: CSSStyleDeclaration) =>
+  style.transform !== "none" ||
+  style.perspective !== "none" ||
+  style.filter !== "none" ||
+  style.backdropFilter !== "none" ||
+  /paint|layout|strict|content/.test(style.contain) ||
+  /transform|perspective|filter/.test(style.willChange);
+
 /**
- * Places a fixed list below `anchor`, or above it where more room is, and limits its height to the
- * room there. A transformed element around the editor moves and scales fixed content; two trial
- * positions measure by how much.
+ * The part of the viewport in which a fixed element shows: an element that clips its overflow
+ * clips fixed content too when it is, or contains, the fixed element's containing block.
+ */
+const visibleArea = (menu: HTMLElement) => {
+  const area = { top: 0, left: 0, bottom: innerHeight, right: innerWidth };
+  let holder = false;
+  for (
+    let element = menu.parentElement;
+    element;
+    element = element.parentElement
+  ) {
+    const style = getComputedStyle(element);
+    holder ||= holdsFixed(style);
+    if (
+      !holder ||
+      (style.overflowX === "visible" && style.overflowY === "visible")
+    )
+      continue;
+    const rect = element.getBoundingClientRect();
+    area.top = Math.max(area.top, rect.top);
+    area.left = Math.max(area.left, rect.left);
+    area.bottom = Math.min(area.bottom, rect.bottom);
+    area.right = Math.min(area.right, rect.right);
+  }
+  return area;
+};
+
+/**
+ * Places a fixed list below `anchor`, or above it where more room is, within the area in which it
+ * shows, and limits its height to the room there. A transformed element around the editor moves
+ * and scales fixed content; two trial positions measure by how much.
  */
 const placeList = (menu: HTMLElement, anchor: DOMRect) => {
   menu.style.maxHeight = "";
@@ -1068,14 +1110,20 @@ const placeList = (menu: HTMLElement, anchor: DOMRect) => {
   const moved = menu.getBoundingClientRect();
   const scaleX = (moved.left - origin.left) / 100 || 1;
   const scaleY = (moved.top - origin.top) / 100 || 1;
-  const below = innerHeight - anchor.bottom;
-  const above = anchor.top;
+  const area = visibleArea(menu);
+  const below = area.bottom - anchor.bottom;
+  const above = anchor.top - area.top;
   const up = moved.height > below && above > below;
-  const room = up ? above : below;
+  const room = Math.max(up ? above : below, 0);
   menu.dataset.side = up ? "top" : "bottom";
   menu.style.maxHeight = `${room / scaleY}px`;
   const top = up ? anchor.top - Math.min(moved.height, room) : anchor.bottom;
-  menu.style.left = `${(anchor.left - origin.left) / scaleX}px`;
+  // Within the area horizontally too, still under the button so that the pointer can reach it.
+  const left = Math.max(
+    area.left,
+    Math.min(anchor.left, area.right - moved.width),
+  );
+  menu.style.left = `${(left - origin.left) / scaleX}px`;
   menu.style.top = `${(top - origin.top) / scaleY}px`;
 };
 
