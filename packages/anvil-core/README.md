@@ -83,18 +83,19 @@ Every change gets a new revision, and undo restores the earlier one.
 A host can therefore compute findings for one revision and show them exactly while it is current.
 `session` increases with every `load`, so views can reset their own state.
 `history` changes with every change, undo, redo and load of the store and never returns to an earlier value, so a view of the undo or redo steps is current exactly while it matches.
+A view passes it to `undo` or `redo`, which then apply the steps only to the history they were shown for.
 Store update recipes insert JSON data properties.
 An update that introduces an accessor throws before recording the change.
 
-| Method                                       | Purpose                                                           |
-| -------------------------------------------- | ----------------------------------------------------------------- |
-| `update`, `updateItem`, `updateRoot`         | Change the document with an immer recipe                          |
-| `select`, `selectPath`                       | Select an item by uid or by index path, such as `[0, 2]`          |
-| `setLanguage`, `addLanguage`                 | Choose the edited language                                        |
-| `load(input, { label, resetHistory })`       | Replace the document, as an undoable step or with a fresh history |
-| `undo(steps)`, `redo(steps)`, `getHistory()` | Move through the history                                          |
-| `questionnaire()`                            | The current document as a FHIR Questionnaire                      |
-| `subscribe(listener)`                        | Listen to every state change                                      |
+| Method                                                                 | Purpose                                                           |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `update`, `updateItem`, `updateRoot`                                   | Change the document with an immer recipe                          |
+| `select`, `selectPath`                                                 | Select an item by uid or by index path, such as `[0, 2]`          |
+| `setLanguage`, `addLanguage`                                           | Choose the edited language                                        |
+| `load(input, { label, resetHistory })`                                 | Replace the document, as an undoable step or with a fresh history |
+| `undo(steps, { history })`, `redo(steps, { history })`, `getHistory()` | Move through the history, only for the history version given      |
+| `questionnaire()`                                                      | The current document as a FHIR Questionnaire                      |
+| `subscribe(listener)`                                                  | Listen to every state change                                      |
 
 Hosts can subscribe to store changes to implement persistence.
 
