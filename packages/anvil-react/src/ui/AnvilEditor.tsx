@@ -28,11 +28,25 @@ import {
   DialogTitle,
 } from "@schmiedmayerlab/grove-design-system/components/Dialog";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@schmiedmayerlab/grove-design-system/components/DropdownMenu";
+import {
   Toaster,
   toast,
 } from "@schmiedmayerlab/grove-design-system/components/Toaster";
 import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
-import { Braces, PanelRight, Play, Redo2, Undo2, Workflow } from "lucide-react";
+import {
+  Braces,
+  ChevronDown,
+  PanelRight,
+  Play,
+  Redo2,
+  Undo2,
+  Workflow,
+} from "lucide-react";
 import {
   use,
   useCallback,
@@ -43,7 +57,6 @@ import {
   useState,
   type ComponentProps,
   type ComponentType,
-  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type RefObject,
   type SyntheticEvent,
@@ -829,7 +842,10 @@ const HISTORY_SHOWN = 15;
 
 type HistoryKind = "undo" | "redo";
 
-/** Undo or redo button; hovering it or ↓ lists the steps, and clicking one goes back (or forward) to it. */
+/**
+ * Undo or redo button, and a button next to it that lists the steps; ↓ on the first opens the list
+ * too, and choosing a step goes back (or forward) to it.
+ */
 const HistoryButton = ({
   kind,
   enabled,
@@ -842,15 +858,20 @@ const HistoryButton = ({
   onOpenChange: (open: boolean) => void;
 }) => {
   const { store, registry } = useEditor();
+  const { t } = useUi();
+  const portal = usePortal();
   const ref = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   // Re-render while open so the list follows the history.
   useEditorState((s) => s.document);
   const entries = () => [
-    ...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
+    ...(listRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ??
+      []),
   ];
-  // Set by ↓ on the button: focus the first step once the list has rendered.
-  const focusFirstRef = useRef(false);
-  // Set by a chosen step: focus the button again, or the other one when no step is left.
+  const owns = (element: Element | null) =>
+    !!element &&
+    (!!ref.current?.contains(element) || !!listRef.current?.contains(element));
+  // Set by a chosen step or Escape: focus the button again, or the other one when no step is left.
   const focusButtonRef = useRef(false);
   // The button or step of this control that has the focus.
   const focusedRef = useRef<HTMLElement>(null);
@@ -868,10 +889,7 @@ const HistoryButton = ({
     }
     // Only while the focus is still here or nowhere; the host can have moved it meanwhile.
     const active = document.activeElement;
-    if (
-      focusButtonRef.current &&
-      (active === document.body || ref.current?.contains(active))
-    ) {
+    if (focusButtonRef.current && (active === document.body || owns(active))) {
       // The other control is a sibling; the toolbar's host content can hold another editor's.
       const button = "button:not(:disabled)";
       const focused =
@@ -882,114 +900,37 @@ const HistoryButton = ({
       focused?.focus();
     }
     focusButtonRef.current = false;
-    if (!focusFirstRef.current) return;
-    const first = entries()[0];
-    if (first) {
-      focusFirstRef.current = false;
-      first.focus();
-    }
   });
-  /** Keyboard use of the list, like a menu: ↓ from the button opens it, arrows move, Escape closes. */
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.defaultPrevented) return;
-    // A held key repeats, and the focus moves to the other action after a step.
-    if (event.repeat && (event.key === "Enter" || event.key === " ")) {
-      event.preventDefault();
-      return;
-    }
-    const list = entries();
-    const i = list.indexOf(document.activeElement as HTMLElement);
-    if (event.key === "Escape" && open) {
-      setOpen(false);
-      ref.current?.querySelector<HTMLElement>("button")?.focus();
-    } else if (event.key === "ArrowDown" && i < 0) {
-      // Hovering can have opened the list already.
-      if (list[0]) list[0].focus();
-      else focusFirstRef.current = true;
-      setOpen(true);
-    } else if (
-      (event.key === "ArrowDown" || event.key === "ArrowUp") &&
-      i >= 0
-    ) {
-      list[
-        (i + (event.key === "ArrowDown" ? 1 : -1) + list.length) % list.length
-      ]?.focus();
-    } else if (event.key === "Home" && i >= 0) list[0]?.focus();
-    else if (event.key === "End" && i >= 0) list.at(-1)?.focus();
-    else return;
-    event.preventDefault();
-  };
   const undo = kind === "undo";
   const steps = open && enabled ? store.getHistory()[kind] : [];
-  const shown = steps.length > 0;
-  const menuRef = useRef<HTMLDivElement>(null);
-  // Fixed, so that an element around the editor that scrolls, such as a dialog, does not clip the
-  // list. It follows the button in every frame while it is shown, as the page scrolls or reflows.
-  useLayoutEffect(() => {
-    const menu = menuRef.current;
-    const button = ref.current;
-    if (!shown || !menu || !button) return undefined;
-    let placed = "";
-    let frame = 0;
-    // Placed again when the button moves, when the area the list shows in changes, or when the
-    // list changes its size or is moved by a change around the editor, such as a new containing
-    // block.
-    const follow = () => {
-      const anchor = button.getBoundingClientRect();
-      const { left, top, width, height } = menu.getBoundingClientRect();
-      const area = visibleArea(menu);
-      const key = `${anchor.left} ${anchor.top} ${anchor.bottom} ${area.top} ${area.left} ${area.bottom} ${area.right}`;
-      if (`${key} ${left} ${top} ${width} ${height}` !== placed) {
-        placeList(menu, anchor);
-        const after = menu.getBoundingClientRect();
-        placed = `${key} ${after.left} ${after.top} ${after.width} ${after.height}`;
-      }
-      frame = requestAnimationFrame(follow);
-    };
-    follow();
-    return () => cancelAnimationFrame(frame);
-  }, [shown]);
   const shortcut = undo ? "⌘Z" : "⇧⌘Z";
   return (
     <div
       ref={ref}
       className="anvil-history"
-      onMouseEnter={() => {
-        // The other list stays while the keyboard is in it.
-        const focused = document.activeElement;
-        const other = focused?.closest(".anvil-history");
-        const isInOther =
-          other !== ref.current &&
-          other?.parentElement === ref.current?.parentElement &&
-          focused?.closest(".anvil-history-menu");
-        if (!isInOther) setOpen(true);
-      }}
-      onMouseLeave={() => {
-        // The list stays while the keyboard is in it.
-        if (!entries().some((entry) => entry === document.activeElement))
-          setOpen(false);
-      }}
       onFocus={(event) => {
         focusedRef.current = event.target;
       }}
       onBlur={(event) => {
         // A button that a shortcut disables can lose the focus with a blur event.
         if (!event.target.matches(":disabled")) focusedRef.current = null;
-        if (event.currentTarget.contains(event.relatedTarget)) return;
-        // A list that the keyboard asked for no longer takes the focus once it is elsewhere.
-        focusFirstRef.current = false;
-        setOpen(false);
       }}
-      onKeyDown={onKeyDown}
     >
       <GroveButton
         aria-label={`${undo ? "Undo" : "Redo"} (${shortcut})`}
-        aria-haspopup="menu"
-        aria-expanded={open && enabled}
         variant="ghost"
         size="xs"
         className="size-7 px-0"
         disabled={!enabled}
+        onKeyDown={(event) => {
+          // A held key repeats, and the focus moves to the other action after a step.
+          if (event.repeat && (event.key === "Enter" || event.key === " "))
+            event.preventDefault();
+          else if (event.key === "ArrowDown") {
+            event.preventDefault();
+            setOpen(true);
+          }
+        }}
         onClick={() => {
           if (undo) store.undo();
           else store.redo();
@@ -999,49 +940,69 @@ const HistoryButton = ({
           <Undo2 size={15} />
         : <Redo2 size={15} />}
       </GroveButton>
-      {shown && (
-        <div ref={menuRef} className="anvil-history-menu">
-          <div
-            className="anvil-history-panel bg-popover text-popover-foreground rounded-md border shadow-md"
-            role="menu"
-            aria-label={undo ? "Undo history" : "Redo history"}
+      <DropdownMenu
+        open={steps.length > 0}
+        modal={false}
+        onOpenChange={setOpen}
+      >
+        <DropdownMenuTrigger asChild>
+          <GroveButton
+            aria-label={t(undo ? "undoHistory" : "redoHistory")}
+            variant="ghost"
+            size="xs"
+            className="anvil-history-toggle h-7 px-0"
+            disabled={!enabled}
           >
-            <div className="anvil-history-title">
-              <span>{undo ? "Undo" : "Redo"}</span>
-              <kbd>{shortcut}</kbd>
-            </div>
-            <ol>
-              {steps.slice(0, HISTORY_SHOWN).map((step, i) => {
-                const label = describeStep(step, registry);
-                return (
-                  <li key={i}>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      title={label}
-                      onClick={() => {
-                        if (undo) store.undo(i + 1);
-                        else store.redo(i + 1);
-                        focusButtonRef.current = true;
-                        setOpen(false);
-                      }}
-                    >
-                      {label}
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-            <div className="anvil-history-hint">
-              {steps.length > HISTORY_SHOWN ?
-                `${steps.length - HISTORY_SHOWN} older steps not shown. `
-              : ""}
-              Click a step to {undo ? "undo" : "redo"} it and everything above
-              it.
-            </div>
+            <ChevronDown size={12} />
+          </GroveButton>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          ref={listRef}
+          container={portal}
+          align="start"
+          loop
+          aria-label={t(undo ? "undoHistory" : "redoHistory")}
+          className="anvil-history-menu"
+          // The focus goes back to the Undo or Redo button, or the other one when no step is left.
+          onCloseAutoFocus={(event) => event.preventDefault()}
+          onEscapeKeyDown={(event) => {
+            // Escape belongs to the host while the focus is outside this control.
+            if (!owns(document.activeElement)) event.preventDefault();
+            else focusButtonRef.current = true;
+          }}
+        >
+          <div className="anvil-history-title">
+            <span>{undo ? "Undo" : "Redo"}</span>
+            <kbd>{shortcut}</kbd>
           </div>
-        </div>
-      )}
+          <ol>
+            {steps.slice(0, HISTORY_SHOWN).map((step, i) => {
+              const label = describeStep(step, registry);
+              return (
+                <li key={i}>
+                  <DropdownMenuItem
+                    className="anvil-history-step"
+                    title={label}
+                    onSelect={() => {
+                      if (undo) store.undo(i + 1);
+                      else store.redo(i + 1);
+                      focusButtonRef.current = true;
+                    }}
+                  >
+                    {label}
+                  </DropdownMenuItem>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="anvil-history-hint">
+            {steps.length > HISTORY_SHOWN ?
+              `${steps.length - HISTORY_SHOWN} older steps not shown. `
+            : ""}
+            Click a step to {undo ? "undo" : "redo"} it and everything above it.
+          </div>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 };
@@ -1060,78 +1021,6 @@ const currentOpeners = (): readonly HTMLElement[] => {
     return [];
   const dialog = activeElement.closest('[role="dialog"]');
   return [activeElement, ...((dialog && dialogOpeners.get(dialog)) ?? [])];
-};
-
-/** Whether a computed value of a property is set; an unsupported property has none. */
-const isSet = (value: string, unset: string) => value !== "" && value !== unset;
-
-/** Whether a style makes an element the containing block of its fixed descendants. */
-const holdsFixed = (style: CSSStyleDeclaration) =>
-  ["transform", "translate", "scale", "rotate", "perspective", "filter"].some(
-    (property) => isSet(style.getPropertyValue(property), "none"),
-  ) ||
-  isSet(style.backdropFilter, "none") ||
-  /paint|layout|strict|content/.test(style.contain) ||
-  /transform|translate|scale|rotate|perspective|filter/.test(style.willChange);
-
-/**
- * The part of the viewport in which a fixed element shows: an element that clips its overflow
- * clips fixed content too when it is, or contains, the fixed element's containing block.
- */
-const visibleArea = (menu: HTMLElement) => {
-  const area = { top: 0, left: 0, bottom: innerHeight, right: innerWidth };
-  let holder = false;
-  for (
-    let element = menu.parentElement;
-    element;
-    element = element.parentElement
-  ) {
-    const style = getComputedStyle(element);
-    holder ||= holdsFixed(style);
-    const clipsX = isSet(style.overflowX, "visible");
-    const clipsY = isSet(style.overflowY, "visible");
-    if (!holder || (!clipsX && !clipsY)) continue;
-    const rect = element.getBoundingClientRect();
-    if (clipsX) {
-      area.left = Math.max(area.left, rect.left);
-      area.right = Math.min(area.right, rect.right);
-    }
-    if (clipsY) {
-      area.top = Math.max(area.top, rect.top);
-      area.bottom = Math.min(area.bottom, rect.bottom);
-    }
-  }
-  return area;
-};
-
-/**
- * Places a fixed list below `anchor`, or above it where more room is, within the area in which it
- * shows, and limits its height to the room there. A transformed element around the editor moves
- * and scales fixed content; two trial positions measure by how much.
- */
-const placeList = (menu: HTMLElement, anchor: DOMRect) => {
-  menu.style.maxHeight = "";
-  menu.style.left = menu.style.top = "0px";
-  const origin = menu.getBoundingClientRect();
-  menu.style.left = menu.style.top = "100px";
-  const moved = menu.getBoundingClientRect();
-  const scaleX = (moved.left - origin.left) / 100 || 1;
-  const scaleY = (moved.top - origin.top) / 100 || 1;
-  const area = visibleArea(menu);
-  const below = area.bottom - anchor.bottom;
-  const above = anchor.top - area.top;
-  const up = moved.height > below && above > below;
-  const room = Math.max(up ? above : below, 0);
-  menu.dataset.side = up ? "top" : "bottom";
-  menu.style.maxHeight = `${room / scaleY}px`;
-  const top = up ? anchor.top - Math.min(moved.height, room) : anchor.bottom;
-  // Within the area horizontally too, still under the button so that the pointer can reach it.
-  const left = Math.max(
-    area.left,
-    Math.min(anchor.left, area.right - moved.width),
-  );
-  menu.style.left = `${(left - origin.left) / scaleX}px`;
-  menu.style.top = `${(top - origin.top) / scaleY}px`;
 };
 
 /** Focuses `element`; false when it cannot take the focus, for example because it is gone, hidden or disabled. */
