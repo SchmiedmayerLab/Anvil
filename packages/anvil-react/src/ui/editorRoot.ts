@@ -32,10 +32,15 @@ export const PortalContext = createContext<HTMLElement | undefined>(undefined);
 
 /**
  * The element the editor's menus and dialogs render into: the `root` of the surrounding
- * `GroveProvider` when there is one, else the nearest `<dialog>` element around the editor, which
- * stays usable while a modal dialog leaves the rest of the page inert, else the editor's own element.
+ * `GroveProvider` when there is one inside the nearest `<dialog>` element around the editor, else
+ * that `<dialog>` element, which stays usable while a modal dialog leaves the rest of the page inert,
+ * else the editor's own element.
  */
 export const usePortal = (): HTMLElement | undefined => {
   const own = use(PortalContext);
-  return usePortalContainer<HTMLElement>() ?? own;
+  const root = usePortalContainer<HTMLElement>();
+  // Outside a modal `<dialog>` around the editor, content is inert.
+  if (own instanceof HTMLDialogElement && root && !own.contains(root))
+    return own;
+  return root ?? own;
 };
