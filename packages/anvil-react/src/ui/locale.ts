@@ -18,6 +18,8 @@ const en = {
   groveProfileSubjectTypeBlocked:
     "Resolve the shape and alignment of _subjectType in JSON before applying the profile. The questionnaire remains unchanged.",
   preview: "Preview",
+  undoHistory: "Undo history",
+  redoHistory: "Redo history",
   flow: "Flow",
   language: "Preview language",
   source: "Source language",
@@ -282,6 +284,8 @@ const de: typeof en = {
   groveProfileSubjectTypeBlocked:
     "Korrigieren Sie das Format und die Zuordnung der _subjectType-Metadaten im JSON, bevor Sie das Profil anwenden. Der Fragebogen bleibt unverändert.",
   preview: "Vorschau",
+  undoHistory: "Rückgängig-Verlauf",
+  redoHistory: "Wiederholen-Verlauf",
   flow: "Ablauf",
   language: "Sprache der Vorschau",
   source: "Originalsprache",
