@@ -1173,6 +1173,18 @@ describe("history menus", () => {
       fireEvent.pointerDown(addItem, { button: 0, ctrlKey: false });
       fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
       expect(document.querySelectorAll('[role="menu"]')).toHaveLength(0);
+      // So is the outline's context menu, after Escape and when the host hides the editor.
+      const tree = within(root).getByRole("tree");
+      fireEvent.contextMenu(tree);
+      fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+      expect(document.querySelectorAll('[role="menu"]')).toHaveLength(0);
+      fireEvent.contextMenu(tree);
+      expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1);
+      act(() => root.setAttribute("hidden", ""));
+      await waitFor(() =>
+        expect(document.querySelectorAll('[role="menu"]')).toHaveLength(0),
+      );
+      act(() => root.removeAttribute("hidden"));
 
       await openByKey(utils, "Undo");
       // A style rule can hide the editor without a change that the menus observe.

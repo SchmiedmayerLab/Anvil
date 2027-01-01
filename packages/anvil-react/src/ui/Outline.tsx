@@ -912,46 +912,49 @@ export const Outline = () => {
             )}
           </div>
         </ContextMenuTrigger>
-        <ContextMenuContent
-          container={portal}
-          className="max-w-80 min-w-56"
-          aria-label={
-            menuFor ?
-              `Actions for ${itemName(findItem(doc, menuFor)?.item)}`
-            : "Questionnaire actions"
-          }
-          onInteractOutside={() => {
-            closedOutsideRef.current = true;
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            // After Escape or a chosen entry, the keyboard goes on with the row the menu was for,
-            // or with the row a chosen entry selected. After a click elsewhere, such as into a
-            // field, or a later move of the focus, the focus stays there. The outline is gone
-            // when the editor got another store meanwhile.
-            if (!closedOutsideRef.current && treeRef.current) {
-              const state = store.getState();
-              let selected = state.selection;
-              if (
-                selected === openedWithRef.current &&
-                (menuFor === null || findItem(state.document, menuFor))
-              ) {
-                selected = menuFor;
-                store.select(selected);
-              }
-              if (document.activeElement === document.body)
-                (selected ?
-                  rowElementsRef.current.get(selected)
-                : rootRef.current
-                )?.focus();
+        {/* Gone at once on close, without an exit animation, so no closing menu keeps keys. */}
+        {menuOpen && (
+          <ContextMenuContent
+            container={portal}
+            className="max-w-80 min-w-56"
+            aria-label={
+              menuFor ?
+                `Actions for ${itemName(findItem(doc, menuFor)?.item)}`
+              : "Questionnaire actions"
             }
-            closedOutsideRef.current = false;
-          }}
-        >
-          <MenuEntries
-            entries={() => (menuFor ? itemEntries(menuFor) : rootEntries())}
-          />
-        </ContextMenuContent>
+            onInteractOutside={() => {
+              closedOutsideRef.current = true;
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              // After Escape or a chosen entry, the keyboard goes on with the row the menu was for,
+              // or with the row a chosen entry selected. After a click elsewhere, such as into a
+              // field, or a later move of the focus, the focus stays there. The outline is gone
+              // when the editor got another store meanwhile.
+              if (!closedOutsideRef.current && treeRef.current) {
+                const state = store.getState();
+                let selected = state.selection;
+                if (
+                  selected === openedWithRef.current &&
+                  (menuFor === null || findItem(state.document, menuFor))
+                ) {
+                  selected = menuFor;
+                  store.select(selected);
+                }
+                if (document.activeElement === document.body)
+                  (selected ?
+                    rowElementsRef.current.get(selected)
+                  : rootRef.current
+                  )?.focus();
+              }
+              closedOutsideRef.current = false;
+            }}
+          >
+            <MenuEntries
+              entries={() => (menuFor ? itemEntries(menuFor) : rootEntries())}
+            />
+          </ContextMenuContent>
+        )}
       </ContextMenu>
       <div className="anvil-outline-help">
         Use ↑↓ to select, ⌥↑↓ to move, ⌥←→ to nest, and ⌫ to delete. Drag to
