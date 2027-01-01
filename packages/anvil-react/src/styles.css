@@ -1414,11 +1414,19 @@ fieldset.anvil-pv-item {
 }
 
 /* Choosing a step also undoes (or redoes) the steps above it, so those light up too. */
-.anvil-history-menu li:hover .anvil-history-step,
-.anvil-history-menu li:has(~ li:hover) .anvil-history-step,
+/* The keyboard's step decides over the pointer's. */
+.anvil-history-menu:not(:has(:focus-visible)) li:hover .anvil-history-step,
+.anvil-history-menu:not(:has(:focus-visible))
+  li:has(~ li:hover)
+  .anvil-history-step,
 .anvil-history-menu li:focus-within .anvil-history-step,
 .anvil-history-menu li:has(~ li:focus-within) .anvil-history-step {
   background: var(--color-accent);
+}
+
+.anvil-history-step:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
 }
 
 .anvil-history-hint {

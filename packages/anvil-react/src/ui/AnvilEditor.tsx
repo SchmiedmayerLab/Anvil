@@ -1073,13 +1073,10 @@ const HistoryButton = ({
       onBlur={(event) => {
         // A button that a shortcut disables can lose the focus with a blur event.
         if (!event.target.matches(":disabled")) focusedRef.current = null;
-        // The menu closes itself when the focus moves to another element; when it goes nowhere,
-        // for example because the host took it away, the list closes too and leaves Escape to
-        // the host. A step the list itself replaces has taken the focus back by then.
-        if (open && !owns(event.relatedTarget))
-          setTimeout(() => {
-            if (!owns(document.activeElement)) changeOpen(false);
-          });
+        // The list closes when the focus leaves it, also to nowhere, for example because the host
+        // took it away, and leaves Escape to the host; not when the window loses the focus.
+        if (open && !owns(event.relatedTarget) && document.hasFocus())
+          changeOpen(false);
       }}
       onKeyDownCapture={(event) => {
         // A held key repeats, and the focus moves on after a step: into the list, to the other
@@ -1120,6 +1117,11 @@ const HistoryButton = ({
             size="xs"
             className="anvil-history-toggle h-7 px-0"
             disabled={!enabled}
+            onClick={(event) => {
+              // The menu opens on a pointer or key press; assistive technology can send a click
+              // alone.
+              if (event.detail === 0) changeOpen(steps.length === 0);
+            }}
           >
             <ChevronDown size={12} />
           </GroveButton>
