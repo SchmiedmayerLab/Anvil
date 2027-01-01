@@ -610,6 +610,63 @@ describe("undo and redo shortcuts", () => {
     ]);
   });
 
+  it("apply without focus to the editor that an undo shortcut moved the focus into", () => {
+    const second = setup();
+    const toolbar = {
+      end: (
+        <button
+          type="button"
+          onKeyDown={() =>
+            within(second.container).getByLabelText("Title").focus()
+          }
+        >
+          Host
+        </button>
+      ),
+    };
+    const first = setup(q, { toolbar });
+    for (const { store } of [first, second]) rename(store, "Edited");
+    const host = screen.getByRole("button", { name: "Host" });
+    host.focus();
+    fireEvent.keyDown(host, { key: "z", ctrlKey: true });
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect([first, second].map(({ doc }) => doc().title)).toEqual([
+      "Check-in",
+      "Check-in",
+    ]);
+  });
+
+  it("apply without focus to the editor that a host's capture handler moved the focus into", () => {
+    const [first, second] = [createEditorStore(q), createEditorStore(q)];
+    const { container } = render(
+      <div
+        onKeyDownCapture={(event) => {
+          if (event.key === "Enter")
+            defined(
+              container.querySelectorAll<HTMLElement>(".anvil-editor")[1],
+              "the second editor",
+            )
+              .querySelector<HTMLElement>("input")
+              ?.focus();
+        }}
+      >
+        <AnvilEditor
+          store={first}
+          toolbar={{ end: <button type="button">Host</button> }}
+        />
+        <AnvilEditor store={second} />
+      </div>,
+    );
+    rename(second, "Edited");
+    const host = screen.getByRole("button", { name: "Host" });
+    host.focus();
+    fireEvent.keyDown(host, { key: "Enter" });
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(second.questionnaire().title).toBe("Check-in");
+  });
+
   it("leave a key to the text field that another store took away", () => {
     const { rerender, getByLabelText } = setup();
     const title = getByLabelText("Title");

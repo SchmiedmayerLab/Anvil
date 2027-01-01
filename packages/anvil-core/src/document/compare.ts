@@ -419,12 +419,13 @@ const comparedTexts = (
 ): DocumentText[] => {
   const kinds = new Map(
     documentTexts(shownDocument(document, [])).map((text) => [
-      text.key,
+      text.path,
       text.kind,
     ]),
   );
+  // By path, which the added references leave as it is; two texts can share a key.
   return documentTexts(shownDocument(document, references)).map((text) => {
-    const kind = kinds.get(text.key) ?? text.kind;
+    const kind = kinds.get(text.path) ?? text.kind;
     return kind === text.kind ? text : { ...text, kind };
   });
 };

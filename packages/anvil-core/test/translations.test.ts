@@ -793,6 +793,43 @@ describe("review cases", () => {
       },
     );
 
+    it("names a text by its own kind when another text has the same key", () => {
+      const prefixUrl =
+        "http://hl7.org/fhir/StructureDefinition/questionnaire-optionPrefix";
+      const options = (added: boolean) =>
+        fromQuestionnaire({
+          resourceType: "Questionnaire",
+          status: "draft",
+          language: "en",
+          item: [
+            {
+              linkId: "a",
+              type: "choice",
+              text: "A",
+              answerOption: [
+                {
+                  valueString: "Yes",
+                  extension: [{ url: prefixUrl, valueString: "A" }],
+                },
+                ...(added ?
+                  [
+                    {
+                      valueString: `Yes].extension[${prefixUrl}#0`,
+                      _valueString: { extension: [translation("de", "Ja")] },
+                    },
+                  ]
+                : []),
+              ],
+            },
+          ],
+        });
+      const texts = compareDocuments(options(false), options(true)).flatMap(
+        (change) => ("text" in change ? [change.text] : []),
+      );
+      expect(texts).not.toContain("optionPrefix");
+      expect(texts).toContain("optionString");
+    });
+
     it("reports a changed display of that value set as wording", () => {
       expect(compareDocuments(version(["b"]), version([], "Fine"))).toEqual([
         expect.objectContaining({
