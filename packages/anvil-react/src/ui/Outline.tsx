@@ -79,6 +79,7 @@ import {
 import * as actions from "./actions";
 import { Button, IconButton } from "./controls";
 import { useDeleteItem } from "./deleteItem";
+import { usePortal } from "./editorRoot";
 import { clearFlashes, flashElement, useFlash } from "./flash";
 import { copyText } from "./SidePanel";
 
@@ -239,6 +240,7 @@ export const AddItemMenu = ({
   variant?: "primary" | "default";
 }) => {
   const groups = useTemplateGroups();
+  const portal = usePortal();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -247,6 +249,7 @@ export const AddItemMenu = ({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
+        container={portal}
         align="start"
         className="w-62"
         onCloseAutoFocus={(event) => {
@@ -310,6 +313,7 @@ export const Outline = () => {
   const selection = useSelection();
   const { store, registry } = useEditor();
   const { byUid, root } = useValidation();
+  const portal = usePortal();
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [dragging, setDragging] = useState<string | null>(null);
   const [drop, setDrop] = useState<{
@@ -893,6 +897,7 @@ export const Outline = () => {
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent
+          container={portal}
           className="max-w-80 min-w-56"
           aria-label={
             menuFor ?
