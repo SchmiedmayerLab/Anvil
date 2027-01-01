@@ -208,7 +208,7 @@ const typedDetails = (
   const literal = string && literalDetail(string, details);
   return [
     ...(literal ? [literal] : []),
-    ...(own && openChoice ? [{ text: t("freeText") }] : []),
+    ...(own?.type === "String" && openChoice ? [{ text: t("freeText") }] : []),
   ];
 };
 

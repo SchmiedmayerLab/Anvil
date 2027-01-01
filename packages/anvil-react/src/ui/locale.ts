@@ -148,7 +148,7 @@ const en = {
   optionsUnreadable: "Options that cannot be read: {count}.",
   preselected: "preselected",
   optionExclusive: "deselects the others",
-  answersSeveral: "Several answers can be chosen.",
+  answersSeveral: "Several answers can be given.",
   freeText: "typed as free text",
   valueSetUnlisted: "The questionnaire does not contain its codes.",
   valueSetUnreadable:
@@ -419,7 +419,7 @@ const de: typeof en = {
   optionsUnreadable: "Nicht lesbare Optionen: {count}.",
   preselected: "vorausgewählt",
   optionExclusive: "hebt die anderen auf",
-  answersSeveral: "Mehrere Antworten sind wählbar.",
+  answersSeveral: "Mehrere Antworten sind möglich.",
   freeText: "als freier Text eingegeben",
   valueSetUnlisted: "Der Fragebogen enthält ihre Codes nicht.",
   valueSetUnreadable:

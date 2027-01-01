@@ -70,8 +70,14 @@ export const controlDirection = ({
 const translationFor = (
   metadata: unknown,
   locale: Intl.Locale,
+): string | undefined =>
+  translationAmong(textTranslations({ _text: metadata }, "text"), locale);
+
+/** The translation for a reader among the first translation of each language, as `translationFor` picks it. */
+const translationAmong = (
+  entries: ReadonlyArray<{ language: string; content: string | undefined }>,
+  locale: Intl.Locale,
 ): string | undefined => {
-  const entries = textTranslations({ _text: metadata }, "text");
   const written = localeTag(locale);
   return [written, written.split("-")[0] ?? written]
     .map(
@@ -147,13 +153,13 @@ export const untranslatedTexts = (
   const counts = new Map<string, number>();
   if (readsSource(reader)) return counts;
   const { language } = reader;
-  const read = language ? [language.baseName, language.language] : [];
   for (const { itemUid, translations } of documentTexts(document)) {
-    const translated = read.some((name) =>
-      [...translations]
-        .find(([tag]) => previewLocale(tag)?.baseName === name)?.[1]
-        ?.trim(),
-    );
+    const translated =
+      language !== undefined &&
+      translationAmong(
+        [...translations].map(([tag, content]) => ({ language: tag, content })),
+        language,
+      ) !== undefined;
     if (itemUid && !translated)
       counts.set(itemUid, (counts.get(itemUid) ?? 0) + 1);
   }

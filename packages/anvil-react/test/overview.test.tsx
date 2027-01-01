@@ -180,8 +180,8 @@ describe("questionnaire overview", () => {
       untranslated: true,
       contents: [["zh-Hant", "Hallo"]],
     },
-    // `iw` is the former tag of `he`.
-    { language: "he", untranslated: false, contents: [["iw", "Hallo"]] },
+    // `iw` is the former tag of `he`, but tags compare as written, as Preview reads them.
+    { language: "he", untranslated: true, contents: [["iw", "Hallo"]] },
   ])(
     "counts whether a reader of $language sees an untranslated text: $untranslated",
     ({ language, untranslated, contents }) => {
@@ -751,7 +751,7 @@ describe("questionnaire overview", () => {
           ],
         });
       expect(symptom(true, true)).toEqual({
-        notes: ["Several answers can be chosen."],
+        notes: ["Several answers can be given."],
         options: [
           "Cough (cough)",
           "Fever (fever)",
@@ -759,7 +759,7 @@ describe("questionnaire overview", () => {
         ],
       });
       expect(symptom(true, false)).toEqual({
-        notes: ["Several answers can be chosen."],
+        notes: ["Several answers can be given."],
         options: ["Cough (cough)", "Fever (fever)", "None (none)"],
       });
       // With one answer, choosing an option always replaces the others.
@@ -767,6 +767,71 @@ describe("questionnaire overview", () => {
         notes: [],
         options: ["Cough (cough)", "Fever (fever)", "None (none)"],
       });
+    });
+
+    it("say that a question without options takes several answers", () => {
+      expect(optionsOf({ type: "string", repeats: true })).toEqual({
+        notes: ["Several answers can be given."],
+        options: [],
+      });
+    });
+
+    it("mark an exclusive option whose coding cannot be read", () => {
+      const { options } = optionsOf({
+        repeats: true,
+        answerOption: [
+          { valueCoding: { system, code: "a", display: "A" } },
+          {
+            valueCoding: { system },
+            extension: [
+              {
+                url: "http://hl7.org/fhir/StructureDefinition/questionnaire-optionExclusive",
+                valueBoolean: true,
+              },
+            ],
+          },
+        ],
+      });
+      expect(options[1]).toContain("deselects the others");
+    });
+
+    it("count an option translated only into an extended tag as untranslated", () => {
+      const { container } = render(
+        <QuestionnaireOverview
+          questionnaire={{
+            ...questionnaire,
+            item: [
+              {
+                linkId: "a",
+                type: "choice",
+                text: "A",
+                _text: german("A de"),
+                answerOption: [
+                  {
+                    valueString: "Yes",
+                    _valueString: {
+                      extension: [
+                        {
+                          url: translationExtensionUrl,
+                          extension: [
+                            { url: "lang", valueCode: "de-x-demo" },
+                            { url: "content", valueString: "Ja" },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            ],
+          }}
+          language="de"
+        />,
+      );
+      expect(query(container, ".anvil-overview-options li").textContent).toBe(
+        "Yes",
+      );
+      expect(spoken(container)[0]).toContain("1 text without a translation");
     });
 
     it("count what a long list leaves out", () => {
@@ -787,7 +852,7 @@ describe("questionnaire overview", () => {
         })),
       });
       expect(notes).toEqual([
-        "Several answers can be chosen. 60 of 100 options are listed. 100 options are preselected.",
+        "Several answers can be given. 60 of 100 options are listed. 100 options are preselected.",
       ]);
       expect(options).toHaveLength(60);
     });
@@ -1212,7 +1277,7 @@ describe("questionnaire overview", () => {
           repeats: true,
           answerOption: [{ valueString: "Sometimes" }],
         },
-        notes: ["Several answers can be chosen."],
+        notes: ["Several answers can be given."],
         options: ["Sometimes"],
       },
       {
@@ -1543,6 +1608,18 @@ describe("questionnaire overview", () => {
       expect(spoken(container).at(-1)).toBe(
         "2 wenn, a = “In Prüfung” (“Under review”, als freier Text eingegeben)",
       );
+    });
+
+    it("do not mark a coding of an open choice as free text", () => {
+      const container = render2(
+        {
+          type: "open-choice",
+          answerOption: [{ valueCoding: { system, code: "a", display: "A" } }],
+        },
+        { answerCoding: { system, code: "b", display: "B" } },
+        "de",
+      );
+      expect(spoken(container).at(-1)).not.toContain("freier Text");
     });
 
     it("mark a string of an open choice that reads like a translated option as free text", () => {

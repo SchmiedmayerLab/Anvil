@@ -252,7 +252,7 @@ const ownOffer = (
       // As in Preview, a coded option of a question with several answers.
       exclusive:
         item.repeats === true &&
-        read.type === "Coding" &&
+        getChoice(option, "value")?.type === "Coding" &&
         objectsOf<Extension>(option.extension).find(
           ({ url }) => url === STANDARD_EXTENSIONS.optionExclusive,
         )?.valueBoolean === true,
@@ -339,12 +339,16 @@ export const OverviewOptions = (props: Context) => {
       [t("startChanged", { count: omitted.length - refused })]
     : []),
   ];
+  // A question takes one answer unless it repeats; a group or display item takes none.
+  const several =
+    item.repeats === true && item.type !== "group" && item.type !== "display";
   if (!isChoice(item)) {
     const unused = own.length > 0 || hasValueSet;
     // A question of another type can offer options of its own, but no value set.
     if (own.length === 0 || !usesOptions(item))
-      return unused || starts.length > 0 ?
+      return unused || starts.length > 0 || several ?
           <div className="anvil-overview-options">
+            {several && <p>{t("answersSeveral")}</p>}
             {unused && <p>{t("optionsUnused")}</p>}
             {starts.length > 0 && <p>{starts.join(" ")}</p>}
           </div>
@@ -363,9 +367,7 @@ export const OverviewOptions = (props: Context) => {
   else if (fromValueSet)
     offer = (context) => valueSetOffer(source, title, context);
   const { options, total, notes } = offer(props);
-  // A question takes one answer unless it repeats.
-  if (options.length > 0 && item.repeats === true)
-    notes.unshift(t("answersSeveral"));
+  if (several) notes.unshift(t("answersSeveral"));
   notes.push(...starts);
   const details = distinguished(options);
   const preselected = options.flatMap((option, index) =>
