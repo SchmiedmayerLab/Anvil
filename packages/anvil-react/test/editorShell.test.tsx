@@ -667,6 +667,60 @@ describe("undo and redo shortcuts", () => {
     expect(second.questionnaire().title).toBe("Check-in");
   });
 
+  it("apply without focus to the editor that a host's window listener moved the focus into", () => {
+    let target: HTMLElement | undefined;
+    const listener = (event: KeyboardEvent) => {
+      if (event.key === "z") target?.focus();
+    };
+    window.addEventListener("keydown", listener, true);
+    try {
+      const second = setup();
+      const first = setup(q, {
+        toolbar: { end: <button type="button">Host</button> },
+      });
+      target = within(second.container).getByLabelText("Title");
+      for (const { store } of [first, second]) rename(store, "Edited");
+      const host = screen.getByRole("button", { name: "Host" });
+      host.focus();
+      fireEvent.keyDown(host, { key: "z", ctrlKey: true });
+      target = undefined;
+      act(() => (document.activeElement as HTMLElement | null)?.blur());
+      fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+      expect([first, second].map(({ doc }) => doc().title)).toEqual([
+        "Check-in",
+        "Check-in",
+      ]);
+    } finally {
+      window.removeEventListener("keydown", listener, true);
+    }
+  });
+
+  it("places the history list below its button, also inside a transformed element", () => {
+    const { store, button, container } = setup();
+    rename(store, "Edited");
+    const rects = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        // A transformed element around the editor moves fixed content by 100 and 20 pixels.
+        const moved = this.classList.contains("anvil-history-menu");
+        const left = moved ? Number.parseFloat(this.style.left) + 100 : 10;
+        const top = moved ? Number.parseFloat(this.style.top) + 20 : 20;
+        return DOMRect.fromRect({ x: left, y: top, width: 30, height: 30 });
+      });
+    try {
+      fireEvent.mouseEnter(
+        defined(button(/^Undo/).parentElement, "the history"),
+      );
+      const menu = defined(
+        container.querySelector<HTMLElement>(".anvil-history-menu"),
+        "the history list",
+      );
+      expect([menu.style.left, menu.style.top]).toEqual(["-90px", "30px"]);
+    } finally {
+      rects.mockRestore();
+    }
+  });
+
   it("leave a key to the text field that another store took away", () => {
     const { rerender, getByLabelText } = setup();
     const title = getByLabelText("Title");

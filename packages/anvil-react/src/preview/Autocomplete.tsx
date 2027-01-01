@@ -8,7 +8,8 @@
 
 import { isObject, type PreviewAnswer } from "@schmiedmayerlab/anvil-core";
 import { Input } from "@schmiedmayerlab/grove-design-system/components/Input";
-import { type KeyboardEvent, useEffect, useState } from "react";
+import { type KeyboardEvent, use, useEffect, useState } from "react";
+import { EditorUseContext } from "../ui/editorRoot";
 import { useUi, type UiText } from "../ui/locale";
 
 export interface OptionEntry {
@@ -85,6 +86,7 @@ export const Autocomplete = ({
   onSelect: (entry: OptionEntry) => void;
 }) => {
   const { t } = useUi();
+  const markUsed = use(EditorUseContext);
   const suggestions = suggestionsFor(entries, t);
   const selection = suggestions.find(
     ({ entry }) => entry.key === selected?.key,
@@ -149,6 +151,8 @@ export const Autocomplete = ({
     if (event.defaultPrevented) return;
     if (event.key === "Escape" && open) {
       event.preventDefault();
+      // The key does not reach the editor, which would count it as use.
+      markUsed?.();
       event.stopPropagation();
       close();
     } else if (event.key === "Enter" && active) {
