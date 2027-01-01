@@ -83,7 +83,9 @@ import {
   EditorRootContext,
   EditorSessionContext,
   EditorUseContext,
+  isAvailable,
   PortalContext,
+  useCloseWhenHidden,
   usePortal,
 } from "./editorRoot";
 import { PaneBoundary } from "./ErrorBoundary";
@@ -489,12 +491,6 @@ const markUsedBy = (event: SyntheticEvent, root: HTMLDivElement | null) => {
   markUsed(root);
 };
 
-/** Whether an editor is shown: not hidden, inert or hidden from assistive technology, for example behind a modal dialog. */
-const isAvailable = (root: HTMLDivElement) =>
-  !root.closest('[hidden], [inert], [aria-hidden="true"]') &&
-  (!("checkVisibility" in root) ||
-    root.checkVisibility({ visibilityProperty: true }));
-
 /**
  * The editor that takes a shortcut while nothing has the focus: of those available, the one used
  * last with its current store, or the only one while it has the store it started with.
@@ -567,18 +563,21 @@ const EditorLayout = ({
         !target ||
         target === document.body ||
         target === document.documentElement;
+      // A history list renders outside its editor and takes its editor's shortcuts.
+      const list = target?.closest(".anvil-history-menu");
       // The innermost editor takes the key when one is inside another.
-      const editor =
-        nowhere ? activeEditor() : (
-          target.closest<HTMLDivElement>(".anvil-editor")
-        );
+      let editor: HTMLDivElement | null | undefined;
+      if (nowhere) editor = activeEditor();
+      else if (list) editor = historyOwners.get(list);
+      else editor = target.closest<HTMLDivElement>(".anvil-editor");
       // Dialogs and menus render into a portal, and notices into a toaster, which can lie in
       // another editor. A dialog around the whole editor is the host's.
       const portal = target?.closest(
         '[role="dialog"], [data-radix-popper-content-wrapper], [data-sonner-toaster]',
       );
-      if (portal && !portal.contains(editor ?? null)) return;
+      if (!list && portal && !portal.contains(editor ?? null)) return;
       if (!editor || editor !== rootRef.current || isTextEntry(target)) return;
+      if (!isAvailable(editor)) return;
       const { canUndo, canRedo } = store.getState();
       if (!(undo ? canUndo : canRedo)) return;
       event.preventDefault();
@@ -825,6 +824,9 @@ const HISTORY_SHOWN = 15;
 
 type HistoryKind = "undo" | "redo";
 
+/** The editor of each open history list, which renders outside it. */
+const historyOwners = new WeakMap<Element, HTMLDivElement>();
+
 /** The step a key asks for: ⌘Z or Ctrl+Z undoes, with Shift or as ⌘Y or Ctrl+Y redoes. */
 const historyShortcut = (event: {
   key: string;
@@ -857,7 +859,7 @@ const HistoryButton = ({
   const { store, registry } = useEditor();
   const { t } = useUi();
   const portal = usePortal();
-  const markThisUsed = use(EditorUseContext);
+  const editorRoot = use(EditorRootContext);
   const ref = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   // Re-render while open so the list follows the history.
@@ -913,6 +915,16 @@ const HistoryButton = ({
   });
   const undo = kind === "undo";
   const steps = open && enabled ? store.getHistory()[kind] : [];
+  const shown = steps.length > 0;
+  useCloseWhenHidden(shown, () => changeOpen(false));
+  const placeList = useCallback(
+    (list: HTMLDivElement | null) => {
+      listRef.current = list;
+      const root = editorRoot?.current;
+      if (list && root) historyOwners.set(list, root);
+    },
+    [editorRoot],
+  );
   const shortcut = undo ? "⌘Z" : "⇧⌘Z";
   return (
     <div
@@ -956,11 +968,7 @@ const HistoryButton = ({
           <Undo2 size={15} />
         : <Redo2 size={15} />}
       </GroveButton>
-      <DropdownMenu
-        open={steps.length > 0}
-        modal={false}
-        onOpenChange={changeOpen}
-      >
+      <DropdownMenu open={shown} modal={false} onOpenChange={changeOpen}>
         <DropdownMenuTrigger asChild>
           <GroveButton
             aria-label={t(undo ? "undoHistory" : "redoHistory")}
@@ -971,67 +979,60 @@ const HistoryButton = ({
             onClick={(event) => {
               // The menu opens on a pointer or key press; assistive technology can send a click
               // alone.
-              if (event.detail === 0) changeOpen(steps.length === 0);
+              if (event.detail === 0) changeOpen(!shown);
             }}
           >
             <ChevronDown size={12} />
           </GroveButton>
         </DropdownMenuTrigger>
-        <DropdownMenuContent
-          ref={listRef}
-          container={portal}
-          align="start"
-          loop
-          aria-label={t(undo ? "undoHistory" : "redoHistory")}
-          className="anvil-history-menu"
-          // The focus goes back to the Undo or Redo button, or the other one when no step is left.
-          onCloseAutoFocus={(event) => event.preventDefault()}
-          onEscapeKeyDown={() => {
-            focusButtonRef.current = true;
-          }}
-          onKeyDown={(event) => {
-            // The list renders outside the editor, so it takes the editor's shortcuts itself.
-            const step = historyShortcut(event);
-            if (!step || event.defaultPrevented) return;
-            const { canUndo, canRedo } = store.getState();
-            if (!(step === "undo" ? canUndo : canRedo)) return;
-            event.preventDefault();
-            markThisUsed?.();
-            if (step === "undo") store.undo();
-            else store.redo();
-          }}
-        >
-          <div className="anvil-history-title">
-            <span>{undo ? "Undo" : "Redo"}</span>
-            <kbd>{shortcut}</kbd>
-          </div>
-          <ol>
-            {steps.slice(0, HISTORY_SHOWN).map((step, i) => {
-              const label = describeStep(step, registry);
-              return (
-                <li key={i}>
-                  <DropdownMenuItem
-                    className="anvil-history-step"
-                    title={label}
-                    onSelect={() => {
-                      if (undo) store.undo(i + 1);
-                      else store.redo(i + 1);
-                      focusButtonRef.current = true;
-                    }}
-                  >
-                    {label}
-                  </DropdownMenuItem>
-                </li>
-              );
-            })}
-          </ol>
-          <div className="anvil-history-hint">
-            {steps.length > HISTORY_SHOWN ?
-              `${steps.length - HISTORY_SHOWN} older steps not shown. `
-            : ""}
-            Click a step to {undo ? "undo" : "redo"} it and everything above it.
-          </div>
-        </DropdownMenuContent>
+        {/* Gone at once on close, without the exit animation, so no closing list keeps keys. */}
+        {shown && (
+          <DropdownMenuContent
+            ref={placeList}
+            container={portal}
+            align="start"
+            loop
+            aria-label={t(undo ? "undoHistory" : "redoHistory")}
+            className="anvil-history-menu"
+            // The focus goes back to the Undo or Redo button, or the other one when no step is left.
+            onCloseAutoFocus={(event) => event.preventDefault()}
+            onEscapeKeyDown={() => {
+              focusButtonRef.current = true;
+            }}
+          >
+            <div className="anvil-history-title">
+              <span>{undo ? "Undo" : "Redo"}</span>
+              <kbd>{shortcut}</kbd>
+            </div>
+            <ol>
+              {steps.slice(0, HISTORY_SHOWN).map((step, i) => {
+                const label = describeStep(step, registry);
+                return (
+                  <li key={i}>
+                    <DropdownMenuItem
+                      className="anvil-history-step"
+                      title={label}
+                      onSelect={() => {
+                        if (undo) store.undo(i + 1);
+                        else store.redo(i + 1);
+                        focusButtonRef.current = true;
+                      }}
+                    >
+                      {label}
+                    </DropdownMenuItem>
+                  </li>
+                );
+              })}
+            </ol>
+            <div className="anvil-history-hint">
+              {steps.length > HISTORY_SHOWN ?
+                `${steps.length - HISTORY_SHOWN} older steps not shown. `
+              : ""}
+              Click a step to {undo ? "undo" : "redo"} it and everything above
+              it.
+            </div>
+          </DropdownMenuContent>
+        )}
       </DropdownMenu>
     </div>
   );
