@@ -69,6 +69,7 @@ import { Button } from "./controls";
 import {
   EditorRootContext,
   EditorSessionContext,
+  EditorUseContext,
   PortalContext,
   usePortal,
 } from "./editorRoot";
@@ -360,6 +361,7 @@ export const AnvilEditor = ({
   }, [store]);
 
   const ui = useMemo(() => uiText(uiLocale), [uiLocale]);
+  const markThisUsed = useCallback(() => markUsed(rootRef.current), []);
   const [portal, setPortal] = useState<HTMLElement>();
   const placePortal = useCallback(
     (element: HTMLDivElement | null) =>
@@ -370,38 +372,40 @@ export const AnvilEditor = ({
     <UiLocaleContext value={ui}>
       <EditorProvider value={context}>
         <EditorRootContext value={rootRef}>
-          <PortalContext value={portal}>
-            <EditorSessionContext value={session}>
-              <SessionLifetime session={session} onEnd={dropQuestion} />
-              <FlashContext value={flash?.session === session ? flash : null}>
-                <EditorLayout
-                  sessionId={session.id}
-                  rootRef={rootRef}
-                  toolbar={toolbar}
-                  showJsonPanel={showJsonPanel}
-                  sidePanels={sidePanels}
-                  renderPreviewResult={renderPreviewResult}
-                  className={className}
-                />
-              </FlashContext>
-              {/* The editor's notices and questions count as using it, not an editor around it. */}
-              <div
-                className="contents"
-                onFocus={(event) => markUsedBy(event, rootRef.current)}
-                onPointerDown={(event) => markUsedBy(event, rootRef.current)}
-                onKeyDown={(event) => markUsedByKey(event, rootRef.current)}
-              >
-                <Toaster id={toasterId} position="bottom-right" closeButton />
-                {question?.session === session && (
-                  <ConfirmDialog
-                    options={question.options}
-                    onSettle={settleConfirm}
+          <EditorUseContext value={markThisUsed}>
+            <PortalContext value={portal}>
+              <EditorSessionContext value={session}>
+                <SessionLifetime session={session} onEnd={dropQuestion} />
+                <FlashContext value={flash?.session === session ? flash : null}>
+                  <EditorLayout
+                    sessionId={session.id}
+                    rootRef={rootRef}
+                    toolbar={toolbar}
+                    showJsonPanel={showJsonPanel}
+                    sidePanels={sidePanels}
+                    renderPreviewResult={renderPreviewResult}
+                    className={className}
                   />
-                )}
-                <div ref={placePortal} data-anvil-portals="" />
-              </div>
-            </EditorSessionContext>
-          </PortalContext>
+                </FlashContext>
+                {/* The editor's notices and questions count as using it, not an editor around it. */}
+                <div
+                  className="contents"
+                  onFocus={(event) => markUsedBy(event, rootRef.current)}
+                  onPointerDown={(event) => markUsedBy(event, rootRef.current)}
+                  onKeyDown={(event) => markUsedByKey(event, rootRef.current)}
+                >
+                  <Toaster id={toasterId} position="bottom-right" closeButton />
+                  {question?.session === session && (
+                    <ConfirmDialog
+                      options={question.options}
+                      onSettle={settleConfirm}
+                    />
+                  )}
+                  <div ref={placePortal} data-anvil-portals="" />
+                </div>
+              </EditorSessionContext>
+            </PortalContext>
+          </EditorUseContext>
         </EditorRootContext>
       </EditorProvider>
     </UiLocaleContext>
@@ -419,36 +423,26 @@ const editors: HTMLDivElement[] = [];
 const firstSession = new WeakMap<HTMLDivElement, string | undefined>();
 const usedSession = new WeakMap<HTMLDivElement, string | undefined>();
 
-/** How often an editor was marked used, to tell whether that happened during an event. */
-let uses = 0;
-
 const markUsed = (root: HTMLDivElement | null) => {
   const index = root ? editors.indexOf(root) : -1;
   if (!root || index < 0) return;
-  uses++;
   editors.push(...editors.splice(index, 1));
   usedSession.set(root, root.dataset.session);
 };
 
 /**
- * The number of uses when a key event started, taken in the window's capture phase, before any
- * handler of the page runs.
+ * Whether the focus is in another editor than `root`. A handler of a key, or a listener of the host
+ * that runs before the editor's, can have moved it there; that editor then stays the one used last.
  */
-const keyStarts = new WeakMap<Event, number>();
-
-const startKey = (event: Event) => {
-  if (!keyStarts.has(event)) keyStarts.set(event, uses);
+const focusInOther = (root: HTMLDivElement | null) => {
+  const focused =
+    document.activeElement?.closest<HTMLDivElement>(".anvil-editor") ?? null;
+  return focused !== null && focused !== root;
 };
 
-/** Whether a handler of the key event made an editor the one used last. */
-const usedDuring = (event: Event) => (keyStarts.get(event) ?? uses) !== uses;
-
-/**
- * Marks the innermost editor of a key as used, unless a handler of the key meanwhile made another
- * editor the one used last, for example by moving the focus into it.
- */
+/** Marks the innermost editor of a key as used, unless the focus is in another editor by now. */
 const markUsedByKey = (event: SyntheticEvent, root: HTMLDivElement | null) => {
-  if (usedDuring(event.nativeEvent)) {
+  if (focusInOther(root)) {
     usedBy.add(event.nativeEvent);
     return;
   }
@@ -564,18 +558,12 @@ const EditorLayout = ({
       event.preventDefault();
       // Before the step, so that a focus the step's callbacks move elsewhere wins, as does a
       // focus that a handler of the key moved into another editor.
-      if (!usedDuring(event)) markUsed(editor);
+      if (!focusInOther(editor)) markUsed(editor);
       if (undo) store.undo();
       else store.redo();
     };
-    // Each editor listens with its own function, so that removing one keeps the others.
-    const start = (event: Event) => startKey(event);
-    window.addEventListener("keydown", start, true);
     window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", start, true);
-      window.removeEventListener("keydown", onKey);
-    };
+    return () => window.removeEventListener("keydown", onKey);
   }, [store, rootRef]);
 
   return (
@@ -918,6 +906,31 @@ const HistoryButton = ({
   };
   const undo = kind === "undo";
   const steps = open && enabled ? store.getHistory()[kind] : [];
+  const shown = steps.length > 0;
+  const menuRef = useRef<HTMLDivElement>(null);
+  // Fixed below the button, so that an element around the editor that scrolls, such as a dialog,
+  // does not clip the list.
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    const button = ref.current;
+    if (!shown || !menu || !button) return undefined;
+    const place = () => {
+      const { left, bottom } = button.getBoundingClientRect();
+      menu.style.left = `${left}px`;
+      menu.style.top = `${bottom}px`;
+      // A transformed element around the editor moves fixed content; undo what it moved.
+      const actual = menu.getBoundingClientRect();
+      menu.style.left = `${2 * left - actual.left}px`;
+      menu.style.top = `${2 * bottom - actual.top}px`;
+    };
+    place();
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [shown]);
   const shortcut = undo ? "⌘Z" : "⇧⌘Z";
   return (
     <div
@@ -968,8 +981,8 @@ const HistoryButton = ({
           <Undo2 size={15} />
         : <Redo2 size={15} />}
       </GroveButton>
-      {steps.length > 0 && (
-        <div className="anvil-history-menu">
+      {shown && (
+        <div ref={menuRef} className="anvil-history-menu">
           <div
             className="anvil-history-panel bg-popover text-popover-foreground rounded-md border shadow-md"
             role="menu"
