@@ -299,6 +299,30 @@ describe("editor store", () => {
     expect([initial, first, second]).not.toContain(store.getState().revision);
   });
 
+  it("changes the history version with every change of the history and never returns to one", () => {
+    const store = createEditorStore(q);
+    const seen = [store.getState().history];
+    const next = () => {
+      const version = store.getState().history;
+      expect(seen).not.toContain(version);
+      seen.push(version);
+    };
+    store.updateRoot((d) => {
+      d.title = "Other";
+    });
+    next();
+    store.undo();
+    next();
+    store.redo();
+    next();
+    store.load({ resourceType: "Questionnaire", status: "draft" });
+    next();
+    store.undo();
+    next();
+    store.load(q, { resetHistory: true });
+    next();
+  });
+
   it("starts a session on load and returns to the earlier one on undo", () => {
     const store = createEditorStore(q);
     expect(store.getState().session).toBe(0);
