@@ -99,8 +99,23 @@ const isDisplayed = (root: HTMLElement) => {
     const style = view.getComputedStyle(at);
     if (style.display === "none" || style.contentVisibility === "hidden")
       return false;
-    // A closed `<details>` element shows only its summary.
     const inner = chain[index - 1];
+    // A shadow host renders only the children a slot takes, and a slot shows its own content
+    // only while it takes nothing.
+    if (
+      inner &&
+      at.shadowRoot &&
+      inner.parentNode === at &&
+      !inner.assignedSlot
+    )
+      return false;
+    if (
+      inner?.parentNode === at &&
+      at instanceof HTMLSlotElement &&
+      at.assignedNodes().length > 0
+    )
+      return false;
+    // A closed `<details>` element shows only its summary.
     return (
       at.localName !== "details" ||
       at.hasAttribute("open") ||
