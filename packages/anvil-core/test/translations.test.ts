@@ -718,6 +718,81 @@ describe("review cases", () => {
       ]);
     });
 
+    it.each([
+      ["compose", false],
+      ["expansion", true],
+    ])(
+      "names an added display by the answers of the %s of a value set that only the removed question used for units",
+      (_name, expanded) => {
+        const shared = (units: boolean, codes: string[]) => {
+          const concepts = codes.map((code) => ({
+            code,
+            display: code.toUpperCase(),
+            _display: { extension: [translation("de", code)] },
+          }));
+          return fromQuestionnaire({
+            resourceType: "Questionnaire",
+            status: "draft",
+            language: "en",
+            contained: [
+              {
+                resourceType: "ValueSet",
+                id: "vs",
+                status: "active",
+                ...(expanded ?
+                  {
+                    expansion: {
+                      timestamp: "2026-01-01T00:00:00Z",
+                      contains: concepts.map((concept) => ({
+                        system: "urn:s",
+                        ...concept,
+                      })),
+                    },
+                  }
+                : {
+                    compose: {
+                      include: [{ system: "urn:s", concept: concepts }],
+                    },
+                  }),
+              },
+            ],
+            item: [
+              { linkId: "a", type: "choice", text: "A", answerValueSet: "#vs" },
+              ...(units ?
+                [
+                  {
+                    linkId: "q",
+                    type: "quantity" as const,
+                    text: "Q",
+                    extension: [
+                      {
+                        url: "http://hl7.org/fhir/StructureDefinition/questionnaire-unitValueSet",
+                        valueCanonical: "#vs",
+                      },
+                    ],
+                  },
+                ]
+              : []),
+            ],
+          });
+        };
+        const kind = expanded ? "valueSetExpansionDisplay" : "valueSetDisplay";
+        expect(
+          compareDocuments(shared(true, ["x"]), shared(false, ["x", "y"])),
+        ).toEqual([
+          expect.objectContaining({
+            kind: "source",
+            change: "added",
+            text: kind,
+          }),
+          expect.objectContaining({ kind: "translation", text: kind }),
+          // The added concept also changes the structure of the value set.
+          expect.objectContaining({ kind: "details", elements: ["contained"] }),
+          { kind: "removed", item: "q" },
+        ]);
+      },
+    );
+
     it("reports a changed display of that value set as wording", () => {
       expect(compareDocuments(version(["b"]), version([], "Fine"))).toEqual([
         expect.objectContaining({
