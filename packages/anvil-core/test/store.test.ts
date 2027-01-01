@@ -323,6 +323,24 @@ describe("editor store", () => {
     next();
   });
 
+  it("undoes and redoes only for the history version given", () => {
+    const store = createEditorStore(q);
+    store.updateRoot((d) => {
+      d.title = "One";
+    });
+    const shown = store.getState().history;
+    // The history changes and returns to the same revision with another step to redo.
+    store.load({ resourceType: "Questionnaire", status: "draft" });
+    store.undo();
+    const text = store.text();
+    store.redo(1, { history: shown });
+    expect(store.text()).toBe(text);
+    store.undo(1, { history: shown });
+    expect(store.text()).toBe(text);
+    store.undo(1, { history: store.getState().history });
+    expect(toQuestionnaire(store.getState().document).title).not.toBe("One");
+  });
+
   it("starts a session on load and returns to the earlier one on undo", () => {
     const store = createEditorStore(q);
     expect(store.getState().session).toBe(0);

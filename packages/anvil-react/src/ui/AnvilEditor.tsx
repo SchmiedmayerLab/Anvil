@@ -1163,15 +1163,12 @@ const HistoryButton = ({
                         // The focus moves to the button before the steps change, so it never falls
                         // to the page while the chosen entry is replaced.
                         focusButton();
-                        // The host can have answered the move of the focus with a change.
-                        if (
-                          !available() ||
-                          session?.ended ||
-                          store.getState().history !== history
-                        )
-                          return;
-                        if (undo) store.undo(i + 1);
-                        else store.redo(i + 1);
+                        // The store applies the steps only to the history they were shown for; the
+                        // host can have answered the move of the focus with a change, or replaced
+                        // the store.
+                        if (session?.ended) return;
+                        if (undo) store.undo(i + 1, { history });
+                        else store.redo(i + 1, { history });
                         focusButtonRef.current = true;
                       }}
                     >
