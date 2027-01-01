@@ -27,6 +27,7 @@ import {
   within,
 } from "@testing-library/react";
 import {
+  Activity,
   StrictMode,
   useLayoutEffect,
   useState,
@@ -1066,13 +1067,13 @@ describe("history menus", () => {
     // The outline's context menu, with the editor no longer displayed.
     fireEvent.contextMenu(within(root).getByRole("tree"));
     expect(open()).toBe(1);
+    // jsdom has no checkVisibility, so this also covers browsers without it.
+    expect("checkVisibility" in root).toBe(false);
     await hide(
       () => {
-        root.checkVisibility = () => false;
         host.style.display = "none";
       },
       () => {
-        Reflect.deleteProperty(root, "checkVisibility");
         host.style.display = "";
       },
     );
@@ -1246,6 +1247,33 @@ describe("history menus", () => {
     expect([first, second].map((store) => store.questionnaire().title)).toEqual(
       ["Two", "Two"],
     );
+  });
+
+  it("starts with its menus closed when React shows a hidden editor again", async () => {
+    const [first, second] = [createEditorStore(q), createEditorStore(q)];
+    for (const store of [first, second]) rename(store, "One");
+    const Host = ({ mode }: { mode: "visible" | "hidden" }) => (
+      <>
+        <Activity mode={mode}>
+          <div data-testid="a">
+            <AnvilEditor store={first} />
+          </div>
+        </Activity>
+        <div data-testid="b">
+          <AnvilEditor store={second} />
+        </div>
+      </>
+    );
+    const utils = render(<Host mode="visible" />);
+    const a = utils.getByTestId("a");
+    await openByKey({ container: a }, "Undo");
+    utils.rerender(<Host mode="hidden" />);
+    const other = button({ container: utils.getByTestId("b") }, "Undo");
+    act(() => other.focus());
+    utils.rerender(<Host mode="visible" />);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(document.querySelectorAll('[role="menu"]')).toHaveLength(0);
+    expect(document.activeElement).toBe(other);
   });
 
   it("renders the list into the dialog around the editor", async () => {
