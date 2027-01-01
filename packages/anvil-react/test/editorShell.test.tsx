@@ -1086,6 +1086,46 @@ describe("history menus", () => {
     expect(store.text()).toBe(rounded);
   });
 
+  it("undoes nothing when the store changes while a step is chosen", async () => {
+    const source =
+      '{"resourceType":"Questionnaire","status":"draft","extension":[{"url":"https://example.org/mass","valueDecimal":1.00000000000000001}]}';
+    const store = createEditorStore(source);
+    rename(store, "One");
+    let edit = true;
+    const utils = render(
+      <div
+        onClickCapture={() => {
+          if (!edit) return;
+          edit = false;
+          // A host edit of the source alone, committed before the click reaches the list.
+          store.updateRoot(
+            (d) => {
+              at(d.extension ?? [], 0).valueDecimal = 1;
+            },
+            { label: "Rounded the mass" },
+          );
+        }}
+      >
+        <AnvilEditor store={store} />
+      </div>,
+    );
+    const menu = await openByKey(utils, "Undo");
+    fireEvent.click(at(within(menu).getAllByRole("menuitem"), 0));
+    const rounded = store.text();
+    expect(rounded).toContain('"valueDecimal":1}');
+    expect(toQuestionnaire(store.getState().document).title).toBe("One");
+    // The list stays open with the current steps, and choosing again undoes the one shown.
+    const steps = within(
+      screen.getByRole("menu", { name: "Undo history" }),
+    ).getAllByRole("menuitem");
+    expect(steps.map((step) => step.textContent)).toEqual([
+      expect.stringContaining("Rounded the mass"),
+      expect.stringContaining("Renamed to One"),
+    ]);
+    fireEvent.click(at(steps, 1));
+    expect(store.text()).toBe(source);
+  });
+
   it("removes a closed list at once, also where the menu has an exit animation", async () => {
     const style = document.createElement("style");
     style.textContent =
