@@ -916,7 +916,7 @@ const HistoryButton = ({
   const listRef = useRef<HTMLDivElement>(null);
   // Re-render while open so the list follows the history, also after an edit of the source alone,
   // which keeps the document object.
-  useEditorState((s) => s.revision);
+  const revision = useEditorState((s) => s.revision);
   const entries = () => [
     ...(listRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ??
       []),
@@ -1073,8 +1073,15 @@ const HistoryButton = ({
                     <DropdownMenuItem
                       className="anvil-history-step"
                       title={label}
-                      onSelect={() => {
+                      onSelect={(event) => {
                         if (!available()) return;
+                        // The entries show the steps of the revision they were rendered for. When
+                        // the store changed since, the same position can be another step, so the
+                        // list stays open and shows the current steps instead.
+                        if (store.getState().revision !== revision) {
+                          event.preventDefault();
+                          return;
+                        }
                         if (undo) store.undo(i + 1);
                         else store.redo(i + 1);
                         focusButtonRef.current = true;
