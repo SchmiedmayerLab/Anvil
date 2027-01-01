@@ -67,6 +67,20 @@ const topModal = (document: Document) => {
   );
 };
 
+/** An element and its ancestors, across the boundaries of shadow roots. */
+const composedAncestors = (element: Element): Element[] => {
+  const chain: Element[] = [];
+  let at: Element | null = element;
+  while (at) {
+    chain.push(at);
+    const parent: Node | null = at.parentNode;
+    if (parent instanceof Element) at = parent;
+    else if (parent && "host" in parent) at = (parent as ShadowRoot).host;
+    else at = null;
+  }
+  return chain;
+};
+
 /** Whether an element is displayed and visible, also where `checkVisibility` is missing. */
 const isDisplayed = (root: HTMLElement) => {
   // Older browsers and test environments lack it.
@@ -79,9 +93,19 @@ const isDisplayed = (root: HTMLElement) => {
   if (!view) return true;
   const { visibility } = view.getComputedStyle(root);
   if (visibility === "hidden" || visibility === "collapse") return false;
-  for (let at: Element | null = root; at; at = at.parentElement)
-    if (view.getComputedStyle(at).display === "none") return false;
-  return true;
+  const chain = composedAncestors(root);
+  return chain.every((at, index) => {
+    const style = view.getComputedStyle(at);
+    if (style.display === "none" || style.contentVisibility === "hidden")
+      return false;
+    // A closed `<details>` element shows only its summary.
+    const inner = chain[index - 1];
+    return (
+      at.localName !== "details" ||
+      at.hasAttribute("open") ||
+      (!!inner && inner === at.querySelector(":scope > summary"))
+    );
+  });
 };
 
 /**
@@ -90,10 +114,12 @@ const isDisplayed = (root: HTMLElement) => {
  */
 export const isAvailable = (root: HTMLElement): boolean => {
   if (!root.isConnected) return false;
-  if (root.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
+  const chain = composedAncestors(root);
+  if (chain.some((at) => at.matches('[hidden], [inert], [aria-hidden="true"]')))
+    return false;
   if (!isDisplayed(root)) return false;
   const modal = topModal(root.ownerDocument);
-  return !modal || modal.contains(root);
+  return !modal || chain.includes(modal);
 };
 
 /**
@@ -129,11 +155,19 @@ export const useCloseWhenHidden = (open: boolean, close: () => void) => {
     // Hiding changes attributes around the editor, which style rules can depend on, or its size
     // to nothing. Entries check again before they act.
     const changes = new MutationObserver(check);
-    changes.observe(root.ownerDocument.documentElement, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-    });
+    // The document and every shadow root around the editor, whose changes the document's
+    // observer does not see.
+    const scopes = new Set<Node>([root.ownerDocument.documentElement]);
+    for (const at of composedAncestors(root)) {
+      const scope = at.getRootNode();
+      if (scope !== root.ownerDocument) scopes.add(scope);
+    }
+    for (const scope of scopes)
+      changes.observe(scope, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+      });
     const sizes =
       typeof ResizeObserver === "undefined" ? undefined : (
         new ResizeObserver(check)
