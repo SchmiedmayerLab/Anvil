@@ -21,14 +21,6 @@ export const EditorRootContext = createContext<
   RefObject<HTMLDivElement | null> | undefined
 >(undefined);
 
-/**
- * Marks the editor a component belongs to as used, or the editor the focus is in by now, for a
- * control that keeps a key from reaching the editor.
- */
-export const EditorUseContext = createContext<(() => void) | undefined>(
-  undefined,
-);
-
 /** The session of the editor a component belongs to; it ends when the editor shows another store or is gone. */
 export const EditorSessionContext = createContext<
   { readonly ended: boolean } | undefined

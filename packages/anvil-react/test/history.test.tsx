@@ -100,7 +100,7 @@ describe("undo and redo in the editor", () => {
     });
     const { container, getByRole } = render(<AnvilEditor store={store} />);
 
-    fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+    fireEvent.keyDown(getByRole("tree"), { key: "z", metaKey: true });
     expect(store.getState().selection).toBe(why);
     expect(query(container, '[data-field="core.text"]').classList).toContain(
       "anvil-flash",
