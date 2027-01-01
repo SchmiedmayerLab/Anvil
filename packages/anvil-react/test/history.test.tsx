@@ -58,7 +58,7 @@ const flashed = (container: HTMLElement) =>
 const undoButton = 'button[aria-label="Undo (⌘Z)"]';
 
 describe("undo and redo in the editor", () => {
-  it("lists the undo stack on hover and undoes up to the clicked step", () => {
+  it("lists the undo stack and undoes up to the clicked step", () => {
     const store = createEditorStore(q);
     const uid = at(store.getState().document.items, 0).uid;
     store.updateItem(uid, (d) => {
@@ -71,9 +71,11 @@ describe("undo and redo in the editor", () => {
 
     const undo = getByRole("button", { name: "Undo (⌘Z)" });
     expect(queryByRole("menu", { name: "Undo history" })).toBeNull();
-    fireEvent.mouseEnter(
-      defined(undo.parentElement, "the undo button's parent"),
-    );
+    fireEvent.mouseEnter(defined(undo.parentElement, "the undo control"));
+    expect(queryByRole("menu", { name: "Undo history" })).toBeNull();
+    fireEvent.pointerDown(getByRole("button", { name: "Undo history" }), {
+      button: 0,
+    });
     const menu = getByRole("menu", { name: "Undo history" });
     const items = within(menu).getAllByRole("menuitem");
     expect(items.map((i) => i.textContent)).toEqual([
