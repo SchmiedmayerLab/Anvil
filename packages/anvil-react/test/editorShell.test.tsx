@@ -36,6 +36,7 @@ import {
   useState,
   type ComponentProps,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   AnvilEditor,
   defaultPlugins,
@@ -605,6 +606,61 @@ describe("undo and redo shortcuts", () => {
     expect(inner.questionnaire().title).toBe("Inner");
   });
 
+  it("apply without focus to an editor that a host mounts during a key and that takes the focus", () => {
+    const first = createEditorStore(q);
+    const second = createEditorStore(q);
+    for (const store of [first, second]) rename(store, "Edited");
+    const Host = () => {
+      const [shown, setShown] = useState(false);
+      useLayoutEffect(() => {
+        const listener = (event: KeyboardEvent) => {
+          // A host that shows the editor before the key reaches the page.
+          // eslint-disable-next-line @eslint-react/dom-no-flush-sync
+          if (event.key === "Enter") flushSync(() => setShown(true));
+        };
+        window.addEventListener("keydown", listener, true);
+        return () => window.removeEventListener("keydown", listener, true);
+      }, []);
+      return (
+        <>
+          <AnvilEditor
+            store={first}
+            toolbar={{ end: <input aria-label="First field" /> }}
+          />
+          {shown && (
+            <AnvilEditor
+              store={second}
+              toolbar={{
+                end: <input aria-label="Second field" autoFocus />,
+              }}
+            />
+          )}
+        </>
+      );
+    };
+    render(<Host />);
+    const field = screen.getByLabelText("First field");
+    field.focus();
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(document.activeElement).toBe(screen.getByLabelText("Second field"));
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect([first, second].map((store) => store.questionnaire().title)).toEqual(
+      ["Edited", "Check-in"],
+    );
+  });
+
+  it("apply without focus to the editor used last with its store when a later one has another store", () => {
+    const first = setup();
+    const second = setup();
+    rename(first.store, "Edited");
+    fireEvent.pointerDown(first.root());
+    fireEvent.pointerDown(second.root());
+    second.rerender(<AnvilEditor store={createEditorStore(q)} />);
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(first.doc().title).toBe("Check-in");
+  });
+
   it("apply without focus to the editor that a key moved the focus into", () => {
     const second = setup();
     const toolbar = {
@@ -723,14 +779,37 @@ describe("undo and redo shortcuts", () => {
    */
   const openHistory = (
     button: { left: number; top: number },
-    { offset = [0, 0], scale = 1, height = 30 } = {},
+    {
+      offset = [0, 0],
+      scale = 1,
+      height = 30,
+      clip,
+    }: {
+      offset?: number[];
+      scale?: number;
+      height?: number;
+      /** A scaled element around the editor that clips its overflow, with this rectangle. */
+      clip?: { top: number; bottom: number };
+    } = {},
   ) => {
     const { store, button: find, container } = setup();
     rename(store, "Edited");
     const at = { ...button };
+    const geometry = { offset, scale, height };
+    if (clip) {
+      container.style.transform = `scale(${scale})`;
+      container.style.overflow = "clip";
+    }
     const rects = vi
       .spyOn(HTMLElement.prototype, "getBoundingClientRect")
       .mockImplementation(function (this: HTMLElement) {
+        if (clip && this === container)
+          return DOMRect.fromRect({
+            x: 0,
+            y: clip.top,
+            width: innerWidth,
+            height: clip.bottom - clip.top,
+          });
         if (!this.classList.contains("anvil-history-menu"))
           return DOMRect.fromRect({
             x: at.left,
@@ -738,16 +817,16 @@ describe("undo and redo shortcuts", () => {
             width: 30,
             height: 30,
           });
-        const [x, y] = offset as [number, number];
+        const [x = 0, y = 0] = geometry.offset;
+        const shown = Math.min(
+          geometry.height,
+          Number.parseFloat(this.style.maxHeight) || geometry.height,
+        );
         return DOMRect.fromRect({
-          x: x + scale * Number.parseFloat(this.style.left),
-          y: y + scale * Number.parseFloat(this.style.top),
-          width: 240 * scale,
-          height:
-            Math.min(
-              height,
-              Number.parseFloat(this.style.maxHeight) || height,
-            ) * scale,
+          x: x + geometry.scale * Number.parseFloat(this.style.left),
+          y: y + geometry.scale * Number.parseFloat(this.style.top),
+          width: 240 * geometry.scale,
+          height: shown * geometry.scale,
         });
       });
     fireEvent.mouseEnter(defined(find(/^Undo/).parentElement, "the history"));
@@ -761,7 +840,7 @@ describe("undo and redo shortcuts", () => {
       menu.style.maxHeight,
       menu.dataset.side,
     ];
-    return { at, placed, rects };
+    return { at, geometry, placed, rects };
   };
 
   it("places the history list below its button", () => {
@@ -793,6 +872,51 @@ describe("undo and redo shortcuts", () => {
       { height: 2000 },
     );
     expect(placed()).toEqual(["10px", "0px", `${innerHeight - 60}px`, "top"]);
+  });
+
+  const nextFrame = () =>
+    act(() => {
+      vi.advanceTimersToNextFrame();
+    });
+
+  it("places the history list again when its height changes above the button", () => {
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame"],
+    });
+    const { geometry, placed } = openHistory(
+      { left: 10, top: innerHeight - 60 },
+      { height: 300 },
+    );
+    expect(placed()[1]).toBe(`${innerHeight - 360}px`);
+    geometry.height = 200;
+    nextFrame();
+    expect(placed()[1]).toBe(`${innerHeight - 260}px`);
+  });
+
+  it("places the history list again when a change around the editor moves it", () => {
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame"],
+    });
+    const { geometry, placed } = openHistory({ left: 10, top: 20 });
+    geometry.offset = [50, 120];
+    nextFrame();
+    expect(placed().slice(0, 2)).toEqual(["-40px", "-70px"]);
+  });
+
+  it("opens the history list where a clipping element around the editor leaves more room", () => {
+    const { placed } = openHistory(
+      { left: 10, top: 566 },
+      { clip: { top: 560, bottom: 800 }, height: 288 },
+    );
+    expect(placed().slice(2)).toEqual([
+      `${Math.min(800, innerHeight) - 596}px`,
+      "bottom",
+    ]);
+  });
+
+  it("keeps the history list within the right edge of the viewport", () => {
+    const { placed } = openHistory({ left: innerWidth - 80, top: 20 });
+    expect(placed()[0]).toBe(`${innerWidth - 240}px`);
   });
 
   it("moves the history list with its button", () => {

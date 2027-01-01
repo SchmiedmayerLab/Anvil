@@ -15,7 +15,7 @@ export const EditorRootContext = createContext<
 >(undefined);
 
 /**
- * Marks the editor a component belongs to as used, unless the focus is in another editor, for a
+ * Marks the editor a component belongs to as used, or the editor the focus is in by now, for a
  * control that keeps a key from reaching the editor.
  */
 export const EditorUseContext = createContext<(() => void) | undefined>(
