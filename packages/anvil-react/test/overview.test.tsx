@@ -1610,6 +1610,18 @@ describe("questionnaire overview", () => {
       );
     });
 
+    it("do not mark an option of an open choice that the overview cannot show as free text", () => {
+      const container = render2(
+        {
+          type: "open-choice",
+          answerOption: [{ valueString: "Yes", valueInteger: 1 }],
+        },
+        { answerString: "Yes" },
+        "de",
+      );
+      expect(spoken(container).at(-1)).not.toContain("freier Text");
+    });
+
     it("do not mark a coding of an open choice as free text", () => {
       const container = render2(
         {

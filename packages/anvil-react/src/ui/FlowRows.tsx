@@ -202,13 +202,17 @@ const typedDetails = (
   option: Option,
   details: readonly Detail[],
   openChoice: boolean,
+  /** No option holds the answer, also none that cannot be shown. */
+  unmatched: boolean,
   t: UiText,
 ): Detail[] => {
   const string = own ?? (openChoice ? option : undefined);
   const literal = string && literalDetail(string, details);
   return [
     ...(literal ? [literal] : []),
-    ...(own?.type === "String" && openChoice ? [{ text: t("freeText") }] : []),
+    ...(own?.type === "String" && openChoice && unmatched ?
+      [{ text: t("freeText") }]
+    : []),
   ];
 };
 
@@ -294,6 +298,7 @@ const optionOf = (
       option,
       details,
       source.data.type === "open-choice",
+      index < 0,
       t,
     ),
   );
