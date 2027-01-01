@@ -408,13 +408,37 @@ const named = (text: DocumentText): ChangedText => ({
   text: text.kind,
 });
 
+/**
+ * The texts of the document with the texts of skipped items, also those of the value sets that
+ * only `references` reach. A text keeps the kind that the document's own references give it, such
+ * as an answer display of a value set that the other version also names for units.
+ */
+const comparedTexts = (
+  document: EditorDocument,
+  references: readonly object[],
+): DocumentText[] => {
+  const kinds = new Map(
+    documentTexts(shownDocument(document, [])).map((text) => [
+      text.key,
+      text.kind,
+    ]),
+  );
+  return documentTexts(shownDocument(document, references)).map((text) => {
+    const kind = kinds.get(text.key) ?? text.kind;
+    return kind === text.kind ? text : { ...text, kind };
+  });
+};
+
 const wordingChanges = (
   baseline: EditorDocument,
   edited: EditorDocument,
+  references: readonly object[],
 ): QuestionnaireChange[] => {
   const changes: QuestionnaireChange[] = [];
+  const baselineTexts = comparedTexts(baseline, references);
+  const editedTexts = comparedTexts(edited, references);
   // Every language a text translates into, also the source language, each once.
-  const languages = [...documentTexts(baseline), ...documentTexts(edited)]
+  const languages = [...baselineTexts, ...editedTexts]
     .flatMap((text) => [...text.translations.keys()])
     .filter(
       (tag, index, all) =>
@@ -434,12 +458,12 @@ const wordingChanges = (
   const baselineItems = linkIds(baseline);
   const editedItems = linkIds(edited);
   const before = new Map(
-    documentTexts(baseline)
+    baselineTexts
       .filter((text) => inBoth(text, editedItems))
       .map((text) => [text.key, text]),
   );
   const after = new Set<string>();
-  for (const text of documentTexts(edited)) {
+  for (const text of editedTexts) {
     if (!inBoth(text, baselineItems)) continue;
     after.add(text.key);
     const previous = before.get(text.key);
@@ -529,10 +553,7 @@ export const compareDocuments = (
 ): QuestionnaireChange[] => {
   const references = referencingItems(baseline, edited);
   return [
-    ...wordingChanges(
-      shownDocument(baseline, references),
-      shownDocument(edited, references),
-    ),
+    ...wordingChanges(baseline, edited, references),
     ...structureChanges(baseline, edited, references, texts),
   ];
 };
