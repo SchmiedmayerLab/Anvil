@@ -1282,6 +1282,39 @@ describe("history menus", () => {
     );
   });
 
+  it("closes its menus when the host makes the slot around an editor inert", async () => {
+    const store = createEditorStore(q);
+    rename(store, "One");
+    const element = document.createElement("div");
+    const section = document.createElement("section");
+    const container = document.createElement("div");
+    const portal = document.createElement("div");
+    section.append(document.createElement("slot"));
+    element.attachShadow({ mode: "open" }).append(section);
+    element.append(container);
+    document.body.append(element, portal);
+    try {
+      const utils = render(
+        <GroveProvider router={router} root={portal}>
+          <AnvilEditor store={store} />
+        </GroveProvider>,
+        { container },
+      );
+      const root = query(container, ".anvil-editor") as HTMLElement;
+      await openByKey(utils, "Undo");
+      act(() => section.setAttribute("inert", ""));
+      expect(isAvailable(root)).toBe(false);
+      await waitFor(() =>
+        expect(screen.queryAllByRole("menu")).toHaveLength(0),
+      );
+      expect(toQuestionnaire(store.getState().document).title).toBe("One");
+      utils.unmount();
+    } finally {
+      element.remove();
+      portal.remove();
+    }
+  });
+
   it("keeps Add item modal and open when the host hides the editor from assistive technology", async () => {
     const store = createEditorStore(q);
     const utils = render(
