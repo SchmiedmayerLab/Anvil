@@ -656,12 +656,10 @@ const EditorLayout = ({
   // own undo for its text.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
       if (event.defaultPrevented) return;
-      const key = event.key.toLowerCase();
-      const undo = key === "z" && !event.shiftKey;
-      const redo = key === "y" || (key === "z" && event.shiftKey);
-      if (!undo && !redo) return;
+      const step = historyShortcut(event);
+      if (!step) return;
+      const undo = step === "undo";
       const target = event.target instanceof Element ? event.target : null;
       const nowhere =
         !target ||
@@ -798,21 +796,6 @@ const Toolbar = ({
     setHistory(null);
   }
   if (history && !(history === "undo" ? canUndo : canRedo)) setHistory(null);
-  const editorRoot = use(EditorRootContext);
-  useEffect(() => {
-    if (!history) return undefined;
-    // The pointer can open a list while the focus is elsewhere.
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      setHistory(null);
-      // With the focus outside this editor, the key is also for the host.
-      const target = event.target instanceof Element ? event.target : null;
-      const editor = target?.closest<HTMLDivElement>(".anvil-editor");
-      if (editor && editor === editorRoot?.current) event.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [history, editorRoot]);
   const title = useEditorState(
     (s) => s.document.root.title ?? s.document.root.name,
   );
@@ -991,6 +974,20 @@ const HISTORY_SHOWN = 15;
 
 type HistoryKind = "undo" | "redo";
 
+/** The step a key asks for: ⌘Z or Ctrl+Z undoes, with Shift or as ⌘Y or Ctrl+Y redoes. */
+const historyShortcut = (event: {
+  key: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+}): HistoryKind | undefined => {
+  if (!(event.metaKey || event.ctrlKey) || event.altKey) return undefined;
+  const key = event.key.toLowerCase();
+  if (key === "z") return event.shiftKey ? "redo" : "undo";
+  return key === "y" ? "redo" : undefined;
+};
+
 /**
  * Undo or redo button, and a button next to it that lists the steps; ↓ on the first opens the list
  * too, and choosing a step goes back (or forward) to it.
@@ -1009,6 +1006,7 @@ const HistoryButton = ({
   const { store, registry } = useEditor();
   const { t } = useUi();
   const portal = usePortal();
+  const markThisUsed = use(EditorUseContext);
   const ref = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   // Re-render while open so the list follows the history.
@@ -1024,18 +1022,30 @@ const HistoryButton = ({
   const focusButtonRef = useRef(false);
   // The button or step of this control that has the focus.
   const focusedRef = useRef<HTMLElement>(null);
+  // Set when the list closes by the menu's own dismissal, such as a click elsewhere, which takes
+  // its focused step away without a reason to take the focus back.
+  const dismissedRef = useRef(false);
+  const changeOpen = (next: boolean) => {
+    dismissedRef.current = !next;
+    setOpen(next);
+  };
   useEffect(() => {
     // A shortcut can remove the step that had the focus, or disable the button that had it.
     const focused = focusedRef.current;
     if (focused && (!focused.isConnected || focused.matches(":disabled"))) {
       focusedRef.current = null;
-      const last = entries().at(-1);
-      const active = document.activeElement;
-      if (active !== document.body && active !== focused)
-        focusButtonRef.current = false;
-      else if (last) last.focus();
-      else focusButtonRef.current = true;
+      if (dismissedRef.current) {
+        // Escape and a chosen step ask for the focus below.
+      } else {
+        const last = entries().at(-1);
+        const active = document.activeElement;
+        if (active !== document.body && active !== focused)
+          focusButtonRef.current = false;
+        else if (last) last.focus();
+        else focusButtonRef.current = true;
+      }
     }
+    dismissedRef.current = false;
     // Only while the focus is still here or nowhere; the host can have moved it meanwhile.
     const active = document.activeElement;
     if (focusButtonRef.current && (active === document.body || owns(active))) {
@@ -1063,6 +1073,19 @@ const HistoryButton = ({
       onBlur={(event) => {
         // A button that a shortcut disables can lose the focus with a blur event.
         if (!event.target.matches(":disabled")) focusedRef.current = null;
+        // The menu closes itself when the focus moves to another element; when it goes nowhere,
+        // for example because the host took it away, the list closes too and leaves Escape to
+        // the host. A step the list itself replaces has taken the focus back by then.
+        if (open && !owns(event.relatedTarget))
+          setTimeout(() => {
+            if (!owns(document.activeElement)) changeOpen(false);
+          });
+      }}
+      onKeyDownCapture={(event) => {
+        // A held key repeats, and the focus moves on after a step: into the list, to the other
+        // action or to the next step.
+        if (event.repeat && (event.key === "Enter" || event.key === " "))
+          event.preventDefault();
       }}
     >
       <GroveButton
@@ -1072,13 +1095,9 @@ const HistoryButton = ({
         className="size-7 px-0"
         disabled={!enabled}
         onKeyDown={(event) => {
-          // A held key repeats, and the focus moves to the other action after a step.
-          if (event.repeat && (event.key === "Enter" || event.key === " "))
-            event.preventDefault();
-          else if (event.key === "ArrowDown") {
-            event.preventDefault();
-            setOpen(true);
-          }
+          if (event.key !== "ArrowDown" || event.defaultPrevented) return;
+          event.preventDefault();
+          changeOpen(true);
         }}
         onClick={() => {
           if (undo) store.undo();
@@ -1092,7 +1111,7 @@ const HistoryButton = ({
       <DropdownMenu
         open={steps.length > 0}
         modal={false}
-        onOpenChange={setOpen}
+        onOpenChange={changeOpen}
       >
         <DropdownMenuTrigger asChild>
           <GroveButton
@@ -1114,10 +1133,19 @@ const HistoryButton = ({
           className="anvil-history-menu"
           // The focus goes back to the Undo or Redo button, or the other one when no step is left.
           onCloseAutoFocus={(event) => event.preventDefault()}
-          onEscapeKeyDown={(event) => {
-            // Escape belongs to the host while the focus is outside this control.
-            if (!owns(document.activeElement)) event.preventDefault();
-            else focusButtonRef.current = true;
+          onEscapeKeyDown={() => {
+            focusButtonRef.current = true;
+          }}
+          onKeyDown={(event) => {
+            // The list renders outside the editor, so it takes the editor's shortcuts itself.
+            const step = historyShortcut(event);
+            if (!step || event.defaultPrevented) return;
+            const { canUndo, canRedo } = store.getState();
+            if (!(step === "undo" ? canUndo : canRedo)) return;
+            event.preventDefault();
+            markThisUsed?.();
+            if (step === "undo") store.undo();
+            else store.redo();
           }}
         >
           <div className="anvil-history-title">

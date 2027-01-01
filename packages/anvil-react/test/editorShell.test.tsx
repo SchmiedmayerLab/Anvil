@@ -1401,6 +1401,96 @@ describe("history menus", () => {
     expect(menus()).toEqual([]);
   });
 
+  it("ignores a held Enter or Space that moved into the list", async () => {
+    for (const key of ["Enter", " "]) {
+      const utils = setup();
+      rename(utils.store, "One");
+      rename(utils.store, "Two");
+      const history = toggle(utils, "Undo");
+      history.focus();
+      fireEvent.keyDown(history, { key });
+      const menu = utils.getByRole("menu", { name: "Undo history" });
+      const first = within(menu).getAllByRole("menuitem")[0];
+      await waitFor(() => expect(document.activeElement).toBe(first));
+      expect(
+        fireEvent.keyDown(defined(first, "the first step"), {
+          key,
+          repeat: true,
+        }),
+      ).toBe(false);
+      expect(utils.doc().title).toBe("Two");
+      expect(menus()).toEqual(["Undo history"]);
+      cleanup();
+    }
+  });
+
+  it("undoes and redoes with the shortcuts while the focus is in the list", async () => {
+    const utils = setup();
+    for (let i = 1; i <= 3; i++) rename(utils.store, `T${i}`);
+    const menu = await openByKey(utils, "Undo");
+    fireEvent.keyDown(document.activeElement as HTMLElement, {
+      key: "z",
+      ctrlKey: true,
+    });
+    expect(utils.doc().title).toBe("T2");
+    expect(menu.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document.activeElement as HTMLElement, {
+      key: "z",
+      metaKey: true,
+      shiftKey: true,
+    });
+    expect(utils.doc().title).toBe("T3");
+  });
+
+  it("does not take the focus back when a click elsewhere closes the list", async () => {
+    const [first, second] = [setup(), setup()];
+    rename(first.store, "One");
+    rename(first.store, "Two");
+    rename(second.store, "Edited");
+    const menu = await openByKey(first, "Undo");
+    await press("ArrowDown", () =>
+      at(within(menu).getAllByRole("menuitem"), 1),
+    );
+    // The menu listens for clicks outside after a moment.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    fireEvent.pointerDown(query(second.container, ".anvil-doc-title"));
+    expect(menus()).toEqual([]);
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(first.doc().title).toBe("Two");
+    expect(second.doc().title).not.toBe("Edited");
+  });
+
+  it("closes the list when the host takes the focus away and leaves Escape to the host", async () => {
+    const utils = setup();
+    rename(utils.store, "One");
+    await openByKey(utils, "Undo");
+    act(() => (document.activeElement as HTMLElement).blur());
+    await waitFor(() => expect(menus()).toEqual([]));
+    expect(fireEvent.keyDown(document.body, { key: "Escape" })).toBe(true);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("renders the list into a native dialog around the editor also inside a provider whose root is outside it", async () => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    try {
+      const store = createEditorStore(q);
+      rename(store, "One");
+      const { container } = render(
+        <dialog open>
+          <GroveProvider router={router} root={root}>
+            <AnvilEditor store={store} />
+          </GroveProvider>
+        </dialog>,
+      );
+      const menu = await openByKey({ container }, "Undo");
+      expect(query(container, "dialog").contains(menu)).toBe(true);
+    } finally {
+      root.remove();
+    }
+  });
+
   it("renders the list into the dialog around the editor", async () => {
     const store = createEditorStore(q);
     rename(store, "One");
