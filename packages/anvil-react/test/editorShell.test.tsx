@@ -788,18 +788,43 @@ describe("undo and redo shortcuts", () => {
       offset?: number[];
       scale?: number;
       height?: number;
-      /** A scaled element around the editor that clips its overflow, with this rectangle. */
-      clip?: { top: number; bottom: number };
+      /** An element around the editor with this rectangle and these computed styles. */
+      clip?: { top: number; bottom: number; style?: Record<string, string> };
     } = {},
   ) => {
     const { store, button: find, container } = setup();
     rename(store, "Edited");
     const at = { ...button };
     const geometry = { offset, scale, height };
-    if (clip) {
-      container.style.transform = `scale(${scale})`;
-      container.style.overflow = "clip";
-    }
+    const around: Record<string, string> = clip?.style ?? {
+      transform: `scale(${scale})`,
+      "overflow-x": "clip",
+      "overflow-y": "clip",
+    };
+    const computed = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element) => {
+      const style = computed(element);
+      if (!clip || element !== container) return style;
+      const value = (property: string) =>
+        around[property] ?? style.getPropertyValue(property);
+      return new Proxy(style, {
+        get: (target, property) => {
+          if (property === "getPropertyValue") return value;
+          // Also as a property, such as `overflowX` for `overflow-x`.
+          if (typeof property === "string") {
+            const name = property.replaceAll(
+              /[A-Z]/g,
+              (c) => `-${c.toLowerCase()}`,
+            );
+            if (name in around) return around[name];
+          }
+          const result: unknown = Reflect.get(target, property);
+          return typeof result === "function" ?
+              (result as (...args: unknown[]) => unknown).bind(target)
+            : result;
+        },
+      });
+    });
     const rects = vi
       .spyOn(HTMLElement.prototype, "getBoundingClientRect")
       .mockImplementation(function (this: HTMLElement) {
@@ -840,7 +865,7 @@ describe("undo and redo shortcuts", () => {
       menu.style.maxHeight,
       menu.dataset.side,
     ];
-    return { at, geometry, placed, rects };
+    return { around, at, geometry, placed, rects };
   };
 
   it("places the history list below its button", () => {
@@ -912,6 +937,69 @@ describe("undo and redo shortcuts", () => {
       `${Math.min(800, innerHeight) - 596}px`,
       "bottom",
     ]);
+  });
+
+  it("opens the history list where an element around the editor with an individual transform leaves more room", () => {
+    const { placed } = openHistory(
+      { left: 10, top: 568 },
+      {
+        clip: {
+          top: 560,
+          bottom: 800,
+          style: {
+            translate: "0px",
+            "overflow-x": "clip",
+            "overflow-y": "clip",
+          },
+        },
+        height: 300,
+      },
+    );
+    expect(placed().slice(2)).toEqual([`${innerHeight - 598}px`, "bottom"]);
+  });
+
+  it("limits the history list only on the axis that an element around the editor clips", () => {
+    const { placed } = openHistory(
+      { left: 10, top: 8 },
+      {
+        clip: {
+          top: 0,
+          bottom: 56,
+          style: {
+            transform: "scale(1)",
+            "overflow-x": "clip",
+            "overflow-y": "visible",
+          },
+        },
+        height: 100,
+      },
+    );
+    expect(placed().slice(2)).toEqual([`${innerHeight - 38}px`, "bottom"]);
+  });
+
+  it("places the history list again when the area it shows in changes", () => {
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame"],
+    });
+    const { around, placed } = openHistory(
+      { left: 10, top: 568 },
+      {
+        clip: {
+          top: 560,
+          bottom: 800,
+          style: {
+            transform: "translateZ(0)",
+            "overflow-x": "visible",
+            "overflow-y": "visible",
+          },
+        },
+        height: 300,
+      },
+    );
+    expect(placed()[3]).toBe("top");
+    around["overflow-x"] = around["overflow-y"] = "clip";
+    nextFrame();
+    expect(placed().slice(2)).toEqual([`${innerHeight - 598}px`, "bottom"]);
   });
 
   it("keeps the history list within the right edge of the viewport", () => {
