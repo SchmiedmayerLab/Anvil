@@ -147,6 +147,9 @@ const en = {
     "The question takes one answer and starts with the first of its {count} starting answers.",
   optionsUnreadable: "Options that cannot be read: {count}.",
   preselected: "preselected",
+  optionExclusive: "deselects the others",
+  answersSeveral: "Several answers can be chosen.",
+  freeText: "typed as free text",
   valueSetUnlisted: "The questionnaire does not contain its codes.",
   valueSetUnreadable:
     "The reference to the value set of this question cannot be read.",
@@ -415,6 +418,9 @@ const de: typeof en = {
     "Die Frage nimmt eine Antwort an und beginnt mit der ersten ihrer {count} Startantworten.",
   optionsUnreadable: "Nicht lesbare Optionen: {count}.",
   preselected: "vorausgewählt",
+  optionExclusive: "hebt die anderen auf",
+  answersSeveral: "Mehrere Antworten sind wählbar.",
+  freeText: "als freier Text eingegeben",
   valueSetUnlisted: "Der Fragebogen enthält ihre Codes nicht.",
   valueSetUnreadable:
     "Der Verweis auf die Wertemenge dieser Frage ist nicht lesbar.",

@@ -730,6 +730,45 @@ describe("questionnaire overview", () => {
       ).toContain(note);
     });
 
+    it("say whether answers combine and which option deselects the others", () => {
+      const symptom = (repeats: boolean, exclusive: boolean) =>
+        optionsOf({
+          repeats,
+          answerOption: [
+            { valueCoding: { system, code: "cough", display: "Cough" } },
+            { valueCoding: { system, code: "fever", display: "Fever" } },
+            {
+              valueCoding: { system, code: "none", display: "None" },
+              ...(exclusive && {
+                extension: [
+                  {
+                    url: "http://hl7.org/fhir/StructureDefinition/questionnaire-optionExclusive",
+                    valueBoolean: true,
+                  },
+                ],
+              }),
+            },
+          ],
+        });
+      expect(symptom(true, true)).toEqual({
+        notes: ["Several answers can be chosen."],
+        options: [
+          "Cough (cough)",
+          "Fever (fever)",
+          "None (none, deselects the others)",
+        ],
+      });
+      expect(symptom(true, false)).toEqual({
+        notes: ["Several answers can be chosen."],
+        options: ["Cough (cough)", "Fever (fever)", "None (none)"],
+      });
+      // With one answer, choosing an option always replaces the others.
+      expect(symptom(false, true)).toEqual({
+        notes: [],
+        options: ["Cough (cough)", "Fever (fever)", "None (none)"],
+      });
+    });
+
     it("count what a long list leaves out", () => {
       const option = (index: number) => ({ valueString: `Option ${index}` });
       const many = Array.from({ length: 100 }, (_, index) => option(index));
@@ -748,7 +787,7 @@ describe("questionnaire overview", () => {
         })),
       });
       expect(notes).toEqual([
-        "60 of 100 options are listed. 100 options are preselected.",
+        "Several answers can be chosen. 60 of 100 options are listed. 100 options are preselected.",
       ]);
       expect(options).toHaveLength(60);
     });
@@ -1173,7 +1212,7 @@ describe("questionnaire overview", () => {
           repeats: true,
           answerOption: [{ valueString: "Sometimes" }],
         },
-        notes: [],
+        notes: ["Several answers can be chosen."],
         options: ["Sometimes"],
       },
       {
@@ -1502,8 +1541,27 @@ describe("questionnaire overview", () => {
         "de",
       );
       expect(spoken(container).at(-1)).toBe(
-        "2 wenn, a = “In Prüfung” (“Under review”)",
+        "2 wenn, a = “In Prüfung” (“Under review”, als freier Text eingegeben)",
       );
+    });
+
+    it("mark a string of an open choice that reads like a translated option as free text", () => {
+      const container = render2(
+        {
+          type: "open-choice",
+          answerOption: [{ valueString: "Yes", _valueString: german("Ja") }],
+        },
+        { answerString: "Ja" },
+        "de",
+      );
+      expect(spoken(container).at(-1)).toBe(
+        "2 wenn, a = “Ja” (als freier Text eingegeben), Keine Übersetzung für Deutsch (de)",
+      );
+      expect(
+        [...container.querySelectorAll(".anvil-overview-options li")].map(
+          ({ textContent }) => textContent,
+        ),
+      ).toEqual(["Ja"]);
     });
 
     it("read an unlisted answer in the language of the questionnaire", () => {

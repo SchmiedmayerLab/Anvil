@@ -41,6 +41,8 @@ export interface Option extends ReaderText {
   /** The language of `identity`, when that is a text. */
   identityLang?: string;
   preselected?: boolean;
+  /** An option that deselects the others of a question with several answers. */
+  exclusive?: boolean;
   /** A starting answer that is not among the options. */
   unlisted?: boolean;
   /** A Coding without a code. */

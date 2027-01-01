@@ -228,7 +228,7 @@ With `baseline`, the Changes tab lists the changes since the saved version, and 
 ### Read-Only Overview
 
 `QuestionnaireOverview` shows the flow of a questionnaire for review and print, without an editor or a store.
-It lists the answer options of each question, names the value set they come from, and marks the preselected ones. It also says when Grove leaves out a starting answer, uses it only in part, or cannot open the questionnaire with it.
+It lists the answer options of each question, names the value set they come from, and marks the preselected ones. It says when a question takes several answers, which option deselects the others, and when a condition on an open choice holds only for typed free text. It also says when Grove leaves out a starting answer, uses it only in part, or cannot open the questionnaire with it.
 Of a longer list it shows the first 30 options with the total count.
 It lists the title, version, status and language, says when the analysis is incomplete, and marks texts without a translation into `language`.
 A value set that states its own language is read in `language`, or else in the questionnaire's language.

@@ -18,7 +18,9 @@ import {
   type ItemData,
   objectsOf,
   omittedStartingValues,
+  type Extension,
   type QuestionnaireAnswerOption,
+  STANDARD_EXTENSIONS,
   type ValueSet,
   valueSetCodings,
   valuesEqual,
@@ -239,13 +241,23 @@ const ownOffer = (
 ): Offer => {
   const { item, reader, t } = context;
   const starting = startingAnswers(own, context);
-  const options = own.map((option, index): Option => ({
-    ...(readOption(option, reader) ?? {
+  const options = own.map((option, index): Option => {
+    const read: Option = readOption(option, reader) ?? {
       ...NO_DISPLAY,
       text: t("optionUnreadable", { number: index + 1 }),
-    }),
-    preselected: starting.selected.has(option),
-  }));
+    };
+    return {
+      ...read,
+      preselected: starting.selected.has(option),
+      // As in Preview, a coded option of a question with several answers.
+      exclusive:
+        item.repeats === true &&
+        read.type === "Coding" &&
+        objectsOf<Extension>(option.extension).find(
+          ({ url }) => url === STANDARD_EXTENSIONS.optionExclusive,
+        )?.valueBoolean === true,
+    };
+  });
   const others = starting.others.map((other) => ({ ...other, unlisted: true }));
   const unreadable = options.filter(({ type }) => type === undefined).length;
   const notes = [...starting.notes];
@@ -351,6 +363,9 @@ export const OverviewOptions = (props: Context) => {
   else if (fromValueSet)
     offer = (context) => valueSetOffer(source, title, context);
   const { options, total, notes } = offer(props);
+  // A question takes one answer unless it repeats.
+  if (options.length > 0 && item.repeats === true)
+    notes.unshift(t("answersSeveral"));
   notes.push(...starts);
   const details = distinguished(options);
   const preselected = options.flatMap((option, index) =>
@@ -399,6 +414,7 @@ export const OverviewOptions = (props: Context) => {
             const added: Detail[] = [
               ...details,
               ...(option.preselected ? [{ text: t("preselected") }] : []),
+              ...(option.exclusive ? [{ text: t("optionExclusive") }] : []),
               ...(option.unlisted ? [{ text: t("optionUnlisted") }] : []),
               ...(option.codeMissing ? [{ text: t("optionNoCode") }] : []),
             ];

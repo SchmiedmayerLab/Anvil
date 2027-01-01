@@ -122,7 +122,7 @@ interface AnswerText extends ReaderText {
 /** The string as written, where it reads otherwise and no detail shows it yet. */
 const literalDetail = (
   string: Option,
-  details: Detail[],
+  details: readonly Detail[],
 ): Detail | undefined => {
   const literal = string.type === "String" && string.identity;
   return (
@@ -191,11 +191,32 @@ const namedOption = (
     )
   : undefined;
 
+/**
+ * What a participant types for the answer of a condition. A string that is not an option, or
+ * free text of an open choice, is entered as written, not as translated. Choosing an option of an
+ * open choice records the option's value, so a string that is none of them holds only when typed,
+ * also when it reads like an option.
+ */
+const typedDetails = (
+  own: Option | undefined,
+  option: Option,
+  details: readonly Detail[],
+  openChoice: boolean,
+  t: UiText,
+): Detail[] => {
+  const string = own ?? (openChoice ? option : undefined);
+  const literal = string && literalDetail(string, details);
+  return [
+    ...(literal ? [literal] : []),
+    ...(own && openChoice ? [{ text: t("freeText") }] : []),
+  ];
+};
+
 const optionOf = (
   condition: FlowCondition,
   owner: EditorItem | undefined,
   source: EditorItem | undefined,
-  { document, reader }: Pick<FlowRowsOptions, "document" | "reader">,
+  { document, reader, t }: Pick<FlowRowsOptions, "document" | "reader" | "t">,
 ):
   | {
       option: Option;
@@ -267,12 +288,15 @@ const optionOf = (
     named ?
       namedDetails(all, position, named)
     : (distinguished(all)[position] ?? []);
-  // A participant enters a string that is not an option, or free text of an open choice, as
-  // it is written, not as it is translated.
-  const string: Option | undefined =
-    own ?? (source.data.type === "open-choice" ? option : undefined);
-  const literal = string && literalDetail(string, details);
-  if (literal) details.push(literal);
+  details.push(
+    ...typedDetails(
+      own,
+      option,
+      details,
+      source.data.type === "open-choice",
+      t,
+    ),
+  );
   return {
     option,
     details,
