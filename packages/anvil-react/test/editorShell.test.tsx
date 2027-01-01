@@ -1206,6 +1206,62 @@ describe("history menus", () => {
     expect(toQuestionnaire(store.getState().document).title).toBe("Two");
   });
 
+  it("chooses nothing where a press ends on the step that replaced the pressed one", async () => {
+    const store = createEditorStore(q);
+    rename(store, "One");
+    const utils = render(<AnvilEditor store={store} />);
+    const menu = await openByKey(utils, "Undo");
+    // A press that began elsewhere, as on the toggle, and drags onto the first step.
+    fireEvent.pointerDown(menu, { button: 0 });
+    rename(store, "Two");
+    // The release lands on the step that replaced it; the menu chooses it by a click of its own.
+    const steps = () =>
+      within(screen.getByRole("menu", { name: "Undo history" })).getAllByRole(
+        "menuitem",
+      );
+    fireEvent.pointerUp(at(steps(), 0), { button: 0 });
+    expect(toQuestionnaire(store.getState().document).title).toBe("Two");
+    // A later press with another button chooses nothing either.
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    fireEvent.pointerDown(at(steps(), 0), { button: 1 });
+    fireEvent.pointerUp(at(steps(), 0), { button: 1 });
+    fireEvent.click(at(steps(), 0), { button: 1 });
+    expect(toQuestionnaire(store.getState().document).title).toBe("Two");
+    expect(steps()).toHaveLength(2);
+  });
+
+  it("keeps the list and its focus when the host changes the history as a step is chosen", async () => {
+    const store = createEditorStore(q);
+    rename(store, "One");
+    const utils = render(<AnvilEditor store={store} />);
+    const menu = await openByKey(utils, "Undo");
+    const change = () => {
+      // At once, as a host can, before the step handles its selection.
+      // eslint-disable-next-line @eslint-react/dom-no-flush-sync
+      flushSync(() =>
+        store.updateRoot(
+          (d) => {
+            d.title = "Two";
+          },
+          { label: "Renamed to Two" },
+        ),
+      );
+    };
+    document.addEventListener("menu.itemSelect", change, {
+      capture: true,
+      once: true,
+    });
+    fireEvent.keyDown(at(within(menu).getAllByRole("menuitem"), 0), {
+      key: "Enter",
+    });
+    expect(toQuestionnaire(store.getState().document).title).toBe("Two");
+    const steps = within(
+      screen.getByRole("menu", { name: "Undo history" }),
+    ).getAllByRole("menuitem");
+    expect(steps).toHaveLength(2);
+    await waitFor(() => expect(document.activeElement).toBe(steps[0]));
+  });
+
   it("changes no store that the host replaced while a step is chosen", async () => {
     const [first, second] = [createEditorStore(q), createEditorStore(q)];
     rename(first, "One");
