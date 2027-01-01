@@ -204,6 +204,16 @@ describe("outline context menu", () => {
     expect(queryByRole("menu")).toBeNull();
   });
 
+  it("opens on a right-click on another row while a row has the focus", () => {
+    const { getByRole, store, uids, row } = setup();
+    act(() => row("sleep").focus());
+    fireEvent.contextMenu(row("mood"));
+    expect(store.getState().selection).toBe(uids.get("mood"));
+    expect(getByRole("menu", { name: "Actions for “Mood?”" }).isConnected).toBe(
+      true,
+    );
+  });
+
   it("adds items from a submenu of templates", () => {
     const { getByRole, row, store } = setup();
     fireEvent.contextMenu(row("sleep"));

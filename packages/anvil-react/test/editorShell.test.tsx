@@ -498,7 +498,8 @@ describe("undo and redo shortcuts", () => {
     ).toBe(true);
     expect([doc().title, inner.questionnaire().title]).toEqual(["One", "One"]);
     fireEvent.click(buttonIn(dialog, "Cancel"));
-    await settle();
+    // The dialog returns the focus to the inner editor's tree after a timer.
+    await afterTimers();
 
     const innerEditor = defined(
       getByRole("button", { name: "Ask" }).closest<HTMLElement>(
