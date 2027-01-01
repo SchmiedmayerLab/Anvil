@@ -61,6 +61,7 @@ import {
 import {
   memo,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -341,13 +342,16 @@ export const Outline = () => {
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   useCloseWhenHidden(menuOpen, () => setMenuOpen(false));
+  // A right-click selects its row and opens the menu in one update. While the menu is open, the
+  // selected row leaves the focus where it is, since a move of the focus would close the menu.
+  const menuOpenRef = useRef(false);
+  useLayoutEffect(() => {
+    menuOpenRef.current = menuOpen;
+  }, [menuOpen]);
   // Whether the open context menu closed because of a press or focus outside it.
   const closedOutsideRef = useRef(false);
   // The row pressed by touch or pen: null for the questionnaire, undefined after another pointer.
   const pressedRef = useRef<string | null | undefined>(undefined);
-  // Set by a right-click until its menu closes: the selected row then leaves the focus where it
-  // is, since a move of the focus after the menu opened would close the menu.
-  const menuRequestedRef = useRef(false);
   // The selection when the context menu opened.
   const openedWithRef = useRef<string | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
@@ -377,7 +381,7 @@ export const Outline = () => {
   useEffect(() => {
     if (
       selection === null &&
-      !menuRequestedRef.current &&
+      !menuOpenRef.current &&
       treeRef.current?.contains(document.activeElement)
     )
       rootRef.current?.focus();
@@ -391,7 +395,7 @@ export const Outline = () => {
       // Some environments, such as jsdom, do not implement scrollIntoView.
       if ("scrollIntoView" in el) el.scrollIntoView({ block: "nearest" });
       if (
-        !menuRequestedRef.current &&
+        !menuOpenRef.current &&
         treeRef.current?.contains(document.activeElement)
       )
         el.focus();
@@ -762,10 +766,7 @@ export const Outline = () => {
         open={menuOpen}
         onOpenChange={(open) => {
           setMenuOpen(open);
-          if (!open) {
-            menuRequestedRef.current = false;
-            return;
-          }
+          if (!open) return;
           openedWithRef.current = store.getState().selection;
           // A long press can open the menu without a context menu event. The selection follows
           // when the menu closes, because moving the focus to another row would close the menu.
@@ -787,7 +788,6 @@ export const Outline = () => {
               if (!event.currentTarget.contains(event.target as Node)) return;
               pressedRef.current = undefined;
               const uid = rowUid(event);
-              menuRequestedRef.current = true;
               store.select(uid);
               setMenuFor(uid);
             }}
