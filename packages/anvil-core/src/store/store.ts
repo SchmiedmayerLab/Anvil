@@ -43,6 +43,11 @@ export interface UpdateOptions {
   label?: string;
 }
 
+export interface TravelOptions {
+  /** The history version the steps were shown for; see `EditorState.history`. */
+  history?: number;
+}
+
 /** One change in the undo and redo history. */
 export interface HistoryStep {
   before: EditorDocument;
@@ -137,8 +142,13 @@ export interface EditorStore {
   removeLanguage: (language: string) => void;
   /** Replaces the document. JSON text also supplies the original source for text export. */
   load: (input: EditorInput, options?: LoadOptions) => void;
-  undo: (steps?: number) => void;
-  redo: (steps?: number) => void;
+  /**
+   * Undoes or redoes a number of steps. With `history`, only while the
+   * history version still equals it, so a view applies exactly the steps it
+   * showed or nothing.
+   */
+  undo: (steps?: number, options?: TravelOptions) => void;
+  redo: (steps?: number, options?: TravelOptions) => void;
   /** Undoable steps (most recent first) and redoable steps (next first). */
   getHistory: () => { undo: HistoryStep[]; redo: HistoryStep[] };
   /** The current document as a FHIR Questionnaire. */
@@ -335,7 +345,13 @@ export const createEditorStore = (initial: EditorInput): EditorStore => {
     return true;
   };
 
-  const travel = (kind: "undo" | "redo", steps: number) => {
+  const travel = (
+    kind: "undo" | "redo",
+    steps: number,
+    options: TravelOptions | undefined,
+  ) => {
+    if (options?.history !== undefined && options.history !== state.history)
+      return;
     const from = state.document;
     const passed: HistoryStep[] = [];
     const step = kind === "undo" ? stepBack : stepForward;
@@ -488,11 +504,11 @@ export const createEditorStore = (initial: EditorInput): EditorStore => {
       };
       emit();
     },
-    undo: (steps = 1) => {
-      travel("undo", steps);
+    undo: (steps = 1, options) => {
+      travel("undo", steps, options);
     },
-    redo: (steps = 1) => {
-      travel("redo", steps);
+    redo: (steps = 1, options) => {
+      travel("redo", steps, options);
     },
     getHistory: () => {
       const undo: HistoryStep[] = [];
