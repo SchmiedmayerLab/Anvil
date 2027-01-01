@@ -762,6 +762,50 @@ it("counts Escape in an autocomplete list as use of its editor", () => {
   expect(store.questionnaire().title).toBeUndefined();
 });
 
+it("leaves the editor that a host's listener moved the focus into on Escape in an autocomplete list", () => {
+  const { store, input } = preview(
+    [
+      {
+        linkId: "c",
+        type: "choice",
+        extension: [itemControl("autocomplete")],
+        answerOption: [{ valueCoding: { code: "pear", display: "pear" } }],
+      },
+    ],
+    { standard: true },
+  );
+  const otherStore = createEditorStore({
+    resourceType: "Questionnaire",
+    status: "draft",
+  });
+  const other = render(<AnvilEditor store={otherStore} />);
+  for (const each of [store, otherStore])
+    act(() =>
+      each.updateRoot(
+        (d) => {
+          d.title = "Edited";
+        },
+        { label: "Rename" },
+      ),
+    );
+  const title = within(other.container).getByLabelText("Title");
+  const listener = (event: KeyboardEvent) => {
+    if (event.key === "Escape") title.focus();
+  };
+  fireEvent.focus(input("c"));
+  window.addEventListener("keydown", listener, true);
+  try {
+    fireEvent.keyDown(input("c"), { key: "Escape" });
+  } finally {
+    window.removeEventListener("keydown", listener, true);
+  }
+  act(() => title.blur());
+  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+  expect([store, otherStore].map((each) => each.questionnaire().title)).toEqual(
+    ["Edited", undefined],
+  );
+});
+
 describe("preview inputs", () => {
   it("records and clears simple answers of every type", () => {
     const { input, change } = preview([

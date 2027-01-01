@@ -407,7 +407,9 @@ export const AnvilEditor = ({
   }, [store]);
 
   const ui = useMemo(() => uiText(uiLocale), [uiLocale]);
-  const markThisUsed = useCallback(() => markUsed(rootRef.current), []);
+  const markThisUsed = useCallback(() => {
+    if (!focusInOther(rootRef.current)) markUsed(rootRef.current);
+  }, []);
   const [portal, setPortal] = useState<HTMLElement>();
   const placePortal = useCallback(
     (element: HTMLDivElement | null) =>
@@ -482,13 +484,23 @@ const markUsed = (root: HTMLDivElement | null) => {
 };
 
 /**
+ * The innermost editor of each element that took the focus in an editor. Its notices and dialogs
+ * render outside its element, into a portal that can be inside an editor around it.
+ */
+const focusOwners = new WeakMap<Element, HTMLDivElement | null>();
+
+/**
  * Whether the focus is in another editor than `root`. A handler of a key, or a listener of the host
  * that runs before the editor's, can have moved it there; that editor then stays the one used last.
  */
 const focusInOther = (root: HTMLDivElement | null) => {
-  const focused =
-    document.activeElement?.closest<HTMLDivElement>(".anvil-editor") ?? null;
-  return focused !== null && focused !== root;
+  const focused = document.activeElement;
+  if (!focused) return false;
+  const owner =
+    focusOwners.has(focused) ?
+      focusOwners.get(focused)
+    : focused.closest<HTMLDivElement>(".anvil-editor");
+  return !!owner && owner !== root;
 };
 
 /** Marks the innermost editor of a key as used, unless the focus is in another editor by now. */
@@ -510,6 +522,8 @@ const usedBy = new WeakSet<Event>();
 const markUsedBy = (event: SyntheticEvent, root: HTMLDivElement | null) => {
   if (usedBy.has(event.nativeEvent)) return;
   usedBy.add(event.nativeEvent);
+  if (event.type === "focus" && event.target instanceof Element)
+    focusOwners.set(event.target, root);
   markUsed(root);
 };
 
@@ -1064,28 +1078,25 @@ const HistoryButton = ({
   const steps = open && enabled ? store.getHistory()[kind] : [];
   const shown = steps.length > 0;
   const menuRef = useRef<HTMLDivElement>(null);
-  // Fixed below the button, so that an element around the editor that scrolls, such as a dialog,
-  // does not clip the list.
+  // Fixed, so that an element around the editor that scrolls, such as a dialog, does not clip the
+  // list. It follows the button in every frame while it is shown, as the page scrolls or reflows.
   useLayoutEffect(() => {
     const menu = menuRef.current;
     const button = ref.current;
     if (!shown || !menu || !button) return undefined;
-    const place = () => {
-      const { left, bottom } = button.getBoundingClientRect();
-      menu.style.left = `${left}px`;
-      menu.style.top = `${bottom}px`;
-      // A transformed element around the editor moves fixed content; undo what it moved.
-      const actual = menu.getBoundingClientRect();
-      menu.style.left = `${2 * left - actual.left}px`;
-      menu.style.top = `${2 * bottom - actual.top}px`;
+    let placed = "";
+    let frame = 0;
+    const follow = () => {
+      const anchor = button.getBoundingClientRect();
+      const key = `${anchor.left} ${anchor.top} ${anchor.bottom} ${innerWidth} ${innerHeight}`;
+      if (key !== placed) {
+        placed = key;
+        placeList(menu, anchor);
+      }
+      frame = requestAnimationFrame(follow);
     };
-    place();
-    window.addEventListener("scroll", place, true);
-    window.addEventListener("resize", place);
-    return () => {
-      window.removeEventListener("scroll", place, true);
-      window.removeEventListener("resize", place);
-    };
+    follow();
+    return () => cancelAnimationFrame(frame);
   }, [shown]);
   const shortcut = undo ? "⌘Z" : "⇧⌘Z";
   return (
@@ -1198,6 +1209,30 @@ const currentOpeners = (): readonly HTMLElement[] => {
     return [];
   const dialog = activeElement.closest('[role="dialog"]');
   return [activeElement, ...((dialog && dialogOpeners.get(dialog)) ?? [])];
+};
+
+/**
+ * Places a fixed list below `anchor`, or above it where more room is, and limits its height to the
+ * room there. A transformed element around the editor moves and scales fixed content; two trial
+ * positions measure by how much.
+ */
+const placeList = (menu: HTMLElement, anchor: DOMRect) => {
+  menu.style.maxHeight = "";
+  menu.style.left = menu.style.top = "0px";
+  const origin = menu.getBoundingClientRect();
+  menu.style.left = menu.style.top = "100px";
+  const moved = menu.getBoundingClientRect();
+  const scaleX = (moved.left - origin.left) / 100 || 1;
+  const scaleY = (moved.top - origin.top) / 100 || 1;
+  const below = innerHeight - anchor.bottom;
+  const above = anchor.top;
+  const up = moved.height > below && above > below;
+  const room = up ? above : below;
+  menu.dataset.side = up ? "top" : "bottom";
+  menu.style.maxHeight = `${room / scaleY}px`;
+  const top = up ? anchor.top - Math.min(moved.height, room) : anchor.bottom;
+  menu.style.left = `${(anchor.left - origin.left) / scaleX}px`;
+  menu.style.top = `${(top - origin.top) / scaleY}px`;
 };
 
 /** Focuses `element`; false when it cannot take the focus, for example because it is gone, hidden or disabled. */

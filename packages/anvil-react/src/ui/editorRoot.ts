@@ -14,7 +14,10 @@ export const EditorRootContext = createContext<
   RefObject<HTMLDivElement | null> | undefined
 >(undefined);
 
-/** Marks the editor a component belongs to as used, for a control that keeps a key from reaching it. */
+/**
+ * Marks the editor a component belongs to as used, unless the focus is in another editor, for a
+ * control that keeps a key from reaching the editor.
+ */
 export const EditorUseContext = createContext<(() => void) | undefined>(
   undefined,
 );
