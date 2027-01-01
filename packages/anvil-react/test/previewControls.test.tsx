@@ -2036,6 +2036,160 @@ describe("translated displays", () => {
     expect(root().textContent).not.toMatch(/Centre|Which place/);
   });
 
+  it("reads a value set in a language of its own in the language the reader asked for, also the questionnaire's own", () => {
+    const { item, store, root } = preview(
+      [
+        {
+          linkId: "q",
+          type: "display",
+          text: "Hello",
+          _text: {
+            extension: [
+              {
+                url: "http://hl7.org/fhir/StructureDefinition/translation",
+                extension: [
+                  { url: "lang", valueCode: "tl" },
+                  { url: "content", valueString: "Kumusta" },
+                ],
+              },
+            ],
+          },
+        },
+        { linkId: "c", type: "choice", answerValueSet: "#v" },
+      ],
+      {
+        extra: {
+          language: "fil",
+          contained: [
+            {
+              resourceType: "ValueSet",
+              id: "v",
+              status: "active",
+              language: "en",
+              expansion: {
+                timestamp: "2026-01-01",
+                contains: [
+                  {
+                    system: "urn:a",
+                    code: "l",
+                    display: "Language",
+                    _display: {
+                      extension: [
+                        {
+                          url: "http://hl7.org/fhir/StructureDefinition/translation",
+                          extension: [
+                            { url: "lang", valueCode: "tl" },
+                            { url: "content", valueString: "Tagalog" },
+                          ],
+                        },
+                        {
+                          url: "http://hl7.org/fhir/StructureDefinition/translation",
+                          extension: [
+                            { url: "lang", valueCode: "fil" },
+                            { url: "content", valueString: "Filipino" },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    );
+    act(() => {
+      store.setLanguage("tl");
+    });
+    expect(item("c").textContent).toContain("Tagalog");
+    expect(
+      within(root()).getByRole("combobox", { name: /language/i }),
+    ).toHaveProperty("value", "tl");
+  });
+
+  it("tells references apart whose labels collide, also by identifier system and after naming targets", () => {
+    const { item, store } = preview([
+      {
+        linkId: "r",
+        type: "reference",
+        text: "Where?",
+        _text: {
+          extension: [
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/translation",
+              extension: [
+                { url: "lang", valueCode: "de" },
+                { url: "content", valueString: "Wo?" },
+              ],
+            },
+          ],
+        },
+        answerOption: [
+          {
+            valueReference: {
+              reference: "Location/1",
+              display: "Office",
+              _display: {
+                extension: [
+                  {
+                    url: "http://hl7.org/fhir/StructureDefinition/translation",
+                    extension: [
+                      { url: "lang", valueCode: "de" },
+                      { url: "content", valueString: "Büro" },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+          {
+            valueReference: {
+              reference: "Location/2",
+              display: "Study",
+              _display: {
+                extension: [
+                  {
+                    url: "http://hl7.org/fhir/StructureDefinition/translation",
+                    extension: [
+                      { url: "lang", valueCode: "de" },
+                      { url: "content", valueString: "Büro" },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+          {
+            valueReference: {
+              reference: "Location/3",
+              display: "Hall",
+              _display: {
+                extension: [
+                  {
+                    url: "http://hl7.org/fhir/StructureDefinition/translation",
+                    extension: [
+                      { url: "lang", valueCode: "de" },
+                      { url: "content", valueString: "Büro (Location/1)" },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+          { valueReference: { identifier: { system: "urn:a", value: "123" } } },
+          { valueReference: { identifier: { system: "urn:b", value: "123" } } },
+        ],
+      },
+    ]);
+    act(() => {
+      store.setLanguage("de");
+    });
+    const shown = labels(item("r"));
+    expect(new Set(shown).size).toBe(5);
+    expect(shown.slice(3)).toEqual(["123 (urn:a 123)", "123 (urn:b 123)"]);
+  });
+
   it("names the target of references whose translated displays read the same", () => {
     const { item, store } = preview([
       {

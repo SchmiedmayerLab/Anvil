@@ -57,6 +57,7 @@ import {
   optionEntries,
   type OptionEntry,
   PreviewLabelContext,
+  PreviewReaderContext,
   PreviewRequiredContext,
 } from "./controls";
 import { type DefaultAnswer, identifyDefaults } from "./defaults";
@@ -393,7 +394,7 @@ export const Preview = ({
   }));
   // The source is shown as written, also when a translation into its language exists, and a
   // language that is the questionnaire's own in canonical form reads the source too.
-  const chosen = previewLocale(language);
+  const chosen = useMemo(() => previewLocale(language), [language]);
   const written = previewLocale(doc.root.language);
   const translation =
     chosen && !(written && sameTag(chosen, written)) ? chosen : undefined;
@@ -414,7 +415,7 @@ export const Preview = ({
   );
   // Tags keep the way they are written, so `tl` and `fil` stay two languages.
   const selected =
-    language === null || translation === undefined ?
+    language === null || chosen === undefined ?
       ""
     : (languages.find((tag) => sameLanguage(tag, language)) ?? language);
   const { owner, overrides, groups, defaults } = answerState;
@@ -672,17 +673,19 @@ export const Preview = ({
             {t("addItems")}
           </p>
         )}
-        {roots.map((occurrence) => (
-          <PreviewItem
-            key={occurrence.key}
-            occurrence={occurrence}
-            setAnswers={setAnswers}
-            changeGroup={changeGroup}
-            showDisabled={showDisabled}
-            depth={0}
-            locale={translation}
-          />
-        ))}
+        <PreviewReaderContext value={chosen}>
+          {roots.map((occurrence) => (
+            <PreviewItem
+              key={occurrence.key}
+              occurrence={occurrence}
+              setAnswers={setAnswers}
+              changeGroup={changeGroup}
+              showDisabled={showDisabled}
+              depth={0}
+              locale={translation}
+            />
+          ))}
+        </PreviewReaderContext>
       </div>
       {ownsAnswers &&
         renderResult?.({

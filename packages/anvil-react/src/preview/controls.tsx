@@ -36,6 +36,7 @@ import { X } from "lucide-react";
 import { createContext, use } from "react";
 import { type PreviewItemProps } from "../plugins/types";
 import { uiText, useUi, type UiText } from "../ui/locale";
+import { distinguished, optionLabelText } from "../ui/options";
 import { Autocomplete, type OptionEntry } from "./Autocomplete";
 import {
   codingText,
@@ -55,6 +56,11 @@ export const PreviewLabelContext = createContext<string | undefined>(undefined);
 export const PreviewRequiredContext = createContext(false);
 const useRequired = () => use(PreviewRequiredContext) || undefined;
 
+/** The language the reader asked for, also when it is the questionnaire's own. */
+export const PreviewReaderContext = createContext<Intl.Locale | undefined>(
+  undefined,
+);
+
 /**
  * The answer options of an item as selectable entries. Without options, the codes of
  * the value set its answerValueSet points at, when that is contained in `document`.
@@ -64,14 +70,17 @@ export const optionEntries = (
   document?: EditorDocument,
   locale?: Intl.Locale,
   t: UiText = uiText("en").t,
+  requested: Intl.Locale | undefined = locale,
 ): OptionEntry[] => {
   if (!item.answerOption?.length && document) {
     const valueSet = resolveValueSet(document.root, item.answerValueSet);
     if (valueSet) {
+      // A value set in a language of its own is read in the language the reader asked for, also
+      // when that is the questionnaire's own, whose texts are then read as written.
       const reader = valueSetReader(
         valueSet.language,
         document.root.language,
-        locale,
+        requested,
       );
       return valueSetCodings(valueSet).map((coding, i) => ({
         key: `vs${i}`,
@@ -95,7 +104,7 @@ export const optionEntries = (
     else if (v.type === "Reference" && isObject(v.value)) {
       // A blank display shows what the reference points at.
       const display = previewText(v.value.display, v.value._display, locale);
-      label = display?.trim() ? display : referenceIdentity(v.value);
+      label = display?.trim() ? display : referenceTarget(v.value);
     } else label = formatValue(v.type, v.value);
     return [
       {
@@ -113,30 +122,51 @@ export const optionEntries = (
       },
     ];
   });
-  // References whose translated displays read the same name their target, as the overview does.
-  const labels = entries.map(({ label }) => label);
-  return entries.map((entry) => {
-    const { type, value } = entry.answer;
-    const identity =
+  // References whose translated displays read the same tell their targets apart, as the overview
+  // does.
+  const references = entries.flatMap(
+    ({ label, answer: { type, value } }, index) =>
       type === "Reference" && isObject(value) ?
-        referenceIdentity(value)
-      : undefined;
-    return (
-        identity &&
-          identity !== entry.label &&
-          labels.indexOf(entry.label) !== labels.lastIndexOf(entry.label)
-      ) ?
-        { ...entry, label: `${entry.label} (${identity})` }
+        [
+          {
+            index,
+            text: label,
+            type,
+            identity: referenceIdentity(value),
+            translated: true,
+            lang: undefined,
+          },
+        ]
+      : [],
+  );
+  const details = distinguished(references);
+  return entries.map((entry, index) => {
+    const at = references.findIndex((reference) => reference.index === index);
+    const reference = references[at];
+    return reference ?
+        { ...entry, label: optionLabelText(reference.text, details[at] ?? []) }
       : entry;
   });
 };
 
-/** What a reference points at: its reference, or else the value of its identifier. */
-const referenceIdentity = (value: Record<string, unknown>) => {
+/** The target of a reference: its reference, or else the value of its identifier. */
+const referenceTarget = (value: Record<string, unknown>) => {
   const { reference, identifier } = value;
   const number = isObject(identifier) ? identifier.value : undefined;
   return [reference, number].find(
     (text): text is string => typeof text === "string" && text.trim() !== "",
+  );
+};
+
+/** What tells references apart: the reference, or else the system and value of the identifier. */
+const referenceIdentity = (value: Record<string, unknown>) => {
+  const { reference, identifier } = value;
+  if (typeof reference === "string" && reference.trim()) return reference;
+  const system = isObject(identifier) ? identifier.system : undefined;
+  return (
+    [system, referenceTarget(value)]
+      .filter((text) => typeof text === "string" && text.trim() !== "")
+      .join(" ") || undefined
   );
 };
 
@@ -180,7 +210,13 @@ export const ChoiceControl = ({
   const { locale: uiLocale, t } = useUi();
   const labelledBy = use(PreviewLabelContext);
   const required = useRequired();
-  const entries = optionEntries(item, document, locale, t);
+  const entries = optionEntries(
+    item,
+    document,
+    locale,
+    t,
+    use(PreviewReaderContext),
+  );
   const multiple = item.repeats === true;
   const effective = mode ?? (multiple ? "checkbox" : "radio");
   const openChoice = item.type === "open-choice";
