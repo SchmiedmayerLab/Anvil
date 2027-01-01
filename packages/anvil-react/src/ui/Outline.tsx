@@ -345,8 +345,9 @@ export const Outline = () => {
   const closedOutsideRef = useRef(false);
   // The row pressed by touch or pen: null for the questionnaire, undefined after another pointer.
   const pressedRef = useRef<string | null | undefined>(undefined);
-  // The store session a press or right-click asked for the context menu in.
-  const requestRef = useRef<number>(null);
+  // Set by a right-click until its menu closes: the selected row then leaves the focus where it
+  // is, since a move of the focus after the menu opened would close the menu.
+  const menuRequestedRef = useRef(false);
   // The selection when the context menu opened.
   const openedWithRef = useRef<string | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
@@ -374,7 +375,11 @@ export const Outline = () => {
 
   // The questionnaire's row is at the top; the keyboard can come back to it.
   useEffect(() => {
-    if (selection === null && treeRef.current?.contains(document.activeElement))
+    if (
+      selection === null &&
+      !menuRequestedRef.current &&
+      treeRef.current?.contains(document.activeElement)
+    )
       rootRef.current?.focus();
   }, [selection]);
 
@@ -385,7 +390,11 @@ export const Outline = () => {
     if (el) {
       // Some environments, such as jsdom, do not implement scrollIntoView.
       if ("scrollIntoView" in el) el.scrollIntoView({ block: "nearest" });
-      if (treeRef.current?.contains(document.activeElement)) el.focus();
+      if (
+        !menuRequestedRef.current &&
+        treeRef.current?.contains(document.activeElement)
+      )
+        el.focus();
     } else {
       setCollapsed((prev) => {
         const loc = findItem(doc, selection);
@@ -752,11 +761,11 @@ export const Outline = () => {
         modal={false}
         open={menuOpen}
         onOpenChange={(open) => {
-          // A request for the menu, also a long press that opens it after a timer, stands only for
-          // the questionnaire it began on.
-          if (open && requestRef.current !== store.getState().session) return;
           setMenuOpen(open);
-          if (!open) return;
+          if (!open) {
+            menuRequestedRef.current = false;
+            return;
+          }
           openedWithRef.current = store.getState().selection;
           // A long press can open the menu without a context menu event. The selection follows
           // when the menu closes, because moving the focus to another row would close the menu.
@@ -770,7 +779,6 @@ export const Outline = () => {
             ref={treeRef}
             onKeyDown={onKeyDown}
             onPointerDown={(event) => {
-              requestRef.current = store.getState().session;
               pressedRef.current =
                 event.pointerType === "mouse" ? undefined : rowUid(event);
             }}
@@ -779,18 +787,7 @@ export const Outline = () => {
               if (!event.currentTarget.contains(event.target as Node)) return;
               pressedRef.current = undefined;
               const uid = rowUid(event);
-              // With the focus in the tree, the selected row takes it. A move after the menu
-              // opened would close the menu, so the row takes it now, as a press on it does.
-              const { session } = store.getState();
-              if (treeRef.current?.contains(document.activeElement))
-                (uid === null ?
-                  rootRef.current
-                : rowElementsRef.current.get(uid)
-                )?.focus();
-              // The host can answer the move of the focus by loading another questionnaire; the
-              // menu is then for none of its rows, and the menu's own request is refused.
-              requestRef.current = session;
-              if (store.getState().session !== session) return;
+              menuRequestedRef.current = true;
               store.select(uid);
               setMenuFor(uid);
             }}
