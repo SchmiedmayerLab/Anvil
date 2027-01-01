@@ -1988,6 +1988,120 @@ describe("translated displays", () => {
     expect(root().textContent).not.toContain("Colour");
   });
 
+  it("reads the source for a selected language that is the questionnaire's own", () => {
+    const { root, store } = preview(
+      [
+        {
+          linkId: "r",
+          type: "reference",
+          text: "Where?",
+          _text: {
+            extension: [
+              {
+                url: "http://hl7.org/fhir/StructureDefinition/translation",
+                extension: [
+                  { url: "lang", valueCode: "en" },
+                  { url: "content", valueString: "Which place?" },
+                ],
+              },
+            ],
+          },
+          answerOption: [
+            {
+              valueReference: {
+                reference: "Location/1",
+                display: "Center",
+                _display: {
+                  extension: [
+                    {
+                      url: "http://hl7.org/fhir/StructureDefinition/translation",
+                      extension: [
+                        { url: "lang", valueCode: "en" },
+                        { url: "content", valueString: "Centre" },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      ],
+      { extra: { language: "en-US" } },
+    );
+    act(() => {
+      store.setLanguage("en-US");
+    });
+    expect(root().textContent).toContain("Center");
+    expect(root().textContent).not.toMatch(/Centre|Which place/);
+  });
+
+  it("names the target of references whose translated displays read the same", () => {
+    const { item, store } = preview([
+      {
+        linkId: "r",
+        type: "reference",
+        text: "Where?",
+        _text: {
+          extension: [
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/translation",
+              extension: [
+                { url: "lang", valueCode: "de" },
+                { url: "content", valueString: "Wo?" },
+              ],
+            },
+          ],
+        },
+        answerOption: [
+          {
+            valueReference: {
+              reference: "Location/1",
+              display: "Office",
+              _display: {
+                extension: [
+                  {
+                    url: "http://hl7.org/fhir/StructureDefinition/translation",
+                    extension: [
+                      { url: "lang", valueCode: "de" },
+                      { url: "content", valueString: "Büro" },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+          {
+            valueReference: {
+              reference: "Location/2",
+              display: "Study",
+              _display: {
+                extension: [
+                  {
+                    url: "http://hl7.org/fhir/StructureDefinition/translation",
+                    extension: [
+                      { url: "lang", valueCode: "de" },
+                      { url: "content", valueString: "Büro" },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+          { valueReference: { identifier: { value: "123" } } },
+        ],
+      },
+    ]);
+    act(() => {
+      store.setLanguage("de");
+    });
+    expect(labels(item("r"))).toEqual([
+      "Büro (Location/1)",
+      "Büro (Location/2)",
+      "123",
+    ]);
+  });
+
   it("reads the display of a reference option in the reader's language", () => {
     const { root, store } = preview([
       {

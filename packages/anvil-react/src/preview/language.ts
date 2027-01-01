@@ -72,7 +72,7 @@ const canonicalTag = (tag: string): string => {
 };
 
 /** Whether two locales name the same language tag in canonical form. */
-const sameTag = (left: Intl.Locale, right: Intl.Locale): boolean =>
+export const sameTag = (left: Intl.Locale, right: Intl.Locale): boolean =>
   sameLanguage(canonicalTag(localeTag(left)), canonicalTag(localeTag(right)));
 
 /**

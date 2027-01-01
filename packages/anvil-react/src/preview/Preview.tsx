@@ -65,6 +65,7 @@ import {
   localeTag,
   previewDirection,
   previewLocale,
+  sameTag,
   previewText,
 } from "./language";
 
@@ -390,9 +391,13 @@ export const Preview = ({
     groups: new Map<string, string[]>(),
     defaults: new Map<string, readonly DefaultAnswer[]>(),
   }));
-  // The source is shown as written, also when a translation into its language exists.
-  const translation = previewLocale(language);
-  const locale = translation ?? previewLocale(doc.root.language);
+  // The source is shown as written, also when a translation into its language exists, and a
+  // language that is the questionnaire's own in canonical form reads the source too.
+  const chosen = previewLocale(language);
+  const written = previewLocale(doc.root.language);
+  const translation =
+    chosen && !(written && sameTag(chosen, written)) ? chosen : undefined;
+  const locale = translation ?? written;
   const title = previewText(doc.root.title, doc.root._title, translation);
   // The languages the texts translate into, as the translation view lists them.
   const languages = useMemo(

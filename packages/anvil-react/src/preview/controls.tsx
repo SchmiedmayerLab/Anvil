@@ -83,7 +83,7 @@ export const optionEntries = (
       }));
     }
   }
-  return (item.answerOption ?? []).flatMap((o, i) => {
+  const entries = (item.answerOption ?? []).flatMap((o, i) => {
     const v = getChoice(o, "value");
     if (!v) return [];
     // Respondents see the display text; codes are for the editor.
@@ -92,11 +92,11 @@ export const optionEntries = (
     if (coding) label = codingText(coding, locale) ?? coding.code;
     else if (v.type === "String")
       label = previewText(v.value, o._valueString, locale);
-    else if (v.type === "Reference" && isObject(v.value))
-      label =
-        previewText(v.value.display, v.value._display, locale) ??
-        formatValue(v.type, v.value);
-    else label = formatValue(v.type, v.value);
+    else if (v.type === "Reference" && isObject(v.value)) {
+      // A blank display shows what the reference points at.
+      const display = previewText(v.value.display, v.value._display, locale);
+      label = display?.trim() ? display : referenceIdentity(v.value);
+    } else label = formatValue(v.type, v.value);
     return [
       {
         key: String(i),
@@ -113,6 +113,31 @@ export const optionEntries = (
       },
     ];
   });
+  // References whose translated displays read the same name their target, as the overview does.
+  const labels = entries.map(({ label }) => label);
+  return entries.map((entry) => {
+    const { type, value } = entry.answer;
+    const identity =
+      type === "Reference" && isObject(value) ?
+        referenceIdentity(value)
+      : undefined;
+    return (
+        identity &&
+          identity !== entry.label &&
+          labels.indexOf(entry.label) !== labels.lastIndexOf(entry.label)
+      ) ?
+        { ...entry, label: `${entry.label} (${identity})` }
+      : entry;
+  });
+};
+
+/** What a reference points at: its reference, or else the value of its identifier. */
+const referenceIdentity = (value: Record<string, unknown>) => {
+  const { reference, identifier } = value;
+  const number = isObject(identifier) ? identifier.value : undefined;
+  return [reference, number].find(
+    (text): text is string => typeof text === "string" && text.trim() !== "",
+  );
 };
 
 // Keep selection provenance with the answer through the existing control API.
