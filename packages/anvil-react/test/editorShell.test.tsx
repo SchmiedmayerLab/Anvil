@@ -583,6 +583,28 @@ describe("undo and redo shortcuts", () => {
     expect(inner.questionnaire().title).toBe("Inner");
   });
 
+  it("apply without focus to the inner editor after a key on its notice that follows a pointer in the outer one", async () => {
+    const outer = createEditorStore(q);
+    const inner = createEditorStore(q);
+    render(
+      <AnvilEditor
+        store={outer}
+        toolbar={{ end: <AnvilEditor store={inner} /> }}
+      />,
+    );
+    rename(inner, "Inner");
+    act(() => inner.undo());
+    const redo = await screen.findByRole("button", { name: "Redo" });
+    redo.focus();
+    fireEvent.pointerDown(
+      defined(document.querySelector(".anvil-editor"), "the outer editor"),
+    );
+    fireEvent.keyDown(redo, { key: "ArrowDown" });
+    redo.blur();
+    fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
+    expect(inner.questionnaire().title).toBe("Inner");
+  });
+
   it("apply without focus to the editor that a key moved the focus into", () => {
     const second = setup();
     const toolbar = {
@@ -695,30 +717,94 @@ describe("undo and redo shortcuts", () => {
     }
   });
 
-  it("places the history list below its button, also inside a transformed element", () => {
-    const { store, button, container } = setup();
+  /**
+   * Opens the undo list with the button at `button` in the viewport, inside an element that moves
+   * fixed content by `offset` and scales it by `scale`, with a list `height` pixels high.
+   */
+  const openHistory = (
+    button: { left: number; top: number },
+    { offset = [0, 0], scale = 1, height = 30 } = {},
+  ) => {
+    const { store, button: find, container } = setup();
     rename(store, "Edited");
+    const at = { ...button };
     const rects = vi
       .spyOn(HTMLElement.prototype, "getBoundingClientRect")
       .mockImplementation(function (this: HTMLElement) {
-        // A transformed element around the editor moves fixed content by 100 and 20 pixels.
-        const moved = this.classList.contains("anvil-history-menu");
-        const left = moved ? Number.parseFloat(this.style.left) + 100 : 10;
-        const top = moved ? Number.parseFloat(this.style.top) + 20 : 20;
-        return DOMRect.fromRect({ x: left, y: top, width: 30, height: 30 });
+        if (!this.classList.contains("anvil-history-menu"))
+          return DOMRect.fromRect({
+            x: at.left,
+            y: at.top,
+            width: 30,
+            height: 30,
+          });
+        const [x, y] = offset as [number, number];
+        return DOMRect.fromRect({
+          x: x + scale * Number.parseFloat(this.style.left),
+          y: y + scale * Number.parseFloat(this.style.top),
+          width: 240 * scale,
+          height:
+            Math.min(
+              height,
+              Number.parseFloat(this.style.maxHeight) || height,
+            ) * scale,
+        });
       });
-    try {
-      fireEvent.mouseEnter(
-        defined(button(/^Undo/).parentElement, "the history"),
-      );
-      const menu = defined(
-        container.querySelector<HTMLElement>(".anvil-history-menu"),
-        "the history list",
-      );
-      expect([menu.style.left, menu.style.top]).toEqual(["-90px", "30px"]);
-    } finally {
-      rects.mockRestore();
-    }
+    fireEvent.mouseEnter(defined(find(/^Undo/).parentElement, "the history"));
+    const menu = defined(
+      container.querySelector<HTMLElement>(".anvil-history-menu"),
+      "the history list",
+    );
+    const placed = () => [
+      menu.style.left,
+      menu.style.top,
+      menu.style.maxHeight,
+      menu.dataset.side,
+    ];
+    return { at, placed, rects };
+  };
+
+  it("places the history list below its button", () => {
+    const { placed } = openHistory({ left: 10, top: 20 });
+    expect(placed()).toEqual([
+      "10px",
+      "50px",
+      `${innerHeight - 50}px`,
+      "bottom",
+    ]);
+  });
+
+  it("places the history list below its button inside an element that moves and scales it", () => {
+    const { placed } = openHistory(
+      { left: 10, top: 400 },
+      { offset: [100, 20], scale: 0.8 },
+    );
+    expect(placed()).toEqual([
+      "-112.5px",
+      "512.5px",
+      `${(innerHeight - 430) / 0.8}px`,
+      "bottom",
+    ]);
+  });
+
+  it("places the history list above its button where more room is, as high as the room", () => {
+    const { placed } = openHistory(
+      { left: 10, top: innerHeight - 60 },
+      { height: 2000 },
+    );
+    expect(placed()).toEqual(["10px", "0px", `${innerHeight - 60}px`, "top"]);
+  });
+
+  it("moves the history list with its button", () => {
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame"],
+    });
+    const { at, placed } = openHistory({ left: 10, top: 20 });
+    at.left = 200;
+    act(() => {
+      vi.advanceTimersToNextFrame();
+    });
+    expect(placed().slice(0, 2)).toEqual(["200px", "50px"]);
   });
 
   it("leave a key to the text field that another store took away", () => {
