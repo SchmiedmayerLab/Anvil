@@ -57,6 +57,7 @@ Without `GroveProvider`, the editor uses the light theme.
 Menus and dialogs render into the `root` element of the surrounding `GroveProvider`, unless that lies outside the nearest `<dialog>` element around the editor.
 Otherwise they render into that `<dialog>` element, so they stay usable in a modal dialog, and without one into an element the editor places after its own, inside the editor's container.
 A container that clips its content and has a CSS transform clips the menus inside it; to show them whole, give the editor a `root` outside such a container.
+An editor inside a shadow root needs a `root` outside that shadow root.
 To embed the editor in a part of a page with its own theme, pass that part as `root`:
 
 ```tsx
