@@ -79,7 +79,7 @@ import {
 import * as actions from "./actions";
 import { Button, IconButton } from "./controls";
 import { useDeleteItem } from "./deleteItem";
-import { usePortal } from "./editorRoot";
+import { useCloseWhenHidden, usePortal } from "./editorRoot";
 import { clearFlashes, flashElement, useFlash } from "./flash";
 import { copyText } from "./SidePanel";
 
@@ -241,8 +241,10 @@ export const AddItemMenu = ({
 }) => {
   const groups = useTemplateGroups();
   const portal = usePortal();
+  const [open, setOpen] = useState(false);
+  useCloseWhenHidden(open, () => setOpen(false));
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <Button variant={variant} size="sm" icon={Plus}>
           {label}
@@ -327,6 +329,8 @@ export const Outline = () => {
   const groups = useTemplateGroups();
   // The item the context menu is for: a uid, or null for the questionnaire.
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  useCloseWhenHidden(menuOpen, () => setMenuOpen(false));
   // Whether the open context menu closed because of a press or focus outside it.
   const closedOutsideRef = useRef(false);
   // The row pressed by touch or pen: null for the questionnaire, undefined after another pointer.
@@ -734,7 +738,9 @@ export const Outline = () => {
       {/* Not modal, so a right-click on another row moves the menu there. */}
       <ContextMenu
         modal={false}
+        open={menuOpen}
         onOpenChange={(open) => {
+          setMenuOpen(open);
           if (!open) return;
           openedWithRef.current = store.getState().selection;
           // A long press can open the menu without a context menu event. The selection follows
