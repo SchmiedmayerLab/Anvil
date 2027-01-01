@@ -214,6 +214,18 @@ describe("outline context menu", () => {
     );
   });
 
+  it("opens no menu when the host loads another questionnaire as a row takes the focus", () => {
+    const { queryByRole, store, row } = setup();
+    act(() => row("sleep").focus());
+    const other = { resourceType: "Questionnaire", status: "draft" } as const;
+    row("mood").addEventListener("focus", () => store.load(other), {
+      once: true,
+    });
+    fireEvent.contextMenu(row("mood"));
+    expect(queryByRole("menu")).toBeNull();
+    expect(store.getState().selection).toBeNull();
+  });
+
   it("adds items from a submenu of templates", () => {
     const { getByRole, row, store } = setup();
     fireEvent.contextMenu(row("sleep"));
