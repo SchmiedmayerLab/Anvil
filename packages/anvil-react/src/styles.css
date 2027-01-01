@@ -1168,13 +1168,23 @@ fieldset.anvil-pv-item {
 }
 
 .anvil-history-menu {
-  /* Placed below the button by the editor. */
+  /* Placed below the button, or above it where more room is, by the editor. */
   position: fixed;
   z-index: 40; /* below the dialogs of the design system */
+  display: flex;
+  flex-direction: column;
   padding-top: 6px; /* no gap, so the pointer can move from the button to the list */
 }
 
+.anvil-history-menu[data-side="top"] {
+  padding-top: 0;
+  padding-bottom: 6px;
+}
+
 .anvil-history-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   width: max-content;
   min-width: 240px;
   max-width: min(380px, calc(100vw - 32px));
@@ -1201,6 +1211,7 @@ fieldset.anvil-pv-item {
   list-style: none;
   margin: 0;
   padding: 0;
+  min-height: 0;
   max-height: 50vh;
   overflow-y: auto;
 }
