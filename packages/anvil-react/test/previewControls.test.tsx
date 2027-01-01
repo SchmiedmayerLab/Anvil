@@ -1946,6 +1946,92 @@ describe("translated displays", () => {
     },
   );
 
+  it("does not translate a value set written in the language it is read in", () => {
+    const { root } = preview(
+      [{ linkId: "c", type: "choice", answerValueSet: "#v" }],
+      {
+        extra: {
+          language: "en-US",
+          contained: [
+            {
+              resourceType: "ValueSet",
+              id: "v",
+              status: "active",
+              language: "en-US",
+              expansion: {
+                timestamp: "2026-01-01",
+                contains: [
+                  {
+                    system: "urn:a",
+                    code: "c",
+                    display: "Color",
+                    _display: {
+                      extension: [
+                        {
+                          url: "http://hl7.org/fhir/StructureDefinition/translation",
+                          extension: [
+                            { url: "lang", valueCode: "en" },
+                            { url: "content", valueString: "Colour" },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    );
+    expect(root().textContent).toContain("Color");
+    expect(root().textContent).not.toContain("Colour");
+  });
+
+  it("reads the display of a reference option in the reader's language", () => {
+    const { root, store } = preview([
+      {
+        linkId: "r",
+        type: "reference",
+        text: "Where?",
+        _text: {
+          extension: [
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/translation",
+              extension: [
+                { url: "lang", valueCode: "en-x-formal" },
+                { url: "content", valueString: "Location?" },
+              ],
+            },
+          ],
+        },
+        answerOption: [
+          {
+            valueReference: {
+              reference: "Location/1",
+              display: "Office",
+              _display: {
+                extension: [
+                  {
+                    url: "http://hl7.org/fhir/StructureDefinition/translation",
+                    extension: [
+                      { url: "lang", valueCode: "en-x-formal" },
+                      { url: "content", valueString: "Place of business" },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      },
+    ]);
+    act(() => {
+      store.setLanguage("en-x-formal");
+    });
+    expect(root().textContent).toContain("Place of business");
+  });
+
   it("reads a value set in a language of its own in the questionnaire's language", () => {
     const { root } = preview(
       [{ linkId: "c", type: "choice", answerValueSet: "#v" }],

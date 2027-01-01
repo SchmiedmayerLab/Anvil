@@ -16,6 +16,7 @@ import {
   type Extension,
   formatValue,
   getChoice,
+  isObject,
   isValidPreviewTemporalValue,
   type ItemData,
   objectsOf,
@@ -39,8 +40,8 @@ import { Autocomplete, type OptionEntry } from "./Autocomplete";
 import {
   codingText,
   controlDirection,
-  previewLocale,
   previewText,
+  valueSetReader,
 } from "./language";
 import { QuantityInput } from "./QuantityInput";
 
@@ -67,12 +68,11 @@ export const optionEntries = (
   if (!item.answerOption?.length && document) {
     const valueSet = resolveValueSet(document.root, item.answerValueSet);
     if (valueSet) {
-      // A value set in a language of its own is read in the questionnaire's language, unless
-      // the reader asks for another, as the overview reads it.
-      const reader =
-        locale ??
-        (previewLocale(valueSet.language) &&
-          previewLocale(document.root.language));
+      const reader = valueSetReader(
+        valueSet.language,
+        document.root.language,
+        locale,
+      );
       return valueSetCodings(valueSet).map((coding, i) => ({
         key: `vs${i}`,
         label:
@@ -92,6 +92,10 @@ export const optionEntries = (
     if (coding) label = codingText(coding, locale) ?? coding.code;
     else if (v.type === "String")
       label = previewText(v.value, o._valueString, locale);
+    else if (v.type === "Reference" && isObject(v.value))
+      label =
+        previewText(v.value.display, v.value._display, locale) ??
+        formatValue(v.type, v.value);
     else label = formatValue(v.type, v.value);
     return [
       {

@@ -76,6 +76,22 @@ const sameTag = (left: Intl.Locale, right: Intl.Locale): boolean =>
   sameLanguage(canonicalTag(localeTag(left)), canonicalTag(localeTag(right)));
 
 /**
+ * The reader of a contained value set's texts. A value set in a language of its own is read in the
+ * questionnaire's language unless the reader asks for another, and not translated when it is
+ * written in the language it is read in.
+ */
+export const valueSetReader = (
+  valueSetLanguage: unknown,
+  questionnaireLanguage: unknown,
+  locale: Intl.Locale | undefined,
+): Intl.Locale | undefined => {
+  const own = previewLocale(valueSetLanguage);
+  if (!own) return locale;
+  const reader = locale ?? previewLocale(questionnaireLanguage);
+  return reader && !sameTag(reader, own) ? reader : undefined;
+};
+
+/**
  * The translation for a reader: into the reader's language, then into its primary language. Each
  * tag is compared without regard to case, first as written and then in canonical form, so that a
  * translation into a former tag such as `iw` serves a reader of `he`, while a questionnaire with
