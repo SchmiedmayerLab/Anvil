@@ -1126,6 +1126,82 @@ describe("history menus", () => {
     expect(store.text()).toBe(source);
   });
 
+  it("redoes nothing when the history changed and returned to the same revision", async () => {
+    const store = createEditorStore(q);
+    rename(store, "One");
+    act(() => store.undo());
+    let edit = true;
+    const utils = render(
+      <div
+        onClickCapture={() => {
+          if (!edit) return;
+          edit = false;
+          // The host opens another questionnaire and undoes that: the same revision, but the
+          // step to redo is now that questionnaire.
+          store.load({ ...q, title: "Other" });
+          store.undo();
+        }}
+      >
+        <AnvilEditor store={store} />
+      </div>,
+    );
+    const menu = await openByKey(utils, "Redo");
+    const revision = store.getState().revision;
+    fireEvent.click(at(within(menu).getAllByRole("menuitem"), 0));
+    expect(store.getState().revision).toBe(revision);
+    expect(toQuestionnaire(store.getState().document).title).toBe("Check-in");
+  });
+
+  it("lets no click under way on a step reach the step that replaces it", async () => {
+    const store = createEditorStore(q);
+    rename(store, "One");
+    const utils = render(<AnvilEditor store={store} />);
+    const menu = await openByKey(utils, "Undo");
+    const chosen = at(within(menu).getAllByRole("menuitem"), 0);
+    act(() => chosen.focus());
+    // A drag from the toggle onto the step: the menu chooses it when the pointer is released.
+    fireEvent.pointerMove(chosen);
+    // The host changes the history while the release is under way, as in a handler of the
+    // pointer release that renders at once.
+    rename(store, "Two");
+    fireEvent.pointerUp(chosen);
+    expect(toQuestionnaire(store.getState().document).title).toBe("Two");
+    // The list shows the current steps, with the focus at the same place.
+    const steps = within(
+      screen.getByRole("menu", { name: "Undo history" }),
+    ).getAllByRole("menuitem");
+    expect(steps).toHaveLength(2);
+    await waitFor(() => expect(document.activeElement).toBe(steps[0]));
+  });
+
+  it("changes no store that the host replaced while a step is chosen", async () => {
+    const [first, second] = [createEditorStore(q), createEditorStore(q)];
+    rename(first, "One");
+    let swap = (): void => undefined;
+    const Host = () => {
+      const [store, setStore] = useState(first);
+      // At once, as a host can, so the list's selection runs after the replacement.
+      // eslint-disable-next-line @eslint-react/dom-no-flush-sync
+      swap = () => flushSync(() => setStore(second));
+      return <AnvilEditor store={store} />;
+    };
+    const utils = render(<Host />);
+    const menu = await openByKey(utils, "Undo");
+    // The host replaces the store while the menu announces the chosen step, after the menu has
+    // registered its selection handler on the old entry.
+    const replace = () => swap();
+    document.addEventListener("menu.itemSelect", replace, { capture: true });
+    try {
+      fireEvent.click(at(within(menu).getAllByRole("menuitem"), 0));
+    } finally {
+      document.removeEventListener("menu.itemSelect", replace, {
+        capture: true,
+      });
+    }
+    expect(toQuestionnaire(first.getState().document).title).toBe("One");
+    expect(toQuestionnaire(second.getState().document).title).toBe("Check-in");
+  });
+
   it("removes a closed list at once, also where the menu has an exit animation", async () => {
     const style = document.createElement("style");
     style.textContent =

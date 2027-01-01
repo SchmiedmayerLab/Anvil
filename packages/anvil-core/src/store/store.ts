@@ -69,6 +69,12 @@ export interface EditorState {
    * computed for a revision stay valid exactly while it is current.
    */
   revision: number;
+  /**
+   * Increases with every change of the undo or redo history: each change,
+   * undo, redo and load. Unlike `revision`, it never returns to an earlier
+   * value, so a view of the history is current exactly while it matches.
+   */
+  history: number;
   /** The current revision was loaded from JSON text. */
   sourceBacked: boolean;
   /**
@@ -186,6 +192,7 @@ export const createEditorStore = (initial: EditorInput): EditorStore => {
   let revisions = 0;
   let sessions = 0;
   let moves = 0;
+  let histories = 0;
   // A frozen parent can still contain mutable recipe input. Skip only objects
   // whose children the store has already visited.
   const frozen = new WeakSet<object>();
@@ -214,6 +221,7 @@ export const createEditorStore = (initial: EditorInput): EditorStore => {
   let state: EditorState = {
     document: decoded.document,
     revision: 0,
+    history: 0,
     sourceBacked: source !== undefined,
     session: 0,
     selection: null,
@@ -274,6 +282,7 @@ export const createEditorStore = (initial: EditorInput): EditorStore => {
       ...state,
       document: next,
       revision: revisions,
+      history: ++histories,
       sourceBacked: source !== undefined,
       selection: keepSelection(next),
       canUndo: true,
@@ -335,6 +344,7 @@ export const createEditorStore = (initial: EditorInput): EditorStore => {
     moves += 1;
     state = {
       ...state,
+      history: ++histories,
       selection: keepSelection(state.document),
       canUndo: past.length > 0,
       canRedo: future.length > 0,
@@ -435,6 +445,7 @@ export const createEditorStore = (initial: EditorInput): EditorStore => {
           ...state,
           document,
           revision: revisions,
+          history: ++histories,
           sourceBacked: source !== undefined,
           canUndo: false,
           canRedo: false,

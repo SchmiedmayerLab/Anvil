@@ -766,8 +766,9 @@ const HistoryButton = ({
   const ref = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   // Re-render while open so the list follows the history, also after an edit of the source alone,
-  // which keeps the document object.
-  const revision = useEditorState((s) => s.revision);
+  // which keeps the document object. Unlike the revision, the history version never returns to
+  // an earlier value.
+  const history = useEditorState((s) => s.history);
   const entries = () => [
     ...(listRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ??
       []),
@@ -779,6 +780,8 @@ const HistoryButton = ({
   const focusButtonRef = useRef(false);
   // The button or step of this control that has the focus.
   const focusedRef = useRef<HTMLElement>(null);
+  // The entry the pointer last moved onto or went down on, with the history it showed then.
+  const pointedRef = useRef<{ step: number; history: number }>(null);
   // Set when the list closes by the menu's own dismissal, such as a click elsewhere, which takes
   // its focused step away without a reason to take the focus back.
   const dismissedRef = useRef(false);
@@ -924,12 +927,34 @@ const HistoryButton = ({
                     <DropdownMenuItem
                       className="anvil-history-step"
                       title={label}
+                      onPointerMove={() => {
+                        pointedRef.current = { step: i, history };
+                      }}
+                      onPointerDown={() => {
+                        pointedRef.current = { step: i, history };
+                      }}
+                      onPointerLeave={() => {
+                        pointedRef.current = null;
+                      }}
+                      // A key chooses the entry as shown now.
+                      onKeyDown={() => {
+                        pointedRef.current = null;
+                      }}
                       onSelect={(event) => {
                         if (!available()) return;
-                        // The entries show the steps of the revision they were rendered for. When
-                        // the store changed since, the same position can be another step, so the
-                        // list stays open and shows the current steps instead.
-                        if (store.getState().revision !== revision) {
+                        // The entries show the steps of the history they were rendered for. When
+                        // the history changed since, the same position can be another step, so the
+                        // list stays open and shows the current steps instead. An entry of a list
+                        // the editor no longer shows, such as one for a replaced store, does nothing.
+                        const target = event.target as Element | null;
+                        if (session?.ended || !target?.isConnected) return;
+                        // A pointer chooses what the entry showed when the pointer last moved onto
+                        // it or went down on it, also when the menu releases a drag onto it.
+                        const pointed = pointedRef.current;
+                        pointedRef.current = null;
+                        const shown =
+                          pointed?.step === i ? pointed.history : history;
+                        if (store.getState().history !== shown) {
                           event.preventDefault();
                           return;
                         }
