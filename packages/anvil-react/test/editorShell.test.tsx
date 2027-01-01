@@ -1177,6 +1177,35 @@ describe("history menus", () => {
     await waitFor(() => expect(document.activeElement).toBe(steps[0]));
   });
 
+  it("chooses nothing with an entry whose earlier selection the host cancelled", async () => {
+    const store = createEditorStore(q);
+    rename(store, "One");
+    const utils = render(<AnvilEditor store={store} />);
+    const menu = await openByKey(utils, "Undo");
+    // The host cancels the first selection before it reaches the entry; the menu stays open.
+    const cancel = (event: Event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    document.addEventListener("menu.itemSelect", cancel, {
+      capture: true,
+      once: true,
+    });
+    fireEvent.click(at(within(menu).getAllByRole("menuitem"), 0));
+    expect(toQuestionnaire(store.getState().document).title).toBe("One");
+    // A drag onto the entry, released after the host changed the history.
+    const chosen = at(
+      within(screen.getByRole("menu", { name: "Undo history" })).getAllByRole(
+        "menuitem",
+      ),
+      0,
+    );
+    fireEvent.pointerMove(chosen);
+    rename(store, "Two");
+    fireEvent.pointerUp(chosen);
+    expect(toQuestionnaire(store.getState().document).title).toBe("Two");
+  });
+
   it("changes no store that the host replaced while a step is chosen", async () => {
     const [first, second] = [createEditorStore(q), createEditorStore(q)];
     rename(first, "One");

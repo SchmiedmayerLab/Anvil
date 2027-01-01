@@ -929,8 +929,6 @@ const HistoryButton = ({
   const focusButtonRef = useRef(false);
   // The button or step of this control that has the focus.
   const focusedRef = useRef<HTMLElement>(null);
-  // The entry the pointer moved onto or went down on, with the history it showed then.
-  const pointedRef = useRef<{ step: number; history: number }>(null);
   // Set when the list closes by the menu's own dismissal, such as a click elsewhere, which takes
   // its focused step away without a reason to take the focus back.
   const dismissedRef = useRef(false);
@@ -938,19 +936,23 @@ const HistoryButton = ({
     dismissedRef.current = !next;
     setOpen(next);
   };
-  useEffect(() => {
-    // A shortcut can remove the step that had the focus, or disable the button that had it.
+  // Before the menu's own focus handling sees the focus on the body.
+  useLayoutEffect(() => {
+    // A shortcut can remove the step that had the focus, or disable the button that had it. A new
+    // history replaces every step; the focus stays at the same place in the list.
     const focused = focusedRef.current;
     if (focused && (!focused.isConnected || focused.matches(":disabled"))) {
       focusedRef.current = null;
       if (dismissedRef.current) {
         // Escape and a chosen step ask for the focus below.
       } else {
-        const last = entries().at(-1);
+        const steps = entries();
+        const place = Number(focused.dataset.step ?? steps.length);
+        const next = steps[Math.min(place, steps.length - 1)];
         const active = document.activeElement;
         if (active !== document.body && active !== focused)
           focusButtonRef.current = false;
-        else if (last) last.focus();
+        else if (next) next.focus();
         else focusButtonRef.current = true;
       }
     }
@@ -995,9 +997,16 @@ const HistoryButton = ({
       ref={ref}
       className="anvil-history"
       onFocus={(event) => {
-        focusedRef.current = event.target;
+        // The menu moves the focus on to a step while its focus event still bubbles; the step
+        // arrives here first, so a focus event that the focus has already left counts for nothing.
+        const root = event.target.getRootNode() as Document | ShadowRoot;
+        if (event.target === root.activeElement)
+          focusedRef.current = event.target;
       }}
       onBlur={(event) => {
+        // A step that a new history replaces can lose the focus with a blur event as it is
+        // removed; the focus moves to its replacement.
+        if (!event.target.isConnected) return;
         // A button that a shortcut disables can lose the focus with a blur event.
         if (!event.target.matches(":disabled")) focusedRef.current = null;
         // The list closes when the focus leaves it, also to nowhere, for example because the host
@@ -1072,26 +1081,13 @@ const HistoryButton = ({
               {steps.slice(0, HISTORY_SHOWN).map((step, i) => {
                 const label = describeStep(step, registry);
                 return (
-                  <li key={i}>
+                  // Keyed by the history they show: a new history replaces every entry, so a
+                  // click, key or release under way on an entry never reaches its replacement.
+                  <li key={`${history}-${i}`}>
                     <DropdownMenuItem
+                      data-step={i}
                       className="anvil-history-step"
                       title={label}
-                      onPointerMove={() => {
-                        // Kept while the pointer stays on the entry, also during a drag.
-                        if (pointedRef.current?.step !== i)
-                          pointedRef.current = { step: i, history };
-                      }}
-                      onPointerDown={() => {
-                        pointedRef.current = { step: i, history };
-                      }}
-                      onPointerLeave={() => {
-                        pointedRef.current = null;
-                      }}
-                      // A key that chooses the entry chooses it as shown now.
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ")
-                          pointedRef.current = null;
-                      }}
                       onSelect={(event) => {
                         if (!available()) return;
                         // The entries show the steps of the history they were rendered for. When
@@ -1100,13 +1096,7 @@ const HistoryButton = ({
                         // the editor no longer shows, such as one for a replaced store, does nothing.
                         const target = event.target as Element | null;
                         if (session?.ended || !target?.isConnected) return;
-                        // A pointer chooses what the entry showed when the pointer moved onto it or
-                        // went down on it, also when the menu releases a drag onto it.
-                        const pointed = pointedRef.current;
-                        pointedRef.current = null;
-                        const shown =
-                          pointed?.step === i ? pointed.history : history;
-                        if (store.getState().history !== shown) {
+                        if (store.getState().history !== history) {
                           event.preventDefault();
                           return;
                         }
