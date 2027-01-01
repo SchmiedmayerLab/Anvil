@@ -780,7 +780,7 @@ const HistoryButton = ({
   const focusButtonRef = useRef(false);
   // The button or step of this control that has the focus.
   const focusedRef = useRef<HTMLElement>(null);
-  // The entry the pointer last moved onto or went down on, with the history it showed then.
+  // The entry the pointer moved onto or went down on, with the history it showed then.
   const pointedRef = useRef<{ step: number; history: number }>(null);
   // Set when the list closes by the menu's own dismissal, such as a click elsewhere, which takes
   // its focused step away without a reason to take the focus back.
@@ -928,7 +928,9 @@ const HistoryButton = ({
                       className="anvil-history-step"
                       title={label}
                       onPointerMove={() => {
-                        pointedRef.current = { step: i, history };
+                        // Kept while the pointer stays on the entry, also during a drag.
+                        if (pointedRef.current?.step !== i)
+                          pointedRef.current = { step: i, history };
                       }}
                       onPointerDown={() => {
                         pointedRef.current = { step: i, history };
@@ -936,9 +938,10 @@ const HistoryButton = ({
                       onPointerLeave={() => {
                         pointedRef.current = null;
                       }}
-                      // A key chooses the entry as shown now.
-                      onKeyDown={() => {
-                        pointedRef.current = null;
+                      // A key that chooses the entry chooses it as shown now.
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ")
+                          pointedRef.current = null;
                       }}
                       onSelect={(event) => {
                         if (!available()) return;
@@ -948,8 +951,8 @@ const HistoryButton = ({
                         // the editor no longer shows, such as one for a replaced store, does nothing.
                         const target = event.target as Element | null;
                         if (session?.ended || !target?.isConnected) return;
-                        // A pointer chooses what the entry showed when the pointer last moved onto
-                        // it or went down on it, also when the menu releases a drag onto it.
+                        // A pointer chooses what the entry showed when the pointer moved onto it or
+                        // went down on it, also when the menu releases a drag onto it.
                         const pointed = pointedRef.current;
                         pointedRef.current = null;
                         const shown =
