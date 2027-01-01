@@ -775,11 +775,18 @@ export const Outline = () => {
               const uid = rowUid(event);
               // With the focus in the tree, the selected row takes it. A move after the menu
               // opened would close the menu, so the row takes it now, as a press on it does.
+              const { session } = store.getState();
               if (treeRef.current?.contains(document.activeElement))
                 (uid === null ?
                   rootRef.current
                 : rowElementsRef.current.get(uid)
                 )?.focus();
+              // The host can answer the move of the focus by loading another questionnaire; the
+              // menu is then for none of its rows.
+              if (store.getState().session !== session) {
+                event.preventDefault();
+                return;
+              }
               store.select(uid);
               setMenuFor(uid);
             }}
