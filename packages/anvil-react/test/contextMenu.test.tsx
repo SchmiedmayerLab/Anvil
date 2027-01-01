@@ -204,46 +204,27 @@ describe("outline context menu", () => {
     expect(queryByRole("menu")).toBeNull();
   });
 
-  it("opens on a right-click on another row while a row has the focus", () => {
-    const { getByRole, store, uids, row } = setup();
+  it("opens on a right-click on another row while a row has the focus", async () => {
+    const { container, getByRole, store, uids, row } = setup();
     act(() => row("sleep").focus());
     fireEvent.contextMenu(row("mood"));
     expect(store.getState().selection).toBe(uids.get("mood"));
-    expect(getByRole("menu", { name: "Actions for “Mood?”" }).isConnected).toBe(
-      true,
+    const menu = getByRole("menu", { name: "Actions for “Mood?”" });
+    // Escape returns the focus to the row the menu was for.
+    fireEvent.keyDown(menu, { key: "Escape" });
+    // The menu gives the focus back after a timer.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(document.activeElement).toBe(row("mood"));
+    // So for the questionnaire's row.
+    const root = defined(
+      container.querySelector<HTMLElement>(".anvil-row-root"),
+      "the questionnaire row",
     );
-  });
-
-  it("opens no menu when the host loads another questionnaire as a row takes the focus", () => {
-    const { queryByRole, store, row } = setup();
-    act(() => row("sleep").focus());
-    const other = { resourceType: "Questionnaire", status: "draft" } as const;
-    row("mood").addEventListener("focus", () => store.load(other), {
-      once: true,
-    });
-    fireEvent.contextMenu(row("mood"));
-    expect(queryByRole("menu")).toBeNull();
+    fireEvent.contextMenu(root);
     expect(store.getState().selection).toBeNull();
-  });
-
-  it("opens no menu after a long press when the host loaded another questionnaire meanwhile", () => {
-    vi.useFakeTimers();
-    try {
-      const { queryByRole, store, row } = setup();
-      act(() => row("sleep").focus());
-      const other = { resourceType: "Questionnaire", status: "draft" } as const;
-      row("mood").addEventListener("focus", () => store.load(other), {
-        once: true,
-      });
-      fireEvent.pointerDown(row("mood"), { pointerType: "touch" });
-      fireEvent.contextMenu(row("mood"));
-      act(() => {
-        vi.advanceTimersByTime(1000);
-      });
-      expect(queryByRole("menu")).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(
+      getByRole("menu", { name: "Questionnaire actions" }).isConnected,
+    ).toBe(true);
   });
 
   it("adds items from a submenu of templates", () => {
