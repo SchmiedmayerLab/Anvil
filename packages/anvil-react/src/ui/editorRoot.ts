@@ -109,14 +109,15 @@ const isDisplayed = (root: HTMLElement) => {
 };
 
 /**
- * Whether an editor is shown and usable: in the document, not hidden, inert or hidden from
- * assistive technology, and not behind the modal dialog on top.
+ * Whether an editor is shown and usable: in the document, rendered and visible, not inert, and
+ * not behind the modal dialog on top.
  */
 export const isAvailable = (root: HTMLElement): boolean => {
   if (!root.isConnected) return false;
   const chain = composedAncestors(root);
-  if (chain.some((at) => at.matches('[hidden], [inert], [aria-hidden="true"]')))
-    return false;
+  // `aria-hidden` hides only from assistive technology, as a modal menu of the editor does
+  // with the content beside it, so it does not count.
+  if (chain.some((at) => at.matches("[hidden], [inert]"))) return false;
   if (!isDisplayed(root)) return false;
   const modal = topModal(root.ownerDocument);
   return !modal || chain.includes(modal);
