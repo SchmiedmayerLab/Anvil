@@ -1392,7 +1392,8 @@ fieldset.anvil-pv-item {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow-y: auto; /* in little room, the panel scrolls so that a step stays reachable */
+  max-height: 50vh;
+  overflow-y: auto; /* one scrolling area, so that a focused step scrolls fully into view */
   width: max-content;
   min-width: 240px;
   max-width: min(380px, calc(100vw - 32px));
@@ -1419,10 +1420,6 @@ fieldset.anvil-pv-item {
   list-style: none;
   margin: 0;
   padding: 0;
-  flex-shrink: 1;
-  min-height: 28px; /* one step */
-  max-height: 50vh;
-  overflow-y: auto;
 }
 
 .anvil-history-panel li button {
