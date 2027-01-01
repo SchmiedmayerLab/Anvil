@@ -957,19 +957,33 @@ const HistoryButton = ({
       }
     }
     dismissedRef.current = false;
-    // Only while the focus is still here or nowhere; the host can have moved it meanwhile.
-    const active = document.activeElement;
-    if (focusButtonRef.current && (active === document.body || owns(active))) {
-      // The other control is a sibling; the toolbar's host content can hold another editor's.
-      const button = "button:not(:disabled)";
-      const focused =
-        ref.current?.querySelector<HTMLElement>(button) ??
-        ref.current?.parentElement?.querySelector<HTMLElement>(
-          `:scope > .anvil-history ${button}`,
-        );
-      focused?.focus();
-    }
+    if (focusButtonRef.current) focusButton();
     focusButtonRef.current = false;
+  });
+  // The button, or the other one when this one is disabled; only while the focus is still here or
+  // nowhere, since the host can have moved it meanwhile.
+  const focusButton = () => {
+    const active = document.activeElement;
+    if (active !== document.body && !owns(active)) return;
+    // The other control is a sibling; the toolbar's host content can hold another editor's.
+    const button = "button:not(:disabled)";
+    const next =
+      ref.current?.querySelector<HTMLElement>(button) ??
+      ref.current?.parentElement?.querySelector<HTMLElement>(
+        `:scope > .anvil-history ${button}`,
+      );
+    next?.focus();
+  };
+  // Which button or step has the focus, seen before anything in the page can stop the event, and
+  // after the menu has moved the focus on to a step while its own focus event was under way.
+  useEffect(() => {
+    const track = (event: FocusEvent) => {
+      const target = event.composedPath()[0];
+      if (target instanceof HTMLElement && owns(target))
+        focusedRef.current = target;
+    };
+    document.addEventListener("focusin", track, true);
+    return () => document.removeEventListener("focusin", track, true);
   });
   const undo = kind === "undo";
   const steps = open && enabled ? store.getHistory()[kind] : [];
@@ -996,13 +1010,6 @@ const HistoryButton = ({
     <div
       ref={ref}
       className="anvil-history"
-      onFocus={(event) => {
-        // The menu moves the focus on to a step while its focus event still bubbles; the step
-        // arrives here first, so a focus event that the focus has already left counts for nothing.
-        const root = event.target.getRootNode() as Document | ShadowRoot;
-        if (event.target === root.activeElement)
-          focusedRef.current = event.target;
-      }}
       onBlur={(event) => {
         // A step that a new history replaces can lose the focus with a blur event as it is
         // removed; the focus moves to its replacement.
@@ -1110,6 +1117,9 @@ const HistoryButton = ({
                           event.preventDefault();
                           return;
                         }
+                        // The focus moves to the button before the steps change, so it never falls
+                        // to the page while the chosen entry is replaced.
+                        focusButton();
                         if (undo) store.undo(i + 1);
                         else store.redo(i + 1);
                         focusButtonRef.current = true;
