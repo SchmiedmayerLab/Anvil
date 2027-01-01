@@ -19,9 +19,12 @@ import { Badge } from "@schmiedmayerlab/grove-design-system/components/Badge";
 import { Button as GroveButton } from "@schmiedmayerlab/grove-design-system/components/Button";
 import {
   Dialog as GroveDialog,
-  DialogContent,
+  DialogCloseX,
+  DialogContentElement,
   DialogDescription,
   DialogFooter,
+  DialogOverlay,
+  DialogPortal,
   DialogTitle,
 } from "@schmiedmayerlab/grove-design-system/components/Dialog";
 import {
@@ -63,7 +66,12 @@ import {
   type NoticeOptions,
 } from "../store/context";
 import { Button } from "./controls";
-import { EditorRootContext, EditorSessionContext } from "./editorRoot";
+import {
+  EditorRootContext,
+  EditorSessionContext,
+  PortalContext,
+  usePortal,
+} from "./editorRoot";
 import { PaneBoundary } from "./ErrorBoundary";
 import { FlashContext, type Flash } from "./flash";
 import { Inspector } from "./Inspector";
@@ -352,38 +360,47 @@ export const AnvilEditor = ({
   }, [store]);
 
   const ui = useMemo(() => uiText(uiLocale), [uiLocale]);
+  const [portal, setPortal] = useState<HTMLElement>();
+  const placePortal = useCallback(
+    (element: HTMLDivElement | null) =>
+      setPortal(element ? (element.closest("dialog") ?? element) : undefined),
+    [],
+  );
   return (
     <UiLocaleContext value={ui}>
       <EditorProvider value={context}>
         <EditorRootContext value={rootRef}>
-          <EditorSessionContext value={session}>
-            <SessionLifetime session={session} onEnd={dropQuestion} />
-            <FlashContext value={flash?.session === session ? flash : null}>
-              <EditorLayout
-                sessionId={session.id}
-                rootRef={rootRef}
-                toolbar={toolbar}
-                showJsonPanel={showJsonPanel}
-                sidePanels={sidePanels}
-                renderPreviewResult={renderPreviewResult}
-                className={className}
-              />
-            </FlashContext>
-            {/* The editor's notices and questions count as using it, not an editor around it. */}
-            <div
-              className="contents"
-              onFocus={(event) => markUsedBy(event, rootRef.current)}
-              onPointerDown={(event) => markUsedBy(event, rootRef.current)}
-            >
-              <Toaster id={toasterId} position="bottom-right" closeButton />
-              {question?.session === session && (
-                <ConfirmDialog
-                  options={question.options}
-                  onSettle={settleConfirm}
+          <PortalContext value={portal}>
+            <EditorSessionContext value={session}>
+              <SessionLifetime session={session} onEnd={dropQuestion} />
+              <FlashContext value={flash?.session === session ? flash : null}>
+                <EditorLayout
+                  sessionId={session.id}
+                  rootRef={rootRef}
+                  toolbar={toolbar}
+                  showJsonPanel={showJsonPanel}
+                  sidePanels={sidePanels}
+                  renderPreviewResult={renderPreviewResult}
+                  className={className}
                 />
-              )}
-            </div>
-          </EditorSessionContext>
+              </FlashContext>
+              {/* The editor's notices and questions count as using it, not an editor around it. */}
+              <div
+                className="contents"
+                onFocus={(event) => markUsedBy(event, rootRef.current)}
+                onPointerDown={(event) => markUsedBy(event, rootRef.current)}
+              >
+                <Toaster id={toasterId} position="bottom-right" closeButton />
+                {question?.session === session && (
+                  <ConfirmDialog
+                    options={question.options}
+                    onSettle={settleConfirm}
+                  />
+                )}
+                <div ref={placePortal} data-anvil-portals="" />
+              </div>
+            </EditorSessionContext>
+          </PortalContext>
         </EditorRootContext>
       </EditorProvider>
     </UiLocaleContext>
@@ -1005,7 +1022,7 @@ export const Dialog = ({
   onClose: () => void;
   children: ReactNode;
   /** Maximum width of the dialog. */
-  size?: ComponentProps<typeof DialogContent>["size"];
+  size?: ComponentProps<typeof DialogContentElement>["size"];
   /** Whether a click outside the dialog closes it. Escape and the close button always do. */
   closeOnOutsideClick?: boolean;
 }) => {
@@ -1019,6 +1036,7 @@ export const Dialog = ({
   );
   const editorRoot = use(EditorRootContext);
   const session = use(EditorSessionContext);
+  const portal = usePortal();
   return (
     <GroveDialog
       open
@@ -1026,48 +1044,52 @@ export const Dialog = ({
         if (!open) onClose();
       }}
     >
-      <DialogContent
-        ref={rememberOpeners}
-        size={size}
-        className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto p-5"
-        // Without a description there is nothing to refer to.
-        {...(description === undefined && { "aria-describedby": undefined })}
-        onInteractOutside={(event) => {
-          if (!closeOnOutsideClick) event.preventDefault();
-        }}
-        onCloseAutoFocus={(event) => {
-          // The focus has gone elsewhere since, such as into another editor, and stays there. After
-          // the editor got another store, nothing of it takes the focus.
-          const { activeElement, body } = globalThis.document;
-          if (session?.ended || (activeElement && activeElement !== body)) {
+      <DialogPortal container={portal}>
+        <DialogOverlay />
+        <DialogContentElement
+          ref={rememberOpeners}
+          size={size}
+          className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto p-5"
+          // Without a description there is nothing to refer to.
+          {...(description === undefined && { "aria-describedby": undefined })}
+          onInteractOutside={(event) => {
+            if (!closeOnOutsideClick) event.preventDefault();
+          }}
+          onCloseAutoFocus={(event) => {
+            // The focus has gone elsewhere since, such as into another editor, and stays there. After
+            // the editor got another store, nothing of it takes the focus.
+            const { activeElement, body } = globalThis.document;
+            if (session?.ended || (activeElement && activeElement !== body)) {
+              event.preventDefault();
+              return;
+            }
+            // Back to the control that opened the dialog, also when the dialog unmounts. When that
+            // control cannot take the focus, such as an entry of a closed menu, to the selected row
+            // of this editor's outline.
+            if (
+              openers.some(takesFocus) ||
+              takesFocus(selectedRow(editorRoot?.current))
+            )
+              event.preventDefault();
+          }}
+          onOpenAutoFocus={(event) => {
+            // Prefer the control marked for it over the first one.
+            const preferred = (
+              event.currentTarget as HTMLElement
+            ).querySelector<HTMLElement>("[data-autofocus]");
+            if (!preferred) return;
             event.preventDefault();
-            return;
-          }
-          // Back to the control that opened the dialog, also when the dialog unmounts. When that
-          // control cannot take the focus, such as an entry of a closed menu, to the selected row
-          // of this editor's outline.
-          if (
-            openers.some(takesFocus) ||
-            takesFocus(selectedRow(editorRoot?.current))
-          )
-            event.preventDefault();
-        }}
-        onOpenAutoFocus={(event) => {
-          // Prefer the control marked for it over the first one.
-          const preferred = (
-            event.currentTarget as HTMLElement
-          ).querySelector<HTMLElement>("[data-autofocus]");
-          if (!preferred) return;
-          event.preventDefault();
-          preferred.focus();
-        }}
-      >
-        <DialogTitle className="pr-8 text-base">{title}</DialogTitle>
-        {description !== undefined && (
-          <DialogDescription>{description}</DialogDescription>
-        )}
-        {children}
-      </DialogContent>
+            preferred.focus();
+          }}
+        >
+          <DialogTitle className="pr-8 text-base">{title}</DialogTitle>
+          {description !== undefined && (
+            <DialogDescription>{description}</DialogDescription>
+          )}
+          {children}
+          <DialogCloseX />
+        </DialogContentElement>
+      </DialogPortal>
     </GroveDialog>
   );
 };
