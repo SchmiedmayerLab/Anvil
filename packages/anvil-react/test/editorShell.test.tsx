@@ -564,6 +564,52 @@ describe("undo and redo shortcuts", () => {
     expect(other.questionnaire().title).toBe("Check-in");
   });
 
+  it("apply without focus to the inner editor after a key on its notice", async () => {
+    const outer = createEditorStore(q);
+    const inner = createEditorStore(q);
+    render(
+      <AnvilEditor
+        store={outer}
+        toolbar={{ end: <AnvilEditor store={inner} /> }}
+      />,
+    );
+    rename(inner, "Inner");
+    act(() => inner.undo());
+    const redo = await screen.findByRole("button", { name: "Redo" });
+    redo.focus();
+    fireEvent.keyDown(redo, { key: "Enter" });
+    redo.blur();
+    fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
+    expect(inner.questionnaire().title).toBe("Inner");
+  });
+
+  it("apply without focus to the editor that a key moved the focus into", () => {
+    const second = setup();
+    const toolbar = {
+      end: (
+        <button
+          type="button"
+          onKeyDown={() =>
+            within(second.container).getByLabelText("Title").focus()
+          }
+        >
+          Host
+        </button>
+      ),
+    };
+    const first = setup(q, { toolbar });
+    for (const { store } of [first, second]) rename(store, "Edited");
+    const host = screen.getByRole("button", { name: "Host" });
+    host.focus();
+    fireEvent.keyDown(host, { key: "Enter" });
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect([first, second].map(({ doc }) => doc().title)).toEqual([
+      "Edited",
+      "Check-in",
+    ]);
+  });
+
   it("leave a key to the text field that another store took away", () => {
     const { rerender, getByLabelText } = setup();
     const title = getByLabelText("Title");
