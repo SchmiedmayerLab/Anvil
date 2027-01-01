@@ -88,12 +88,18 @@ const isDisplayed = (root: HTMLElement) => {
   const { checkVisibility } = root as Partial<
     Pick<HTMLElement, "checkVisibility">
   >;
-  if (checkVisibility)
-    return checkVisibility.call(root, { visibilityProperty: true });
   const view = root.ownerDocument.defaultView;
   if (!view) return true;
-  const { visibility } = view.getComputedStyle(root);
+  // `checkVisibility` leaves out the element's own `content-visibility`, and older versions
+  // take the visibility option under another name.
+  const { visibility, contentVisibility } = view.getComputedStyle(root);
   if (visibility === "hidden" || visibility === "collapse") return false;
+  if (contentVisibility === "hidden") return false;
+  if (checkVisibility)
+    return checkVisibility.call(root, {
+      visibilityProperty: true,
+      checkVisibilityCSS: true,
+    });
   const chain = composedAncestors(root);
   return chain.every((at, index) => {
     const style = view.getComputedStyle(at);
@@ -134,6 +140,9 @@ export const isAvailable = (root: HTMLElement): boolean => {
   // `aria-hidden` hides only from assistive technology, as a modal menu of the editor does
   // with the content beside it, so it does not count.
   if (chain.some((at) => at.matches("[hidden], [inert]"))) return false;
+  // The CSS `interactivity` property, inherited, makes content inert like the attribute.
+  const style = root.ownerDocument.defaultView?.getComputedStyle(root);
+  if (style?.getPropertyValue("interactivity") === "inert") return false;
   if (!isDisplayed(root)) return false;
   const modal = topModal(root.ownerDocument);
   return !modal || chain.includes(modal);
