@@ -1168,9 +1168,8 @@ fieldset.anvil-pv-item {
 }
 
 .anvil-history-menu {
-  position: absolute;
-  top: 100%;
-  left: 0;
+  /* Placed below the button by the editor. */
+  position: fixed;
   z-index: 40; /* below the dialogs of the design system */
   padding-top: 6px; /* no gap, so the pointer can move from the button to the list */
 }

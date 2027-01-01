@@ -687,6 +687,42 @@ describe("preview choice controls", () => {
   });
 });
 
+it("counts Escape in an autocomplete list as use of its editor", () => {
+  const { store, input } = preview(
+    [
+      {
+        linkId: "c",
+        type: "choice",
+        extension: [itemControl("autocomplete")],
+        answerOption: [{ valueCoding: { code: "pear", display: "pear" } }],
+      },
+    ],
+    { standard: true },
+  );
+  act(() =>
+    store.updateRoot(
+      (d) => {
+        d.title = "Edited";
+      },
+      { label: "Rename" },
+    ),
+  );
+  const other = render(
+    <AnvilEditor
+      store={createEditorStore({
+        resourceType: "Questionnaire",
+        status: "draft",
+      })}
+    />,
+  );
+  fireEvent.focus(input("c"));
+  fireEvent.pointerDown(within(other.container).getByRole("tree"));
+  fireEvent.keyDown(input("c"), { key: "Escape" });
+  act(() => input("c").blur());
+  fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+  expect(store.questionnaire().title).toBeUndefined();
+});
+
 describe("preview inputs", () => {
   it("records and clears simple answers of every type", () => {
     const { input, change } = preview([
