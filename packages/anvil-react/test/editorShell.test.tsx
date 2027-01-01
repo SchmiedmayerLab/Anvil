@@ -28,6 +28,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import {
@@ -773,252 +774,6 @@ describe("undo and redo shortcuts", () => {
     }
   });
 
-  /**
-   * Opens the undo list with the button at `button` in the viewport, inside an element that moves
-   * fixed content by `offset` and scales it by `scale`, with a list `height` pixels high.
-   */
-  const openHistory = (
-    button: { left: number; top: number },
-    {
-      offset = [0, 0],
-      scale = 1,
-      height = 30,
-      clip,
-    }: {
-      offset?: number[];
-      scale?: number;
-      height?: number;
-      /** An element around the editor with this rectangle and these computed styles. */
-      clip?: { top: number; bottom: number; style?: Record<string, string> };
-    } = {},
-  ) => {
-    const { store, button: find, container } = setup();
-    rename(store, "Edited");
-    const at = { ...button };
-    const geometry = { offset, scale, height };
-    const around: Record<string, string> = clip?.style ?? {
-      transform: `scale(${scale})`,
-      "overflow-x": "clip",
-      "overflow-y": "clip",
-    };
-    const computed = window.getComputedStyle.bind(window);
-    vi.spyOn(window, "getComputedStyle").mockImplementation((element) => {
-      const style = computed(element);
-      if (!clip || element !== container) return style;
-      const value = (property: string) =>
-        around[property] ?? style.getPropertyValue(property);
-      return new Proxy(style, {
-        get: (target, property) => {
-          if (property === "getPropertyValue") return value;
-          // Also as a property, such as `overflowX` for `overflow-x`.
-          if (typeof property === "string") {
-            const name = property.replaceAll(
-              /[A-Z]/g,
-              (c) => `-${c.toLowerCase()}`,
-            );
-            if (name in around) return around[name];
-          }
-          const result: unknown = Reflect.get(target, property);
-          return typeof result === "function" ?
-              (result as (...args: unknown[]) => unknown).bind(target)
-            : result;
-        },
-      });
-    });
-    const rects = vi
-      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
-      .mockImplementation(function (this: HTMLElement) {
-        if (clip && this === container)
-          return DOMRect.fromRect({
-            x: 0,
-            y: clip.top,
-            width: innerWidth,
-            height: clip.bottom - clip.top,
-          });
-        if (!this.classList.contains("anvil-history-menu"))
-          return DOMRect.fromRect({
-            x: at.left,
-            y: at.top,
-            width: 30,
-            height: 30,
-          });
-        const [x = 0, y = 0] = geometry.offset;
-        const shown = Math.min(
-          geometry.height,
-          Number.parseFloat(this.style.maxHeight) || geometry.height,
-        );
-        return DOMRect.fromRect({
-          x: x + geometry.scale * Number.parseFloat(this.style.left),
-          y: y + geometry.scale * Number.parseFloat(this.style.top),
-          width: 240 * geometry.scale,
-          height: shown * geometry.scale,
-        });
-      });
-    fireEvent.mouseEnter(defined(find(/^Undo/).parentElement, "the history"));
-    const menu = defined(
-      container.querySelector<HTMLElement>(".anvil-history-menu"),
-      "the history list",
-    );
-    const placed = () => [
-      menu.style.left,
-      menu.style.top,
-      menu.style.maxHeight,
-      menu.dataset.side,
-    ];
-    return { around, at, geometry, placed, rects };
-  };
-
-  it("places the history list below its button", () => {
-    const { placed } = openHistory({ left: 10, top: 20 });
-    expect(placed()).toEqual([
-      "10px",
-      "50px",
-      `${innerHeight - 50}px`,
-      "bottom",
-    ]);
-  });
-
-  it("places the history list below its button inside an element that moves and scales it", () => {
-    const { placed } = openHistory(
-      { left: 10, top: 400 },
-      { offset: [100, 20], scale: 0.8 },
-    );
-    expect(placed()).toEqual([
-      "-112.5px",
-      "512.5px",
-      `${(innerHeight - 430) / 0.8}px`,
-      "bottom",
-    ]);
-  });
-
-  it("places the history list above its button where more room is, as high as the room", () => {
-    const { placed } = openHistory(
-      { left: 10, top: innerHeight - 60 },
-      { height: 2000 },
-    );
-    expect(placed()).toEqual(["10px", "0px", `${innerHeight - 60}px`, "top"]);
-  });
-
-  const nextFrame = () =>
-    act(() => {
-      vi.advanceTimersToNextFrame();
-    });
-
-  it("places the history list again when its height changes above the button", () => {
-    vi.useFakeTimers({
-      toFake: ["requestAnimationFrame", "cancelAnimationFrame"],
-    });
-    const { geometry, placed } = openHistory(
-      { left: 10, top: innerHeight - 60 },
-      { height: 300 },
-    );
-    expect(placed()[1]).toBe(`${innerHeight - 360}px`);
-    geometry.height = 200;
-    nextFrame();
-    expect(placed()[1]).toBe(`${innerHeight - 260}px`);
-  });
-
-  it("places the history list again when a change around the editor moves it", () => {
-    vi.useFakeTimers({
-      toFake: ["requestAnimationFrame", "cancelAnimationFrame"],
-    });
-    const { geometry, placed } = openHistory({ left: 10, top: 20 });
-    geometry.offset = [50, 120];
-    nextFrame();
-    expect(placed().slice(0, 2)).toEqual(["-40px", "-70px"]);
-  });
-
-  it("opens the history list where a clipping element around the editor leaves more room", () => {
-    const { placed } = openHistory(
-      { left: 10, top: 566 },
-      { clip: { top: 560, bottom: 800 }, height: 288 },
-    );
-    expect(placed().slice(2)).toEqual([
-      `${Math.min(800, innerHeight) - 596}px`,
-      "bottom",
-    ]);
-  });
-
-  it("opens the history list where an element around the editor with an individual transform leaves more room", () => {
-    const { placed } = openHistory(
-      { left: 10, top: 568 },
-      {
-        clip: {
-          top: 560,
-          bottom: 800,
-          style: {
-            translate: "0px",
-            "overflow-x": "clip",
-            "overflow-y": "clip",
-          },
-        },
-        height: 300,
-      },
-    );
-    expect(placed().slice(2)).toEqual([`${innerHeight - 598}px`, "bottom"]);
-  });
-
-  it("limits the history list only on the axis that an element around the editor clips", () => {
-    const { placed } = openHistory(
-      { left: 10, top: 8 },
-      {
-        clip: {
-          top: 0,
-          bottom: 56,
-          style: {
-            transform: "scale(1)",
-            "overflow-x": "clip",
-            "overflow-y": "visible",
-          },
-        },
-        height: 100,
-      },
-    );
-    expect(placed().slice(2)).toEqual([`${innerHeight - 38}px`, "bottom"]);
-  });
-
-  it("places the history list again when the area it shows in changes", () => {
-    vi.useFakeTimers({
-      toFake: ["requestAnimationFrame", "cancelAnimationFrame"],
-    });
-    const { around, placed } = openHistory(
-      { left: 10, top: 568 },
-      {
-        clip: {
-          top: 560,
-          bottom: 800,
-          style: {
-            transform: "translateZ(0)",
-            "overflow-x": "visible",
-            "overflow-y": "visible",
-          },
-        },
-        height: 300,
-      },
-    );
-    expect(placed()[3]).toBe("top");
-    around["overflow-x"] = around["overflow-y"] = "clip";
-    nextFrame();
-    expect(placed().slice(2)).toEqual([`${innerHeight - 598}px`, "bottom"]);
-  });
-
-  it("keeps the history list within the right edge of the viewport", () => {
-    const { placed } = openHistory({ left: innerWidth - 80, top: 20 });
-    expect(placed()[0]).toBe(`${innerWidth - 240}px`);
-  });
-
-  it("moves the history list with its button", () => {
-    vi.useFakeTimers({
-      toFake: ["requestAnimationFrame", "cancelAnimationFrame"],
-    });
-    const { at, placed } = openHistory({ left: 10, top: 20 });
-    at.left = 200;
-    act(() => {
-      vi.advanceTimersToNextFrame();
-    });
-    expect(placed().slice(0, 2)).toEqual(["200px", "50px"]);
-  });
-
   it("leave a key to the text field that another store took away", () => {
     const { rerender, getByLabelText } = setup();
     const title = getByLabelText("Title");
@@ -1363,40 +1118,105 @@ describe("toolbar", () => {
 });
 
 describe("history menus", () => {
-  const history = (
-    { container }: { container: HTMLElement },
-    kind: "Undo" | "Redo",
-  ) =>
-    defined(
-      within(container).getByRole("button", {
-        name: new RegExp(`^${kind} \\(`),
-      }).parentElement,
-      "the history control",
+  type Kind = "Undo" | "Redo";
+  const button = ({ container }: { container: HTMLElement }, kind: Kind) =>
+    within(container).getByRole("button", {
+      name: new RegExp(`^${kind} \\(`),
+    });
+  const toggle = ({ container }: { container: HTMLElement }, kind: Kind) =>
+    within(container).getByRole("button", { name: `${kind} history` });
+  const control = (utils: { container: HTMLElement }, kind: Kind) =>
+    defined(button(utils, kind).parentElement, "the history control");
+  const menus = () =>
+    screen.queryAllByRole("menu").map((menu) => menu.ariaLabel);
+  /** Opens a list with ↓ on its Undo or Redo button, which moves the focus to its first step. */
+  const openByKey = async (utils: { container: HTMLElement }, kind: Kind) => {
+    button(utils, kind).focus();
+    fireEvent.keyDown(button(utils, kind), { key: "ArrowDown" });
+    const menu = screen.getByRole("menu", { name: `${kind} history` });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(menu).getAllByRole("menuitem")[0],
+      ),
     );
+    return menu;
+  };
+  /** Moves the focus within an open list with a key, as the list does after a moment. */
+  const press = async (key: string, expected: () => HTMLElement) => {
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key });
+    await waitFor(() => expect(document.activeElement).toBe(expected()));
+  };
 
-  it("moves the focus into a list that hovering opened", () => {
+  it("undoes and redoes on a click of its buttons without opening a list", () => {
     const utils = setup();
     rename(utils.store, "One");
-    const undo = history(utils, "Undo");
-    (query(undo, "button") as HTMLElement).focus();
-    fireEvent.mouseEnter(undo);
-    fireEvent.keyDown(undo, { key: "ArrowDown" });
-    const entry = utils.getByRole("menuitem");
-    expect(document.activeElement).toBe(entry);
-    // The list stays while the keyboard is in it.
-    fireEvent.mouseLeave(undo);
-    expect(document.activeElement).toBe(entry);
-    // No step is left to undo, so the focus goes to Redo.
-    fireEvent.click(entry);
-    expect(document.activeElement).toBe(
-      query(history(utils, "Redo"), "button"),
-    );
+    fireEvent.click(button(utils, "Undo"));
+    expect(utils.doc().title).toBe("Check-in");
+    expect(menus()).toEqual([]);
+    fireEvent.click(button(utils, "Redo"));
+    expect(utils.doc().title).toBe("One");
+    expect(menus()).toEqual([]);
+  });
+
+  it("opens a list from the button next to Undo and Redo, named in the editor's language", () => {
+    const utils = setup();
+    rename(utils.store, "One");
+    rename(utils.store, "Two");
+    act(() => utils.store.undo());
+    expect(toggle(utils, "Undo").getAttribute("aria-haspopup")).toBe("menu");
+    fireEvent.pointerDown(toggle(utils, "Undo"), { button: 0 });
+    const menu = utils.getByRole("menu", { name: "Undo history" });
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((step) => step.textContent),
+    ).toEqual(["Renamed to One"]);
+    fireEvent.click(within(menu).getByRole("menuitem"));
+    expect(utils.doc().title).toBe("Check-in");
+    expect(menus()).toEqual([]);
+    fireEvent.pointerDown(toggle(utils, "Redo"), { button: 0 });
+    expect(menus()).toEqual(["Redo history"]);
+    cleanup();
+
+    const store = createEditorStore(q);
+    rename(store, "Eins");
+    render(<AnvilEditor store={store} uiLocale="de" />);
+    expect(
+      screen.getByRole("button", { name: "Rückgängig-Verlauf" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Wiederholen-Verlauf" }),
+    ).toBeTruthy();
+  });
+
+  it("opens nothing and leaves the focus where it is when the pointer rests on the buttons", () => {
+    const utils = setup();
+    rename(utils.store, "One");
+    rename(utils.store, "Two");
+    act(() => utils.store.undo());
+    const title = utils.getByLabelText("Title");
+    title.focus();
+    for (const kind of ["Undo", "Redo"] as const)
+      for (const target of [
+        control(utils, kind),
+        button(utils, kind),
+        toggle(utils, kind),
+      ]) {
+        fireEvent.pointerEnter(target, { pointerType: "mouse" });
+        fireEvent.mouseEnter(target);
+        fireEvent.pointerMove(target, { pointerType: "mouse" });
+        fireEvent.mouseOver(target);
+        fireEvent.pointerLeave(target, { pointerType: "mouse" });
+        fireEvent.mouseLeave(target);
+      }
+    expect(menus()).toEqual([]);
+    expect(document.activeElement).toBe(title);
   });
 
   it("ignores a held Enter or Space, which would undo and redo in turn", () => {
     const utils = setup();
     rename(utils.store, "One");
-    const undo = query(history(utils, "Undo"), "button") as HTMLElement;
+    const undo = button(utils, "Undo");
     undo.focus();
     // A browser activates a button on a key event that is not cancelled.
     expect(fireEvent.keyDown(undo, { key: "Enter", repeat: true })).toBe(false);
@@ -1404,136 +1224,153 @@ describe("history menus", () => {
     expect(fireEvent.keyDown(undo, { key: "Enter" })).toBe(true);
   });
 
-  it("shows one list at a time and closes it with Escape", () => {
+  it("opens with ↓, moves with the arrows and closes only the list with Escape", async () => {
+    const utils = setup();
+    for (let i = 1; i <= 17; i++) rename(utils.store, `T${i}`);
+    // Nothing is open, so Escape is left to the host.
+    expect(fireEvent.keyDown(button(utils, "Undo"), { key: "Escape" })).toBe(
+      true,
+    );
+    const menu = await openByKey(utils, "Undo");
+    const steps = within(menu).getAllByRole("menuitem");
+    expect(steps).toHaveLength(15);
+    expect(menu.textContent).toContain("2 older steps not shown");
+    expect(menu.textContent).toContain(
+      "Click a step to undo it and everything above",
+    );
+    await press("ArrowDown", () => at(steps, 1));
+    await press("ArrowUp", () => at(steps, 0));
+    await press("ArrowUp", () => at(steps, 14)); // wraps around
+    await press("ArrowDown", () => at(steps, 0));
+    await press("End", () => at(steps, 14));
+    await press("Home", () => at(steps, 0));
+    expect(fireEvent.keyDown(at(steps, 0), { key: "Escape" })).toBe(false);
+    expect(menus()).toEqual([]);
+    expect(document.activeElement).toBe(button(utils, "Undo"));
+    expect(utils.doc().title).toBe("T17");
+  });
+
+  it("goes back to a step and lists the steps to redo", async () => {
+    const utils = setup();
+    for (let i = 1; i <= 3; i++) rename(utils.store, `T${i}`);
+    const menu = await openByKey(utils, "Undo");
+    await press("ArrowDown", () =>
+      at(within(menu).getAllByRole("menuitem"), 1),
+    );
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Enter" });
+    expect(utils.doc().title).toBe("T1");
+    expect(menus()).toEqual([]);
+    expect(document.activeElement).toBe(button(utils, "Undo"));
+
+    const redo = await openByKey(utils, "Redo");
+    expect(redo.textContent).toContain(
+      "Click a step to redo it and everything above",
+    );
+    expect(redo.textContent).not.toContain("not shown");
+    fireEvent.click(at(within(redo).getAllByRole("menuitem"), 0));
+    expect(utils.doc().title).toBe("T2");
+  });
+
+  it("shows one list at a time", async () => {
     const utils = setup();
     rename(utils.store, "One");
     rename(utils.store, "Two");
     act(() => utils.store.undo());
-    const undo = history(utils, "Undo");
-    const redo = history(utils, "Redo");
-    const menus = () =>
-      utils.queryAllByRole("menu").map((menu) => menu.ariaLabel);
-    // Nothing is open, so Escape is left to the host.
-    expect(fireEvent.keyDown(undo, { key: "Escape" })).toBe(true);
-    (query(undo, "button") as HTMLElement).focus();
-    fireEvent.keyDown(undo, { key: "ArrowDown" });
-    fireEvent.mouseEnter(redo);
-    expect(menus()).toEqual(["Undo history"]);
-    expect(fireEvent.keyDown(undo, { key: "Escape" })).toBe(false);
-    expect(menus()).toEqual([]);
-    expect(document.activeElement).toBe(query(undo, "button"));
-    fireEvent.mouseEnter(redo);
+    await openByKey(utils, "Undo");
+    fireEvent.pointerDown(toggle(utils, "Redo"), { button: 0 });
     expect(menus()).toEqual(["Redo history"]);
-    fireEvent.keyDown(document.body, { key: "Escape" });
+    fireEvent.keyDown(document.activeElement as HTMLElement, {
+      key: "Escape",
+    });
     expect(menus()).toEqual([]);
   });
 
-  it("moves the focus to the other button after the last step", () => {
+  it("moves the focus to the other button after the last step", async () => {
     const utils = setup();
     rename(utils.store, "One");
-    const button = (kind: "Undo" | "Redo") =>
-      query(history(utils, kind), "button") as HTMLElement;
-    button("Undo").focus();
-    fireEvent.click(button("Undo"));
-    expect(document.activeElement).toBe(button("Redo"));
-    fireEvent.click(button("Redo"));
-    expect(document.activeElement).toBe(button("Undo"));
+    button(utils, "Undo").focus();
+    fireEvent.click(button(utils, "Undo"));
+    expect(document.activeElement).toBe(button(utils, "Redo"));
+    fireEvent.click(button(utils, "Redo"));
+    expect(document.activeElement).toBe(button(utils, "Undo"));
+
+    const menu = await openByKey(utils, "Undo");
+    fireEvent.click(within(menu).getByRole("menuitem"));
+    expect(document.activeElement).toBe(button(utils, "Redo"));
   });
 
   it("moves the focus to the other button after the last step by keyboard", () => {
     const utils = setup();
     rename(utils.store, "One");
-    const button = (kind: "Undo" | "Redo") =>
-      query(history(utils, kind), "button") as HTMLElement;
-    button("Undo").focus();
-    fireEvent.keyDown(button("Undo"), { key: "z", ctrlKey: true });
+    button(utils, "Undo").focus();
+    fireEvent.keyDown(button(utils, "Undo"), { key: "z", ctrlKey: true });
     expect(utils.doc().title).toBe("Check-in");
-    expect(document.activeElement).toBe(button("Redo"));
-    fireEvent.keyDown(button("Redo"), {
+    expect(document.activeElement).toBe(button(utils, "Redo"));
+    fireEvent.keyDown(button(utils, "Redo"), {
       key: "z",
       metaKey: true,
       shiftKey: true,
     });
     expect(utils.doc().title).toBe("One");
-    expect(document.activeElement).toBe(button("Undo"));
+    expect(document.activeElement).toBe(button(utils, "Undo"));
   });
 
-  it("opens on hover while the keyboard is in the list of another editor", () => {
-    const [first, second] = [setup(), setup()];
-    for (const { store } of [first, second]) rename(store, "One");
-    const undo = history(first, "Undo");
-    (query(undo, "button") as HTMLElement).focus();
-    fireEvent.keyDown(undo, { key: "ArrowDown" });
-    fireEvent.mouseEnter(history(second, "Undo"));
-    expect(within(second.container).getByRole("menu")).toBeTruthy();
-  });
-
-  it("tells its lists from those of an editor inside its toolbar", () => {
+  it("tells its lists from those of an editor inside its toolbar", async () => {
     const inner = createEditorStore(q);
     const outer = setup(q, { toolbar: { end: <AnvilEditor store={inner} /> } });
     rename(outer.store, "One");
     rename(inner, "Inner");
     const [outerUndo, innerUndo] = screen
       .getAllByRole("button", { name: /^Undo \(/ })
-      .map((button) => defined(button.parentElement, "the history control"));
+      .map((undo) => defined(undo.parentElement, "the history control"));
     const innerControl = defined(innerUndo, "the inner control");
     const outerControl = defined(outerUndo, "the outer control");
-    (query(innerControl, "button") as HTMLElement).focus();
-    fireEvent.keyDown(innerControl, { key: "ArrowDown" });
-    fireEvent.mouseEnter(outerControl);
-    expect(within(outerControl).getByRole("menu")).toBeTruthy();
-    fireEvent.mouseLeave(outerControl);
-
+    const outerButton = query(outerControl, "button") as HTMLElement;
+    outerButton.focus();
+    fireEvent.keyDown(outerButton, { key: "ArrowDown" });
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe("Renamed to One"),
+    );
     // With no step left in either list, the focus does not go to the inner editor.
-    fireEvent.keyDown(outerControl, { key: "ArrowDown" });
-    expect(document.activeElement?.getAttribute("role")).toBe("menuitem");
     act(() => outer.store.load(q, { resetHistory: true }));
     expect(innerControl.contains(document.activeElement)).toBe(false);
   });
 
-  it("leaves Escape to the host when the focus is outside the editor", () => {
+  it("leaves Escape to the host when the focus is outside the editor", async () => {
     const utils = setup();
     rename(utils.store, "One");
+    await openByKey(utils, "Undo");
+    // Moving the focus out of the list closes it.
+    const title = utils.getByLabelText("Title");
+    act(() => title.focus());
+    expect(menus()).toEqual([]);
     const field = document.createElement("input");
     document.body.append(field);
     try {
       field.focus();
-      fireEvent.mouseEnter(history(utils, "Undo"));
-      expect(utils.getByRole("menu")).toBeTruthy();
       expect(fireEvent.keyDown(field, { key: "Escape" })).toBe(true);
-      expect(utils.queryByRole("menu")).toBeNull();
-      fireEvent.mouseEnter(history(utils, "Undo"));
-      const tree = utils.getByRole("tree");
-      expect(fireEvent.keyDown(tree, { key: "Escape" })).toBe(false);
-      expect(utils.queryByRole("menu")).toBeNull();
     } finally {
       field.remove();
     }
   });
 
-  it("takes the focus back only when the focused step disappears", () => {
+  it("takes the focus back only when the focused step disappears", async () => {
     const [first, second] = [setup(), setup()];
     rename(first.store, "One");
     rename(first.store, "Two");
     rename(second.store, "Edited");
-    const undo = history(first, "Undo");
-    (query(undo, "button") as HTMLElement).focus();
-    fireEvent.keyDown(undo, { key: "ArrowDown" });
-    fireEvent.keyDown(undo, { key: "End" });
+    const menu = await openByKey(first, "Undo");
+    await press("End", () => at(within(menu).getAllByRole("menuitem"), 1));
     fireEvent.click(document.activeElement as HTMLElement);
-    const redo = query(history(first, "Redo"), "button") as HTMLElement;
-    expect(document.activeElement).toBe(redo);
-    fireEvent.click(redo);
-    redo.blur();
-    fireEvent.pointerDown(within(second.container).getByRole("tree"));
-    fireEvent.mouseEnter(undo);
-    expect(document.activeElement).toBe(document.body);
-    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
-    expect(first.doc().title).toBe("One");
-    expect(second.doc().title).not.toBe("Edited");
+    expect(document.activeElement).toBe(button(first, "Redo"));
+    fireEvent.click(button(first, "Redo"));
+    const title = within(second.container).getByLabelText("Title");
+    title.focus();
+    act(() => first.store.undo());
+    expect(document.activeElement).toBe(title);
   });
 
-  it("leaves the focus where the host moved it when a step is chosen", () => {
+  it("leaves the focus where the host moved it when a step is chosen", async () => {
     const field = document.createElement("input");
     document.body.append(field);
     try {
@@ -1541,9 +1378,7 @@ describe("history menus", () => {
       rename(utils.store, "One");
       rename(utils.store, "Two");
       field.blur();
-      const undo = history(utils, "Undo");
-      (query(undo, "button") as HTMLElement).focus();
-      fireEvent.keyDown(undo, { key: "ArrowDown" });
+      await openByKey(utils, "Undo");
       fireEvent.click(document.activeElement as HTMLElement);
       expect(utils.doc().title).toBe("One");
       expect(document.activeElement).toBe(field);
@@ -1552,101 +1387,42 @@ describe("history menus", () => {
     }
   });
 
-  it("does not take the focus later for a list the host kept from opening", () => {
-    const field = document.createElement("input");
-    document.body.append(field);
-    const takeFocus = () => field.focus();
-    try {
-      const utils = setup();
-      rename(utils.store, "One");
-      const undo = history(utils, "Undo");
-      (query(undo, "button") as HTMLElement).focus();
-      window.addEventListener("keydown", takeFocus);
-      fireEvent.keyDown(undo, { key: "ArrowDown" });
-      window.removeEventListener("keydown", takeFocus);
-      expect(document.activeElement).toBe(field);
-      fireEvent.mouseEnter(undo);
-      expect(document.activeElement).toBe(field);
-    } finally {
-      window.removeEventListener("keydown", takeFocus);
-      field.remove();
-    }
-  });
-
-  it("keeps the focus when a shortcut removes the focused step", () => {
+  it("keeps the focus when a shortcut removes the focused step", async () => {
     const utils = setup();
     rename(utils.store, "One");
     rename(utils.store, "Two");
-    const undo = history(utils, "Undo");
-    (query(undo, "button") as HTMLElement).focus();
-    fireEvent.keyDown(undo, { key: "ArrowDown" });
-    fireEvent.keyDown(undo, { key: "End" });
+    const menu = await openByKey(utils, "Undo");
+    await press("End", () => at(within(menu).getAllByRole("menuitem"), 1));
     act(() => utils.store.undo());
     expect(document.activeElement).toBe(utils.getByRole("menuitem"));
     act(() => utils.store.undo());
-    expect(document.activeElement).toBe(
-      query(history(utils, "Redo"), "button"),
-    );
+    expect(document.activeElement).toBe(button(utils, "Redo"));
     act(() => utils.store.redo());
-    expect(utils.queryByRole("menu")).toBeNull();
+    expect(menus()).toEqual([]);
   });
 
-  it("lists the steps, moves through them with the keyboard and goes back to one", () => {
-    const utils = setup();
-    for (let i = 1; i <= 17; i++) rename(utils.store, `T${i}`);
-    const undo = history(utils, "Undo");
-    const button = query(undo, "button") as HTMLElement;
-    button.focus();
-    fireEvent.keyDown(undo, { key: "ArrowDown" });
-    const menu = utils.getByRole("menu", { name: "Undo history" });
-    const steps = within(menu).getAllByRole("menuitem");
-    expect(steps).toHaveLength(15);
-    expect(menu.textContent).toContain("2 older steps not shown");
-    expect(menu.textContent).toContain(
-      "Click a step to undo it and everything above",
+  it("renders the list into the dialog around the editor", async () => {
+    const store = createEditorStore(q);
+    rename(store, "One");
+    render(
+      <Dialog title="Edit" onClose={() => undefined}>
+        <AnvilEditor store={store} />
+      </Dialog>,
     );
-    expect(document.activeElement).toBe(at(steps, 0));
-    fireEvent.keyDown(undo, { key: "ArrowUp" });
-    expect(document.activeElement).toBe(at(steps, 14));
-    fireEvent.keyDown(undo, { key: "ArrowDown" });
-    expect(document.activeElement).toBe(at(steps, 0));
-    fireEvent.keyDown(undo, { key: "End" });
-    expect(document.activeElement).toBe(at(steps, 14));
-    fireEvent.keyDown(undo, { key: "Home" });
-    expect(document.activeElement).toBe(at(steps, 0));
-    fireEvent.keyDown(undo, { key: "x" });
-    expect(document.activeElement).toBe(at(steps, 0));
+    const dialog = screen.getByRole("dialog");
+    const menu = await openByKey({ container: dialog }, "Undo");
+    expect(dialog.contains(menu)).toBe(true);
+    cleanup();
 
-    // Focus moving within the control keeps it open; leaving closes it.
-    fireEvent.focusOut(at(steps, 0), { relatedTarget: at(steps, 1) });
-    expect(utils.queryByRole("menu", { name: "Undo history" })).not.toBeNull();
-    fireEvent.focusOut(at(steps, 0), { relatedTarget: document.body });
-    expect(utils.queryByRole("menu", { name: "Undo history" })).toBeNull();
-
-    fireEvent.mouseEnter(undo);
-    fireEvent.click(
-      at(
-        within(utils.getByRole("menu", { name: "Undo history" })).getAllByRole(
-          "menuitem",
-        ),
-        1,
-      ),
+    const native = createEditorStore(q);
+    rename(native, "One");
+    const { container } = render(
+      <dialog open>
+        <AnvilEditor store={native} />
+      </dialog>,
     );
-    expect(utils.doc().title).toBe("T15");
-
-    const redo = history(utils, "Redo");
-    fireEvent.mouseEnter(redo);
-    const redoMenu = utils.getByRole("menu", { name: "Redo history" });
-    expect(redoMenu.textContent).toContain(
-      "Click a step to redo it and everything above",
-    );
-    expect(redoMenu.textContent).not.toContain("not shown");
-    fireEvent.click(at(within(redoMenu).getAllByRole("menuitem"), 0));
-    expect(utils.doc().title).toBe("T16");
-    fireEvent.mouseLeave(redo);
-    expect(utils.queryByRole("menu", { name: "Redo history" })).toBeNull();
-    fireEvent.click(query(redo, "button"));
-    expect(utils.doc().title).toBe("T17");
+    const element = query(container, "dialog");
+    expect(element.contains(await openByKey({ container }, "Undo"))).toBe(true);
   });
 });
 

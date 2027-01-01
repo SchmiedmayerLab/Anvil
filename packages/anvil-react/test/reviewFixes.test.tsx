@@ -106,9 +106,9 @@ describe("history list from the keyboard", () => {
     const second = at(entries, 1);
     await waitFor(() => expect(document.activeElement).toBe(first));
     fireEvent.keyDown(first, { key: "ArrowDown" });
-    expect(document.activeElement).toBe(second);
+    await waitFor(() => expect(document.activeElement).toBe(second));
     fireEvent.keyDown(second, { key: "ArrowDown" });
-    expect(document.activeElement).toBe(first); // wraps around
+    await waitFor(() => expect(document.activeElement).toBe(first)); // wraps around
     fireEvent.keyDown(first, { key: "Escape" });
     expect(queryByRole("menu")).toBeNull();
     expect(document.activeElement).toBe(button);

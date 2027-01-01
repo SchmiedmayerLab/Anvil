@@ -1161,32 +1161,16 @@ fieldset.anvil-pv-item {
   animation-name: anvil-flash-row;
 }
 
-/* Undo / redo history, shown on hover of the buttons or with ↓. */
+/* Undo / redo history, listed by the button next to each or with ↓. */
 .anvil-history {
-  position: relative;
   display: inline-flex;
 }
 
+.anvil-history-toggle {
+  width: 16px;
+}
+
 .anvil-history-menu {
-  /* Placed below the button, or above it where more room is, by the editor. */
-  position: fixed;
-  z-index: 40; /* below the dialogs of the design system */
-  display: flex;
-  flex-direction: column;
-  padding-top: 6px; /* no gap, so the pointer can move from the button to the list */
-}
-
-.anvil-history-menu[data-side="top"] {
-  padding-top: 0;
-  padding-bottom: 6px;
-}
-
-.anvil-history-panel {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  max-height: 50vh;
-  overflow-y: auto; /* one scrolling area, so that a focused step scrolls fully into view */
   width: max-content;
   min-width: 240px;
   max-width: min(380px, calc(100vw - 32px));
@@ -1209,33 +1193,24 @@ fieldset.anvil-pv-item {
   font-size: 11px;
 }
 
-.anvil-history-panel ol {
+.anvil-history-menu ol {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.anvil-history-panel li button {
+.anvil-history-step {
   display: block;
-  width: 100%;
-  padding: 5px 8px;
-  border: 0;
-  border-radius: 5px;
-  background: none;
-  color: var(--color-foreground);
-  font: inherit;
-  text-align: left;
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: pointer;
+  white-space: nowrap;
 }
 
-/* Clicking a step also undoes (or redoes) the steps above it, so those light up too. */
-.anvil-history-panel li:hover button,
-.anvil-history-panel li:has(~ li:hover) button,
-.anvil-history-panel li:focus-within button,
-.anvil-history-panel li:has(~ li:focus-within) button {
+/* Choosing a step also undoes (or redoes) the steps above it, so those light up too. */
+.anvil-history-menu li:hover .anvil-history-step,
+.anvil-history-menu li:has(~ li:hover) .anvil-history-step,
+.anvil-history-menu li:focus-within .anvil-history-step,
+.anvil-history-menu li:has(~ li:focus-within) .anvil-history-step {
   background: var(--color-accent);
 }
 
