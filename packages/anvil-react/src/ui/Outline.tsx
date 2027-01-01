@@ -247,9 +247,8 @@ export const AddItemMenu = ({
   const [open, setOpen] = useState(false);
   useCloseWhenHidden(open, () => setOpen(false));
   const available = useIsAvailable();
-  // Not modal: a modal menu would hide the editor beside it from assistive technology.
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <Button variant={variant} size="sm" icon={Plus}>
           {label}

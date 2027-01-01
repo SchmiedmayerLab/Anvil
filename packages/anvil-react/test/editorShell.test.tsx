@@ -1282,6 +1282,40 @@ describe("history menus", () => {
     );
   });
 
+  it("keeps Add item modal and open when the host hides the editor from assistive technology", async () => {
+    const store = createEditorStore(q);
+    const utils = render(
+      <div data-testid="host">
+        <AnvilEditor store={store} />
+      </div>,
+    );
+    const host = utils.getByTestId("host");
+    const root = query(host, ".anvil-editor") as HTMLElement;
+    const items = () => toQuestionnaire(store.getState().document).item?.length;
+    const before = items();
+    fireEvent.pointerDown(
+      within(query(root, ".anvil-outline") as HTMLElement).getByRole("button", {
+        name: "Add item",
+      }),
+      { button: 0, ctrlKey: false },
+    );
+    const menu = screen.getByRole("menu");
+    // Modal: the page outside the menu takes no pointer input, so the click that closes the menu
+    // reaches no control under it.
+    expect(document.body.style.pointerEvents).toBe("none");
+    act(() => host.setAttribute("aria-hidden", "true"));
+    expect(isAvailable(root)).toBe(true);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(screen.getByRole("menu", { hidden: true })).toBe(menu);
+    fireEvent.click(
+      defined(
+        within(menu).getAllByRole("menuitem", { hidden: true })[0],
+        "a template",
+      ),
+    );
+    expect(items()).toBe((before ?? 0) + 1);
+  });
+
   it("closes its menus and takes no keys when the host makes an editor in a shadow root inert", async () => {
     const store = createEditorStore(q);
     rename(store, "One");
