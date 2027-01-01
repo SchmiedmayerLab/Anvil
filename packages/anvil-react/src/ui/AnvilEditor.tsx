@@ -931,12 +931,14 @@ const HistoryButton = ({
     if (!shown || !menu || !button) return undefined;
     let placed = "";
     let frame = 0;
-    // Placed again when the button moves, or when the list changes its size or is moved by a
-    // change around the editor, such as a new containing block.
+    // Placed again when the button moves, when the area the list shows in changes, or when the
+    // list changes its size or is moved by a change around the editor, such as a new containing
+    // block.
     const follow = () => {
       const anchor = button.getBoundingClientRect();
       const { left, top, width, height } = menu.getBoundingClientRect();
-      const key = `${anchor.left} ${anchor.top} ${anchor.bottom} ${innerWidth} ${innerHeight}`;
+      const area = visibleArea(menu);
+      const key = `${anchor.left} ${anchor.top} ${anchor.bottom} ${area.top} ${area.left} ${area.bottom} ${area.right}`;
       if (`${key} ${left} ${top} ${width} ${height}` !== placed) {
         placeList(menu, anchor);
         const after = menu.getBoundingClientRect();
@@ -1060,14 +1062,17 @@ const currentOpeners = (): readonly HTMLElement[] => {
   return [activeElement, ...((dialog && dialogOpeners.get(dialog)) ?? [])];
 };
 
+/** Whether a computed value of a property is set; an unsupported property has none. */
+const isSet = (value: string, unset: string) => value !== "" && value !== unset;
+
 /** Whether a style makes an element the containing block of its fixed descendants. */
 const holdsFixed = (style: CSSStyleDeclaration) =>
-  style.transform !== "none" ||
-  style.perspective !== "none" ||
-  style.filter !== "none" ||
-  style.backdropFilter !== "none" ||
+  ["transform", "translate", "scale", "rotate", "perspective", "filter"].some(
+    (property) => isSet(style.getPropertyValue(property), "none"),
+  ) ||
+  isSet(style.backdropFilter, "none") ||
   /paint|layout|strict|content/.test(style.contain) ||
-  /transform|perspective|filter/.test(style.willChange);
+  /transform|translate|scale|rotate|perspective|filter/.test(style.willChange);
 
 /**
  * The part of the viewport in which a fixed element shows: an element that clips its overflow
@@ -1083,16 +1088,18 @@ const visibleArea = (menu: HTMLElement) => {
   ) {
     const style = getComputedStyle(element);
     holder ||= holdsFixed(style);
-    if (
-      !holder ||
-      (style.overflowX === "visible" && style.overflowY === "visible")
-    )
-      continue;
+    const clipsX = isSet(style.overflowX, "visible");
+    const clipsY = isSet(style.overflowY, "visible");
+    if (!holder || (!clipsX && !clipsY)) continue;
     const rect = element.getBoundingClientRect();
-    area.top = Math.max(area.top, rect.top);
-    area.left = Math.max(area.left, rect.left);
-    area.bottom = Math.min(area.bottom, rect.bottom);
-    area.right = Math.min(area.right, rect.right);
+    if (clipsX) {
+      area.left = Math.max(area.left, rect.left);
+      area.right = Math.min(area.right, rect.right);
+    }
+    if (clipsY) {
+      area.top = Math.max(area.top, rect.top);
+      area.bottom = Math.min(area.bottom, rect.bottom);
+    }
   }
   return area;
 };
