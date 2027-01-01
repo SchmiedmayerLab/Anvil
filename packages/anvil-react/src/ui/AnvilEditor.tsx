@@ -914,8 +914,9 @@ const HistoryButton = ({
   const editorRoot = use(EditorRootContext);
   const ref = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  // Re-render while open so the list follows the history.
-  useEditorState((s) => s.document);
+  // Re-render while open so the list follows the history, also after an edit of the source alone,
+  // which keeps the document object.
+  useEditorState((s) => s.revision);
   const entries = () => [
     ...(listRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ??
       []),

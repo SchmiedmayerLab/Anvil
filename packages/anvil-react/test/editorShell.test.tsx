@@ -549,9 +549,16 @@ describe("undo and redo shortcuts", () => {
 
   it("leave a key without a step to undo, or one that the host handled, alone", () => {
     const { store, doc, getByRole } = setup();
-    const tree = getByRole("tree");
-    act(() => tree.focus());
-    const press = () => fireEvent.keyDown(tree, { key: "z", ctrlKey: true });
+    const row = getByRole("tree").querySelector<HTMLElement>(
+      '[role="treeitem"][tabindex="0"]',
+    );
+    act(() => defined(row, "the focusable row").focus());
+    expect(document.activeElement).toBe(row);
+    const press = () =>
+      fireEvent.keyDown(document.activeElement as HTMLElement, {
+        key: "z",
+        ctrlKey: true,
+      });
     // Without a step to undo, the key stays with the page.
     expect(press()).toBe(true);
     rename(store, "Edited");
@@ -1042,6 +1049,35 @@ describe("history menus", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("follows an edit of the source alone while the list is open", async () => {
+    const store = createEditorStore(
+      '{"resourceType":"Questionnaire","status":"draft","extension":[{"url":"https://example.org/mass","valueDecimal":1.00000000000000001}]}',
+    );
+    rename(store, "One");
+    const utils = render(<AnvilEditor store={store} />);
+    const menu = await openByKey(utils, "Undo");
+    expect(within(menu).getAllByRole("menuitem")).toHaveLength(1);
+    const before = store.getState().document;
+    // The same number written exactly: a new step without a new document.
+    act(() =>
+      store.updateRoot(
+        (d) => {
+          at(d.extension ?? [], 0).valueDecimal = 1;
+        },
+        { label: "Rounded the mass" },
+      ),
+    );
+    expect(store.getState().document).toBe(before);
+    const steps = within(menu).getAllByRole("menuitem");
+    expect(steps.map((step) => step.textContent)).toEqual([
+      expect.stringContaining("Rounded the mass"),
+      expect.stringContaining("Renamed to One"),
+    ]);
+    // The step the user sees is the one that is undone.
+    fireEvent.click(at(steps, 0));
+    expect(toQuestionnaire(store.getState().document).title).toBe("One");
   });
 
   it("removes a closed list at once, also where the menu has an exit animation", async () => {
