@@ -44,6 +44,7 @@ import {
   type AnvilEditorProps,
 } from "../src";
 import { defined } from "../src/assert";
+import { isAvailable } from "../src/ui/editorRoot";
 import { at, noticeList, noticeText, query } from "./helpers";
 
 afterEach(() => {
@@ -1069,6 +1070,12 @@ describe("history menus", () => {
     expect(open()).toBe(1);
     // jsdom has no checkVisibility, so this also covers browsers without it.
     expect("checkVisibility" in root).toBe(false);
+    for (const visibility of ["hidden", "collapse"]) {
+      root.style.visibility = visibility;
+      expect(isAvailable(root)).toBe(false);
+      root.style.visibility = "";
+    }
+    expect(isAvailable(root)).toBe(true);
     await hide(
       () => {
         host.style.display = "none";

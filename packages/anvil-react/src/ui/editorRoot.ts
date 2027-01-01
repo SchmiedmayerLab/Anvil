@@ -77,7 +77,8 @@ const isDisplayed = (root: HTMLElement) => {
     return checkVisibility.call(root, { visibilityProperty: true });
   const view = root.ownerDocument.defaultView;
   if (!view) return true;
-  if (view.getComputedStyle(root).visibility === "hidden") return false;
+  const { visibility } = view.getComputedStyle(root);
+  if (visibility === "hidden" || visibility === "collapse") return false;
   for (let at: Element | null = root; at; at = at.parentElement)
     if (view.getComputedStyle(at).display === "none") return false;
   return true;
