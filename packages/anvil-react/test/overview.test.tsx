@@ -180,8 +180,18 @@ describe("questionnaire overview", () => {
       untranslated: true,
       contents: [["zh-Hant", "Hallo"]],
     },
-    // `iw` is the former tag of `he`, but tags compare as written, as Preview reads them.
-    { language: "he", untranslated: true, contents: [["iw", "Hallo"]] },
+    // `iw` is the former tag of `he`.
+    { language: "he", untranslated: false, contents: [["iw", "Hallo"]] },
+    { language: "in", untranslated: false, contents: [["id", "Halo"]] },
+    // Both tags are one language in canonical form; the one as written decides.
+    {
+      language: "fil",
+      untranslated: true,
+      contents: [
+        ["tl", "Kumusta"],
+        ["fil", " "],
+      ],
+    },
   ])(
     "counts whether a reader of $language sees an untranslated text: $untranslated",
     ({ language, untranslated, contents }) => {
