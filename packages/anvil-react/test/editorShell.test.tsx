@@ -1060,6 +1060,7 @@ describe("history menus", () => {
     const menu = await openByKey(utils, "Undo");
     expect(within(menu).getAllByRole("menuitem")).toHaveLength(1);
     const before = store.getState().document;
+    const exact = store.text();
     // The same number written exactly: a new step without a new document.
     act(() =>
       store.updateRoot(
@@ -1075,9 +1076,14 @@ describe("history menus", () => {
       expect.stringContaining("Rounded the mass"),
       expect.stringContaining("Renamed to One"),
     ]);
-    // The step the user sees is the one that is undone.
+    const rounded = store.text();
+    expect(rounded).not.toBe(exact);
+    // The step the user sees is the one that is undone, and only that one.
     fireEvent.click(at(steps, 0));
+    expect(store.text()).toBe(exact);
     expect(toQuestionnaire(store.getState().document).title).toBe("One");
+    act(() => store.redo());
+    expect(store.text()).toBe(rounded);
   });
 
   it("removes a closed list at once, also where the menu has an exit animation", async () => {
