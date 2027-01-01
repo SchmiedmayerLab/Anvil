@@ -40,7 +40,6 @@ export const usePortal = (): HTMLElement | undefined => {
   const own = use(PortalContext);
   const root = usePortalContainer<HTMLElement>();
   // Outside a modal `<dialog>` around the editor, content is inert.
-  if (own instanceof HTMLDialogElement && root && !own.contains(root))
-    return own;
+  if (own?.localName === "dialog" && root && !own.contains(root)) return own;
   return root ?? own;
 };
