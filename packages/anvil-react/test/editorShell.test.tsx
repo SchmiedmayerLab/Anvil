@@ -1164,6 +1164,9 @@ describe("history menus", () => {
     // The host changes the history while the release is under way, as in a handler of the
     // pointer release that renders at once.
     rename(store, "Two");
+    // A modifier key and further movement on the same step during the drag change nothing.
+    fireEvent.keyDown(chosen, { key: "Shift" });
+    fireEvent.pointerMove(chosen);
     fireEvent.pointerUp(chosen);
     expect(toQuestionnaire(store.getState().document).title).toBe("Two");
     // The list shows the current steps, with the focus at the same place.
