@@ -59,7 +59,6 @@ import {
   type ComponentType,
   type ReactNode,
   type RefObject,
-  type SyntheticEvent,
 } from "react";
 import {
   type ExternalIssues,
@@ -82,7 +81,6 @@ import { Button } from "./controls";
 import {
   EditorRootContext,
   EditorSessionContext,
-  EditorUseContext,
   isAvailable,
   PortalContext,
   useCloseWhenHidden,
@@ -263,7 +261,6 @@ export const AnvilEditor = ({
             // A used or dismissed notice stays on the page while it fades out.
             if (session.notices.get(key) !== id) return;
             session.notices.delete(key);
-            markUsed(rootRef.current);
             action.run();
           },
         },
@@ -377,9 +374,6 @@ export const AnvilEditor = ({
   }, [store]);
 
   const ui = useMemo(() => uiText(uiLocale), [uiLocale]);
-  const markThisUsed = useCallback(() => {
-    markUsed(otherFocused(rootRef.current) ?? rootRef.current);
-  }, []);
   const [portal, setPortal] = useState<HTMLElement>();
   const placePortal = useCallback(
     (element: HTMLDivElement | null) =>
@@ -390,40 +384,32 @@ export const AnvilEditor = ({
     <UiLocaleContext value={ui}>
       <EditorProvider value={context}>
         <EditorRootContext value={rootRef}>
-          <EditorUseContext value={markThisUsed}>
-            <PortalContext value={portal}>
-              <EditorSessionContext value={session}>
-                <SessionLifetime session={session} onEnd={dropQuestion} />
-                <FlashContext value={flash?.session === session ? flash : null}>
-                  <EditorLayout
-                    sessionId={session.id}
-                    rootRef={rootRef}
-                    toolbar={toolbar}
-                    showJsonPanel={showJsonPanel}
-                    sidePanels={sidePanels}
-                    renderPreviewResult={renderPreviewResult}
-                    className={className}
+          <PortalContext value={portal}>
+            <EditorSessionContext value={session}>
+              <SessionLifetime session={session} onEnd={dropQuestion} />
+              <FlashContext value={flash?.session === session ? flash : null}>
+                <EditorLayout
+                  sessionId={session.id}
+                  rootRef={rootRef}
+                  toolbar={toolbar}
+                  showJsonPanel={showJsonPanel}
+                  sidePanels={sidePanels}
+                  renderPreviewResult={renderPreviewResult}
+                  className={className}
+                />
+              </FlashContext>
+              <div className="contents">
+                <Toaster id={toasterId} position="bottom-right" closeButton />
+                {question?.session === session && (
+                  <ConfirmDialog
+                    options={question.options}
+                    onSettle={settleConfirm}
                   />
-                </FlashContext>
-                {/* The editor's notices and questions count as using it, not an editor around it. */}
-                <div
-                  className="contents"
-                  onFocus={(event) => markUsedBy(event, rootRef.current)}
-                  onPointerDown={(event) => markUsedBy(event, rootRef.current)}
-                  onKeyDown={(event) => markUsedByKey(event, rootRef.current)}
-                >
-                  <Toaster id={toasterId} position="bottom-right" closeButton />
-                  {question?.session === session && (
-                    <ConfirmDialog
-                      options={question.options}
-                      onSettle={settleConfirm}
-                    />
-                  )}
-                  <div ref={placePortal} data-anvil-portals="" />
-                </div>
-              </EditorSessionContext>
-            </PortalContext>
-          </EditorUseContext>
+                )}
+                <div ref={placePortal} data-anvil-portals="" />
+              </div>
+            </EditorSessionContext>
+          </PortalContext>
         </EditorRootContext>
       </EditorProvider>
     </UiLocaleContext>
@@ -434,81 +420,6 @@ interface SideState {
   open: boolean;
   tab: string;
 }
-
-/** The editors of the page; the last one was used last. */
-const editors: HTMLDivElement[] = [];
-/** The session of its store that each editor started with, and the one it was used in last. */
-const firstSession = new WeakMap<HTMLDivElement, string | undefined>();
-const usedSession = new WeakMap<HTMLDivElement, string | undefined>();
-
-const markUsed = (root: HTMLDivElement | null) => {
-  const index = root ? editors.indexOf(root) : -1;
-  if (!root || index < 0) return;
-  editors.push(...editors.splice(index, 1));
-  usedSession.set(root, root.dataset.session);
-};
-
-/**
- * The innermost editor of each element that took the focus in an editor. Its notices and dialogs
- * render outside its element, into a portal that can be inside an editor around it.
- */
-const focusOwners = new WeakMap<Element, HTMLDivElement>();
-
-/**
- * The editor the focus is in, when that is another than `root`. A handler of a key, or a listener
- * of the host that runs before the editor's, can have moved it there; that editor then counts.
- */
-const otherFocused = (root: HTMLDivElement | null) => {
-  const focused = document.activeElement;
-  if (!focused) return undefined;
-  const owner =
-    focusOwners.get(focused) ??
-    focused.closest<HTMLDivElement>(".anvil-editor");
-  return owner && owner !== root ? owner : undefined;
-};
-
-/** Marks the innermost editor of a key as used, or the editor the focus is in by now. */
-const markUsedByKey = (event: SyntheticEvent, root: HTMLDivElement | null) => {
-  const other = otherFocused(root);
-  if (other) {
-    usedBy.add(event.nativeEvent);
-    markUsed(other);
-  } else markUsedBy(event, root);
-};
-
-/** The events an editor marked itself used by. */
-const usedBy = new WeakSet<Event>();
-
-/**
- * Marks the innermost editor of an event as used. The event reaches the editors around it later,
- * also from the menus and dialogs of an editor inside another, which render into a portal.
- */
-const markUsedBy = (event: SyntheticEvent, root: HTMLDivElement | null) => {
-  if (usedBy.has(event.nativeEvent)) return;
-  usedBy.add(event.nativeEvent);
-  // A focus during mounting comes before the editor has its element.
-  if (root && event.type === "focus" && event.target instanceof Element)
-    focusOwners.set(event.target, root);
-  markUsed(root);
-};
-
-/**
- * The editor that takes a shortcut while nothing has the focus: of those available, the one used
- * last with its current store, or the only one while it has the store it started with.
- */
-const activeEditor = () => {
-  const available = editors.filter(isAvailable);
-  const [only] = available;
-  if (
-    available.length === 1 &&
-    only &&
-    firstSession.get(only) === only.dataset.session
-  )
-    return only;
-  return available.findLast(
-    (root) => usedSession.get(root) === root.dataset.session,
-  );
-};
 
 const EditorLayout = ({
   sessionId,
@@ -535,24 +446,9 @@ const EditorLayout = ({
       s.open && s.tab === tab ? { ...s, open: false } : { open: true, tab },
     );
 
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return undefined;
-    editors.unshift(root);
-    firstSession.set(root, root.dataset.session);
-    // A field of the toolbar can have taken the focus before.
-    if (
-      document.activeElement?.closest<HTMLDivElement>(".anvil-editor") === root
-    )
-      markUsed(root);
-    return () => {
-      editors.splice(editors.indexOf(root), 1);
-    };
-  }, [rootRef]);
-
-  // Undo / redo shortcuts for the document. They apply when focus is in the editor (or
-  // nowhere, for the editor used last), but not in a text field, which keeps the browser's
-  // own undo for its text.
+  // Undo / redo shortcuts for the document. They apply when the focus is in the editor or its
+  // history list, but not in a text field, which keeps the browser's own undo for its text. With
+  // the focus nowhere they do nothing, since no editor is known to be meant.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
@@ -560,20 +456,18 @@ const EditorLayout = ({
       if (!step) return;
       const undo = step === "undo";
       const target = event.target instanceof Element ? event.target : null;
-      const nowhere =
-        !target ||
-        target === document.body ||
-        target === document.documentElement;
-      // A history list renders outside its editor and takes its editor's shortcuts.
-      const list = target?.closest(".anvil-history-menu");
+      if (!target) return;
+      // A history list renders outside its editor and takes its editor's shortcuts while it is
+      // shown for the editor's current store.
+      const list = target.closest(".anvil-history-menu");
+      const owner = list && historyOwners.get(list);
+      if (list && (!list.isConnected || !owner || owner.session.ended)) return;
       // The innermost editor takes the key when one is inside another.
-      let editor: HTMLDivElement | null | undefined;
-      if (nowhere) editor = activeEditor();
-      else if (list) editor = historyOwners.get(list);
-      else editor = target.closest<HTMLDivElement>(".anvil-editor");
+      const editor =
+        owner ? owner.root : target.closest<HTMLDivElement>(".anvil-editor");
       // Dialogs and menus render into a portal, and notices into a toaster, which can lie in
       // another editor. A dialog around the whole editor is the host's.
-      const portal = target?.closest(
+      const portal = target.closest(
         '[role="dialog"], [data-radix-popper-content-wrapper], [data-sonner-toaster]',
       );
       if (!list && portal && !portal.contains(editor ?? null)) return;
@@ -582,9 +476,6 @@ const EditorLayout = ({
       const { canUndo, canRedo } = store.getState();
       if (!(undo ? canUndo : canRedo)) return;
       event.preventDefault();
-      // Before the step, so that a focus the step's callbacks move elsewhere wins, as does a
-      // focus that a handler of the key moved into another editor.
-      markUsed(otherFocused(editor) ?? editor);
       if (undo) store.undo();
       else store.redo();
     };
@@ -597,9 +488,6 @@ const EditorLayout = ({
       ref={rootRef}
       className={cn("anvil-editor", className)}
       data-session={sessionId}
-      onFocus={(event) => markUsedBy(event, rootRef.current)}
-      onPointerDown={(event) => markUsedBy(event, rootRef.current)}
-      onKeyDown={(event) => markUsedByKey(event, rootRef.current)}
     >
       <Toolbar
         sessionId={sessionId}
@@ -825,8 +713,11 @@ const HISTORY_SHOWN = 15;
 
 type HistoryKind = "undo" | "redo";
 
-/** The editor of each open history list, which renders outside it. */
-const historyOwners = new WeakMap<Element, HTMLDivElement>();
+/** The editor and its session of each open history list, which renders outside the editor. */
+const historyOwners = new WeakMap<
+  Element,
+  { root: HTMLDivElement; session: { readonly ended: boolean } }
+>();
 
 /** The step a key asks for: ⌘Z or Ctrl+Z undoes, with Shift or as ⌘Y or Ctrl+Y redoes. */
 const historyShortcut = (event: {
@@ -919,13 +810,20 @@ const HistoryButton = ({
   const shown = steps.length > 0;
   useCloseWhenHidden(shown, () => changeOpen(false));
   const available = useIsAvailable();
+  const session = use(EditorSessionContext);
   const placeList = useCallback(
     (list: HTMLDivElement | null) => {
       listRef.current = list;
       const root = editorRoot?.current;
-      if (list && root) historyOwners.set(list, root);
+      if (!list || !root || !session) return undefined;
+      historyOwners.set(list, { root, session });
+      // With a cleanup, React no longer calls the ref with null.
+      return () => {
+        listRef.current = null;
+        historyOwners.delete(list);
+      };
     },
-    [editorRoot],
+    [editorRoot, session],
   );
   const shortcut = undo ? "⌘Z" : "⇧⌘Z";
   return (
