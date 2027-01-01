@@ -67,6 +67,22 @@ const topModal = (document: Document) => {
   );
 };
 
+/** Whether an element is displayed and visible, also where `checkVisibility` is missing. */
+const isDisplayed = (root: HTMLElement) => {
+  // Older browsers and test environments lack it.
+  const { checkVisibility } = root as Partial<
+    Pick<HTMLElement, "checkVisibility">
+  >;
+  if (checkVisibility)
+    return checkVisibility.call(root, { visibilityProperty: true });
+  const view = root.ownerDocument.defaultView;
+  if (!view) return true;
+  if (view.getComputedStyle(root).visibility === "hidden") return false;
+  for (let at: Element | null = root; at; at = at.parentElement)
+    if (view.getComputedStyle(at).display === "none") return false;
+  return true;
+};
+
 /**
  * Whether an editor is shown and usable: in the document, not hidden, inert or hidden from
  * assistive technology, and not behind the modal dialog on top.
@@ -74,11 +90,7 @@ const topModal = (document: Document) => {
 export const isAvailable = (root: HTMLElement): boolean => {
   if (!root.isConnected) return false;
   if (root.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
-  if (
-    "checkVisibility" in root &&
-    !root.checkVisibility({ visibilityProperty: true })
-  )
-    return false;
+  if (!isDisplayed(root)) return false;
   const modal = topModal(root.ownerDocument);
   return !modal || modal.contains(root);
 };
@@ -102,8 +114,10 @@ export const useIsAvailable = (): (() => boolean) => {
 export const useCloseWhenHidden = (open: boolean, close: () => void) => {
   const rootRef = use(EditorRootContext);
   const closeRef = useRef(close);
+  const openRef = useRef(open);
   useLayoutEffect(() => {
     closeRef.current = close;
+    openRef.current = open;
   });
   useEffect(() => {
     const root = rootRef?.current;
@@ -127,6 +141,9 @@ export const useCloseWhenHidden = (open: boolean, close: () => void) => {
     return () => {
       changes.disconnect();
       sizes?.disconnect();
+      // Still open at the last render: React disconnects the editor's effects while keeping its
+      // state, as a hidden `<Activity>` does, so the menu must not open again when it returns.
+      if (openRef.current) closeRef.current();
     };
   }, [open, rootRef]);
 };
