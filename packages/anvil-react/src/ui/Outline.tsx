@@ -773,6 +773,13 @@ export const Outline = () => {
               if (!event.currentTarget.contains(event.target as Node)) return;
               pressedRef.current = undefined;
               const uid = rowUid(event);
+              // With the focus in the tree, the selected row takes it. A move after the menu
+              // opened would close the menu, so the row takes it now, as a press on it does.
+              if (treeRef.current?.contains(document.activeElement))
+                (uid === null ?
+                  rootRef.current
+                : rowElementsRef.current.get(uid)
+                )?.focus();
               store.select(uid);
               setMenuFor(uid);
             }}
