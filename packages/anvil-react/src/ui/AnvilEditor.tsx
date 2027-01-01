@@ -553,22 +553,33 @@ const EditorLayout = ({
       const step = historyShortcut(event);
       if (!step) return;
       const undo = step === "undo";
-      const target = event.target instanceof Element ? event.target : null;
+      // The path, unlike the target, reaches into open shadow roots, such as one that holds an
+      // editor inside another, nearest element first.
+      const path = event
+        .composedPath()
+        .filter((node): node is Element => node instanceof Element);
+      const target = path[0];
       if (!target) return;
+      const nearest = (selector: string) =>
+        path.find((element) => element.matches(selector));
       // A history list renders outside its editor and takes its editor's shortcuts while it is
       // shown for the editor's current store.
-      const list = target.closest(".anvil-history-menu");
+      const list = nearest(".anvil-history-menu");
       const owner = list && historyOwners.get(list);
       if (list && (!list.isConnected || !owner || owner.session.ended)) return;
       // The innermost editor takes the key when one is inside another.
       const editor =
-        owner ? owner.root : target.closest<HTMLDivElement>(".anvil-editor");
+        owner ?
+          owner.root
+        : (nearest(".anvil-editor") as HTMLDivElement | undefined);
       // Dialogs and menus render into a portal, and notices into a toaster, which can lie in
       // another editor. A dialog around the whole editor is the host's.
-      const portal = target.closest(
+      const portal = nearest(
         '[role="dialog"], [data-radix-popper-content-wrapper], [data-sonner-toaster]',
       );
-      if (!list && portal && !portal.contains(editor ?? null)) return;
+      const around =
+        !!editor && !!portal && path.indexOf(portal) > path.indexOf(editor);
+      if (!list && portal && !around) return;
       if (!editor || editor !== rootRef.current || isTextEntry(target)) return;
       if (!isAvailable(editor)) return;
       const { canUndo, canRedo } = store.getState();
