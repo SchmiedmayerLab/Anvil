@@ -389,6 +389,8 @@ export const AnvilEditor = ({
                 className="contents"
                 onFocus={(event) => markUsedBy(event, rootRef.current)}
                 onPointerDown={(event) => markUsedBy(event, rootRef.current)}
+                onKeyDownCapture={startKey}
+                onKeyDown={(event) => markUsedByKey(event, rootRef.current)}
               >
                 <Toaster id={toasterId} position="bottom-right" closeButton />
                 {question?.session === session && (
@@ -418,11 +420,34 @@ const editors: HTMLDivElement[] = [];
 const firstSession = new WeakMap<HTMLDivElement, string | undefined>();
 const usedSession = new WeakMap<HTMLDivElement, string | undefined>();
 
+/** How often an editor was marked used, to tell whether that happened during an event. */
+let uses = 0;
+
 const markUsed = (root: HTMLDivElement | null) => {
   const index = root ? editors.indexOf(root) : -1;
   if (!root || index < 0) return;
+  uses++;
   editors.push(...editors.splice(index, 1));
   usedSession.set(root, root.dataset.session);
+};
+
+/** The number of uses when a key event started, taken before any handler of it runs. */
+const keyStarts = new WeakMap<Event, number>();
+
+const startKey = (event: SyntheticEvent) => {
+  if (!keyStarts.has(event.nativeEvent)) keyStarts.set(event.nativeEvent, uses);
+};
+
+/**
+ * Marks the innermost editor of a key as used, unless a handler of the key meanwhile made another
+ * editor the one used last, for example by moving the focus into it.
+ */
+const markUsedByKey = (event: SyntheticEvent, root: HTMLDivElement | null) => {
+  if ((keyStarts.get(event.nativeEvent) ?? uses) !== uses) {
+    usedBy.add(event.nativeEvent);
+    return;
+  }
+  markUsedBy(event, root);
 };
 
 /** The events an editor marked itself used by. */
@@ -548,7 +573,8 @@ const EditorLayout = ({
       data-session={sessionId}
       onFocus={(event) => markUsedBy(event, rootRef.current)}
       onPointerDown={(event) => markUsedBy(event, rootRef.current)}
-      onKeyDown={(event) => markUsedBy(event, rootRef.current)}
+      onKeyDownCapture={startKey}
+      onKeyDown={(event) => markUsedByKey(event, rootRef.current)}
     >
       <Toolbar
         sessionId={sessionId}
@@ -1050,6 +1076,14 @@ export const Dialog = ({
           ref={rememberOpeners}
           size={size}
           className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto p-5"
+          // Centered without a translation, which would make the dialog the containing block of
+          // the fixed menus of an editor inside it and let its scrolling clip them.
+          style={{
+            translate: "none",
+            inset: 0,
+            margin: "auto",
+            height: "fit-content",
+          }}
           // Without a description there is nothing to refer to.
           {...(description === undefined && { "aria-describedby": undefined })}
           onInteractOutside={(event) => {
