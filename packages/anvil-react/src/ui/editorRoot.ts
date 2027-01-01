@@ -92,10 +92,13 @@ const isDisplayed = (root: HTMLElement) => {
   if (!view) return true;
   // `checkVisibility` leaves out the element's own `content-visibility`, and older versions
   // take the visibility option under another name.
-  const { visibility, contentVisibility } = view.getComputedStyle(root);
+  const { visibility, contentVisibility, display } =
+    view.getComputedStyle(root);
   if (visibility === "hidden" || visibility === "collapse") return false;
   if (contentVisibility === "hidden") return false;
-  if (checkVisibility)
+  // An element with `display: contents` has no box, so `checkVisibility` calls it hidden while
+  // its content shows; the ancestors decide.
+  if (checkVisibility && display !== "contents")
     return checkVisibility.call(root, {
       visibilityProperty: true,
       checkVisibilityCSS: true,
