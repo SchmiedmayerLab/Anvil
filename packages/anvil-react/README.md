@@ -54,8 +54,9 @@ Tailwind's base styles and Grove's `base.css` apply to the whole page, as in any
 The editor follows the light and dark theme that `GroveProvider` applies.
 Wrap the application in `GroveProvider` with `colorScheme="system"` to follow the system appearance.
 Without `GroveProvider`, the editor uses the light theme.
-Menus and dialogs render into `document.body`, or into the `root` element of the surrounding `GroveProvider`.
-In a modal `<dialog>` element, which leaves the rest of the page inert, pass an element inside it as `root`.
+Menus and dialogs render into the `root` element of the surrounding `GroveProvider`.
+Without one, they render into the nearest `<dialog>` element around the editor, so they stay usable in a modal dialog, and otherwise into an element the editor places after its own.
+An element around them that clips its content or has a CSS transform also clips or moves them.
 To embed the editor in a part of a page with its own theme, pass that part as `root`:
 
 ```tsx

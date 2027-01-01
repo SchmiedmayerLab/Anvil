@@ -6,7 +6,8 @@
 // SPDX-License-Identifier: MIT
 //
 
-import { createContext, type RefObject } from "react";
+import { usePortalContainer } from "@schmiedmayerlab/grove-design-system/GroveProvider";
+import { createContext, type RefObject, use } from "react";
 
 /** The root element of the editor a component belongs to; a page can hold several editors. */
 export const EditorRootContext = createContext<
@@ -17,3 +18,16 @@ export const EditorRootContext = createContext<
 export const EditorSessionContext = createContext<
   { readonly ended: boolean } | undefined
 >(undefined);
+
+/** The element the editor places for its menus and dialogs, or the `<dialog>` element around the editor. */
+export const PortalContext = createContext<HTMLElement | undefined>(undefined);
+
+/**
+ * The element the editor's menus and dialogs render into: the `root` of the surrounding
+ * `GroveProvider` when there is one, else the nearest `<dialog>` element around the editor, which
+ * stays usable while a modal dialog leaves the rest of the page inert, else the editor's own element.
+ */
+export const usePortal = (): HTMLElement | undefined => {
+  const own = use(PortalContext);
+  return usePortalContainer<HTMLElement>() ?? own;
+};

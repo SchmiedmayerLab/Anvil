@@ -428,6 +428,48 @@ describe("outline context menu", () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it("renders menus and dialogs into the editor's own element by default", () => {
+    const { getByRole, container } = setup();
+    const portals = defined(
+      container.querySelector<HTMLElement>("[data-anvil-portals]"),
+      "the editor's portal element",
+    );
+    fireEvent.pointerDown(
+      within(
+        getByRole("navigation", { name: "Questionnaire outline" }),
+      ).getByRole("button", { name: "Add item" }),
+      { button: 0, ctrlKey: false },
+    );
+    expect(portals.contains(getByRole("menu"))).toBe(true);
+    fireEvent.keyDown(getByRole("menu"), { key: "Escape" });
+    fireEvent.contextMenu(getByRole("treeitem", { name: /Sleep/ }));
+    const menu = getByRole("menu", { name: "Actions for “Sleep”" });
+    expect(portals.contains(menu)).toBe(true);
+    fireEvent.click(
+      within(menu).getByRole("menuitem", { name: "Add item inside" }),
+    );
+    expect(
+      portals.contains(getByRole("menu", { name: "Add item inside" })),
+    ).toBe(true);
+    fireEvent.click(within(menu).getByRole("menuitem", { name: /Delete/ }));
+    expect(portals.contains(getByRole("dialog"))).toBe(true);
+  });
+
+  it("renders menus and dialogs into a dialog element around the editor", () => {
+    const store = createEditorStore(q);
+    const { getByRole, getByTestId } = render(
+      <dialog open data-testid="modal">
+        <AnvilEditor store={store} />
+      </dialog>,
+    );
+    const modal = getByTestId("modal");
+    fireEvent.contextMenu(getByRole("treeitem", { name: /Sleep/ }));
+    const menu = getByRole("menu", { name: "Actions for “Sleep”" });
+    expect(menu.parentElement?.parentElement).toBe(modal);
+    fireEvent.click(within(menu).getByRole("menuitem", { name: /Delete/ }));
+    expect(modal.contains(getByRole("dialog", { name: /Delete/ }))).toBe(true);
+  });
+
   it("renders menus and dialogs into the root of the surrounding GroveProvider", () => {
     const store = createEditorStore(q);
     const { getByRole, getByTestId } = render(<EmbeddedEditor store={store} />);
