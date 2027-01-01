@@ -62,10 +62,21 @@ export const controlDirection = ({
   return shown && previewDirection(shown);
 };
 
+/** A language tag in canonical form, in which a former tag such as `iw` is `he`; an invalid tag stays as written. */
+const canonicalTag = (tag: string): string => {
+  try {
+    return Intl.getCanonicalLocales(tag)[0] ?? tag;
+  } catch {
+    return tag;
+  }
+};
+
 /**
- * The translation for a reader: into the language as written, then into its primary language,
- * each compared without regard to case as in the Grove FHIR guide. The first translation of each
- * language decides, even when it is blank.
+ * The translation for a reader: into the reader's language, then into its primary language. Each
+ * tag is compared without regard to case, first as written and then in canonical form, so that a
+ * translation into a former tag such as `iw` serves a reader of `he`, while a questionnaire with
+ * both `tl` and `fil`, which are one language in canonical form, keeps them apart. The first
+ * translation of each language decides, even when it is blank.
  */
 const translationFor = (
   metadata: unknown,
@@ -80,10 +91,15 @@ const translationAmong = (
 ): string | undefined => {
   const written = localeTag(locale);
   return [written, written.split("-")[0] ?? written]
-    .map(
-      (tag) =>
-        entries.find(({ language }) => sameLanguage(language, tag))?.content,
-    )
+    .map((tag) => {
+      const canonical = canonicalTag(tag);
+      return (
+        entries.find(({ language }) => sameLanguage(language, tag)) ??
+        entries.find(({ language }) =>
+          sameLanguage(canonicalTag(language), canonical),
+        )
+      )?.content;
+    })
     .find((text) => text?.trim());
 };
 

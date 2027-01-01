@@ -1834,6 +1834,38 @@ describe("translated displays", () => {
     ]);
   });
 
+  it.each([
+    ["he", "iw"],
+    ["iw", "he"],
+    ["id", "in"],
+  ])(
+    "reads a translation for a reader of %s that names the language %s",
+    (reader, written) => {
+      const { store, root } = preview([
+        {
+          linkId: "t",
+          type: "display",
+          text: "Hello",
+          _text: {
+            extension: [
+              {
+                url: "http://hl7.org/fhir/StructureDefinition/translation",
+                extension: [
+                  { url: "lang", valueCode: written },
+                  { url: "content", valueString: "Translated" },
+                ],
+              },
+            ],
+          },
+        },
+      ]);
+      act(() => {
+        store.setLanguage(reader);
+      });
+      expect(root().textContent).toContain("Translated");
+    },
+  );
+
   it("reads the exact language, then the primary language, then the source", () => {
     const text = (...languages: string[]) => ({
       linkId: languages.join(),
