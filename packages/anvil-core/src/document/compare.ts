@@ -18,6 +18,7 @@ import {
 } from "@schmiedmayerlab/grove-fhir/questionnaire-translation";
 import { decimalValueText, isObject } from "../json";
 import { readDocument, type SourceNode } from "../json/reader";
+import { UNIT_VALUE_SET_URL } from "../standard/units";
 import {
   type EditorDocument,
   type EditorItem,
@@ -198,7 +199,11 @@ const readJson = (text: string | undefined): SourceNode | undefined => {
  * answer option is also the answer's value, so it stays as well. With the
  * document's JSON text, numbers compare by the decimal value they are written with.
  */
-const withoutTexts = (document: EditorDocument, text?: string) => {
+const withoutTexts = (
+  document: EditorDocument,
+  references: readonly object[],
+  text?: string,
+) => {
   // Numbers take their spelling while the positions still match the JSON text.
   const copy = decimalValues(
     markBlankStrings(toQuestionnaire(document)),
@@ -206,7 +211,14 @@ const withoutTexts = (document: EditorDocument, text?: string) => {
     text ?? "",
   ) as Record<string, unknown>;
   const restore = showSkippedItems(copy);
+  const items = copy.item;
+  copy.item = [
+    ...(Array.isArray(items) ? (items as unknown[]) : []),
+    ...references,
+  ];
   const listed = translatableTexts(copy);
+  if (items === undefined) Reflect.deleteProperty(copy, "item");
+  else copy.item = items;
   restore();
   for (const { id, holder, member } of listed) {
     const object = holder as Record<string, unknown>;
@@ -260,10 +272,49 @@ const showSkippedItems = (questionnaire: unknown): (() => void) => {
   };
 };
 
-/** The document with the texts of skipped items listed, for comparing wording. */
-const shownDocument = (document: EditorDocument): EditorDocument => {
+/**
+ * Items without texts or a linkId that reference each value set an item of either version
+ * references, as its answers or its units. With them, both versions list the texts of the same
+ * contained value sets, so that a value set one version no longer references is not changed.
+ */
+const referencingItems = (...documents: EditorDocument[]): object[] => {
+  const answers = new Set<string>();
+  const units = new Set<string>();
+  for (const document of documents)
+    walkItems(document.items, (item) => {
+      const { answerValueSet, extension }: Record<string, unknown> = item.data;
+      if (typeof answerValueSet === "string") answers.add(answerValueSet);
+      for (const entry of Array.isArray(extension) ? extension : [])
+        if (
+          isObject(entry) &&
+          entry.url === UNIT_VALUE_SET_URL &&
+          typeof entry.valueCanonical === "string"
+        )
+          units.add(entry.valueCanonical);
+      return undefined;
+    });
+  return [
+    ...[...answers].map((answerValueSet) => ({ answerValueSet })),
+    ...[...units].map((valueCanonical) => ({
+      extension: [{ url: UNIT_VALUE_SET_URL, valueCanonical }],
+    })),
+  ];
+};
+
+/**
+ * The document with the texts of skipped items listed, and with `references` added as the last
+ * items, for comparing wording.
+ */
+const shownDocument = (
+  document: EditorDocument,
+  references: readonly object[],
+): EditorDocument => {
   const copy = structuredClone(toQuestionnaire(document));
   showSkippedItems(copy);
+  copy.item = [
+    ...(copy.item ?? []),
+    ...structuredClone(references),
+  ] as typeof copy.item;
   return fromQuestionnaire(copy);
 };
 
@@ -414,11 +465,12 @@ const wordingChanges = (
 const structureChanges = (
   baseline: EditorDocument,
   edited: EditorDocument,
+  references: readonly object[],
   texts: DocumentJson,
 ): QuestionnaireChange[] => {
   const changes: QuestionnaireChange[] = [];
-  const plainBefore = withoutTexts(baseline, texts.baseline);
-  const plainAfter = withoutTexts(edited, texts.edited);
+  const plainBefore = withoutTexts(baseline, references, texts.baseline);
+  const plainAfter = withoutTexts(edited, references, texts.edited);
   const details = changedElements(
     withoutItems(plainBefore),
     withoutItems(plainAfter),
@@ -474,7 +526,13 @@ export const compareDocuments = (
   baseline: EditorDocument,
   edited: EditorDocument,
   texts: DocumentJson = {},
-): QuestionnaireChange[] => [
-  ...wordingChanges(shownDocument(baseline), shownDocument(edited)),
-  ...structureChanges(baseline, edited, texts),
-];
+): QuestionnaireChange[] => {
+  const references = referencingItems(baseline, edited);
+  return [
+    ...wordingChanges(
+      shownDocument(baseline, references),
+      shownDocument(edited, references),
+    ),
+    ...structureChanges(baseline, edited, references, texts),
+  ];
+};

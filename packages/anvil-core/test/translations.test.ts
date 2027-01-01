@@ -639,6 +639,97 @@ describe("review cases", () => {
       }),
     ]);
   });
+
+  describe("a value set that only a removed question references", () => {
+    const version = (questions: string[], good = "Good") =>
+      fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        language: "en",
+        contained: [
+          {
+            resourceType: "ValueSet",
+            id: "moods",
+            status: "active",
+            compose: {
+              include: [
+                { system: "urn:m", concept: [{ code: "g", display: good }] },
+              ],
+            },
+          },
+          {
+            resourceType: "ValueSet",
+            id: "all",
+            status: "active",
+            compose: { include: [{ valueSet: ["#moods"] }] },
+            expansion: {
+              timestamp: "2026-01-01T00:00:00Z",
+              contains: [
+                { system: "urn:m", code: "g", display: "Good" },
+                { system: "urn:m", code: "p", display: "Poor" },
+              ],
+            },
+          },
+          {
+            resourceType: "ValueSet",
+            id: "units",
+            status: "active",
+            compose: {
+              include: [
+                { system: "urn:u", concept: [{ code: "h", display: "hours" }] },
+              ],
+            },
+          },
+        ],
+        item: [
+          { linkId: "a", type: "choice", text: "A", answerValueSet: "#all" },
+          ...(questions.includes("b") ?
+            [
+              {
+                linkId: "b",
+                type: "choice" as const,
+                text: "B",
+                answerValueSet: "#moods",
+              },
+            ]
+          : []),
+          ...(questions.includes("c") ?
+            [
+              {
+                linkId: "c",
+                type: "quantity" as const,
+                text: "C",
+                extension: [
+                  {
+                    url: "http://hl7.org/fhir/StructureDefinition/questionnaire-unitValueSet",
+                    valueCanonical: "#units",
+                  },
+                ],
+              },
+            ]
+          : []),
+        ],
+      });
+
+    it("reports only the removed questions", () => {
+      expect(compareDocuments(version(["b", "c"]), version([]))).toEqual([
+        { kind: "removed", item: "b" },
+        { kind: "removed", item: "c" },
+      ]);
+    });
+
+    it("reports a changed display of that value set as wording", () => {
+      expect(compareDocuments(version(["b"]), version([], "Fine"))).toEqual([
+        expect.objectContaining({
+          kind: "source",
+          change: "changed",
+          code: "g",
+          text: "valueSetDisplay",
+        }),
+        { kind: "removed", item: "b" },
+      ]);
+    });
+  });
 });
 
 describe("JSON elements of a wrong type", () => {
