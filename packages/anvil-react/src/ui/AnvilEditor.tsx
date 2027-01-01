@@ -787,6 +787,35 @@ const HistoryButton = ({
     dismissedRef.current = !next;
     setOpen(next);
   };
+  // The pointer press under way, anywhere, with the history shown when it began. A release can
+  // land on an entry that replaced the one the press was meant for, and the menu then chooses it
+  // by a click of its own; such a press chooses nothing.
+  const pressRef = useRef<{ history: number; primary: boolean }>(null);
+  useEffect(() => {
+    const press = (event: PointerEvent) => {
+      pressRef.current = {
+        history: store.getState().history,
+        primary: event.button === 0,
+      };
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // After the click that follows the release.
+    const release = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        pressRef.current = null;
+      });
+    };
+    document.addEventListener("pointerdown", press, true);
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("pointerdown", press, true);
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+    };
+  }, [store]);
   // Before the menu's own focus handling sees the focus on the body.
   useLayoutEffect(() => {
     // A shortcut can remove the step that had the focus, or disable the button that had it. A new
@@ -945,9 +974,18 @@ const HistoryButton = ({
                         // the history changed since, the same position can be another step, so the
                         // list stays open and shows the current steps instead. An entry of a list
                         // the editor no longer shows, such as one for a replaced store, does nothing.
+                        // So does a press that began before the history changed, or with another
+                        // button than the primary one.
                         const target = event.target as Element | null;
-                        if (session?.ended || !target?.isConnected) return;
-                        if (store.getState().history !== history) {
+                        const current = store.getState().history;
+                        const press = pressRef.current;
+                        if (
+                          session?.ended ||
+                          !target?.isConnected ||
+                          current !== history ||
+                          (press &&
+                            (press.history !== current || !press.primary))
+                        ) {
                           event.preventDefault();
                           return;
                         }
