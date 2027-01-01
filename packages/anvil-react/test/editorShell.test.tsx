@@ -1633,6 +1633,117 @@ describe("history menus", () => {
     expect(title()).toBe("Check-in");
   });
 
+  it("keeps the Add item menu open and usable after it settles", async () => {
+    const utils = setup();
+    const before = utils.store.getState().document.items.length;
+    fireEvent.pointerDown(
+      within(query(utils.root(), ".anvil-outline") as HTMLElement).getByRole(
+        "button",
+        { name: "Add item" },
+      ),
+      { button: 0, ctrlKey: false },
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    const menu = screen.getByRole("menu");
+    fireEvent.click(
+      defined(within(menu).getAllByRole("menuitem")[0], "a template"),
+    );
+    expect(utils.store.getState().document.items.length).toBe(before + 1);
+  });
+
+  it("takes no entry of a menu while the editor is hidden by style alone", async () => {
+    const style = document.createElement("style");
+    style.textContent =
+      '[role="menu"][data-state="closed"] { animation-name: exit; }';
+    document.head.append(style);
+    try {
+      const utils = setup();
+      rename(utils.store, "One");
+      const root = utils.root();
+      const before = utils.store.getState().document.items.length;
+      const addItem = within(
+        query(root, ".anvil-outline") as HTMLElement,
+      ).getByRole("button", { name: "Add item" });
+      // A closed Add item menu is gone at once, also with an exit animation.
+      fireEvent.pointerDown(addItem, { button: 0, ctrlKey: false });
+      fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+      expect(document.querySelectorAll('[role="menu"]')).toHaveLength(0);
+
+      await openByKey(utils, "Undo");
+      // A style rule can hide the editor without a change that the menus observe.
+      root.checkVisibility = () => false;
+      fireEvent.click(document.activeElement as HTMLElement);
+      expect(utils.doc().title).toBe("One");
+      Reflect.deleteProperty(root, "checkVisibility");
+      fireEvent.keyDown(document.activeElement as HTMLElement, {
+        key: "Escape",
+      });
+
+      fireEvent.pointerDown(addItem, { button: 0, ctrlKey: false });
+      root.checkVisibility = () => false;
+      fireEvent.click(
+        defined(
+          within(screen.getByRole("menu")).getAllByRole("menuitem")[0],
+          "a template",
+        ),
+      );
+      expect(utils.store.getState().document.items.length).toBe(before);
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("serves the editor in the modal dialog on top, also with another modal dialog open", async () => {
+    const modal = (dialog: HTMLDialogElement) => {
+      const matches = dialog.matches.bind(dialog);
+      // jsdom has no modal dialogs.
+      dialog.matches = ((selector: string) =>
+        (selector === ":modal" && dialog.open) ||
+        matches(selector)) as typeof dialog.matches;
+      return dialog;
+    };
+    const store = createEditorStore(q);
+    rename(store, "One");
+    rename(store, "Two");
+    const title = () => toQuestionnaire(store.getState().document).title;
+    const { container } = render(
+      <>
+        <dialog open data-testid="a">
+          <button type="button">In A</button>
+        </dialog>
+        <dialog open data-testid="b">
+          <AnvilEditor store={store} />
+        </dialog>
+      </>,
+    );
+    const [a, b] = [...container.querySelectorAll("dialog")].map(modal);
+    // B holds the focus, so it is on top.
+    const menu = await openByKey({ container: defined(b, "B") }, "Undo");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(menu.isConnected).toBe(true);
+    fireEvent.keyDown(document.activeElement as HTMLElement, {
+      key: "z",
+      ctrlKey: true,
+    });
+    expect(title()).toBe("One");
+    fireEvent.keyDown(document.activeElement as HTMLElement, {
+      key: "Escape",
+    });
+
+    // With the focus in A, A is on top and the editor in B takes no keys.
+    act(() => (query(defined(a, "A"), "button") as HTMLElement).focus());
+    fireEvent.keyDown(document.activeElement as HTMLElement, {
+      key: "z",
+      ctrlKey: true,
+    });
+    expect(title()).toBe("One");
+    // Once A closes, the editor in B serves the keys again.
+    act(() => a?.removeAttribute("open"));
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(title()).toBe("Check-in");
+  });
+
   it("renders the list into the dialog around the editor", async () => {
     const store = createEditorStore(q);
     rename(store, "One");

@@ -79,7 +79,7 @@ import {
 import * as actions from "./actions";
 import { Button, IconButton } from "./controls";
 import { useDeleteItem } from "./deleteItem";
-import { useCloseWhenHidden, usePortal } from "./editorRoot";
+import { useCloseWhenHidden, useIsAvailable, usePortal } from "./editorRoot";
 import { clearFlashes, flashElement, useFlash } from "./flash";
 import { copyText } from "./SidePanel";
 
@@ -165,6 +165,7 @@ const MenuEntries = ({
 }: {
   entries: MenuEntry[] | (() => MenuEntry[]);
 }) => {
+  const available = useIsAvailable();
   return (typeof entries === "function" ? entries() : entries).map((entry) => {
     if (entry.kind === "separator")
       return <ContextMenuSeparator key={entry.id} />;
@@ -205,7 +206,9 @@ const MenuEntries = ({
         // A disabled entry still takes the pointer, so its title can say why it is disabled.
         className={cn(entry.title && "data-disabled:pointer-events-auto")}
         variant={entry.danger ? "destructive" : "default"}
-        onSelect={entry.onSelect}
+        onSelect={() => {
+          if (available()) entry.onSelect?.();
+        }}
       >
         {content}
       </ContextMenuItem>
@@ -243,41 +246,49 @@ export const AddItemMenu = ({
   const portal = usePortal();
   const [open, setOpen] = useState(false);
   useCloseWhenHidden(open, () => setOpen(false));
+  const available = useIsAvailable();
+  // Not modal: a modal menu would hide the editor beside it from assistive technology.
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
+    <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenuTrigger asChild>
         <Button variant={variant} size="sm" icon={Plus}>
           {label}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        container={portal}
-        align="start"
-        className="w-62"
-        onCloseAutoFocus={(event) => {
-          // The new item's text or the host can have taken the focus meanwhile.
-          if (document.activeElement !== document.body) event.preventDefault();
-        }}
-      >
-        {groups.map(([category, templates]) => (
-          <DropdownMenuGroup key={category}>
-            <DropdownMenuLabel>{category}</DropdownMenuLabel>
-            {templates.map((t) => {
-              const Icon = t.icon ?? FileText;
-              return (
-                <DropdownMenuItem
-                  key={t.id}
-                  title={t.description}
-                  onSelect={() => onPick(t)}
-                >
-                  <Icon size={15} />
-                  <span>{t.label}</span>
-                </DropdownMenuItem>
-              );
-            })}
-          </DropdownMenuGroup>
-        ))}
-      </DropdownMenuContent>
+      {/* Gone at once on close, so no closing menu takes a key. */}
+      {open && (
+        <DropdownMenuContent
+          container={portal}
+          align="start"
+          className="w-62"
+          onCloseAutoFocus={(event) => {
+            // The new item's text or the host can have taken the focus meanwhile.
+            if (document.activeElement !== document.body)
+              event.preventDefault();
+          }}
+        >
+          {groups.map(([category, templates]) => (
+            <DropdownMenuGroup key={category}>
+              <DropdownMenuLabel>{category}</DropdownMenuLabel>
+              {templates.map((t) => {
+                const Icon = t.icon ?? FileText;
+                return (
+                  <DropdownMenuItem
+                    key={t.id}
+                    title={t.description}
+                    onSelect={() => {
+                      if (available()) onPick(t);
+                    }}
+                  >
+                    <Icon size={15} />
+                    <span>{t.label}</span>
+                  </DropdownMenuItem>
+                );
+              })}
+            </DropdownMenuGroup>
+          ))}
+        </DropdownMenuContent>
+      )}
     </DropdownMenu>
   );
 };

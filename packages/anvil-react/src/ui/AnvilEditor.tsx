@@ -86,6 +86,7 @@ import {
   isAvailable,
   PortalContext,
   useCloseWhenHidden,
+  useIsAvailable,
   usePortal,
 } from "./editorRoot";
 import { PaneBoundary } from "./ErrorBoundary";
@@ -917,6 +918,7 @@ const HistoryButton = ({
   const steps = open && enabled ? store.getHistory()[kind] : [];
   const shown = steps.length > 0;
   useCloseWhenHidden(shown, () => changeOpen(false));
+  const available = useIsAvailable();
   const placeList = useCallback(
     (list: HTMLDivElement | null) => {
       listRef.current = list;
@@ -1013,6 +1015,7 @@ const HistoryButton = ({
                       className="anvil-history-step"
                       title={label}
                       onSelect={() => {
+                        if (!available()) return;
                         if (undo) store.undo(i + 1);
                         else store.redo(i + 1);
                         focusButtonRef.current = true;
