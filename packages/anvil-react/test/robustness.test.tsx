@@ -65,11 +65,11 @@ describe("<AnvilEditor>", () => {
     ).toEqual(["x", "c1"]);
   });
 
-  it("leaves ⌘Z alone outside the editor and in text fields", () => {
+  it("leaves ⌘Z alone outside the editor, with the focus nowhere and in text fields", () => {
     const store = createEditorStore(q);
     const host = document.createElement("input");
     document.body.append(host);
-    const { getByLabelText } = render(<AnvilEditor store={store} />);
+    const { getByLabelText, getByRole } = render(<AnvilEditor store={store} />);
     act(() => {
       store.updateRoot((d) => {
         d.title = "Changed";
@@ -81,6 +81,8 @@ describe("<AnvilEditor>", () => {
     expect(store.getState().document.root.title).toBe("Changed");
 
     fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+    expect(store.getState().document.root.title).toBe("Changed");
+    fireEvent.keyDown(getByRole("tree"), { key: "z", metaKey: true });
     expect(store.getState().document.root.title).toBeUndefined();
     host.remove();
   });
