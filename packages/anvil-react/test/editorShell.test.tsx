@@ -548,9 +548,11 @@ describe("undo and redo shortcuts", () => {
   });
 
   it("leave a key without a step to undo, or one that the host handled, alone", () => {
-    const { store, doc } = setup();
-    const press = () =>
-      fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    const { store, doc, getByRole } = setup();
+    const tree = getByRole("tree");
+    act(() => tree.focus());
+    const press = () => fireEvent.keyDown(tree, { key: "z", ctrlKey: true });
+    // Without a step to undo, the key stays with the page.
     expect(press()).toBe(true);
     rename(store, "Edited");
     const handle = (event: Event) => event.preventDefault();
@@ -558,6 +560,9 @@ describe("undo and redo shortcuts", () => {
     press();
     window.removeEventListener("keydown", handle, { capture: true });
     expect(doc().title).toBe("Edited");
+    // Without the host's handler, the same key undoes.
+    expect(press()).toBe(false);
+    expect(doc().title).toBe("Check-in");
   });
 
   it("apply in the editor but not in text fields or outside it", () => {
@@ -1157,6 +1162,14 @@ describe("history menus", () => {
       root.style.removeProperty(property);
     }
     expect(isAvailable(root)).toBe(true);
+    // An editor without a box of its own, whose content shows, stays available.
+    root.checkVisibility = () => false;
+    root.style.display = "contents";
+    expect(isAvailable(root)).toBe(true);
+    host.style.display = "none";
+    expect(isAvailable(root)).toBe(false);
+    host.style.display = "";
+    root.style.display = "";
     Reflect.deleteProperty(root, "checkVisibility");
     const details = document.createElement("details");
     await hide(
