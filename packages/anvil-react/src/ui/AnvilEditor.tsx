@@ -897,6 +897,16 @@ const historyShortcut = (event: {
  * Undo or redo button, and a button next to it that lists the steps; ↓ on the first opens the list
  * too, and choosing a step goes back (or forward) to it.
  */
+// The event by which the menu moves a focus on the list on to a step (Radix RovingFocusGroup).
+const ENTRY_FOCUS = "rovingFocusGroup.onEntryFocus";
+/** Focuses a menu itself, without the menu moving the focus on to a step. */
+const focusList = (list: HTMLElement) => {
+  const stay = (event: Event) => event.preventDefault();
+  list.addEventListener(ENTRY_FOCUS, stay);
+  list.focus({ preventScroll: true });
+  list.removeEventListener(ENTRY_FOCUS, stay);
+};
+
 const HistoryButton = ({
   kind,
   enabled,
@@ -936,8 +946,41 @@ const HistoryButton = ({
     dismissedRef.current = !next;
     setOpen(next);
   };
+  // A new history replaces every step. Before React removes the step with the focus, the store
+  // tells its listeners; the focus then waits on the list itself, so it never falls to the page,
+  // and returns to the same place once the new steps are shown.
+  const placeRef = useRef<number>(null);
+  useEffect(() => {
+    let seen = store.getState().history;
+    return store.subscribe(() => {
+      const next = store.getState().history;
+      if (next === seen) return;
+      seen = next;
+      const list = listRef.current;
+      const active = (list?.getRootNode() as Document | ShadowRoot | undefined)
+        ?.activeElement;
+      if (!list || !(active instanceof HTMLElement) || !list.contains(active))
+        return;
+      const step = active.closest<HTMLElement>("[data-step]");
+      if (!step) return;
+      placeRef.current = Number(step.dataset.step);
+      focusList(list);
+    });
+  }, [store]);
   // Before the menu's own focus handling sees the focus on the body.
   useLayoutEffect(() => {
+    const place = placeRef.current;
+    placeRef.current = null;
+    const list = listRef.current;
+    if (place !== null && list) {
+      const root = list.getRootNode() as Document | ShadowRoot;
+      if (root.activeElement === list) {
+        const steps = entries();
+        const next = steps[Math.min(place, steps.length - 1)];
+        if (next) next.focus();
+        else focusButtonRef.current = true;
+      }
+    }
     // A shortcut can remove the step that had the focus, or disable the button that had it. A new
     // history replaces every step; the focus stays at the same place in the list.
     const focused = focusedRef.current;
@@ -1120,6 +1163,13 @@ const HistoryButton = ({
                         // The focus moves to the button before the steps change, so it never falls
                         // to the page while the chosen entry is replaced.
                         focusButton();
+                        // The host can have answered the move of the focus with a change.
+                        if (
+                          !available() ||
+                          session?.ended ||
+                          store.getState().history !== history
+                        )
+                          return;
                         if (undo) store.undo(i + 1);
                         else store.redo(i + 1);
                         focusButtonRef.current = true;

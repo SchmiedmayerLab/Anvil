@@ -1291,7 +1291,7 @@ describe("history menus", () => {
     const utils = render(<AnvilEditor store={store} />);
     const menu = await openByKey(utils, "Undo");
     const stop = (event: Event) => event.stopPropagation();
-    menu.addEventListener("focusin", stop);
+    window.addEventListener("focusin", stop, true);
     try {
       // The focus moves on to the second step, as with the arrow key.
       const second = at(within(menu).getAllByRole("menuitem"), 1);
@@ -1302,8 +1302,63 @@ describe("history menus", () => {
       ).getAllByRole("menuitem");
       await waitFor(() => expect(document.activeElement).toBe(steps[1]));
     } finally {
-      menu.removeEventListener("focusin", stop);
+      window.removeEventListener("focusin", stop, true);
     }
+  });
+
+  it("chooses nothing when the host changes the history as the focus returns to the button", async () => {
+    const store = createEditorStore(q);
+    rename(store, "One");
+    act(() => store.undo());
+    let armed = false;
+    const utils = render(
+      <div
+        onFocus={(event) => {
+          if (!armed || !(event.target.ariaLabel ?? "").startsWith("Redo ("))
+            return;
+          armed = false;
+          store.load({ ...q, title: "Other" });
+          store.undo();
+        }}
+      >
+        <AnvilEditor store={store} />
+      </div>,
+    );
+    const menu = await openByKey(utils, "Redo");
+    armed = true;
+    fireEvent.keyDown(at(within(menu).getAllByRole("menuitem"), 0), {
+      key: "Enter",
+    });
+    expect(armed).toBe(false);
+    expect(toQuestionnaire(store.getState().document).title).toBe("Check-in");
+  });
+
+  it("keeps the focus within the editor when a shortcut replaces the steps", async () => {
+    const store = createEditorStore(q);
+    for (const title of ["One", "Two", "Three"]) rename(store, title);
+    // The host records when the focus enters the editor, which clears the steps to redo.
+    const utils = render(
+      <div
+        onFocus={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget))
+            store.updateRoot((d) => {
+              d.meta = { lastUpdated: "2027-01-01T00:00:00Z" };
+            });
+        }}
+      >
+        <AnvilEditor store={store} />
+      </div>,
+    );
+    await openByKey(utils, "Undo");
+    fireEvent.keyDown(document.activeElement as HTMLElement, {
+      key: "z",
+      ctrlKey: true,
+    });
+    expect(store.getHistory().redo).toHaveLength(1);
+    const steps = within(
+      screen.getByRole("menu", { name: "Undo history" }),
+    ).getAllByRole("menuitem");
+    await waitFor(() => expect(document.activeElement).toBe(steps[0]));
   });
 
   it("changes no store that the host replaced while a step is chosen", async () => {
