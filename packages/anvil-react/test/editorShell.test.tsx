@@ -1214,20 +1214,20 @@ describe("history menus", () => {
     // A press that began elsewhere, as on the toggle, and drags onto the first step.
     fireEvent.pointerDown(menu, { button: 0 });
     rename(store, "Two");
-    // The release lands on the step that replaced it; the menu chooses it by a click of its own.
+    // The release lands on the step that replaced it, which the menu would choose by a click of
+    // its own.
     const steps = () =>
       within(screen.getByRole("menu", { name: "Undo history" })).getAllByRole(
         "menuitem",
       );
     fireEvent.pointerUp(at(steps(), 0), { button: 0 });
     expect(toQuestionnaire(store.getState().document).title).toBe("Two");
-    // A later press with another button chooses nothing either.
-    await act(() => new Promise((resolve) => setTimeout(resolve)));
-    fireEvent.pointerDown(at(steps(), 0), { button: 1 });
-    fireEvent.pointerUp(at(steps(), 0), { button: 1 });
-    fireEvent.click(at(steps(), 0), { button: 1 });
-    expect(toQuestionnaire(store.getState().document).title).toBe("Two");
     expect(steps()).toHaveLength(2);
+    // A release without a press on the step chooses nothing, also without a change; a click does.
+    fireEvent.pointerUp(at(steps(), 0), { button: 0 });
+    expect(toQuestionnaire(store.getState().document).title).toBe("Two");
+    fireEvent.click(at(steps(), 0));
+    expect(toQuestionnaire(store.getState().document).title).toBe("One");
   });
 
   it("keeps the list and its focus when the host changes the history as a step is chosen", async () => {
