@@ -1076,6 +1076,10 @@ describe("history menus", () => {
       root.style.visibility = "";
     }
     expect(isAvailable(root)).toBe(true);
+    host.style.contentVisibility = "hidden";
+    expect(isAvailable(root)).toBe(false);
+    host.style.contentVisibility = "";
+    const details = document.createElement("details");
     await hide(
       () => {
         host.style.display = "none";
@@ -1084,6 +1088,28 @@ describe("history menus", () => {
         host.style.display = "";
       },
     );
+
+    // The outline's context menu, in a `<details>` element the host closes.
+    const place = host.parentElement;
+    act(() => {
+      host.before(details);
+      details.append(host);
+      details.open = true;
+    });
+    fireEvent.contextMenu(within(root).getByRole("tree"));
+    expect(open()).toBe(1);
+    await hide(
+      () => {
+        details.open = false;
+      },
+      () => {
+        details.open = true;
+      },
+    );
+    act(() => {
+      details.replaceWith(host);
+    });
+    expect(host.parentElement).toBe(place);
 
     // The history list, behind a modal dialog.
     const dialog = document.createElement("dialog");
@@ -1254,6 +1280,46 @@ describe("history menus", () => {
     expect([first, second].map((store) => store.questionnaire().title)).toEqual(
       ["Two", "Two"],
     );
+  });
+
+  it("closes its menus and takes no keys when the host makes an editor in a shadow root inert", async () => {
+    const store = createEditorStore(q);
+    rename(store, "One");
+    const shadowHost = document.createElement("div");
+    const wrapper = document.createElement("div");
+    const container = document.createElement("div");
+    const portal = document.createElement("div");
+    shadowHost.attachShadow({ mode: "open" }).append(wrapper);
+    wrapper.append(container);
+    document.body.append(shadowHost, portal);
+    try {
+      const utils = render(
+        <GroveProvider router={router} root={portal}>
+          <AnvilEditor store={store} />
+        </GroveProvider>,
+        { container },
+      );
+      const title = () => toQuestionnaire(store.getState().document).title;
+      for (const inert of [shadowHost, wrapper]) {
+        await openByKey(utils, "Undo");
+        const step = document.activeElement as HTMLElement;
+        expect(portal.contains(step)).toBe(true);
+        act(() => inert.setAttribute("inert", ""));
+        expect(
+          isAvailable(query(container, ".anvil-editor") as HTMLElement),
+        ).toBe(false);
+        await waitFor(() =>
+          expect(screen.queryAllByRole("menu")).toHaveLength(0),
+        );
+        fireEvent.keyDown(step, { key: "z", ctrlKey: true });
+        expect(title()).toBe("One");
+        act(() => inert.removeAttribute("inert"));
+      }
+      utils.unmount();
+    } finally {
+      shadowHost.remove();
+      portal.remove();
+    }
   });
 
   it("starts with its menus closed when React shows a hidden editor again", async () => {
