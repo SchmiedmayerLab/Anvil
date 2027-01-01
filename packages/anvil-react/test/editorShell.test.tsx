@@ -33,7 +33,7 @@ import {
   useState,
   type ComponentProps,
 } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { renderToString } from "react-dom/server";
 import {
   AnvilEditor,
@@ -408,6 +408,65 @@ describe("undo and redo shortcuts", () => {
     ) as HTMLElement;
     fireEvent.keyDown(button, { key: "z", ctrlKey: true });
     expect(doc().title).toBe("Edited");
+  });
+
+  it("apply in an editor inside a shadow root inside another editor", () => {
+    const portal = document.createElement("div");
+    document.body.append(portal);
+    const Shadowed = ({ store }: { store: EditorStore }) => {
+      const [shadow, setShadow] = useState<ShadowRoot | null>(null);
+      return (
+        <div
+          ref={(host) => {
+            if (host && !host.shadowRoot)
+              setShadow(host.attachShadow({ mode: "open" }));
+          }}
+        >
+          {shadow &&
+            createPortal(
+              <GroveProvider router={router} root={portal}>
+                <AnvilEditor store={store} />
+              </GroveProvider>,
+              shadow,
+            )}
+        </div>
+      );
+    };
+    try {
+      const inner = createEditorStore(q);
+      const { store, doc, container } = setup(q, {
+        toolbar: { end: <Shadowed store={inner} /> },
+      });
+      rename(store, "Outer");
+      rename(inner, "Inner");
+      const shadow = defined(
+        [...container.querySelectorAll("div")].find((div) => div.shadowRoot)
+          ?.shadowRoot,
+        "the shadow root",
+      );
+      const title = defined(
+        shadow.querySelector<HTMLInputElement>("input"),
+        "a text field",
+      );
+      fireEvent.keyDown(title, { key: "z", ctrlKey: true, composed: true });
+      expect([doc().title, inner.questionnaire().title]).toEqual([
+        "Outer",
+        "Inner",
+      ]);
+      const undo = within(
+        defined(
+          shadow.querySelector<HTMLElement>(".anvil-editor"),
+          "the inner editor",
+        ),
+      ).getByRole("button", { name: /^Undo \(/ });
+      fireEvent.keyDown(undo, { key: "z", ctrlKey: true, composed: true });
+      expect([doc().title, inner.questionnaire().title]).toEqual([
+        "Outer",
+        "Check-in",
+      ]);
+    } finally {
+      portal.remove();
+    }
   });
 
   it("leave the editors alone in the dialog of an editor inside another", async () => {
