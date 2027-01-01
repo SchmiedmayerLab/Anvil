@@ -20,6 +20,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
@@ -225,6 +226,34 @@ describe("outline context menu", () => {
     expect(
       getByRole("menu", { name: "Questionnaire actions" }).isConnected,
     ).toBe(true);
+  });
+
+  it("moves the focus with the selection again after a menu that closed without its own callback", async () => {
+    const { container, getByRole, queryByRole, store, uid, row } = setup();
+    const tree = getByRole("tree");
+    const arrowDown = () => fireEvent.keyDown(tree, { key: "ArrowDown" });
+
+    // A host that prevents the context menu event: no menu opens.
+    const prevent = (event: Event) => event.preventDefault();
+    container.addEventListener("contextmenu", prevent, { capture: true });
+    act(() => row("mood").focus());
+    fireEvent.contextMenu(row("mood"));
+    container.removeEventListener("contextmenu", prevent, { capture: true });
+    expect(queryByRole("menu")).toBeNull();
+    arrowDown();
+    expect(store.getState().selection).toBe(uid("sleep"));
+    expect(document.activeElement).toBe(row("sleep"));
+
+    // The editor hidden while a menu is open: the menu closes.
+    fireEvent.contextMenu(row("mood"));
+    expect(queryByRole("menu")).not.toBeNull();
+    act(() => container.setAttribute("hidden", ""));
+    await waitFor(() => expect(queryByRole("menu")).toBeNull());
+    act(() => container.removeAttribute("hidden"));
+    act(() => row("mood").focus());
+    arrowDown();
+    expect(store.getState().selection).toBe(uid("sleep"));
+    expect(document.activeElement).toBe(row("sleep"));
   });
 
   it("adds items from a submenu of templates", () => {
