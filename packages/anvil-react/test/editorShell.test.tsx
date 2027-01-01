@@ -1327,6 +1327,54 @@ describe("history menus", () => {
     }
   });
 
+  it("closes its menus when the editor loses its slot", async () => {
+    const store = createEditorStore(q);
+    rename(store, "One");
+    const element = document.createElement("div");
+    const slot = document.createElement("slot");
+    const fallback = document.createElement("div");
+    const container = document.createElement("div");
+    const portal = document.createElement("div");
+    slot.name = "editor";
+    container.slot = "editor";
+    element.attachShadow({ mode: "open" }).append(slot);
+    element.append(container);
+    document.body.append(element, portal);
+    try {
+      const utils = render(
+        <GroveProvider router={router} root={portal}>
+          <AnvilEditor store={store} />
+        </GroveProvider>,
+        { container },
+      );
+      const root = query(container, ".anvil-editor") as HTMLElement;
+      expect(isAvailable(root)).toBe(true);
+      await openByKey(utils, "Undo");
+      act(() => {
+        container.slot = "elsewhere";
+      });
+      expect(isAvailable(root)).toBe(false);
+      await waitFor(() =>
+        expect(screen.queryAllByRole("menu")).toHaveLength(0),
+      );
+      expect(toQuestionnaire(store.getState().document).title).toBe("One");
+      // Content of a slot shows only while the slot takes nothing.
+      container.slot = "";
+      act(() => {
+        slot.removeAttribute("name");
+        slot.append(fallback);
+        fallback.append(container);
+      });
+      expect(isAvailable(root)).toBe(true);
+      act(() => element.append(document.createElement("span")));
+      expect(isAvailable(root)).toBe(false);
+      utils.unmount();
+    } finally {
+      element.remove();
+      portal.remove();
+    }
+  });
+
   it("keeps Add item modal and open when the host hides the editor from assistive technology", async () => {
     const store = createEditorStore(q);
     const utils = render(
