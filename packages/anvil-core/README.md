@@ -82,6 +82,7 @@ Its state has the document, the selection, the edited language and the undo hist
 Every change gets a new revision, and undo restores the earlier one.
 A host can therefore compute findings for one revision and show them exactly while it is current.
 `session` increases with every `load`, so views can reset their own state.
+`history` changes with every change, undo, redo and load of the store and never returns to an earlier value, so a view of the undo or redo steps is current exactly while it matches.
 Store update recipes insert JSON data properties.
 An update that introduces an accessor throws before recording the change.
 
