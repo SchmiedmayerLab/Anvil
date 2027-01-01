@@ -1111,6 +1111,13 @@ describe("history menus", () => {
       () => host.removeAttribute("hidden"),
     );
 
+    // The history list, inert through CSS.
+    await openByKey(utils, "Undo");
+    await hide(
+      () => root.style.setProperty("interactivity", "inert"),
+      () => root.style.removeProperty("interactivity"),
+    );
+
     // The Add item menu, inert.
     fireEvent.pointerDown(
       within(query(root, ".anvil-outline") as HTMLElement).getByRole("button", {
@@ -1138,6 +1145,19 @@ describe("history menus", () => {
     host.style.contentVisibility = "hidden";
     expect(isAvailable(root)).toBe(false);
     host.style.contentVisibility = "";
+    // Also where checkVisibility exists: it leaves out the editor's own content-visibility.
+    root.checkVisibility = () => true;
+    for (const [property, value] of [
+      ["content-visibility", "hidden"],
+      ["visibility", "hidden"],
+      ["interactivity", "inert"],
+    ] as const) {
+      root.style.setProperty(property, value);
+      expect(isAvailable(root)).toBe(false);
+      root.style.removeProperty(property);
+    }
+    expect(isAvailable(root)).toBe(true);
+    Reflect.deleteProperty(root, "checkVisibility");
     const details = document.createElement("details");
     await hide(
       () => {
