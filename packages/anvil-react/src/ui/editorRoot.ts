@@ -67,13 +67,14 @@ const topModal = (document: Document) => {
   );
 };
 
-/** An element and its ancestors, across the boundaries of shadow roots. */
+/** An element and its ancestors in the rendered tree, across slots and shadow root boundaries. */
 const composedAncestors = (element: Element): Element[] => {
   const chain: Element[] = [];
   let at: Element | null = element;
   while (at) {
     chain.push(at);
-    const parent: Node | null = at.parentNode;
+    // An element assigned to a slot is rendered, and made inert, where its slot is.
+    const parent: Node | null = at.assignedSlot ?? at.parentNode;
     if (parent instanceof Element) at = parent;
     else if (parent && "host" in parent) at = (parent as ShadowRoot).host;
     else at = null;
