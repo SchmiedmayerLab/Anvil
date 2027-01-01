@@ -1622,6 +1622,15 @@ describe("questionnaire overview", () => {
       expect(spoken(container).at(-1)).not.toContain("freier Text");
     });
 
+    it("mark a string of an open choice without options as free text", () => {
+      const container = render2(
+        { type: "open-choice", answerValueSet: "https://example.org/other" },
+        { answerString: "Other" },
+        "de",
+      );
+      expect(spoken(container).at(-1)).toContain("als freier Text eingegeben");
+    });
+
     it("do not mark a coding of an open choice as free text", () => {
       const container = render2(
         {

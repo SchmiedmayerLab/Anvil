@@ -240,7 +240,11 @@ const optionOf = (
   if (!answer) return undefined;
   const offered = optionSource(source.data, document, reader);
   const starting = startingOptions(source, document, reader);
-  if (offered.entries.length + starting.length === 0) return undefined;
+  // Free text of an open choice is marked also when there are no options to tell it from.
+  const freeText =
+    source.data.type === "open-choice" && answer.type === "String";
+  if (offered.entries.length + starting.length === 0 && !freeText)
+    return undefined;
   const index = offered.entries.findIndex((entry) => {
     const value = getChoice(entry, "value");
     // Preview records a time option of another question type without trailing zeros in its
