@@ -1262,6 +1262,50 @@ describe("history menus", () => {
     await waitFor(() => expect(document.activeElement).toBe(steps[0]));
   });
 
+  it("moves the focus within the editor only when a step is chosen", async () => {
+    const store = createEditorStore(q);
+    for (const title of ["One", "Two", "Three"]) rename(store, title);
+    // The host records when the focus enters the editor, which clears the steps to redo.
+    const utils = render(
+      <div
+        onFocus={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget))
+            store.updateRoot((d) => {
+              d.meta = { lastUpdated: "2027-01-01T00:00:00Z" };
+            });
+        }}
+      >
+        <AnvilEditor store={store} />
+      </div>,
+    );
+    const menu = await openByKey(utils, "Undo");
+    const undoable = store.getHistory().undo.length;
+    fireEvent.click(at(within(menu).getAllByRole("menuitem"), 1));
+    expect(store.getHistory().redo).toHaveLength(2);
+    expect(store.getHistory().undo).toHaveLength(undoable - 2);
+  });
+
+  it("keeps the focus at its place in the list where the page stops focus events", async () => {
+    const store = createEditorStore(q);
+    for (const title of ["One", "Two", "Three"]) rename(store, title);
+    const utils = render(<AnvilEditor store={store} />);
+    const menu = await openByKey(utils, "Undo");
+    const stop = (event: Event) => event.stopPropagation();
+    menu.addEventListener("focusin", stop);
+    try {
+      // The focus moves on to the second step, as with the arrow key.
+      const second = at(within(menu).getAllByRole("menuitem"), 1);
+      act(() => second.focus());
+      rename(store, "Four");
+      const steps = within(
+        screen.getByRole("menu", { name: "Undo history" }),
+      ).getAllByRole("menuitem");
+      await waitFor(() => expect(document.activeElement).toBe(steps[1]));
+    } finally {
+      menu.removeEventListener("focusin", stop);
+    }
+  });
+
   it("changes no store that the host replaced while a step is chosen", async () => {
     const [first, second] = [createEditorStore(q), createEditorStore(q)];
     rename(first, "One");
