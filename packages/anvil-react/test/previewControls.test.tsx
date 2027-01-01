@@ -32,6 +32,7 @@ import {
   corePlugin,
   DefaultControl,
   definePlugin,
+  optionEntries,
   type Plugin,
   type PreviewResultContext,
 } from "../src";
@@ -2275,6 +2276,42 @@ describe("translated displays", () => {
       store.setLanguage("tl");
     });
     expect(renderPreviewResult.mock.lastCall?.[0].language).toBe("tl");
+  });
+
+  it("shows an imported code that is not a string as a numbered option", () => {
+    const { item } = preview([
+      {
+        linkId: "c",
+        type: "choice",
+        text: "Pick",
+        answerOption: [
+          { valueCoding: { code: 123 } as unknown as { code: string } },
+          { valueString: "Other" },
+        ],
+      },
+    ]);
+    expect(labels(item("c"))).toEqual(["Option 1", "Other"]);
+  });
+
+  it("ends the numbered names of references also with a name that ignores the number", () => {
+    const reference = (display: string, target: string) => ({
+      valueReference: { display, reference: target },
+    });
+    const shown = optionEntries(
+      {
+        linkId: "r",
+        type: "reference",
+        answerOption: [
+          reference("A", "Location/1"),
+          reference("A", "Location/2"),
+          reference("A (Location/1)", "Location/3"),
+        ],
+      },
+      undefined,
+      undefined,
+      (key) => key,
+    ).map(({ label }) => label);
+    expect(new Set(shown).size).toBe(3);
   });
 
   it("tells references apart from every other option, with distinct labels in the end", () => {

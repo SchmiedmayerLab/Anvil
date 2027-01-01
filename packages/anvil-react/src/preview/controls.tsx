@@ -98,7 +98,8 @@ export const optionEntries = (
     // Respondents see the display text; codes are for the editor.
     const coding = v.type === "Coding" ? (v.value as Coding) : undefined;
     let label: string | undefined;
-    if (coding) label = codingText(coding, locale) ?? coding.code;
+    // An imported code need not be a string.
+    if (coding) label = codingText(coding, locale) ?? textOf(coding.code);
     else if (v.type === "String")
       label = previewText(v.value, o._valueString, locale);
     else if (v.type === "Reference" && isObject(v.value)) {
@@ -174,11 +175,13 @@ const referencesApart = (entries: OptionEntry[], t: UiText): OptionEntry[] => {
     const label = bySystem[i] ?? entry.label;
     if (!reference(entry) || !lastRepeated(label))
       return label === entry.label ? entry : { ...entry, label };
-    let number = i + 1;
-    let text = `${label} (${t("option", { number })})`;
+    // Named by its own number, and counted on where another label reads the same.
+    const named = `${label} (${t("option", { number: i + 1 })})`;
+    let text = named;
+    let count = 1;
     while (used.has(shownAs(text))) {
-      number += 1;
-      text = `${label} (${t("option", { number })})`;
+      count += 1;
+      text = `${named} ${count}`;
     }
     used.add(shownAs(text));
     return { ...entry, label: text };
