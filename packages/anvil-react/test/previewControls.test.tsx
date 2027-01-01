@@ -199,6 +199,15 @@ const itemControl = (code: string) => ({
   valueCodeableConcept: { coding: [{ system: ITEM_CONTROL_SYSTEM, code }] },
 });
 
+/** A translation of a text into `tl`. */
+const TL = {
+  url: "http://hl7.org/fhir/StructureDefinition/translation",
+  extension: [
+    { url: "lang", valueCode: "tl" },
+    { url: "content", valueString: "Kumusta" },
+  ],
+};
+
 const labels = (container: HTMLElement) =>
   [...container.querySelectorAll("[data-slot=side-label] > div")].map(
     (s) => s.textContent,
@@ -2187,7 +2196,134 @@ describe("translated displays", () => {
     });
     const shown = labels(item("r"));
     expect(new Set(shown).size).toBe(5);
-    expect(shown.slice(3)).toEqual(["123 (urn:a 123)", "123 (urn:b 123)"]);
+    expect(shown.slice(3)).toEqual(["123 (urn:a)", "123 (urn:b)"]);
+  });
+
+  it("reads a value set without a language of its own like the questionnaire", () => {
+    const { item, store } = preview(
+      [
+        {
+          linkId: "q",
+          type: "display",
+          text: "Hello",
+          _text: { extension: [TL] },
+        },
+        { linkId: "c", type: "choice", answerValueSet: "#v" },
+      ],
+      {
+        extra: {
+          language: "fil",
+          contained: [
+            {
+              resourceType: "ValueSet",
+              id: "v",
+              status: "active",
+              expansion: {
+                timestamp: "2026-01-01",
+                contains: [
+                  {
+                    system: "urn:a",
+                    code: "s",
+                    display: "Source",
+                    _display: {
+                      extension: [
+                        {
+                          url: "http://hl7.org/fhir/StructureDefinition/translation",
+                          extension: [
+                            { url: "lang", valueCode: "tl" },
+                            { url: "content", valueString: "Tagalog" },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    );
+    act(() => {
+      store.setLanguage("tl");
+    });
+    expect(item("c").textContent).toContain("Source");
+    expect(item("c").textContent).not.toContain("Tagalog");
+  });
+
+  it("reports the language the reader chose to the host, also where the source serves it", () => {
+    const store = createEditorStore({
+      resourceType: "Questionnaire",
+      status: "draft",
+      language: "fil",
+      item: [
+        {
+          type: "string",
+          linkId: "note",
+          text: "Note",
+          _text: { extension: [TL] },
+        },
+      ],
+    });
+    const renderPreviewResult = vi.fn((_context: PreviewResultContext) => null);
+    const { getByRole } = render(
+      <AnvilEditor store={store} renderPreviewResult={renderPreviewResult} />,
+    );
+    fireEvent.click(getByRole("button", { name: "Preview" }));
+    expect(renderPreviewResult.mock.lastCall?.[0].language).toBe("fil");
+    act(() => {
+      store.setLanguage("tl");
+    });
+    expect(renderPreviewResult.mock.lastCall?.[0].language).toBe("tl");
+  });
+
+  it("tells references apart from every other option, with distinct labels in the end", () => {
+    const reference = (display: string, target: Record<string, unknown>) => ({
+      valueReference: { display, ...target },
+    });
+    const { item } = preview([
+      {
+        linkId: "r",
+        type: "reference",
+        text: "Where?",
+        answerOption: [
+          { valueString: "Office" },
+          reference("Office", { reference: "Location/1" }),
+          reference("Home", { identifier: { system: "urn:a", value: "123" } }),
+          reference("Home", { identifier: { value: "urn:a 123" } }),
+          reference("Desk", { identifier: { system: "urn:a", value: "123" } }),
+          reference("Desk", { reference: "Location/2" }),
+          reference("Desk (urn:a 123)", { reference: "Location/3" }),
+          reference("Desk (urn:a 123, Reference)", {
+            reference: "Location/4",
+          }),
+          reference(" Hall ", { reference: "Location/5" }),
+          reference("Hall", { reference: "Location/6" }),
+          reference("Room", { identifier: { system: "urn:a", value: "1" } }),
+          reference("Room", { identifier: { system: "urn:b", value: "1" } }),
+          reference("Lab", { reference: "Location/7" }),
+          reference("Lab", { reference: "Location/7" }),
+        ],
+      },
+    ]);
+    const shown = labels(item("r")).map((label) =>
+      label.replaceAll(/\s+/g, " ").trim(),
+    );
+    expect(shown.slice(0, 12)).toEqual([
+      "Office",
+      "Office (Location/1)",
+      "Home (123)",
+      "Home (urn:a 123)",
+      "Desk (123)",
+      "Desk (Location/2)",
+      "Desk (urn:a 123)",
+      "Desk (urn:a 123, Reference)",
+      "Hall (Location/5)",
+      "Hall (Location/6)",
+      "Room (1, urn:a)",
+      "Room (1, urn:b)",
+    ]);
+    expect(new Set(shown).size).toBe(shown.length);
   });
 
   it("names the target of references whose translated displays read the same", () => {

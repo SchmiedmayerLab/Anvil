@@ -36,11 +36,11 @@ import { X } from "lucide-react";
 import { createContext, use } from "react";
 import { type PreviewItemProps } from "../plugins/types";
 import { uiText, useUi, type UiText } from "../ui/locale";
-import { distinguished, optionLabelText } from "../ui/options";
 import { Autocomplete, type OptionEntry } from "./Autocomplete";
 import {
   codingText,
   controlDirection,
+  previewLocale,
   previewText,
   valueSetReader,
 } from "./language";
@@ -76,12 +76,12 @@ export const optionEntries = (
     const valueSet = resolveValueSet(document.root, item.answerValueSet);
     if (valueSet) {
       // A value set in a language of its own is read in the language the reader asked for, also
-      // when that is the questionnaire's own, whose texts are then read as written.
-      const reader = valueSetReader(
-        valueSet.language,
-        document.root.language,
-        requested,
-      );
+      // when that is the questionnaire's own, whose texts are then read as written. Without one,
+      // it is read like the questionnaire.
+      const reader =
+        previewLocale(valueSet.language) ?
+          valueSetReader(valueSet.language, document.root.language, requested)
+        : locale;
       return valueSetCodings(valueSet).map((coding, i) => ({
         key: `vs${i}`,
         label:
@@ -122,32 +122,72 @@ export const optionEntries = (
       },
     ];
   });
-  // References whose translated displays read the same tell their targets apart, as the overview
-  // does.
-  const references = entries.flatMap(
-    ({ label, answer: { type, value } }, index) =>
-      type === "Reference" && isObject(value) ?
-        [
-          {
-            index,
-            text: label,
-            type,
-            identity: referenceIdentity(value),
-            translated: true,
-            lang: undefined,
-          },
-        ]
-      : [],
-  );
-  const details = distinguished(references);
-  return entries.map((entry, index) => {
-    const at = references.findIndex((reference) => reference.index === index);
-    const reference = references[at];
-    return reference ?
-        { ...entry, label: optionLabelText(reference.text, details[at] ?? []) }
-      : entry;
+  return referencesApart(entries, t);
+};
+
+/** A label as a page shows it, where surrounding and repeated white space has no length. */
+const shownAs = (label: string) => label.replaceAll(/\s+/g, " ").trim();
+
+/**
+ * Tells apart references whose labels read the same as another option's: first by their target,
+ * then an identifier by its value and system, and where that still reads the same by their number.
+ * Other options keep their labels.
+ */
+const referencesApart = (entries: OptionEntry[], t: UiText): OptionEntry[] => {
+  const counted = (labels: readonly string[]) => {
+    const counts = new Map<string, number>();
+    for (const label of labels)
+      counts.set(shownAs(label), (counts.get(shownAs(label)) ?? 0) + 1);
+    return (label: string) => (counts.get(shownAs(label)) ?? 0) > 1;
+  };
+  const reference = ({ answer: { type, value } }: OptionEntry) =>
+    type === "Reference" && isObject(value) ? value : undefined;
+  const qualified = (label: string, qualifier: string | undefined) =>
+    qualifier && shownAs(qualifier) !== shownAs(label) ?
+      `${label} (${qualifier})`
+    : label;
+  const authored = entries.map(({ label }) => label);
+  const repeated = counted(authored);
+  const byTarget = entries.map((entry, i) => {
+    const value = reference(entry);
+    return value && repeated(entry.label) ?
+        qualified(entry.label, referenceTarget(value))
+      : (authored[i] ?? entry.label);
+  });
+  const stillRepeated = counted(byTarget);
+  const bySystem = entries.map((entry, i) => {
+    const label = byTarget[i] ?? entry.label;
+    const value = reference(entry);
+    const { system, value: number } =
+      value && isObject(value.identifier) ? value.identifier : {};
+    const [text, space] = [textOf(number), textOf(system)];
+    if (!value || !stillRepeated(label) || textOf(value.reference))
+      return label;
+    if (!text || !space) return label;
+    // The value is left out where the label already is the value.
+    const shownValue = shownAs(entry.label) === shownAs(text) ? [] : [text];
+    return qualified(entry.label, [...shownValue, space].join(", "));
+  });
+  const lastRepeated = counted(bySystem);
+  const used = new Set([...authored, ...byTarget, ...bySystem].map(shownAs));
+  return entries.map((entry, i) => {
+    const label = bySystem[i] ?? entry.label;
+    if (!reference(entry) || !lastRepeated(label))
+      return label === entry.label ? entry : { ...entry, label };
+    let number = i + 1;
+    let text = `${label} (${t("option", { number })})`;
+    while (used.has(shownAs(text))) {
+      number += 1;
+      text = `${label} (${t("option", { number })})`;
+    }
+    used.add(shownAs(text));
+    return { ...entry, label: text };
   });
 };
+
+/** A text that is not blank. */
+const textOf = (value: unknown) =>
+  typeof value === "string" && value.trim() !== "" ? value : undefined;
 
 /** The target of a reference: its reference, or else the value of its identifier. */
 const referenceTarget = (value: Record<string, unknown>) => {
@@ -155,18 +195,6 @@ const referenceTarget = (value: Record<string, unknown>) => {
   const number = isObject(identifier) ? identifier.value : undefined;
   return [reference, number].find(
     (text): text is string => typeof text === "string" && text.trim() !== "",
-  );
-};
-
-/** What tells references apart: the reference, or else the system and value of the identifier. */
-const referenceIdentity = (value: Record<string, unknown>) => {
-  const { reference, identifier } = value;
-  if (typeof reference === "string" && reference.trim()) return reference;
-  const system = isObject(identifier) ? identifier.system : undefined;
-  return (
-    [system, referenceTarget(value)]
-      .filter((text) => typeof text === "string" && text.trim() !== "")
-      .join(" ") || undefined
   );
 };
 

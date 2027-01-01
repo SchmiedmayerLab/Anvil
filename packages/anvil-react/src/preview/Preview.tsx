@@ -399,6 +399,8 @@ export const Preview = ({
   const translation =
     chosen && !(written && sameTag(chosen, written)) ? chosen : undefined;
   const locale = translation ?? written;
+  // The host learns the language the reader chose, as written, also where the source serves it.
+  const reported = chosen ?? written;
   const title = previewText(doc.root.title, doc.root._title, translation);
   // The languages the texts translate into, as the translation view lists them.
   const languages = useMemo(
@@ -691,7 +693,7 @@ export const Preview = ({
         renderResult?.({
           ...draft,
           items: responseItems,
-          language: locale && localeTag(locale),
+          language: reported && localeTag(reported),
         })}
     </div>
   );
