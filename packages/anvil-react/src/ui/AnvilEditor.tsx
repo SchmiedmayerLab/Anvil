@@ -440,7 +440,6 @@ export const AnvilEditor = ({
                 className="contents"
                 onFocus={(event) => markUsedBy(event, rootRef.current)}
                 onPointerDown={(event) => markUsedBy(event, rootRef.current)}
-                onKeyDownCapture={startKey}
                 onKeyDown={(event) => markUsedByKey(event, rootRef.current)}
               >
                 <Toaster id={toasterId} position="bottom-right" closeButton />
@@ -482,19 +481,25 @@ const markUsed = (root: HTMLDivElement | null) => {
   usedSession.set(root, root.dataset.session);
 };
 
-/** The number of uses when a key event started, taken before any handler of it runs. */
+/**
+ * The number of uses when a key event started, taken in the window's capture phase, before any
+ * handler of the page runs.
+ */
 const keyStarts = new WeakMap<Event, number>();
 
-const startKey = (event: SyntheticEvent) => {
-  if (!keyStarts.has(event.nativeEvent)) keyStarts.set(event.nativeEvent, uses);
+const startKey = (event: Event) => {
+  if (!keyStarts.has(event)) keyStarts.set(event, uses);
 };
+
+/** Whether a handler of the key event made an editor the one used last. */
+const usedDuring = (event: Event) => (keyStarts.get(event) ?? uses) !== uses;
 
 /**
  * Marks the innermost editor of a key as used, unless a handler of the key meanwhile made another
  * editor the one used last, for example by moving the focus into it.
  */
 const markUsedByKey = (event: SyntheticEvent, root: HTMLDivElement | null) => {
-  if ((keyStarts.get(event.nativeEvent) ?? uses) !== uses) {
+  if (usedDuring(event.nativeEvent)) {
     usedBy.add(event.nativeEvent);
     return;
   }
@@ -662,13 +667,20 @@ const EditorLayout = ({
       const { canUndo, canRedo } = store.getState();
       if (!(undo ? canUndo : canRedo)) return;
       event.preventDefault();
-      // Before the step, so that a focus the step's callbacks move elsewhere wins.
-      markUsed(editor);
+      // Before the step, so that a focus the step's callbacks move elsewhere wins, as does a
+      // focus that a handler of the key moved into another editor.
+      if (!usedDuring(event)) markUsed(editor);
       if (undo) store.undo();
       else store.redo();
     };
+    // Each editor listens with its own function, so that removing one keeps the others.
+    const start = (event: Event) => startKey(event);
+    window.addEventListener("keydown", start, true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", start, true);
+      window.removeEventListener("keydown", onKey);
+    };
   }, [store, rootRef]);
 
   return (
@@ -678,7 +690,6 @@ const EditorLayout = ({
       data-session={sessionId}
       onFocus={(event) => markUsedBy(event, rootRef.current)}
       onPointerDown={(event) => markUsedBy(event, rootRef.current)}
-      onKeyDownCapture={startKey}
       onKeyDown={(event) => markUsedByKey(event, rootRef.current)}
     >
       <Toolbar
@@ -1231,9 +1242,10 @@ export const Dialog = ({
         <DialogContentElement
           ref={rememberOpeners}
           size={size}
-          className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto p-5"
-          // Centered without a translation, which would make the dialog the containing block of
-          // the fixed menus of an editor inside it and let its scrolling clip them.
+          className="max-h-[calc(100dvh-2rem)] animate-none grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto p-5"
+          // Centered without a translation and shown without the zoom animation, either of which
+          // would make the dialog the containing block of the fixed menus of an editor inside it:
+          // its scrolling could clip them, and a menu opened while it animates would move.
           style={{
             translate: "none",
             inset: 0,
