@@ -25,6 +25,7 @@ import {
   type CodeableConcept,
   type Coding,
   type Element,
+  extensionIndex,
   getExtension,
   getExtensionValue,
   issueIsAt,
@@ -124,12 +125,10 @@ const ExtensionValueEditor = ({
   const id = useId();
   const [inputError, setInputError] = useState<string>();
   const raw = getExtensionValue(element, url);
-  const storedType = choiceKeys(
-    element.extension?.find((extension) => extension.url === url),
-    "value",
-  )[0]?.slice(5);
-  const index =
-    element.extension?.findIndex((extension) => extension.url === url) ?? -1;
+  const storedType = choiceKeys(getExtension(element, url), "value")[0]?.slice(
+    5,
+  );
+  const index = extensionIndex(element, url);
   const issues = useItemIssues(issuesFor, "extension").filter(
     (i) => index >= 0 && issueIsAt(i, `extension[${index}]`),
   );

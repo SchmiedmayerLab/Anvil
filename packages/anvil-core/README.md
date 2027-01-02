@@ -49,7 +49,7 @@ const exported = store.text();
 
 ## Questionnaire Types
 
-Anvil's R4 Questionnaire types are based on the R4B schemas from [`@schmiedmayerlab/grove-fhir`](https://github.com/SchmiedmayerLab/grove-ts/tree/main/packages/fhir).
+Anvil's R4 Questionnaire types are based on the R4 schemas from [`@schmiedmayerlab/grove-fhir`](https://github.com/SchmiedmayerLab/grove-ts/tree/main/packages/fhir).
 Each type also admits members it does not name, because imported resources can carry elements of later FHIR versions, and the editor keeps them through a round trip.
 
 Successful `parseQuestionnaireJson` results include the original resource text in `texts`, in the same order as `questionnaires`.
@@ -92,12 +92,49 @@ An update that introduces an accessor throws before recording the change.
 | `update`, `updateItem`, `updateRoot`                                   | Change the document with an immer recipe                          |
 | `select`, `selectPath`                                                 | Select an item by uid or by index path, such as `[0, 2]`          |
 | `setLanguage`, `addLanguage`                                           | Choose the edited language                                        |
+| `removeLanguage`                                                       | Remove every translation into a language                          |
 | `load(input, { label, resetHistory })`                                 | Replace the document, as an undoable step or with a fresh history |
 | `undo(steps, { history })`, `redo(steps, { history })`, `getHistory()` | Move through the history, only for the history version given      |
 | `questionnaire()`                                                      | The current document as a FHIR Questionnaire                      |
 | `subscribe(listener)`                                                  | Listen to every state change                                      |
 
 Hosts can subscribe to store changes to implement persistence.
+
+## Translations
+
+The texts a participant sees, and so the texts that need a translation, come from the [Grove FHIR Questionnaire guide](https://github.com/SchmiedmayerLab/grove-fhir/blob/main/questionnaire/input/pagecontent/instruments.md) through `@schmiedmayerlab/grove-fhir/questionnaire-translation`.
+Anvil keeps no list of its own and passes the guide's shared test cases.
+
+```ts
+import {
+  documentLanguages,
+  documentTexts,
+  isTranslated,
+  setTranslation,
+} from "@schmiedmayerlab/anvil-core";
+
+const document = store.getState().document;
+documentLanguages(document); // ["en", "de"]
+const missing = documentTexts(document).filter(
+  (text) => !isTranslated(text, "de"),
+);
+
+store.update((draft) => {
+  setTranslation(draft, missing[0].path, "de", "Wie geht es Ihnen?");
+});
+store.removeLanguage("fr");
+```
+
+`documentTexts` returns each text with its FHIRPath, its source text, its translations, its item and a `key` that names items by linkId, so the same text can be found in another version of the questionnaire; an item without a linkId, or with one that other items share, is named by its position, such as `#0`.
+A text whose JSON element, such as `_text`, does not hold its extensions and the parts of its translations as lists of objects, with each language as a string `valueCode` and each content as a string `valueString` or `valueMarkdown`, is not `editable`: the element stays as it is, `setTranslation` throws, and validation reports `anvil.translation.element` until it is repaired.
+Language tags compare without regard to case.
+`setTranslation` with empty content keeps the string's other extensions and the source text of everything else.
+`store.removeLanguage` removes every translation into a language as one undoable step, also on strings a participant does not see, and `hasTranslations` tells whether there is one to remove; `keepsTranslations` tells whether some sit in JSON elements of a wrong type, which removal leaves as they are.
+`setTranslation` changes or, with empty content, removes the first translation into a language, which readers take, and keeps later ones.
+`compareDocuments(baseline, edited)` lists the changes from a saved version: changed source texts and translations, and added, removed, moved and reordered items, changed item elements and questionnaire details.
+It names items as text keys do, by linkId or by position.
+It names answer options by system and code or by their string, and value set concepts by their code among the includes of their system, so a reorder changes no text; a string answer option is also its answer, so changing one also changes `answerOption`.
+`compareDocuments(baseline, edited, { baseline, edited })` with the JSON texts of both versions compares numbers by the decimal value they are written with, such as `80.00000000000000001`.
 
 ## Preview Enablement
 
@@ -170,7 +207,7 @@ In an answer, a code without a system counts as unit text, and the unit text def
 Coded units match when their system and code are equal, and units without a system match when their text is equal character for character, also when neither has text.
 A coded unit never matches an uncoded one, and a unit with a system but no code matches nothing, so `=` is false and `!=` holds for such a pair.
 `valuesEqual` and `quantityUnitsMatch` apply these rules, and `hasCodedQuantityUnit` tells whether a Quantity has both a system and a code.
-A question's unit options are its `questionnaire-unitOption` codings and the `compose.include` concepts of its contained `questionnaire-unitValueSet`, whose excludes and expansion do not count.
+A question's unit options are its `questionnaire-unitOption` codings and the `compose.include` concepts of the contained value set its `questionnaire-unitValueSet` names by id, such as `#units`, whose excludes and expansion do not count.
 An answer is compared in the unit Grove records for it: the system of the first unit option with its unit code, or else the question's own unit from `questionnaire-unit` or from its only unit option, with that option's display as unit text.
 A unit with a system but no code, such as a `questionnaire-unit` coding without a code, matches no unit.
 A Preview answer keeps the chosen unit code also without a system, and its response exports only the unit text, or the code as unit text, as Grove records it.
@@ -179,6 +216,7 @@ An answer to a question that declares no unit keeps the unit it states, as the g
 A condition whose Quantity has a unit code without a system cannot be evaluated, and one with a system but no code equals no answer and orders none.
 Ordered conditions match only answers in the same coded unit, and an ordered condition without a coded unit is false while the question has no answer and unevaluated otherwise.
 With the standard validators, `std.unit.condition` warns about a condition whose Quantity has no coded unit while its question offers a unit with both a system and a code.
+`std.unit.reference` warns about a contained unit value set named by its canonical URL, which offers no units, and `std.unit.expansion` about one with an expansion, whose entries are not offered while the translation view lists their displays.
 
 Preview reads a contained unit value set only when the caller passes the questionnaire root.
 

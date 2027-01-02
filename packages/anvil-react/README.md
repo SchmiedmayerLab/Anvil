@@ -128,16 +128,21 @@ Take the key from the host's own record of the opened document: the questionnair
 
 ## Host Properties
 
-| Property              | Purpose                                                                       |
-| --------------------- | ----------------------------------------------------------------------------- |
-| `store`               | The store that holds the questionnaire, created with `createEditorStore`      |
-| `plugins`             | Editor plugins in order (defaults to `defaultPlugins`)                        |
-| `onChange`            | Called with the questionnaire after every change of the document              |
-| `externalIssues`      | Findings computed elsewhere for one revision of the document                  |
-| `showJsonPanel`       | Whether to show the built-in JSON toolbar button and tab. Defaults to `true`. |
-| `sidePanels`          | Extra side panel tabs that the host renders                                   |
-| `renderPreviewResult` | Renders host content from the current synthetic Preview answers               |
-| `toolbar`             | Content at the start and the end of the toolbar                               |
+| Property               | Purpose                                                                       |
+| ---------------------- | ----------------------------------------------------------------------------- |
+| `store`                | The store that holds the questionnaire, created with `createEditorStore`      |
+| `plugins`              | Editor plugins in order (defaults to `defaultPlugins`)                        |
+| `onChange`             | Called with the questionnaire after every change of the document              |
+| `externalIssues`       | Findings computed elsewhere for one revision of the document                  |
+| `showJsonPanel`        | Whether to show the built-in JSON toolbar button and tab. Defaults to `true`. |
+| `sidePanels`           | Extra side panel tabs that the host renders                                   |
+| `renderPreviewResult`  | Renders host content from the current synthetic Preview answers               |
+| `toolbar`              | Content at the start and the end of the toolbar                               |
+| `uiLocale`             | Interface language, English or German                                         |
+| `view`, `onViewChange` | The main view, `items` or `translations`, when the host controls it           |
+| `baseline`             | The saved version as JSON text, for the Changes tab and changed translations  |
+| `renderLanguageStatus` | Host content next to each language of the translation view                    |
+| `validateLanguage`     | The host's reason to reject a new language tag                                |
 
 The `onChange` callback also runs for edits that only change a source token and when those edits are undone or redone.
 Use `store.text()` in the callback when saving exact JSON.
@@ -171,12 +176,12 @@ Validator plugins stay synchronous and run locally on every change.
 Set `showJsonPanel={false}` when the host provides its own full-document JSON editor.
 Disabling the built-in JSON panel while it is open closes it and discards any unapplied JSON draft.
 
-The built-in tabs are Preview, JSON, Flow and Issues, with the ids `preview`, `json`, `flow` and `issues`, so host panels need other ids.
+The built-in tabs are Preview, JSON, Flow and Issues, with the ids `preview`, `json`, `flow` and `issues`, and Changes with `baseline`, with the id `changes`, so host panels need other ids.
 Flow lists every item in document order with its conditions, draws an edge from each referenced question to the condition, and marks conditions on missing or later items and items that it finds can never be shown.
 Flow marks dependency cycles and SDC `enableWhenExpression` gates, with their details shown when the item is selected.
 Selecting a row selects its item in the outline and the inspector.
-Preview offers questionnaire languages from the FHIR translations in titles, item labels, and inline answer options.
-It follows the store's selected language, falls back to the source text where a translation is missing, and applies the language's writing direction to the form.
+Preview offers the languages of the questionnaire's FHIR translations.
+It follows the store's selected language, falls back to the primary language and then to the source text where a translation is missing, and applies the language's writing direction to the form.
 Preview renderers receive that language as the optional `locale` property, which is absent for the source.
 Switching languages preserves the source JSON and the preview answers.
 Preview lets authors add repeating groups and fill each group's answers independently.
@@ -200,6 +205,23 @@ const reviewPanel: SidePanelDefinition = {
 };
 
 <AnvilEditor store={store} sidePanels={[reviewPanel]} />;
+```
+
+### Translations
+
+The toolbar switches between the items and the translation view.
+The translation view lists every text a participant sees next to its translation into the edited language, with the language and writing direction of each.
+It shows how many texts each language translates, filters the texts without a translation, and adds and removes languages.
+A new tag must be a canonical BCP 47 tag that the questionnaire does not have yet, and `validateLanguage` can reject more.
+Preview follows the edited language.
+With `baseline`, the Changes tab lists the changes since the saved version, and the translation view marks texts whose source or translation changed.
+
+```tsx
+<AnvilEditor
+  store={store}
+  baseline={savedText}
+  renderLanguageStatus={(language) => <ApprovalStatus language={language} />}
+/>
 ```
 
 ## Plugins
@@ -332,7 +354,8 @@ The Add item menu offers a template for each catalog measurement with a quantity
 The extraction inspector lets authors set the role, apply a catalog measurement, and edit its primary code and coded unit.
 When a catalog choice replaces the primary extraction code, the previous Coding stays on the item as an additional code.
 A catalog quantity requires its exact unit system and code.
-Its unit option shows the guide's authoring display; without one, a UCUM unit displays its code, and a unit of another system the Observation unit.
+Its unit option displays the UCUM code; a unit of another system displays the Observation unit.
+Applying a measurement also sets this display on an existing UCUM unit option with the same system and code and keeps the extensions of the display, whose translations readers ignore for UCUM units.
 If an item has conflicting or unsupported unit declarations, the editor asks the author to replace them before applying the measurement.
 The profile field and the extraction inspector follow `uiLocale`.
 Once the profile is applied, the plugin checks the guide's static Questionnaire rules (`validateGroveQuestionnaire`), and the editor stops offering Reference items and Reference answer options.

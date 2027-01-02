@@ -1602,6 +1602,264 @@ it("marks a preview in the selected questionnaire language and uses translated l
   expect(store.text()).toBe(source);
 });
 
+describe("translated displays", () => {
+  const into = (...contents: object[]) => ({
+    extension: contents.map((content) => ({
+      url: "http://hl7.org/fhir/StructureDefinition/translation",
+      extension: [
+        { url: "lang", valueCode: "de" },
+        { url: "content", ...content },
+      ],
+    })),
+  });
+  const german = into({ valueString: "Hallo" });
+  const inGerman = (
+    item: Partial<QuestionnaireItem>,
+    extra: Partial<Questionnaire> = {},
+  ) => {
+    const result = preview(
+      [{ linkId: "q", type: "choice", text: "Question", ...item }],
+      { extra: { language: "en", ...extra } },
+    );
+    act(() => {
+      result.store.setLanguage("de");
+    });
+    return result;
+  };
+
+  it.each([
+    ["an empty", { valueString: "" }],
+    ["a blank", { valueString: "  " }],
+  ])("shows the source when %s translation comes first", (_name, first) => {
+    const { root } = inGerman({
+      text: "Hi",
+      _text: into(first, { valueString: "Hallo" }),
+    });
+    expect(root().textContent).toContain("Hi");
+    expect(root().textContent).not.toContain("Hallo");
+  });
+
+  it("reads a Markdown translation", () => {
+    const { getByText } = inGerman({
+      text: "Hi",
+      _text: into({ valueMarkdown: "Hallo" }),
+    });
+    expect(getByText("Hallo")).toBeTruthy();
+  });
+
+  it("keeps the display of UCUM options and units", () => {
+    const system = "http://unitsofmeasure.org";
+    const option = inGerman({
+      answerOption: [
+        {
+          valueCoding: {
+            system,
+            code: "mm[Hg]",
+            display: "mm[Hg]",
+            _display: german,
+          },
+        },
+      ],
+    });
+    expect(option.getByText("mm[Hg]")).toBeTruthy();
+    cleanup();
+
+    const unit = (unitSystem: string) =>
+      inGerman({
+        type: "quantity",
+        extension: [
+          {
+            url: "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+            valueCoding: {
+              system: unitSystem,
+              code: "kg",
+              display: "kg",
+              _display: german,
+            },
+          },
+        ],
+      });
+    expect(unit(system).getByText("kg")).toBeTruthy();
+    cleanup();
+    expect(unit("urn:units").getByText("Hallo")).toBeTruthy();
+  });
+
+  it.each(["#greetings", "http://example.org/vs", "http://example.org/vs|1"])(
+    "translates the choices of the contained value set %s",
+    (answerValueSet) => {
+      const concept = (code: string) => [
+        {
+          code,
+          display: code,
+          _display: into({ valueString: `${code} (de)` }),
+        },
+      ];
+      const contained = (extra: object) => [
+        {
+          resourceType: "ValueSet",
+          id: "greetings",
+          url: "http://example.org/vs",
+          version: "1",
+          status: "active",
+          compose: {
+            include: [
+              { system: "urn:greetings", concept: concept("composed") },
+            ],
+          },
+          ...extra,
+        },
+      ];
+      const composed = inGerman(
+        { answerValueSet },
+        { contained: contained({}) },
+      );
+      expect(composed.getByText("composed (de)")).toBeTruthy();
+      cleanup();
+      const expanded = inGerman(
+        { answerValueSet },
+        {
+          contained: contained({
+            expansion: {
+              contains: [{ abstract: true, contains: concept("expanded") }],
+            },
+          }),
+        },
+      );
+      expect(expanded.getByText("expanded (de)")).toBeTruthy();
+      expect(expanded.queryByText(/composed/)).toBeNull();
+    },
+  );
+
+  it("keeps a private-use language apart from its primary language", () => {
+    const { store, root } = preview([
+      {
+        linkId: "t",
+        type: "display",
+        text: "Hello",
+        _text: {
+          extension: ["fr", "fr-x-formal"].map((language) => ({
+            url: "http://hl7.org/fhir/StructureDefinition/translation",
+            extension: [
+              { url: "lang", valueCode: language },
+              {
+                url: "content",
+                valueString: language === "fr" ? "Bonjour" : "Salutations",
+              },
+            ],
+          })),
+        },
+      },
+    ]);
+    act(() => {
+      store.setLanguage("fr-x-formal");
+    });
+    expect(root().textContent).toContain("Salutations");
+    expect(root().textContent).not.toContain("Bonjour");
+  });
+
+  it("keeps two tags apart that a locale writes the same way", () => {
+    const { store, root } = preview([
+      {
+        linkId: "t",
+        type: "display",
+        text: "Hello",
+        _text: {
+          extension: [
+            ["tl", "Tagalog"],
+            ["fil", "Filipino"],
+          ].map(([language, content]) => ({
+            url: "http://hl7.org/fhir/StructureDefinition/translation",
+            extension: [
+              { url: "lang", valueCode: language },
+              { url: "content", valueString: content },
+            ],
+          })),
+        },
+      },
+    ]);
+    act(() => {
+      store.setLanguage("tl");
+    });
+    expect(root().textContent).toContain("Tagalog");
+    act(() => {
+      store.setLanguage("fil");
+    });
+    expect(root().textContent).toContain("Filipino");
+    expect(root().textContent).not.toContain("Tagalog");
+    const select = root().querySelector("select");
+    expect(select?.value).toBe("fil");
+    expect([...(select?.options ?? [])].map(({ value }) => value)).toEqual([
+      "",
+      "fil",
+      "tl",
+    ]);
+  });
+
+  it.each([
+    ["he", "iw"],
+    ["iw", "he"],
+    ["id", "in"],
+  ])(
+    "reads a translation for a reader of %s that names the language %s",
+    (reader, written) => {
+      const { store, root } = preview([
+        {
+          linkId: "t",
+          type: "display",
+          text: "Hello",
+          _text: {
+            extension: [
+              {
+                url: "http://hl7.org/fhir/StructureDefinition/translation",
+                extension: [
+                  { url: "lang", valueCode: written },
+                  { url: "content", valueString: "Translated" },
+                ],
+              },
+            ],
+          },
+        },
+      ]);
+      act(() => {
+        store.setLanguage(reader);
+      });
+      expect(root().textContent).toContain("Translated");
+    },
+  );
+
+  it("reads the exact language, then the primary language, then the source", () => {
+    const text = (...languages: string[]) => ({
+      linkId: languages.join(),
+      type: "display" as const,
+      text: `source of ${languages.join()}`,
+      _text: {
+        extension: languages.map((language) => ({
+          url: "http://hl7.org/fhir/StructureDefinition/translation",
+          extension: [
+            { url: "lang", valueCode: language },
+            { url: "content", valueString: `in ${language}` },
+          ],
+        })),
+      },
+    });
+    const { store, root } = preview([
+      text("zh", "zh-hant-tw"),
+      text("zh"),
+      text("zh-Hant"),
+      { ...text("zh"), linkId: "blank", text: " " },
+    ]);
+    act(() => {
+      store.setLanguage("zh-Hant-TW");
+    });
+    const shown = root().textContent;
+    expect(shown).toContain("in zh-hant-tw");
+    // The blank source text shows no translation.
+    expect(shown.match(/in zh(?!-)/g)).toHaveLength(1);
+    expect(shown).toContain("source of zh-Hant");
+    expect(shown).not.toContain("in zh-Hant");
+  });
+});
+
 it("shows the source as written beside a translation into its language", () => {
   const { store, item } = preview(
     [

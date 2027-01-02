@@ -78,6 +78,21 @@ const found = (issues: readonly ValidationIssue[], prefix: string): string[] =>
     .map((i) => `${i.code} ${i.path}`);
 
 describe("standard extension validation", () => {
+  it("locates a problem behind an entry that is not an extension", () => {
+    const issues = validate({
+      linkId: "reversed",
+      type: "integer",
+      extension: [
+        null,
+        { url: STANDARD_EXTENSIONS.minValue, valueInteger: 5 },
+        { url: STANDARD_EXTENSIONS.maxValue, valueInteger: 1 },
+      ] as unknown as Extension[],
+    });
+    expect(issues.map(({ path }) => path)).toContain(
+      "Questionnaire.item[0].extension[1]",
+    );
+  });
+
   it("checks the type and order of minimum and maximum values", () => {
     const issues = validate(
       {

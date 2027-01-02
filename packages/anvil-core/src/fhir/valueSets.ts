@@ -96,59 +96,77 @@ export const resolveContained = (
     );
 };
 
-/** The contained ValueSet a `#id` reference points at, if it is one. */
+/**
+ * The contained ValueSet a reference names: `#id`, or its canonical `url` with an optional
+ * `|version`.
+ */
 export const resolveValueSet = (
   root: { contained?: unknown },
   ref: unknown,
 ): ValueSet | undefined => {
-  const found = resolveContained(root, ref);
-  return found && isValueSet(found.resource) ? found.resource : undefined;
-};
-
-/** The concepts of a value set's `compose.include`, each with its include's system. */
-export const composeCodings = (vs: ValueSet): Coding[] => {
-  const out: Coding[] = [];
-  for (const include of objectsOf<ValueSetInclude>(vs.compose?.include)) {
-    for (const concept of objectsOf<ValueSetConcept>(include.concept)) {
-      if (typeof concept.code !== "string" || !concept.code) continue;
-      out.push({
-        ...(typeof include.system === "string" && include.system ?
-          { system: include.system }
-        : {}),
-        code: concept.code,
-        ...(typeof concept.display === "string" && concept.display ?
-          { display: concept.display }
-        : {}),
-      });
-    }
+  if (isLocalReference(ref)) {
+    const resource = resolveContained(root, ref)?.resource;
+    return isValueSet(resource) ? resource : undefined;
   }
-  return out;
+  return canonicalValueSets(root, ref)[0];
 };
 
-/** The codes a value set offers: those of its `expansion`, or, when that has no entries, of its `compose`. */
-export const valueSetCodings = (vs: ValueSet): Coding[] => {
-  const out: Coding[] = [];
-  const visit = (entries: unknown) => {
-    for (const entry of objectsOf<ValueSetExpansionEntry>(entries)) {
-      if (typeof entry.code === "string" && entry.code) {
-        out.push({
-          ...(typeof entry.system === "string" && entry.system ?
-            { system: entry.system }
-          : {}),
-          code: entry.code,
-          ...(typeof entry.display === "string" && entry.display ?
-            { display: entry.display }
-          : {}),
-        });
-      }
-      visit(entry.contains);
-    }
-  };
-  const contains = isObject(vs.expansion) ? vs.expansion.contains : undefined;
-  if (objectsOf(contains).length === 0) return composeCodings(vs);
-  visit(contains);
-  return out;
+/**
+ * The contained ValueSets a canonical `url` with an optional `|version` names, in order; an
+ * empty version names every version. The first is the one it resolves to.
+ */
+export const canonicalValueSets = (
+  root: { contained?: unknown },
+  ref: unknown,
+): ValueSet[] => {
+  if (typeof ref !== "string") return [];
+  const [url = "", version = ""] = ref.split(/\|(.*)/s);
+  if (!url) return [];
+  return containedValueSets(root)
+    .filter(
+      ({ valueSet }) =>
+        valueSet.url === url && (!version || valueSet.version === version),
+    )
+    .map(({ valueSet }) => valueSet);
 };
+
+const codingOf = (
+  { code, display, _display }: ValueSetConcept,
+  system: unknown,
+): Coding[] =>
+  typeof code === "string" && code ?
+    [
+      {
+        ...(typeof system === "string" && system ? { system } : {}),
+        code,
+        ...(typeof display === "string" && display ? { display } : {}),
+        ...(isObject(_display) ? { _display } : {}),
+      },
+    ]
+  : [];
+
+const expandedCodings = (entries: unknown): Coding[] =>
+  objectsOf<ValueSetExpansionEntry>(entries).flatMap((entry) => [
+    ...codingOf(entry, entry.system),
+    ...expandedCodings(entry.contains),
+  ]);
+
+/** The codes of a value set's `compose.include` concepts, each with its include's system. */
+export const composeCodings = ({ compose }: ValueSet): Coding[] =>
+  objectsOf<ValueSetInclude>(compose?.include).flatMap(({ system, concept }) =>
+    objectsOf<ValueSetConcept>(concept).flatMap((entry) =>
+      codingOf(entry, system),
+    ),
+  );
+
+/**
+ * The codes a value set offers, with the translations of their displays: those of its
+ * `expansion`, nested levels included, when it lists any, otherwise those of its `compose`.
+ */
+export const valueSetCodings = (vs: ValueSet): Coding[] =>
+  isObject(vs.expansion) && objectsOf(vs.expansion.contains).length > 0 ?
+    expandedCodings(vs.expansion.contains)
+  : composeCodings(vs);
 
 /** A name for a value set in pickers: its title, else its id. */
 export const valueSetLabel = (vs: ValueSet): string =>

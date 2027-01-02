@@ -36,7 +36,7 @@ import { createContext, use } from "react";
 import { type PreviewItemProps } from "../plugins/types";
 import { uiText, useUi, type UiText } from "../ui/locale";
 import { Autocomplete, type OptionEntry } from "./Autocomplete";
-import { controlDirection, previewText } from "./language";
+import { codingText, controlDirection, previewText } from "./language";
 import { QuantityInput } from "./QuantityInput";
 
 export type { OptionEntry } from "./Autocomplete";
@@ -64,7 +64,10 @@ export const optionEntries = (
     if (valueSet) {
       return valueSetCodings(valueSet).map((coding, i) => ({
         key: `vs${i}`,
-        label: coding.display ?? coding.code ?? t("option", { number: i + 1 }),
+        label:
+          codingText(coding, locale) ??
+          coding.code ??
+          t("option", { number: i + 1 }),
         answer: { type: "Coding", value: coding },
       }));
     }
@@ -75,9 +78,7 @@ export const optionEntries = (
     // Respondents see the display text; codes are for the editor.
     const coding = v.type === "Coding" ? (v.value as Coding) : undefined;
     let label: string | undefined;
-    if (coding)
-      label =
-        previewText(coding.display, coding._display, locale) ?? coding.code;
+    if (coding) label = codingText(coding, locale) ?? coding.code;
     else if (v.type === "String")
       label = previewText(v.value, o._valueString, locale);
     else label = formatValue(v.type, v.value);

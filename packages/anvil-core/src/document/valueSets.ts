@@ -16,6 +16,7 @@ import {
   findLocalReferences,
   localReference,
   replaceLocalReferences,
+  resolveValueSet,
   type ValueSet,
   type ValueSetConcept,
   type ValueSetInclude,
@@ -27,15 +28,23 @@ import { convertStringOptionsToCodes, type CodeConversion } from "./codes";
 import type { EditorDocument, EditorItem, ItemData, RootData } from "./model";
 import { findItem, walkItems } from "./tree";
 
-/** Items whose own data refers to the contained resource `id` (answerValueSet, unitValueSet, …). */
+/**
+ * Items whose own data refers to the contained resource `id` (answerValueSet, unitValueSet, …),
+ * also by an answerValueSet canonical that names it.
+ */
 export const itemsReferencing = (
   doc: EditorDocument,
   id: string,
 ): EditorItem[] => {
   const ref = localReference(id);
+  const target = resolveValueSet(doc.root, ref);
   const out: EditorItem[] = [];
   walkItems(doc.items, (item) => {
-    if (findLocalReferences(item.data, "").some((r) => r.ref === ref))
+    if (
+      findLocalReferences(item.data, "").some((r) => r.ref === ref) ||
+      (target !== undefined &&
+        resolveValueSet(doc.root, item.data.answerValueSet) === target)
+    )
       out.push(item);
   });
   return out;

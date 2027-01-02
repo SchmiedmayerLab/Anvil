@@ -15,6 +15,7 @@ import {
   defaultValueFor,
   describeItemShapeProblem,
   describeShapeProblem,
+  editableExtensions,
   type Element,
   type Extension,
   FHIR_PATTERNS,
@@ -22,6 +23,7 @@ import {
   isKnownSuffix,
   isObject,
   issueIsAt,
+  objectsOf,
   type UpdateOptions,
 } from "@schmiedmayerlab/anvil-core";
 import type { Draft } from "immer";
@@ -92,13 +94,14 @@ const ExtensionList = ({
   update,
 }: ExtensionListProps) => {
   const managed = registry.managedExtensionUrls(target);
-  const all = element.extension ?? [];
+  const all = Array.isArray(element.extension) ? element.extension : [];
   const issues = useItemIssues(issuesFor, "extension");
   const [adding, setAdding] = useState(false);
   const visible = all
     .map((ext, index) => ({ ext, index }))
-    .filter(({ ext }) => !managed.has(ext.url));
-  const hiddenCount = all.length - visible.length;
+    // Imported JSON can hold entries that are not extensions; they stay as they are.
+    .filter(({ ext }) => isObject(ext) && !managed.has(ext.url));
+  const hiddenCount = objectsOf(all).length - visible.length;
   const hiddenText =
     hiddenCount === 1 ?
       "1 more extension is"
@@ -158,12 +161,11 @@ const ExtensionList = ({
         <AddExtensionForm
           target={target}
           registry={registry}
-          existing={new Set(all.map((extension) => extension.url))}
+          existing={new Set(objectsOf<Extension>(all).map(({ url }) => url))}
           onCancel={() => setAdding(false)}
           onAdd={(ext) => {
             update((d) => {
-              d.extension ??= [];
-              d.extension.push(ext);
+              editableExtensions(d).push(ext);
             });
             setAdding(false);
           }}

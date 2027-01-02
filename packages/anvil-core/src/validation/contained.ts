@@ -12,8 +12,8 @@
  */
 import { FHIR_PATTERNS } from "../fhir/values";
 import {
+  canonicalValueSets,
   findLocalReferences,
-  objectsOf,
   VALUE_SET_STATUSES,
   composeCodings,
   valueSetCodings,
@@ -21,7 +21,7 @@ import {
   type ValueSetConcept,
   type ValueSetInclude,
 } from "../fhir/valueSets";
-import { isObject } from "../json";
+import { indexedObjectsOf, isObject, objectsOf } from "../json";
 import { withArticle } from "../text";
 import {
   itemIssue,
@@ -91,7 +91,7 @@ const checkContainedId = (
     root(
       "error",
       "dom-3",
-      `${name} is not used: FHIR requires every contained resource to be referenced`,
+      `${name} has no reference by its id: FHIR requires one, such as "#${id}", to every contained resource`,
     );
   }
 };
@@ -116,9 +116,9 @@ const checkInclude = (
       `${at}.system`,
     );
   const seen = new Set<string>();
-  for (const [k, concept] of objectsOf<ValueSetConcept>(
+  for (const [k, concept] of indexedObjectsOf<ValueSetConcept>(
     include.concept,
-  ).entries()) {
+  )) {
     if (!nonEmptyString(concept.code)) {
       root(
         "error",
@@ -159,7 +159,7 @@ const checkContainedValueSet = (
     );
   }
   const compose = isObject(resource.compose) ? resource.compose : undefined;
-  const includes = objectsOf<ValueSetInclude>(compose?.include);
+  const includes = indexedObjectsOf<ValueSetInclude>(compose?.include);
   if (compose && includes.length === 0)
     root(
       "error",
@@ -168,17 +168,35 @@ const checkContainedValueSet = (
       "compose",
     );
   let other = false; // includes that reference value sets or filters: codes the editor cannot list
-  for (const [j, include] of includes.entries()) {
+  for (const [j, include] of includes) {
     if (checkInclude(include, `compose.include[${j}]`, name, root))
       other = true;
   }
   const valueSet = resource as unknown as ValueSet;
+  const codes = valueSetCodings(valueSet);
   // Units come from `compose`, also when the options come from an expansion.
-  const empty =
-    valueSetCodings(valueSet).length === 0 &&
-    composeCodings(valueSet).length === 0;
-  if (!other && empty)
+  if (!other && codes.length === 0 && composeCodings(valueSet).length === 0)
     root("warning", "anvil.valueSet.empty", `${name} has no codes yet`);
+  const { expansion } = resource;
+  // The Grove FHIR guide lists the displays of compose only for a value set whose expansion is
+  // absent or empty, and the editor offers them unless the expansion lists codes.
+  const emptyJson =
+    expansion === undefined ||
+    expansion === null ||
+    expansion === "" ||
+    (Array.isArray(expansion) && expansion.length === 0) ||
+    (isObject(expansion) && Object.keys(expansion).length === 0);
+  if (
+    !emptyJson &&
+    !(isObject(expansion) && objectsOf(expansion.contains).length > 0) &&
+    codes.length > 0
+  )
+    root(
+      "warning",
+      "anvil.valueSet.expansion",
+      `${name} has an expansion that lists no codes, so it offers its compose.include concepts, and the translation view does not list their displays`,
+      "expansion",
+    );
 };
 
 /** Checks of one contained resource (an object) at index `i`. */
@@ -346,6 +364,21 @@ export const checkContained = (ctx: ValidationContext): ValidationIssue[] => {
         message: problem.message,
         path: r.path,
       });
+  }
+  // A canonical that fits several contained value sets names the first of them.
+  for (const visit of ctx.items) {
+    const reference: unknown = visit.item.answerValueSet;
+    const named = canonicalValueSets(q, reference);
+    if (named.length > 1)
+      issues.push(
+        itemIssue(
+          visit,
+          "warning",
+          "anvil.valueSet.ambiguous",
+          `${named.length} contained value sets fit ${String(reference)}, so name one by "|" and a version that only it has`,
+          "answerValueSet",
+        ),
+      );
   }
   return issues;
 };

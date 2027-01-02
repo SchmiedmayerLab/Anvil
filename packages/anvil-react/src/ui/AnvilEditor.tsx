@@ -12,6 +12,8 @@ import {
   type EditorDocument,
   type EditorStore,
   focusOfChange,
+  fromQuestionnaire,
+  isObject,
   type HistoryStep,
   type Questionnaire,
 } from "@schmiedmayerlab/anvil-core";
@@ -41,6 +43,9 @@ import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import {
   Braces,
   ChevronDown,
+  GitCompare,
+  Languages,
+  ListTree,
   PanelRight,
   Play,
   Redo2,
@@ -93,6 +98,20 @@ import { Inspector } from "./Inspector";
 import { UiLocaleContext, uiText, useUi } from "./locale";
 import { Outline } from "./Outline";
 import { SidePanel } from "./SidePanel";
+import { Changes, Translations } from "./Translations";
+
+/** The saved version as a document, or `undefined` when the text is not a Questionnaire. */
+const readBaseline = (text: string | undefined): EditorDocument | undefined => {
+  if (text === undefined) return undefined;
+  try {
+    const value: unknown = JSON.parse(text);
+    return isObject(value) && value.resourceType === "Questionnaire" ?
+        fromQuestionnaire(value as Questionnaire)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 /** The plugins every editor starts from: the FHIR elements and the common FHIR and SDC extensions. */
 export const defaultPlugins: readonly Plugin[] = [
@@ -123,8 +142,23 @@ export interface AnvilEditorProps {
   toolbar?: { start?: ReactNode; end?: ReactNode };
   /** Interface language for Preview and Flow. Independent of the questionnaire language. */
   uiLocale?: string;
+  /**
+   * The saved version as JSON text. The Changes tab lists what differs from
+   * it, and the translation view marks the texts whose wording changed.
+   */
+  baseline?: string;
+  /** Host content next to each language in the translation view, such as its approval. */
+  renderLanguageStatus?: (language: string) => ReactNode;
+  /** Why the host does not accept a new language tag, or `undefined` when it does. */
+  validateLanguage?: (tag: string) => string | undefined;
+  /** The main view; omit it to let the editor keep its own. */
+  view?: EditorView;
+  onViewChange?: (view: EditorView) => void;
   className?: string;
 }
+
+/** The items with the outline and the inspector, or the translation view. */
+export type EditorView = "items" | "translations";
 
 const isTextEntry = (el: Element | null): boolean => {
   if (!el) return false;
@@ -226,6 +260,11 @@ export const AnvilEditor = ({
   renderPreviewResult,
   toolbar,
   uiLocale = "en",
+  baseline,
+  renderLanguageStatus,
+  validateLanguage,
+  view,
+  onViewChange,
   className,
 }: AnvilEditorProps) => {
   const registry = useMemo(() => createRegistry(plugins), [plugins]);
@@ -395,6 +434,11 @@ export const AnvilEditor = ({
                   showJsonPanel={showJsonPanel}
                   sidePanels={sidePanels}
                   renderPreviewResult={renderPreviewResult}
+                  baseline={baseline}
+                  renderLanguageStatus={renderLanguageStatus}
+                  validateLanguage={validateLanguage}
+                  view={view}
+                  onViewChange={onViewChange}
                   className={className}
                 />
               </FlashContext>
@@ -428,18 +472,72 @@ const EditorLayout = ({
   showJsonPanel,
   sidePanels,
   renderPreviewResult,
+  baseline,
+  renderLanguageStatus,
+  validateLanguage,
+  view,
+  onViewChange,
   className,
-}: Pick<AnvilEditorProps, "toolbar" | "className" | "renderPreviewResult"> & {
+}: Pick<
+  AnvilEditorProps,
+  | "toolbar"
+  | "className"
+  | "renderPreviewResult"
+  | "baseline"
+  | "renderLanguageStatus"
+  | "validateLanguage"
+  | "view"
+  | "onViewChange"
+> & {
   sessionId: number;
   rootRef: RefObject<HTMLDivElement | null>;
   showJsonPanel: boolean;
   sidePanels: readonly SidePanelDefinition[];
 }) => {
   const { store } = useEditor();
+  // The editor's own view belongs to the store it was chosen for.
+  const [ownView, setOwnView] = useState<{
+    session: number;
+    view: EditorView;
+  }>({ session: sessionId, view: "items" });
+  const shownView =
+    view ?? (ownView.session === sessionId ? ownView.view : "items");
+  const changeView = (next: EditorView) => {
+    setOwnView({ session: sessionId, view: next });
+    onViewChange?.(next);
+  };
+  // Work deferred to a later frame applies only while its store is still the editor's.
+  const sessionRef = useRef(sessionId);
+  useEffect(() => {
+    sessionRef.current = sessionId;
+  }, [sessionId]);
+  const { t } = useUi();
+  const saved = useMemo(() => readBaseline(baseline), [baseline]);
+  const panels = useMemo(
+    () =>
+      saved ?
+        [
+          {
+            id: "changes",
+            label: t("changes"),
+            icon: GitCompare,
+            render: () => (
+              <Changes baseline={saved} baselineText={baseline ?? ""} />
+            ),
+          },
+          ...sidePanels,
+        ]
+      : sidePanels,
+    [saved, baseline, sidePanels, t],
+  );
   // Closed at first: the preview, JSON, flow and issues open on demand.
   const [side, setSide] = useState<SideState>({ open: false, tab: "preview" });
-  if (!showJsonPanel && side.tab === "json")
-    setSide({ open: false, tab: "preview" });
+  // A tab that is no longer offered, such as Changes without a baseline, closes.
+  const offered =
+    ["preview", "flow", "issues"].includes(side.tab) ||
+    (showJsonPanel && side.tab === "json") ||
+    panels.some((panel) => panel.id === side.tab);
+  if (!offered) setSide({ open: false, tab: "preview" });
   /** Show `tab`, or close the panel when that tab is already showing. */
   const toggleSide = (tab: string) =>
     setSide((s) =>
@@ -506,22 +604,55 @@ const EditorLayout = ({
         end={toolbar?.end}
         side={side}
         showJsonPanel={showJsonPanel}
-        sidePanels={sidePanels}
+        sidePanels={panels}
+        view={shownView}
+        onView={changeView}
         onToggleSide={toggleSide}
       />
-      <div className={cn("anvil-main", !side.open && "anvil-side-closed")}>
-        <PaneBoundary key={`outline-${sessionId}`} name="The outline">
-          <Outline />
-        </PaneBoundary>
-        <PaneBoundary key={`inspector-${sessionId}`} name="The inspector">
-          <Inspector />
-        </PaneBoundary>
+      <div
+        className={cn(
+          "anvil-main",
+          !side.open && "anvil-side-closed",
+          shownView === "translations" && "anvil-main-translations",
+        )}
+      >
+        {shownView === "translations" ?
+          <PaneBoundary
+            key={`translations-${sessionId}`}
+            name="The translations"
+          >
+            <Translations
+              onShowItem={(uid) => {
+                store.select(uid);
+                changeView("items");
+                // The outline renders on the next frame, and expands the item's ancestors on the one after.
+                requestAnimationFrame(() =>
+                  requestAnimationFrame(() => {
+                    if (sessionRef.current === sessionId)
+                      selectedRow(rootRef.current)?.focus();
+                  }),
+                );
+              }}
+              baseline={saved}
+              renderLanguageStatus={renderLanguageStatus}
+              validateLanguage={validateLanguage}
+            />
+          </PaneBoundary>
+        : <>
+            <PaneBoundary key={`outline-${sessionId}`} name="The outline">
+              <Outline />
+            </PaneBoundary>
+            <PaneBoundary key={`inspector-${sessionId}`} name="The inspector">
+              <Inspector />
+            </PaneBoundary>
+          </>
+        }
         {side.open && (
           <PaneBoundary name="This panel">
             <SidePanel
               tab={side.tab}
               showJsonPanel={showJsonPanel}
-              panels={sidePanels}
+              panels={panels}
               renderPreviewResult={renderPreviewResult}
               onTab={(tab) => setSide({ open: true, tab })}
               onClose={() => setSide((s) => ({ ...s, open: false }))}
@@ -540,6 +671,8 @@ const Toolbar = ({
   side,
   showJsonPanel,
   sidePanels,
+  view,
+  onView,
   onToggleSide,
 }: {
   sessionId: number;
@@ -548,6 +681,8 @@ const Toolbar = ({
   side: SideState;
   showJsonPanel: boolean;
   sidePanels: readonly SidePanelDefinition[];
+  view: EditorView;
+  onView: (view: EditorView) => void;
   onToggleSide: (tab: string) => void;
 }) => {
   const canUndo = useEditorState((s) => s.canUndo);
@@ -573,6 +708,20 @@ const Toolbar = ({
         <span className="anvil-doc-title" title={title}>
           {title === undefined || title === "" ? "Untitled" : title}
         </span>
+      </div>
+      <div className="anvil-toolbar-group" role="group" aria-label={t("view")}>
+        {(["items", "translations"] as const).map((option) => (
+          <Button
+            key={option}
+            size="sm"
+            variant={view === option ? "default" : "ghost"}
+            icon={option === "items" ? ListTree : Languages}
+            aria-pressed={view === option}
+            onClick={() => onView(option)}
+          >
+            {t(option)}
+          </Button>
+        ))}
       </div>
       <div className="anvil-toolbar-group">
         {(["undo", "redo"] as const).map((kind) => (

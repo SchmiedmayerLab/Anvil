@@ -7,9 +7,12 @@
 //
 
 /**
- * The FHIR types of a Questionnaire, taken from the schemas that
- * `@schmiedmayerlab/grove-fhir` validates with (FHIR R4B, whose Questionnaire
- * equals R4's).
+ * The FHIR R4 types of a Questionnaire, taken from the schemas that
+ * `@schmiedmayerlab/grove-fhir` validates with.
+ *
+ * Those schemas type FHIR JSON, where a required primitive such as `linkId`
+ * may be carried by its `_linkId` element alone. The editor works with the
+ * value itself, so the types below require it.
  *
  * Each type also admits members it does not name, because imported resources
  * can carry elements of later FHIR versions or mistakes, and the editor keeps
@@ -58,10 +61,15 @@ export interface Element extends Unnamed {
   extension?: Extension[];
 }
 
-export type PublicationStatus = FhirQuestionnaire["status"];
-/** The item types FHIR R4 defines; R4B's abstract `question` is not one an item can have. */
-export type QuestionnaireItemType = Exclude<FhirItem["type"], "question">;
-export type EnableWhenOperator = Entry<FhirItem["enableWhen"]>["operator"];
+export type PublicationStatus = NonNullable<FhirQuestionnaire["status"]>;
+/** The item types an item can have. The published types also name the abstract `question`, which the schema refuses. */
+export type QuestionnaireItemType = Exclude<
+  NonNullable<FhirItem["type"]>,
+  "question"
+>;
+export type EnableWhenOperator = NonNullable<
+  Entry<FhirItem["enableWhen"]>["operator"]
+>;
 
 /** Replaces the Coding members of a type with the open Coding. */
 type WithCoding<T, Key extends keyof T> = Open<
@@ -71,7 +79,7 @@ type WithCoding<T, Key extends keyof T> = Open<
 export type QuestionnaireEnableWhen = WithCoding<
   Entry<FhirItem["enableWhen"]>,
   "answerCoding"
->;
+> & { question: string; operator: EnableWhenOperator };
 export type QuestionnaireAnswerOption = WithCoding<
   Entry<FhirItem["answerOption"]>,
   "valueCoding"
@@ -85,8 +93,15 @@ export type QuestionnaireInitial = WithCoding<
 export type QuestionnaireItemFields = Open<
   Omit<
     FhirItem,
-    "item" | "type" | "enableWhen" | "answerOption" | "initial" | "code"
+    | "item"
+    | "linkId"
+    | "type"
+    | "enableWhen"
+    | "answerOption"
+    | "initial"
+    | "code"
   > & {
+    linkId: string;
     type: QuestionnaireItemType;
     code?: Coding[];
     enableWhen?: QuestionnaireEnableWhen[];

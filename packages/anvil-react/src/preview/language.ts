@@ -7,22 +7,30 @@
 //
 
 import {
-  getExtensions,
-  objectsOf,
-  type Extension,
-  isObject,
+  type Coding,
+  sameLanguage,
+  textTranslations,
+  UCUM_SYSTEM,
 } from "@schmiedmayerlab/anvil-core";
 import { type PreviewItemProps } from "../plugins/types";
 
-const TRANSLATION = "http://hl7.org/fhir/StructureDefinition/translation";
 const RTL_SCRIPTS = new Set(
   "Adlm Arab Hebr Mand Mend Nkoo Rohg Samr Syrc Thaa Yezi".split(" "),
 );
 
+/** The tag each locale was made from; `Intl.Locale` writes some tags another way, such as `tl` as `fil`. */
+const writtenTags = new WeakMap<Intl.Locale, string>();
+
+/** The language tag a locale was made from, which names its translations. */
+export const localeTag = (locale: Intl.Locale): string =>
+  writtenTags.get(locale) ?? locale.toString();
+
 export const previewLocale = (language: unknown): Intl.Locale | undefined => {
   if (typeof language !== "string") return undefined;
   try {
-    return new Intl.Locale(language);
+    const locale = new Intl.Locale(language);
+    writtenTags.set(locale, language);
+    return locale;
   } catch {
     return undefined;
   }
@@ -52,29 +60,40 @@ export const controlDirection = ({
   return shown && previewDirection(shown);
 };
 
-const translations = (metadata: unknown): Map<string, string> => {
-  if (!isObject(metadata)) return new Map();
-  const contentByLanguage = new Map<string, string>();
-  for (const translation of getExtensions(metadata, TRANSLATION)) {
-    const parts = objectsOf<Extension>(translation.extension);
-    const tag = previewLocale(
-      parts.find((part) => part.url === "lang")?.valueCode,
-    );
-    const content = parts.find((part) => part.url === "content")?.valueString;
-    if (
-      tag &&
-      typeof content === "string" &&
-      content &&
-      !contentByLanguage.has(tag.baseName)
-    )
-      contentByLanguage.set(tag.baseName, content);
+/** A language tag in canonical form, in which a former tag such as `iw` is `he`; an invalid tag stays as written. */
+const canonicalTag = (tag: string): string => {
+  try {
+    return Intl.getCanonicalLocales(tag)[0] ?? tag;
+  } catch {
+    return tag;
   }
-  return contentByLanguage;
 };
 
-export const translationLanguages = (metadata: unknown): string[] => [
-  ...translations(metadata).keys(),
-];
+/**
+ * The translation for a reader: into the reader's language, then into its primary language. Each
+ * tag is compared without regard to case, first as written and then in canonical form, so that a
+ * translation into a former tag such as `iw` serves a reader of `he`, while a questionnaire with
+ * both `tl` and `fil`, which are one language in canonical form, keeps them apart. The first
+ * translation of each language decides, even when it is blank.
+ */
+const translationFor = (
+  metadata: unknown,
+  locale: Intl.Locale,
+): string | undefined => {
+  const entries = textTranslations({ _text: metadata }, "text");
+  const written = localeTag(locale);
+  return [written, written.split("-")[0] ?? written]
+    .map((tag) => {
+      const canonical = canonicalTag(tag);
+      return (
+        entries.find(({ language }) => sameLanguage(language, tag)) ??
+        entries.find(({ language }) =>
+          sameLanguage(canonicalTag(language), canonical),
+        )
+      )?.content;
+    })
+    .find((text) => text?.trim());
+};
 
 /** Read a FHIR primitive translation without changing the source value. */
 export const previewText = (
@@ -82,14 +101,15 @@ export const previewText = (
   metadata: unknown,
   locale?: Intl.Locale,
 ): string | undefined => {
-  const fallback = typeof value === "string" ? value : undefined;
-  if (!locale || !isObject(metadata)) return fallback;
-  const contentByLanguage = translations(metadata);
-  let tag = locale.baseName;
-  while (tag) {
-    const text = contentByLanguage.get(tag);
-    if (text !== undefined) return text;
-    tag = tag.slice(0, Math.max(0, tag.lastIndexOf("-")));
-  }
-  return fallback;
+  if (typeof value !== "string") return undefined;
+  const translation =
+    locale && value.trim() ? translationFor(metadata, locale) : undefined;
+  return translation ?? value;
 };
+
+/** The display of a Coding for a reader. UCUM displays are the same in every language. */
+export const codingText = (
+  { system, display, _display }: Coding,
+  locale?: Intl.Locale,
+): string | undefined =>
+  previewText(display, system === UCUM_SYSTEM ? undefined : _display, locale);

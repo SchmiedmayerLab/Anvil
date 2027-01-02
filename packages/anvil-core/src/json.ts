@@ -18,6 +18,16 @@ export const isObject = <T = Record<string, unknown>>(
 export const objectsOf = <T>(list: unknown): T[] =>
   Array.isArray(list) ? list.filter((x): x is T => isObject(x)) : [];
 
+/** The object entries of a list that may hold anything, each with its index in the list. */
+export const indexedObjectsOf = <T>(
+  list: unknown,
+): Array<[index: number, entry: T]> =>
+  Array.isArray(list) ?
+    list.flatMap((entry, index): Array<[number, T]> =>
+      isObject<T>(entry) ? [[index, entry]] : [],
+    )
+  : [];
+
 interface ExactDecimal {
   negative: boolean;
   /** The significant digits, without leading or trailing zeros; empty for zero. */
@@ -42,6 +52,18 @@ const exactDecimal = (raw: string): ExactDecimal | undefined => {
     digits,
     exponent: digits ? Number(exponent) + whole.length - leading : 0,
   };
+};
+
+/**
+ * A JSON number's spelling as text that is equal for spellings of the same decimal value, such
+ * as `80` and `80.0`, or undefined when it is not a number.
+ */
+export const decimalValueText = (raw: string): string | undefined => {
+  const decimal = exactDecimal(raw);
+  return (
+    decimal &&
+    `${decimal.negative ? "-" : ""}0.${decimal.digits}e${decimal.exponent}`
+  );
 };
 
 /** Whether the JSON spelling of a number retains the decimal value from a text input. */

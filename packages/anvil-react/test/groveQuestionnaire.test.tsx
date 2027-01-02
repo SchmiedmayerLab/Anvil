@@ -48,13 +48,11 @@ const pressureUnit = {
   system: "http://unitsofmeasure.org",
   code: "mm[Hg]",
   unit: "mmHg",
-  authoringDisplay: "mm[Hg]",
 };
 const weightUnit = {
   system: pressureUnit.system,
   code: "kg",
   unit: "kg",
-  authoringDisplay: "kg",
 };
 const loinc = (code: string) => ({ system: "urn:test:loinc", code });
 const data = {
@@ -108,7 +106,6 @@ const data = {
   ],
 } satisfies GroveQuestionnaireAuthoringData;
 
-const plugin = createGroveQuestionnairePlugin(data);
 const questionnaire: Questionnaire = {
   resourceType: "Questionnaire",
   status: "draft",
@@ -122,8 +119,10 @@ const setup = (
   input: Questionnaire | string = questionnaire,
   enabled = true,
   uiLocale = "en",
+  authoring: GroveQuestionnaireAuthoringData = data,
 ) => {
   const store = createEditorStore(input);
+  const plugin = createGroveQuestionnairePlugin(authoring);
   render(
     <AnvilEditor
       store={store}
@@ -554,7 +553,6 @@ it("derives one template per authorable measurement from its title and value kin
         valueCoding: {
           system: weightUnit.system,
           code: "/min",
-          // A UCUM Coding without an authoring display displays its code.
           display: "/min",
         },
       },
@@ -577,7 +575,7 @@ it("labels the extraction controls in the UI language", () => {
     <AnvilEditor
       store={store}
       uiLocale="de"
-      plugins={[...defaultPlugins, plugin]}
+      plugins={[...defaultPlugins, createGroveQuestionnairePlugin(data)]}
     />,
   );
   act(() => store.select(at(store.getState().document.items, 0).uid));
@@ -758,6 +756,125 @@ it("promotes the matching authored Coding without editing it or trusting a nonpr
   ).toBeTruthy();
 });
 
+describe("units of an applied measurement", () => {
+  const translated = (content: string) => ({
+    url: "http://hl7.org/fhir/StructureDefinition/translation",
+    extension: [
+      { url: "lang", valueCode: "de" },
+      { url: "content", valueString: content },
+    ],
+  });
+  const option = (valueCoding: object) => ({
+    id: "unit",
+    url: UNIT_OPTION_URL,
+    valueCoding,
+  });
+  const applySystolic = (
+    unit: ReturnType<typeof option> | undefined,
+    quantity: {
+      system: string;
+      code: string;
+    } = pressureUnit,
+  ) => {
+    const [weight, pressure] = data.measurements;
+    if (!weight || !pressure) throw new Error("Expected both measurements");
+    const { store, exported, select } = setup(
+      {
+        ...questionnaire,
+        item: [
+          {
+            linkId: "panel",
+            type: "group",
+            code: [loinc("85354-9")],
+            item: [
+              {
+                linkId: "q",
+                type: "quantity",
+                text: "Systolic",
+                extension: [unrelated, ...(unit ? [unit] : [])],
+              },
+            ],
+          },
+        ],
+      },
+      true,
+      "en",
+      {
+        ...data,
+        measurements: [
+          weight,
+          {
+            ...pressure,
+            components: pressure.components.map((component) => ({
+              ...component,
+              quantity,
+            })),
+          },
+        ],
+      },
+    );
+    applyProfile();
+    select(0, 0);
+    choose("Apply catalog measurement", "component:systolic");
+    const units = () =>
+      at(at(exported().item, 0).item, 0).extension?.filter(
+        ({ url }) => url === UNIT_OPTION_URL,
+      );
+    const before = units();
+    fireEvent.click(screen.getByRole("button", { name: "Apply measurement" }));
+    return { store, before, units };
+  };
+
+  it("displays the UCUM code and keeps the extensions of the display in one undo step", () => {
+    const other = { url: "urn:other", valueString: "kept" };
+    const coding = {
+      system: pressureUnit.system,
+      code: "mm[Hg]",
+      version: "2.1",
+    };
+    const wrong = option({
+      ...coding,
+      display: "mmHg",
+      _display: { extension: [translated("mmHg"), other] },
+    });
+    const { store, before, units } = applySystolic(wrong);
+    expect(before).toEqual([wrong]);
+    expect(units()).toEqual([
+      option({
+        ...coding,
+        display: "mm[Hg]",
+        _display: { extension: [translated("mmHg"), other] },
+      }),
+    ]);
+    act(() => {
+      store.undo();
+    });
+    expect(units()).toEqual([wrong]);
+    cleanup();
+
+    const onlyTranslated = option({
+      ...coding,
+      display: "mm[Hg]",
+      _display: { extension: [translated("mmHg")] },
+    });
+    expect(applySystolic(onlyTranslated).units()).toEqual([onlyTranslated]);
+  });
+
+  it("keeps the display and its translations of a unit outside UCUM", () => {
+    const quantity = { system: "urn:units", code: "bpm" };
+    const unit = option({
+      ...quantity,
+      display: "beats per minute",
+      _display: { extension: [translated("Schläge pro Minute")] },
+    });
+    expect(applySystolic(unit, quantity).units()).toEqual([unit]);
+    cleanup();
+    expect(applySystolic(undefined, quantity).units()).toEqual([
+      { url: UNIT_OPTION_URL, valueCoding: quantity },
+    ]);
+  });
+});
+
 it.each([
   {
     label: "weight in grams",
@@ -840,7 +957,7 @@ it.each([
         valueCoding: {
           system: wanted.system,
           code: wanted.code,
-          display: wanted.authoringDisplay,
+          display: wanted.code,
         },
       },
     ]);
@@ -868,7 +985,10 @@ it("checks the guide's rules and stops offering Reference items once the profile
     ...questionnaire,
     item: [{ linkId: "who", type: "reference", text: "Who" }],
   });
-  const registry = createRegistry([...defaultPlugins, plugin]);
+  const registry = createRegistry([
+    ...defaultPlugins,
+    createGroveQuestionnairePlugin(data),
+  ]);
   const rules = () =>
     validateQuestionnaire(exported(), {
       validators: registry.validators,

@@ -183,7 +183,14 @@ export const ValueSetEditor = ({
   if (!isValueSet(vs)) return null;
 
   const id = typeof vs.id === "string" ? vs.id : undefined;
-  const uses = id ? itemsReferencing(document, id).length : 0;
+  const users = id ? itemsReferencing(document, id) : [];
+  const uses = users.length;
+  // A question can name the value set by its canonical URL instead of its id.
+  const byCanonical = users.some(
+    ({ data }) =>
+      typeof data.answerValueSet === "string" &&
+      !data.answerValueSet.startsWith("#"),
+  );
   const name = id ? localReference(id) : `value set ${index + 1}`;
   const edit = (
     recipe: (draft: ValueSet) => void,
@@ -253,7 +260,7 @@ export const ValueSetEditor = ({
     (isObject(vs.expansion) && includes.length === 0);
   const own = issues.filter((i) => !/\.compose\.include\[\d+\]/.test(i.path));
   const usedBy = uses === 1 ? "1 question" : `${uses} questions`;
-  const usedAs = id ? ` as ${localReference(id)}` : "";
+  const usedAs = id && !byCanonical ? ` as ${localReference(id)}` : "";
 
   return (
     <section

@@ -12,6 +12,7 @@ export {
   defaultPlugins,
   Dialog,
   type AnvilEditorProps,
+  type EditorView,
 } from "./ui/AnvilEditor";
 export {
   type ExternalIssues,
