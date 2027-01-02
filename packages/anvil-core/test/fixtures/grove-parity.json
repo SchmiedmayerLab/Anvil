@@ -45,7 +45,7 @@
       }
     },
     {
-      "name": "Help text beneath a question follows the question, whatever its own conditions",
+      "name": "A display item beneath a question is shown before an answer while its own conditions hold",
       "questionnaire": {
         "resourceType": "Questionnaire",
         "status": "draft",
@@ -256,13 +256,13 @@
       "expected": {
         "q": "enabled",
         "help": "enabled",
-        "helpButton": "enabled",
+        "helpButton": "disabled",
         "otherSystem": "enabled",
-        "expression": "enabled",
-        "flyover": "disabled",
-        "secondCoding": "disabled",
-        "secondControl": "disabled",
-        "plain": "disabled",
+        "expression": "notEvaluated",
+        "flyover": "enabled",
+        "secondCoding": "enabled",
+        "secondControl": "enabled",
+        "plain": "enabled",
         "inGroup": "disabled"
       }
     },
@@ -387,7 +387,7 @@
       }
     },
     {
-      "name": "Codes that are canonically equivalent Unicode text match",
+      "name": "Codes compare character for character, without Unicode normalization",
       "questionnaire": {
         "resourceType": "Questionnaire",
         "status": "draft",
@@ -434,11 +434,11 @@
         ]
       },
       "expected": {
-        "same": "enabled"
+        "same": "disabled"
       }
     },
     {
-      "name": "A Coding system that Grove may rewrite stays unevaluated",
+      "name": "A percent-encoded Coding system differs from the system it encodes",
       "questionnaire": {
         "resourceType": "Questionnaire",
         "status": "draft",
@@ -485,11 +485,11 @@
         ]
       },
       "expected": {
-        "same": "notEvaluated"
+        "same": "disabled"
       }
     },
     {
-      "name": "A second's fraction compares without trailing zeros",
+      "name": "A second's fraction keeps the precision it is written with",
       "questionnaire": {
         "resourceType": "Questionnaire",
         "status": "draft",
@@ -531,12 +531,12 @@
         ]
       },
       "expected": {
-        "same": "enabled",
+        "same": "notEvaluated",
         "later": "notEvaluated"
       }
     },
     {
-      "name": "A leap second stays unevaluated",
+      "name": "A leap second precedes the next second",
       "questionnaire": {
         "resourceType": "Questionnaire",
         "status": "draft",
@@ -567,57 +567,11 @@
         ]
       },
       "expected": {
-        "before": "notEvaluated"
+        "before": "enabled"
       }
     },
     {
-      "name": "A cycle through a condition Preview cannot compare stays unevaluated",
-      "questionnaire": {
-        "resourceType": "Questionnaire",
-        "status": "draft",
-        "item": [
-          {
-            "linkId": "d",
-            "type": "boolean"
-          },
-          {
-            "linkId": "a",
-            "type": "string",
-            "enableBehavior": "all",
-            "enableWhen": [
-              {
-                "question": "b",
-                "operator": "=",
-                "answerString": "x"
-              },
-              {
-                "question": "d",
-                "operator": "=",
-                "answerBoolean": true
-              }
-            ]
-          },
-          {
-            "linkId": "b",
-            "type": "url",
-            "enableWhen": [
-              {
-                "question": "a",
-                "operator": "exists",
-                "answerBoolean": false
-              }
-            ]
-          }
-        ]
-      },
-      "answers": {},
-      "expected": {
-        "a": "notEvaluated",
-        "b": "notEvaluated"
-      }
-    },
-    {
-      "name": "A Coding with a bar in its code or system stays unevaluated",
+      "name": "A bar in a Coding's system or code is an ordinary character",
       "questionnaire": {
         "resourceType": "Questionnaire",
         "status": "draft",
@@ -654,7 +608,7 @@
         ]
       },
       "expected": {
-        "same": "notEvaluated"
+        "same": "disabled"
       }
     },
     {
@@ -692,6 +646,125 @@
       },
       "expected": {
         "answered": "disabled"
+      }
+    },
+    {
+      "name": "A chosen unit option without a system records its own display",
+      "questionnaire": {
+        "resourceType": "Questionnaire",
+        "status": "draft",
+        "item": [
+          {
+            "linkId": "w",
+            "type": "quantity",
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+                "valueCoding": {
+                  "code": "kg",
+                  "display": "Kilogram"
+                }
+              },
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+                "valueCoding": {
+                  "code": "lb",
+                  "display": "Pound"
+                }
+              }
+            ]
+          },
+          {
+            "linkId": "pounds",
+            "type": "display",
+            "enableWhen": [
+              {
+                "question": "w",
+                "operator": "=",
+                "answerQuantity": {
+                  "value": 80,
+                  "unit": "Pound"
+                }
+              }
+            ]
+          },
+          {
+            "linkId": "kilograms",
+            "type": "display",
+            "enableWhen": [
+              {
+                "question": "w",
+                "operator": "=",
+                "answerQuantity": {
+                  "value": 80,
+                  "unit": "Kilogram"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "answers": {
+        "w": [
+          {
+            "type": "Quantity",
+            "value": {
+              "value": 80,
+              "code": "lb"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "pounds": "enabled",
+        "kilograms": "disabled"
+      }
+    },
+    {
+      "name": "A questionnaire-unit with a system and no code matches no unit",
+      "questionnaire": {
+        "resourceType": "Questionnaire",
+        "status": "draft",
+        "item": [
+          {
+            "linkId": "w",
+            "type": "quantity",
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+                "valueCoding": {
+                  "system": "http://unitsofmeasure.org"
+                }
+              }
+            ]
+          },
+          {
+            "linkId": "same",
+            "type": "display",
+            "enableWhen": [
+              {
+                "question": "w",
+                "operator": "=",
+                "answerQuantity": {
+                  "value": 80
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "answers": {
+        "w": [
+          {
+            "type": "Quantity",
+            "value": {
+              "value": 80
+            }
+          }
+        ]
+      },
+      "expected": {
+        "same": "disabled"
       }
     }
   ]

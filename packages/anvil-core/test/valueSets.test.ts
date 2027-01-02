@@ -433,6 +433,37 @@ describe("moving answer options into a shared value set", () => {
   it("is only offered for choice questions with code or text options", () => {
     const doc = fromQuestionnaire(source);
     expect(canMoveOptionsToValueSet(at(doc.items, 0).data)).toBe(true);
+    const extension = [
+      {
+        url: "http://hl7.org/fhir/StructureDefinition/itemWeight",
+        valueDecimal: 1,
+      },
+    ];
+    const exclusive = {
+      url: "http://hl7.org/fhir/StructureDefinition/questionnaire-optionExclusive",
+      valueBoolean: true,
+    };
+    for (const option of [
+      { valueCoding: { code: "a" }, extension: [exclusive] },
+      { valueCoding: { code: "a" }, extension },
+      { valueCoding: { code: "a", extension } },
+    ])
+      expect(
+        canMoveOptionsToValueSet({
+          linkId: "i",
+          type: "choice",
+          answerOption: [option],
+        }),
+      ).toBe(false);
+    expect(
+      canMoveOptionsToValueSet({
+        linkId: "i",
+        type: "choice",
+        answerOption: [
+          { valueCoding: { code: "weight", display: extension[0]?.url } },
+        ],
+      }),
+    ).toBe(true);
     expect(
       canMoveOptionsToValueSet({
         linkId: "i",
@@ -497,6 +528,7 @@ describe("units: validation", () => {
       ],
     };
     expect(problems(q)).toEqual([
+      "warning anvil.initial.not-used Questionnaire.item[1].initial[0]",
       "warning std.unit.initial Questionnaire.item[1].initial[0]",
       "warning std.unit.type Questionnaire.item[2].extension[0]",
       "warning std.unit.both Questionnaire.item[3].extension[1]",
@@ -541,7 +573,10 @@ describe("references between contained resources", () => {
   };
 
   it("counts a value set that only another value set includes as used", () => {
-    expect(problems(q)).toEqual([]);
+    // Grove reads no options from an include without a system and listed codes.
+    expect(problems(q)).toEqual([
+      "warning anvil.valueSet.grove-options Questionnaire.item[0].answerValueSet",
+    ]);
   });
 
   it("does not count a resource referring to itself, and reports includes that resolve to nothing", () => {

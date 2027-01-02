@@ -49,7 +49,7 @@ export interface QuestionnaireFieldProps {
 
 export interface PreviewItemProps {
   item: ItemData;
-  /** The questionnaire language selected for Preview. */
+  /** The translation selected for Preview; absent for the source texts. */
   locale?: Intl.Locale;
   answers: PreviewAnswer[];
   setAnswers: (answers: PreviewAnswer[]) => void;

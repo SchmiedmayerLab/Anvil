@@ -8,6 +8,7 @@
 
 import type { EditorItem } from "../document/model";
 import type { PreviewAnswer } from "../plugins/types";
+import { answerTypesOf } from "./comparison";
 
 export interface PreviewInstance {
   /** Questionnaire definition path of the repeated group or enclosing question. */
@@ -25,6 +26,13 @@ export interface PreviewOccurrenceLocation {
 }
 
 export interface PreviewOccurrenceInput {
+  /** The questionnaire that holds the items, for the unit value sets it contains. */
+  root?: { contained?: unknown };
+  /**
+   * The questionnaire's JSON text, for the exact digits of the decimals its conditions compare
+   * with. Without it, decimals compare at JavaScript precision.
+   */
+  source?: string;
   /** Distinct, stable identifiers for the instances of a repeating group within its container. */
   groupInstances?: (
     group: PreviewOccurrenceLocation,
@@ -38,6 +46,14 @@ export interface PreviewOccurrenceInput {
     question: PreviewOccurrenceLocation,
     answer: PreviewAnswer,
   ) => boolean;
+  /**
+   * Whether the answers come from a stored QuestionnaireResponse. Conditions then compare with
+   * them as they are: an expression of a question no longer changes its answer, and no unit or
+   * system is added from the questionnaire. An answer of a type that the question does not take,
+   * or one after the first of a question that does not repeat, does not count, and neither do
+   * the answers beneath it.
+   */
+  recorded?: boolean;
 }
 
 export type PreviewEnablement = "enabled" | "disabled" | "notEvaluated";
@@ -76,6 +92,8 @@ interface IndexedOccurrence {
 
 interface Container {
   parent?: number;
+  /** Beneath a question without an answer that counts, so a stored response has no answers here. */
+  unanswered?: boolean;
   answerIndex?: number;
   key: string;
   instance: readonly PreviewInstance[];
@@ -83,6 +101,20 @@ interface Container {
 }
 
 const initialGroupKey = "first";
+
+/**
+ * An identifier as part of a key. A lone surrogate cannot be encoded for a URI, so it becomes `%u`
+ * and four hex digits, which `encodeURIComponent` never writes.
+ */
+const keyPart = (id: string): string =>
+  id
+    .split(/(\p{Surrogate})/u)
+    .map((part, index) =>
+      index % 2 === 1 ?
+        `%u${part.charCodeAt(0).toString(16).padStart(4, "0")}`
+      : encodeURIComponent(part),
+    )
+    .join("");
 
 export const expandOccurrences = (
   items: readonly EditorItem[],
@@ -101,13 +133,16 @@ export const expandOccurrences = (
       const location = { item, path, key, instance };
       if (item.data.type !== "group" || item.data.repeats !== true)
         return [append(location, container)];
-      const supplied = input.groupInstances?.(location);
+      const supplied =
+        input.recorded && container.unanswered ?
+          undefined
+        : input.groupInstances?.(location);
       const ids = supplied?.length ? supplied : [initialGroupKey];
       return ids.map((id, index) =>
         append(
           {
             ...location,
-            key: `${key}:${encodeURIComponent(id)}`,
+            key: `${key}:${keyPart(id)}`,
             instance: [...instance, { path, index }],
             group: { key, id, index, count: ids.length },
           },
@@ -122,17 +157,45 @@ export const expandOccurrences = (
   ): PreviewOccurrence => {
     const { item, path, key, instance } = location;
     const isGroup = item.data.type === "group";
-    const supplied = isGroup ? [] : (input.answers?.(location) ?? []);
-    const values = item.data.repeats === true ? supplied : supplied.slice(0, 1);
-    const answers = values.map((answer, index) => ({
-      ...answer,
-      key: answer.key ?? String(index),
-    }));
+    const { unanswered } = container;
+    const supplied =
+      isGroup || (input.recorded && unanswered) ?
+        []
+      : (input.answers?.(location) ?? []);
+    const limit = item.data.repeats === true ? supplied.length : 1;
+    const types = input.recorded ? answerTypesOf(item.data) : undefined;
+    // A stored response can hold answers that do not count; they stay visible to the caller.
+    const values = input.recorded ? supplied : supplied.slice(0, limit);
+    // Each answer gets a key of its own: the supplied one, or its position, with a numbered mark
+    // added while another answer has that key.
+    const keys = values.map(({ key }) =>
+      typeof key === "string" ? key : undefined,
+    );
+    const taken = new Set(keys);
+    const used = new Set<string>();
+    const marks = new Map<string, number>();
+    const answers = values.map((answer, index) => {
+      let key = keys[index];
+      if (key === undefined || used.has(key)) {
+        const base = key ?? String(index);
+        key = base;
+        while (taken.has(key) || used.has(key)) {
+          const mark = (marks.get(base) ?? 0) + 1;
+          marks.set(base, mark);
+          key = `${base}'${mark}`;
+        }
+      }
+      used.add(key);
+      return { ...answer, key };
+    });
     const contexts = answers
       .map((answer, answerIndex) => ({ answer, answerIndex }))
       .filter(
-        ({ answer }) => input.isAnswerActive?.(location, answer) !== false,
-      );
+        ({ answer }) =>
+          (!types || types.includes(answer.type)) &&
+          input.isAnswerActive?.(location, answer) !== false,
+      )
+      .slice(0, limit);
     const occurrence: PreviewOccurrence = {
       ...location,
       answerIndex: container.answerIndex,
@@ -157,6 +220,7 @@ export const expandOccurrences = (
           key: location.group ? key : container.key,
           path,
           instance,
+          unanswered,
         });
       } else {
         // A question with no answer still places its children in an answerless container.
@@ -166,11 +230,11 @@ export const expandOccurrences = (
           : [{ answer: undefined, answerIndex: 0 }];
         occurrence.children = childContexts.flatMap(
           ({ answer, answerIndex }) => {
-            const scope =
-              answer ? `answer:${encodeURIComponent(answer.key)}` : "empty";
+            const scope = answer ? `answer:${keyPart(answer.key)}` : "empty";
             return place(item.children, {
               parent: index,
               answerIndex,
+              unanswered: unanswered === true || !answer,
               key: `${key}@${scope}`,
               path,
               instance: [...instance, { path, index: answerIndex }],

@@ -104,7 +104,7 @@ describe("enableWhen field", () => {
       linkId: "t",
       type: "string",
     });
-    expect(field().textContent).toContain("Always shown.");
+    expect(field().textContent).toContain("No conditions.");
     const add = getByRole("button", { name: "Add condition" });
     fireEvent.click(add);
     expect(exported().enableWhen).toEqual([
@@ -119,6 +119,27 @@ describe("enableWhen field", () => {
     expect(exported().enableBehavior).toBe("any");
     change(combine, "");
     expect(exported().enableBehavior).toBeUndefined();
+  });
+
+  it("compares with the time of an option as Grove records it", () => {
+    const { getByRole, exported, row, select } = setup(
+      { linkId: "t", type: "string" },
+      [
+        {
+          linkId: "when",
+          type: "choice",
+          answerOption: [
+            { valueTime: "12:00:00.100" },
+            { valueTime: "13:00:00" },
+          ],
+        },
+      ],
+    );
+    fireEvent.click(getByRole("button", { name: "Add condition" }));
+    expect(exported().enableWhen).toEqual([
+      { question: "when", operator: "=", answerTime: "12:00:00.1" },
+    ]);
+    expect(select(row(0), "Answer").value).toBe("0");
   });
 
   it("offers only questions with a linkId and shortens long labels", () => {
@@ -193,6 +214,21 @@ describe("enableWhen field", () => {
     ]);
   });
 
+  it("starts a condition on a choice with string options from its first option", () => {
+    const { getByRole, exported } = setup({ linkId: "t", type: "string" }, [
+      {
+        linkId: "mood",
+        type: "choice",
+        text: "Mood",
+        answerOption: [{ valueString: "Calm" }],
+      },
+    ]);
+    fireEvent.click(getByRole("button", { name: "Add condition" }));
+    expect(exported().enableWhen).toEqual([
+      { question: "mood", operator: "=", answerString: "Calm" },
+    ]);
+  });
+
   it("disables adding without questions", () => {
     const { getByRole, field } = setup({ linkId: "t", type: "string" }, [
       at(questions, 6),
@@ -201,7 +237,55 @@ describe("enableWhen field", () => {
       (getByRole("button", { name: "Add condition" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
-    expect(field().textContent).toContain("Always shown.");
+    expect(field().textContent).toContain("No conditions.");
+  });
+
+  it("offers only exists on a question without comparable answers", () => {
+    const { exported, row, select, change } = setup({
+      linkId: "t",
+      type: "string",
+      enableWhen: [
+        { question: "color", operator: "=", answerCoding: { code: "red" } },
+      ],
+    });
+    change(select(row(0), "Condition 1 question"), "file");
+    expect(exported().enableWhen).toEqual([
+      { question: "file", operator: "exists", answerBoolean: true },
+    ]);
+    const operators = select(row(0), "Condition 1 operator");
+    expect([...operators.options].map(({ value }) => value)).toEqual([
+      "exists",
+    ]);
+  });
+
+  it("compares with the first option after exists, and offers no Reference option", () => {
+    const { exported, row, select, change } = setup(
+      {
+        linkId: "t",
+        type: "string",
+        enableWhen: [
+          { question: "mixed", operator: "exists", answerBoolean: true },
+        ],
+      },
+      [
+        {
+          linkId: "mixed",
+          type: "choice",
+          text: "Mixed",
+          answerOption: [
+            { valueInteger: 3 },
+            { valueReference: { reference: "Patient/1" } },
+          ],
+        },
+      ],
+    );
+    change(select(row(0), "Condition 1 operator"), "=");
+    expect(exported().enableWhen).toEqual([
+      { question: "mixed", operator: "=", answerInteger: 3 },
+    ]);
+    expect(
+      [...select(row(0), "Answer").options].map(({ value }) => value),
+    ).toEqual(["0"]);
   });
 
   it("adapts the operator and answer when the question changes", () => {
@@ -335,6 +419,28 @@ describe("enableWhen field", () => {
       code: "red",
       display: "Red",
     });
+  });
+
+  it("compares by equality after choosing an option without an order", () => {
+    const { exported, row, select, change } = setup(
+      {
+        linkId: "t",
+        type: "string",
+        enableWhen: [{ question: "q", operator: ">", answerInteger: 1 }],
+      },
+      [
+        {
+          linkId: "q",
+          type: "choice",
+          text: "Amount",
+          answerOption: [{ valueInteger: 1 }, { valueString: "Other" }],
+        },
+      ],
+    );
+    change(select(row(0), "Answer"), "1");
+    expect(exported().enableWhen).toEqual([
+      { question: "q", operator: "=", answerString: "Other" },
+    ]);
   });
 
   it("marks an answer that is not an option", () => {

@@ -7,14 +7,20 @@
 //
 
 import { type ItemData } from "../document/model";
-import { getExtension, getExtensionValue } from "../fhir/extensions";
+import {
+  getExtension,
+  getExtensions,
+  getExtensionValue,
+} from "../fhir/extensions";
 import {
   type CodeableConcept,
+  type Extension,
   type QuestionnaireItemType,
 } from "../fhir/types";
 import { choiceKeys } from "../fhir/values";
 import { ITEM_CONTROL_SYSTEM } from "../plugins/registry";
 import { type ItemControlDefinition } from "../plugins/types";
+import { answerOutcome } from "../preview/comparison";
 import { withArticle } from "../text";
 import {
   itemIssue,
@@ -28,6 +34,7 @@ const SD = "http://hl7.org/fhir/StructureDefinition";
 export const STANDARD_EXTENSIONS = {
   itemControl: `${SD}/questionnaire-itemControl`,
   hidden: `${SD}/questionnaire-hidden`,
+  usageMode: `${SD}/questionnaire-usageMode`,
   entryFormat: `${SD}/entryFormat`,
   minValue: `${SD}/minValue`,
   maxValue: `${SD}/maxValue`,
@@ -39,8 +46,22 @@ export const STANDARD_EXTENSIONS = {
   unitOption: UNIT_OPTION_URL,
   unitValueSet: UNIT_VALUE_SET_URL,
   choiceOrientation: `${SD}/questionnaire-choiceOrientation`,
+  optionExclusive: `${SD}/questionnaire-optionExclusive`,
+  itemWeight: `${SD}/itemWeight`,
   supportLink: `${SD}/questionnaire-supportLink`,
 } as const;
+
+/** Whether an item is kept out of capture, by `questionnaire-hidden` or a display-only `usageMode`. */
+export const isHiddenDuringCapture = (item: {
+  extension?: Extension[];
+}): boolean =>
+  getExtensions(item, STANDARD_EXTENSIONS.hidden).some(
+    ({ valueBoolean }) => valueBoolean === true,
+  ) ||
+  getExtensions(item, STANDARD_EXTENSIONS.usageMode).some(
+    ({ valueCode }) =>
+      valueCode === "display" || valueCode === "display-non-empty",
+  );
 
 const CHOICE: QuestionnaireItemType[] = ["choice", "open-choice"];
 const NUMERIC: QuestionnaireItemType[] = ["integer", "decimal"];
@@ -147,12 +168,19 @@ const validateLimits = (
     typeof v === "object" && v !== null ? (v as { value?: number }).value : v;
   const a = num(min);
   const b = num(max);
-  if (
-    a !== undefined &&
-    b !== undefined &&
-    typeof a === typeof b &&
-    (a as number | string) > (b as number | string)
-  ) {
+  const isReversed =
+    expected === "DateTime" ?
+      // Date-times compare as instants, since each states its own offset.
+      min !== undefined &&
+      max !== undefined &&
+      answerOutcome(">", { type: expected, value: max }, [
+        { type: expected, value: min },
+      ]) === true
+    : a !== undefined &&
+      b !== undefined &&
+      typeof a === typeof b &&
+      (a as number | string) > (b as number | string);
+  if (isReversed) {
     out.push({
       code: "std.limit.order",
       url: STANDARD_EXTENSIONS.minValue,

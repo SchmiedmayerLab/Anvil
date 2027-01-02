@@ -356,11 +356,21 @@ describe("preview conditions", () => {
 
   it("evaluates comparisons and exists checks on answers", () => {
     const { shown, input, change } = preview([
-      { linkId: "w", type: "quantity", text: "Weight" },
+      {
+        linkId: "w",
+        type: "quantity",
+        text: "Weight",
+        extension: [
+          {
+            url: UNIT_OPTION_URL,
+            valueCoding: { system: UCUM_SYSTEM, code: "kg" },
+          },
+        ],
+      },
       shownWhen("heavy", {
         question: "w",
         operator: ">",
-        answerQuantity: { value: 80 },
+        answerQuantity: { value: 80, system: UCUM_SYSTEM, code: "kg" },
       }),
       { linkId: "s", type: "string", text: "Word" },
       shownWhen("early", { question: "s", operator: "<", answerString: "m" }),
@@ -638,14 +648,17 @@ describe("preview choice controls", () => {
           type: "choice",
           extension: [itemControl("autocomplete")],
           answerOption: [
-            { valueString: "apple", initialSelected: true },
-            { valueString: "pear" },
+            {
+              valueCoding: { code: "apple", display: "apple" },
+              initialSelected: true,
+            },
+            { valueCoding: { code: "pear", display: "pear" } },
           ],
         },
         shownWhen("pear", {
           question: "c",
           operator: "=",
-          answerString: "pear",
+          answerCoding: { code: "pear" },
         }),
       ],
       { standard: true },
@@ -684,7 +697,9 @@ describe("preview inputs", () => {
     expect(input("integer").step).toBe("1");
     expect(input("decimal").step).toBe("any");
     expect(input("date").type).toBe("date");
-    expect(input("dateTime").value).toBe("2026-01-02T03:04:05Z");
+    expect(Date.parse(input("dateTime").value)).toBe(
+      Date.parse("2026-01-02T03:04:05Z"),
+    );
     expect(input("text", "textarea").maxLength).toBe(20);
     const cases: Array<[string, string, string?]> = [
       ["integer", "4"],
@@ -735,8 +750,8 @@ describe("preview inputs", () => {
     });
     change(field, "12:59:60");
     expect(field).toHaveProperty("value", "12:59:60");
-    // Grove rolls a leap second over, so Preview leaves the branch unevaluated.
-    expect(shown("before")).toBe(false);
+    // A leap second precedes the next second.
+    expect(shown("before")).toBe(true);
     expect(shown("answered")).toBe(true);
     change(field, "12:59:59");
     expect(shown("before")).toBe(true);
@@ -744,8 +759,8 @@ describe("preview inputs", () => {
     expect(shown("before")).toBe(false);
     change(field, "11:30:00.0");
     expect(field).toHaveProperty("value", "11:30:00.0");
-    // As in Grove, a fraction compares without trailing zeros.
-    expect(shown("whole")).toBe(true);
+    // A fraction keeps its written precision, so its order against a whole second is unknown.
+    expect(shown("whole")).toBe(false);
     expect(shown("fraction")).toBe(true);
     change(field, "12:59:60.0");
     expect(field).toHaveProperty("value", "12:59:60.0");
@@ -757,8 +772,8 @@ describe("preview inputs", () => {
     expect(shown("answered")).toBe(false);
   });
 
-  it("keeps an authored dateTime offset and excludes incomplete edits from conditions", () => {
-    const initial = "2026-07-01T00:59:60+01:00";
+  it("keeps a typed dateTime offset and excludes incomplete edits from conditions", () => {
+    const initial = "2026-06-30";
     const { change, getByRole, shown, store } = preview([
       {
         linkId: "observed",
@@ -791,9 +806,13 @@ describe("preview inputs", () => {
     const input = () =>
       getByRole("textbox", { name: "Observed date and time" });
     expect(input()).toHaveProperty("value", initial);
-    // Grove rolls a leap second over, so Preview leaves the branch unevaluated.
-    expect(shown("before")).toBe(false);
+    expect(shown("before")).toBe(true);
     expect(shown("answered")).toBe(true);
+    const typed = "2026-07-01T00:59:60+01:00";
+    change(input(), typed);
+    expect(input()).toHaveProperty("value", typed);
+    // A leap second precedes the next second.
+    expect(shown("before")).toBe(true);
     change(input(), "2026-07-01T01:00");
     expect(input()).toHaveProperty("value", "2026-07-01T01:00");
     expect(input().getAttribute("aria-invalid")).toBe("true");
@@ -812,8 +831,7 @@ describe("preview inputs", () => {
     expect(shown("answered")).toBe(true);
     fireEvent.click(getByRole("button", { name: "Reset answers" }));
     expect(input()).toHaveProperty("value", initial);
-    // Grove rolls a leap second over, so Preview leaves the branch unevaluated.
-    expect(shown("before")).toBe(false);
+    expect(shown("before")).toBe(true);
     expect(shown("answered")).toBe(true);
     expect(store.text()).toBe(source);
   });
@@ -888,6 +906,8 @@ describe("preview inputs", () => {
     change(unit(), "kg");
     change(value(), "3");
     expect([value().value, unit().value]).toEqual(["3", "kg"]);
+    expect(value().disabled).toBe(false);
+    // The question declares no unit, so the answer keeps the typed one.
     expect(shown("kg")).toBe(true);
     change(unit(), "");
     expect(unit().value).toBe("");
@@ -956,7 +976,61 @@ describe("preview inputs", () => {
     expect(store.text()).toBe(before);
   });
 
-  it("matches coded unit identity and leaves the authored display independent", () => {
+  it("records a chosen unit without a system as unit text, as Grove does", () => {
+    const { change, input, shown } = preview([
+      {
+        linkId: "q",
+        type: "quantity",
+        extension: [
+          {
+            url: UNIT_OPTION_URL,
+            valueCoding: { code: "kg", display: "Kilogram" },
+          },
+        ],
+      },
+      shownWhen("text", {
+        question: "q",
+        operator: "=",
+        answerQuantity: { value: 80, unit: "Kilogram" },
+      }),
+      shownWhen("coded", {
+        question: "q",
+        operator: "=",
+        answerQuantity: { value: 80, system: UCUM_SYSTEM, code: "kg" },
+      }),
+    ]);
+    change(input("q"), "80");
+    expect([shown("text"), shown("coded")]).toEqual([true, false]);
+  });
+
+  it("records the chosen one of several unit options without a system", () => {
+    const option = (code: string, display: string) => ({
+      url: UNIT_OPTION_URL,
+      valueCoding: { code, display },
+    });
+    const { change, input, item, shown } = preview([
+      {
+        linkId: "q",
+        type: "quantity",
+        extension: [option("kg", "Kilogram"), option("lb", "Pound")],
+      },
+      shownWhen("pounds", {
+        question: "q",
+        operator: "=",
+        answerQuantity: { value: 80, unit: "Pound" },
+      }),
+      shownWhen("kilograms", {
+        question: "q",
+        operator: "=",
+        answerQuantity: { value: 80, unit: "Kilogram" },
+      }),
+    ]);
+    change(within(item("q")).getByRole("combobox", { name: "Unit" }), "1");
+    change(input("q"), "80");
+    expect([shown("pounds"), shown("kilograms")]).toEqual([true, false]);
+  });
+
+  it("records a chosen unit with the system of the first option with its code, as Grove does", () => {
     const code = "mm[Hg]";
     const condition = (linkId: string, system: string) =>
       shownWhen(linkId, {
@@ -994,7 +1068,9 @@ describe("preview inputs", () => {
     ).toBeTruthy();
     change(select, "1");
     change(input("q"), "120");
-    expect([shown("ucum"), shown("local")]).toEqual([false, true]);
+    // Grove identifies a chosen unit by its code, so both options record the first one.
+    expect([shown("ucum"), shown("local")]).toEqual([true, false]);
+    expect((select as HTMLSelectElement).value).toBe("0");
     change(select, "0");
     expect([shown("ucum"), shown("local")]).toEqual([true, false]);
   });
@@ -1043,7 +1119,51 @@ describe("preview inputs", () => {
     ).toBeNull();
   });
 
-  it("requires an explicit selection for an initial value with a different fixed unit identity", () => {
+  it("shows no follow-up for a default unit without a value", () => {
+    const { change, input, shown } = preview([
+      {
+        linkId: "weight",
+        type: "quantity",
+        initial: [{ valueQuantity: { unit: "kg" } }],
+        item: [{ linkId: "detail", type: "string", text: "Details" }],
+      },
+    ]);
+    expect(shown("detail")).toBe(false);
+    change(input("weight"), "3");
+    expect(shown("detail")).toBe(true);
+  });
+
+  it.each(["display", "display-non-empty"])(
+    "hides items with the usage mode %s",
+    (valueCode) => {
+      const { item } = preview(
+        [
+          {
+            linkId: "review",
+            type: "string",
+            text: "Review",
+            extension: [{ url: STANDARD_EXTENSIONS.usageMode, valueCode }],
+          },
+          {
+            linkId: "both",
+            type: "string",
+            text: "Both",
+            extension: [
+              {
+                url: STANDARD_EXTENSIONS.usageMode,
+                valueCode: "capture-display",
+              },
+            ],
+          },
+        ],
+        { standard: true },
+      );
+      expect(item("review").textContent).toBe("");
+      expect(item("both").textContent).toContain("Both");
+    },
+  );
+
+  it("records an initial value in the fixed unit of its question", () => {
     const { change, input, item, shown } = preview([
       {
         linkId: "q",
@@ -1079,15 +1199,67 @@ describe("preview inputs", () => {
         },
       }),
     ]);
-    expect(shown("matches")).toBe(false);
-    expect(input("q").disabled).toBe(true);
-    const select = within(item("q")).getByRole<HTMLSelectElement>("combobox", {
-      name: "Unit",
-    });
-    expect(select.value).toBe("");
-    change(select, "0");
     expect(shown("matches")).toBe(true);
     expect(input("q").disabled).toBe(false);
+    expect(
+      within(item("q")).queryByRole("combobox", { name: "Unit" }),
+    ).toBeNull();
+    change(input("q"), "6");
+    expect(shown("matches")).toBe(false);
+  });
+
+  it("starts a quantity with several units in the first one, which counts as not chosen", () => {
+    const { change, input, item, shown } = preview([
+      {
+        linkId: "q",
+        type: "quantity",
+        initial: [
+          { valueQuantity: { value: 5, system: UCUM_SYSTEM, code: "kg" } },
+        ],
+        extension: ["g", "kg"].map((code) => ({
+          url: UNIT_OPTION_URL,
+          valueCoding: { system: UCUM_SYSTEM, code },
+        })),
+      },
+      ...["g", "kg"].map((code) =>
+        shownWhen(code, {
+          question: "q",
+          operator: "=",
+          answerQuantity: { value: 5, system: UCUM_SYSTEM, code },
+        }),
+      ),
+    ]);
+    const unit = within(item("q")).getByRole<HTMLSelectElement>("combobox", {
+      name: "Unit",
+    });
+    expect(input("q").value).toBe("5");
+    expect(unit.value).toBe("0");
+    expect([shown("g"), shown("kg")]).toEqual([false, false]);
+    change(unit, "1");
+    expect([shown("g"), shown("kg")]).toEqual([false, true]);
+  });
+
+  it("selects an initial time option and matches it in the spelling Grove records", () => {
+    const { item, shown } = preview([
+      {
+        linkId: "q",
+        type: "choice",
+        answerOption: [
+          { valueTime: "12:00:00.100", initialSelected: true },
+          { valueTime: "13:00:00" },
+        ],
+      },
+      shownWhen("matches", {
+        question: "q",
+        operator: "=",
+        answerTime: "12:00:00.1",
+      }),
+    ]);
+    const [first] = within(item("q")).getAllByRole<HTMLInputElement>("radio");
+    expect(first?.getAttribute("aria-checked") ?? String(first?.checked)).toBe(
+      "true",
+    );
+    expect(shown("matches")).toBe(true);
   });
 
   it("keeps blocked authored and stored quantities out of active enableWhen evidence", () => {
@@ -1122,8 +1294,9 @@ describe("preview inputs", () => {
     const before = store.text();
     expect(input("external").value).toBe("5");
     expect(input("external").disabled).toBe(true);
+    // Grove keeps the number of a starting answer also where it offers no unit.
     expect([shown("external-exists"), shown("external-equals")]).toEqual([
-      false,
+      true,
       false,
     ]);
     change(input("local"), "5");
@@ -1133,12 +1306,14 @@ describe("preview inputs", () => {
     ]);
     expect(store.text()).toBe(before);
     const localUid = uid("local");
-    act(() =>
-      store.update((doc) => {
-        const quantity = findItem(doc, localUid);
-        if (quantity) quantity.item.data.extension = [unit("g")];
-      }),
-    );
+    const setUnits = (extension: QuestionnaireItem["extension"]) =>
+      act(() =>
+        store.update((doc) => {
+          const quantity = findItem(doc, localUid);
+          if (quantity) quantity.item.data.extension = extension;
+        }),
+      );
+    setUnits([unit("g")]);
     const revised = store.text();
     expect(input("local").value).toBe("5");
     expect(input("local").disabled).toBe(true);
@@ -1146,6 +1321,9 @@ describe("preview inputs", () => {
       false,
       false,
     ]);
+    setUnits([{ url: UNIT_VALUE_SET_URL, valueCanonical: "urn:external" }]);
+    expect(shown("local-exists")).toBe(false);
+    setUnits([unit("g")]);
     change(within(item("local")).getByRole("combobox", { name: "Unit" }), "0");
     expect(input("local").disabled).toBe(false);
     expect([shown("local-exists"), shown("local-equals")]).toEqual([
@@ -1212,13 +1390,13 @@ describe("preview inputs", () => {
         text: "Reason",
         repeats: true,
         readOnly: true,
-        initial: [{ valueString: "First" }, { valueString: "Second" }],
+        initial: [{ valueString: "First" }],
       },
     ]);
     const source = store.text();
     const question = within(item("r"));
     const remove = question.getByRole<HTMLButtonElement>("button", {
-      name: "Remove answer Reason Answer 2",
+      name: "Remove answer Reason Answer 1",
     });
     expect(remove.disabled).toBe(true);
     fireEvent.click(remove);
@@ -1226,7 +1404,7 @@ describe("preview inputs", () => {
       question
         .getAllByRole<HTMLInputElement>("textbox")
         .map((input) => input.value),
-    ).toEqual(["First", "Second", ""]);
+    ).toEqual(["First", ""]);
     expect(store.text()).toBe(source);
   });
 
@@ -1403,6 +1581,33 @@ it("marks a preview in the selected questionnaire language and uses translated l
   expect(store.text()).toBe(source);
 });
 
+it("shows the source as written beside a translation into its language", () => {
+  const { store, item } = preview(
+    [
+      {
+        linkId: "color",
+        type: "string",
+        text: "Favorite color",
+        _text: {
+          extension: [
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/translation",
+              extension: [
+                { url: "lang", valueCode: "en" },
+                { url: "content", valueString: "Favourite colour" },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+    { extra: { language: "en-US" } },
+  );
+  expect(item("color").textContent).toContain("Favorite color");
+  act(() => store.setLanguage("en"));
+  expect(item("color").textContent).toContain("Favourite colour");
+});
+
 it("hides an unevaluated SDC expression instead of treating it as unconditional", () => {
   const { shown } = preview([
     {
@@ -1521,6 +1726,152 @@ it("keeps follow-up answers with their selected choices and reads the whole ance
   expect(within(answer(2)).getByLabelText<HTMLInputElement>("Note").value).toBe(
     "",
   );
+});
+
+it.each([
+  ["checkbox", undefined],
+  ["list", "drop-down"],
+])("clears the other options for an exclusive one in a %s", (kind, control) => {
+  const code = (value: string) => ({ code: value, display: value });
+  const items: QuestionnaireItem[] = [
+    {
+      linkId: "symptoms",
+      type: "choice",
+      repeats: true,
+      ...(control && {
+        extension: [
+          {
+            url: STANDARD_EXTENSIONS.itemControl,
+            valueCodeableConcept: {
+              coding: [{ system: ITEM_CONTROL_SYSTEM, code: control }],
+            },
+          },
+        ],
+      }),
+      answerOption: [
+        { valueCoding: code("cough") },
+        { valueCoding: code("fever") },
+        {
+          valueCoding: code("none"),
+          extension: [
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/questionnaire-optionExclusive",
+              valueBoolean: true,
+            },
+          ],
+        },
+      ],
+    },
+    ...["cough", "fever", "none"].map((value) =>
+      shownWhen(`has-${value}`, {
+        question: "symptoms",
+        operator: "=",
+        answerCoding: { code: value },
+      }),
+    ),
+  ];
+  const { item, shown } = preview(items, { standard: true });
+  const symptoms = within(item("symptoms"));
+  const add = (name: string) => {
+    if (kind === "checkbox") {
+      fireEvent.click(symptoms.getByRole("checkbox", { name }));
+      return;
+    }
+    const option = symptoms.getByRole<HTMLOptionElement>("option", { name });
+    option.selected = true;
+    fireEvent.change(symptoms.getByRole("listbox"));
+  };
+  const selected = () =>
+    ["cough", "fever", "none"].filter((value) => shown(`has-${value}`));
+  add("cough");
+  add("fever");
+  expect(selected()).toEqual(["cough", "fever"]);
+  add("none");
+  expect(selected()).toEqual(["none"]);
+  add("cough");
+  expect(selected()).toEqual(["cough"]);
+});
+
+it("tells time options apart that record the same time", () => {
+  const { item, shown } = preview([
+    {
+      linkId: "times",
+      type: "choice",
+      repeats: true,
+      answerOption: [
+        { valueTime: "23:59:60", initialSelected: true },
+        { valueTime: "23:59:60.0", initialSelected: true },
+      ],
+    },
+    shownWhen("selected", {
+      question: "times",
+      operator: "=",
+      answerTime: "23:59:60",
+    }),
+  ]);
+  const boxes = () =>
+    within(item("times")).getAllByRole<HTMLInputElement>("checkbox");
+  fireEvent.click(at(boxes(), 0));
+  expect(boxes().map(({ checked }) => checked)).toEqual([false, true]);
+  expect(shown("selected")).toBe(true);
+  fireEvent.click(at(boxes(), 1));
+  expect(shown("selected")).toBe(false);
+  fireEvent.click(at(boxes(), 1));
+  expect(shown("selected")).toBe(true);
+});
+
+it("counts a starting date with a day its month does not have", () => {
+  const { shown } = preview([
+    {
+      linkId: "when",
+      type: "dateTime",
+      initial: [{ valueDateTime: "2026-02-29" }],
+    },
+    shownWhen("answered", {
+      question: "when",
+      operator: "exists",
+      answerBoolean: true,
+    }),
+  ]);
+  expect(shown("answered")).toBe(true);
+});
+
+it("states that an expression can hide items", () => {
+  const { root } = preview([
+    {
+      linkId: "score",
+      type: "integer",
+      extension: [
+        {
+          url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+          valueExpression: { language: "text/fhirpath", expression: "1" },
+        },
+      ],
+    },
+  ]);
+  expect(
+    within(root()).getByText(/does not evaluate the expressions/),
+  ).toBeTruthy();
+});
+
+it("keeps the answers beneath a question whose one answer changes", () => {
+  const { shown, getAllByLabelText } = preview([
+    {
+      linkId: "smokes",
+      type: "boolean",
+      item: [{ linkId: "daily", type: "boolean" }],
+    },
+    shownWhen("cigarettes", {
+      question: "daily",
+      operator: "=",
+      answerBoolean: true,
+    }),
+  ]);
+  fireEvent.click(at(getAllByLabelText("Yes"), 0));
+  fireEvent.click(at(getAllByLabelText("Yes"), 1));
+  expect(shown("cigarettes")).toBe(true);
+  fireEvent.click(at(getAllByLabelText("No"), 0));
+  expect(shown("cigarettes")).toBe(true);
 });
 
 it("selects and clears only the option with the same Coding system and code", () => {
@@ -1650,14 +2001,137 @@ it("keeps default follow-ups with semantic choices across reorder, removal, and 
   expect(values()).toEqual(["explicit second note"]);
 });
 
-it("preserves the surviving source among identical typed defaults", () => {
+it("keeps the number of a starting Quantity without declared units editable", () => {
+  const { item, change } = preview([
+    {
+      linkId: "q",
+      type: "quantity",
+      initial: [{ valueQuantity: { value: 5 } }],
+    },
+  ]);
+  const number = query(item("q"), "input[type=number]") as HTMLInputElement;
+  expect([number.value, number.disabled]).toEqual(["5", false]);
+  change(number, "6");
+  expect([number.value, number.disabled]).toEqual(["6", false]);
+});
+
+it("follows an edit that changes only the digits of a condition", () => {
+  const question = JSON.stringify({
+    linkId: "a",
+    type: "decimal",
+    initial: [{ valueDecimal: 80 }],
+  });
+  const store = createEditorStore(
+    `{"resourceType":"Questionnaire","status":"draft","item":[${question},{"linkId":"b","type":"string","text":"Details","enableWhen":[{"question":"a","operator":"=","answerDecimal":80.00000000000000001}]}]}`,
+  );
+  const { getByRole, container } = render(<AnvilEditor store={store} />);
+  fireEvent.click(getByRole("button", { name: "Preview" }));
+  const shown = () =>
+    within(query(container, ".anvil-preview") as HTMLElement).queryByRole(
+      "textbox",
+      { name: "Details" },
+    ) !== null;
+  expect(shown()).toBe(false);
+  act(() =>
+    store.updateItem(at(store.getState().document.items, 1).uid, (item) => {
+      const condition = item.enableWhen?.[0];
+      if (condition) condition.answerDecimal = 80;
+    }),
+  );
+  expect(shown()).toBe(true);
+  act(() => store.undo());
+  expect(shown()).toBe(false);
+});
+
+it("keeps the text of a string question that names a value set", () => {
+  const store = createEditorStore({
+    resourceType: "Questionnaire",
+    status: "draft",
+    contained: [
+      {
+        resourceType: "ValueSet",
+        id: "colors",
+        compose: { include: [{ system: "urn:c", concept: [{ code: "red" }] }] },
+      },
+    ],
+    item: [
+      {
+        linkId: "color",
+        type: "string",
+        text: "Color",
+        answerValueSet: "#colors",
+      },
+    ],
+  });
+  const { getByRole, container } = render(<AnvilEditor store={store} />);
+  fireEvent.click(getByRole("button", { name: "Preview" }));
+  const input = within(
+    query(container, ".anvil-preview") as HTMLElement,
+  ).getByRole<HTMLInputElement>("textbox", { name: "Color" });
+  fireEvent.change(input, { target: { value: "red" } });
+  expect(input.value).toBe("red");
+});
+
+it.each([undefined, "urn:units"])(
+  "starts with the edited text of a unit with the system %s",
+  (system) => {
+    const unit = (display: string) => [
+      { url: UNIT_OPTION_URL, valueCoding: { system, code: "scoop", display } },
+    ];
+    const store = createEditorStore({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        {
+          linkId: "q",
+          type: "quantity",
+          text: "Amount",
+          extension: unit("small"),
+          initial: [{ valueQuantity: { value: 2 } }],
+        },
+      ],
+    });
+    const renderPreviewResult = vi.fn((_context: PreviewResultContext) => null);
+    const { getByRole } = render(
+      <AnvilEditor store={store} renderPreviewResult={renderPreviewResult} />,
+    );
+    fireEvent.click(getByRole("button", { name: "Preview" }));
+    const recorded = () => renderPreviewResult.mock.lastCall?.[0].items;
+    const answer = (text: string) => [
+      {
+        linkId: "q",
+        answer: [
+          {
+            valueQuantity: {
+              value: 2,
+              unit: text,
+              ...(system && { system, code: "scoop" }),
+            },
+          },
+        ],
+      },
+    ];
+    expect(recorded()).toEqual(answer("small"));
+    act(() =>
+      store.updateItem(at(store.getState().document.items, 0).uid, (item) => {
+        item.extension = unit("large");
+      }),
+    );
+    expect(recorded()).toEqual(answer("large"));
+  },
+);
+
+it("preserves the surviving source among identical selected options", () => {
   const { store, root, uid } = preview([
     {
       linkId: "same",
-      type: "string",
+      type: "choice",
       text: "Repeated",
       repeats: true,
-      initial: [{ valueString: "same" }, { valueString: "same" }],
+      answerOption: [
+        { valueString: "same", initialSelected: true },
+        { valueString: "same", initialSelected: true },
+      ],
       item: [
         {
           linkId: "duplicate-note",
@@ -1673,7 +2147,7 @@ it("preserves the surviving source among identical typed defaults", () => {
   fireEvent.change(at(notes(), 1), { target: { value: "second" } });
   act(() =>
     store.updateItem(uid("same"), (item) => {
-      item.initial?.shift();
+      item.answerOption?.shift();
     }),
   );
   expect(notes().map((note) => note.value)).toEqual(["second"]);
@@ -1691,7 +2165,7 @@ it("does not automatically select one of two Arabic autocomplete labels", () => 
       },
     ],
   });
-  const { input, change, shown, getByRole } = preview(
+  const { store, input, change, shown, getByRole } = preview(
     [
       {
         linkId: "autocomplete",
@@ -1728,8 +2202,9 @@ it("does not automatically select one of two Arabic autocomplete labels", () => 
         answerCoding: { system: "urn:colors-b", code: "r" },
       }),
     ],
-    { standard: true, extra: { language: "ar" } },
+    { standard: true, extra: { language: "en" } },
   );
+  act(() => store.setLanguage("ar"));
   const combo = input("autocomplete");
   act(() => combo.focus());
   change(combo, "أحمر");

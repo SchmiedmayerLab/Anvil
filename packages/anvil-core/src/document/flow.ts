@@ -7,16 +7,25 @@
 //
 
 import { defined } from "../assert";
-import { isQuestionType } from "../fhir/constants";
+import {
+  allowedEnableWhenAnswerTypes,
+  isQuestionType,
+} from "../fhir/constants";
 import type {
   EnableWhenOperator,
   QuestionnaireEnableWhen,
 } from "../fhir/types";
-import { formatValue, getChoice, valuesEqual } from "../fhir/values";
+import {
+  formatValue,
+  getChoice,
+  hasCodedQuantityUnit,
+  hasPartialQuantityUnit,
+  valuesEqual,
+} from "../fhir/values";
 import { isObject } from "../json";
 import {
   combine,
-  compareAnswers,
+  answerOutcome,
   expectedAnswer,
   matchesQuestion,
 } from "../preview/comparison";
@@ -24,7 +33,6 @@ import {
   cyclicEnablement,
   enableExpression,
   invalidBehavior,
-  isQuestionHelp,
 } from "../preview/logic";
 import type { EditorDocument, EditorItem } from "./model";
 import { walkItems } from "./tree";
@@ -173,22 +181,42 @@ const statusOf = (
     : "ok";
 };
 
-/** A closed choice with inline options can rule out an equality independently of its answers. */
-const allowsEquality = (
+/** An ordered Quantity condition without a coded unit, which no answer satisfies. */
+const uncodedOrder = (
+  operator: EnableWhenOperator,
+  expected: NonNullable<ReturnType<typeof expectedAnswer>>,
+): boolean =>
+  operator !== "exists" &&
+  operator !== "=" &&
+  operator !== "!=" &&
+  expected.type === "Quantity" &&
+  isObject(expected.value) &&
+  !hasCodedQuantityUnit(expected.value);
+
+/** Inline options can rule out a comparison that free text does not meet either. */
+const optionsAllow = (
   source: EditorItem,
+  operator: EnableWhenOperator,
   expected: NonNullable<ReturnType<typeof expectedAnswer>>,
 ): boolean => {
   const { type, answerOption, answerValueSet } = source.data;
   if (
-    type !== "choice" ||
+    !(
+      type === "choice" ||
+      (type === "open-choice" && expected.type !== "String")
+    ) ||
     answerValueSet ||
     !Array.isArray(answerOption) ||
     answerOption.length === 0
   )
     return true;
+  const answerTypes = allowedEnableWhenAnswerTypes(source.data);
   return answerOption.some((option) => {
     const value = getChoice(option, "value");
-    return !value || compareAnswers("=", expected, [value]) !== false;
+    return (
+      !value ||
+      answerOutcome(operator, expected, [value], answerTypes) !== false
+    );
   });
 };
 
@@ -205,13 +233,25 @@ const flowRule = (
     sources.length !== 1 ||
     !source ||
     !expected ||
-    !matchesQuestion(operator, expected, source.data.type)
+    !matchesQuestion(operator, expected, source.data)
   )
     return undefined;
+  const withoutAnswers = answerOutcome(operator, expected, []);
   return {
     source: source.uid,
-    withAnswers: operator !== "=" || allowsEquality(source, expected),
-    withoutAnswers: compareAnswers(operator, expected, []),
+    withAnswers:
+      // The question can stay unanswered, whatever options it has.
+      (withoutAnswers === true ||
+        operator === "exists" ||
+        optionsAllow(source, operator, expected)) &&
+      (operator === "=" ?
+        !(
+          expected.type === "Quantity" &&
+          isObject(expected.value) &&
+          hasPartialQuantityUnit(expected.value)
+        )
+      : !uncodedOrder(operator, expected)),
+    withoutAnswers,
   };
 };
 
@@ -245,11 +285,8 @@ const assignLanes = (
   return out;
 };
 
-/** The enableWhenExpression that gates an item. Help text of a question has none. */
-const gateExpression = (item: EditorItem, parent: EditorItem | null) =>
-  isQuestionHelp(item.data, parent?.data) ? undefined : (
-    enableExpression(item.data)
-  );
+/** The enableWhenExpression that gates an item. */
+const gateExpression = (item: EditorItem) => enableExpression(item.data);
 
 const classifyReachability = (
   all: readonly EditorItem[],
@@ -259,9 +296,6 @@ const classifyReachability = (
 ) => {
   const rules = new Map(
     all.map((item) => {
-      // Help text follows its question, and Grove never evaluates its own conditions.
-      if (isQuestionHelp(item.data, parents.get(item.uid)?.data))
-        return [item.uid, []];
       const { enableWhen } = item.data;
       const valid = enableWhen === undefined || Array.isArray(enableWhen);
       const conditions: unknown[] = Array.isArray(enableWhen) ? enableWhen : [];
@@ -290,11 +324,7 @@ const classifyReachability = (
     if (parentOutcome === false || parent?.data.type === "display")
       return false;
     const conditions = rules.get(item.uid);
-    if (
-      cyclic.has(item.uid) ||
-      gateExpression(item, parent ?? null) ||
-      !conditions
-    )
+    if (cyclic.has(item.uid) || gateExpression(item) || !conditions)
       return undefined;
     const own = combine(
       conditions.map(resolve),
@@ -337,10 +367,7 @@ export const layoutFlow = (doc: EditorDocument): FlowLayout => {
     order.set(item.uid, all.length);
     all.push(item);
     parents.set(item.uid, parent);
-    if (
-      gateExpression(item, parent) ||
-      (parent && expressionGates.has(parent.uid))
-    )
+    if (gateExpression(item) || (parent && expressionGates.has(parent.uid)))
       expressionGates.add(item.uid);
     const { linkId } = item.data;
     if (typeof linkId === "string" && linkId)
@@ -367,10 +394,10 @@ export const layoutFlow = (doc: EditorDocument): FlowLayout => {
       behavior: item.data.enableBehavior === "any" ? "any" : "all",
       reachable: reachability.get(item.uid) === true,
       cyclic: cyclic.has(item.uid),
-      expression: gateExpression(item, parent) !== undefined,
+      expression: gateExpression(item) !== undefined,
       unresolved: !reachability.has(item.uid) && !cyclic.has(item.uid),
       ancestorExpression:
-        expressionGates.has(item.uid) && !gateExpression(item, parent),
+        expressionGates.has(item.uid) && !gateExpression(item),
       dependents: [],
     };
     rowOf.set(item.uid, rows.length);

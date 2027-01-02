@@ -35,6 +35,7 @@ export {
   PluginRegistry,
 } from "./plugins/registry";
 export * from "./standard";
+export { validateGroveQuestionnaire } from "./grove/validation";
 
 // Store
 export * from "./store/store";
@@ -44,14 +45,18 @@ export { isValidPreviewTemporalValue } from "./preview/comparison";
 export {
   computeEnabled,
   enableExpression,
-  initialAnswerEntries,
+  hasUnevaluatedExpression,
   initialAnswers,
-  type InitialAnswerEntry,
   initialAnswerMap,
   type AnswerMap,
   previewEnablement,
   previewOccurrences,
 } from "./preview/logic";
+export {
+  initialAnswerEntries,
+  type InitialAnswerEntry,
+  recordedTime,
+} from "./preview/startingAnswers";
 
 export {
   type PreviewEnablement,

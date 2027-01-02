@@ -102,14 +102,15 @@ const visibleRows = (
 /** Item templates by category, in registration order. */
 const useTemplateGroups = (): Array<[string, ItemTemplate[]]> => {
   const { registry } = useEditor();
+  const { root } = useDocument();
   return useMemo(() => {
     const map = new Map<string, ItemTemplate[]>();
-    for (const t of registry.itemTemplates) {
+    for (const t of registry.itemTemplatesFor(root)) {
       const key = t.category ?? "Other";
       map.set(key, [...(map.get(key) ?? []), t]);
     }
     return [...map];
-  }, [registry]);
+  }, [registry, root]);
 };
 
 /** Menu entries for every item template, under category headings. */

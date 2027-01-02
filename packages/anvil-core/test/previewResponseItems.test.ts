@@ -148,6 +148,24 @@ describe("previewResponseItems", () => {
     ]);
   });
 
+  it("exports a unit code without a system as unit text, as Grove does", () => {
+    const roots = preview([{ linkId: "w", type: "quantity", repeats: true }], {
+      answers: () => [
+        { type: "Quantity", value: { value: 2, code: "kg" } },
+        { type: "Quantity", value: { value: 3, unit: "Kilogram", code: "kg" } },
+      ],
+    });
+    expect(previewResponseItems(roots)).toEqual([
+      {
+        linkId: "w",
+        answer: [
+          { valueQuantity: { value: 2, unit: "kg" } },
+          { valueQuantity: { value: 3, unit: "Kilogram" } },
+        ],
+      },
+    ]);
+  });
+
   it("omits answers rejected by Preview and drops their answerless scopes", () => {
     const input: PreviewOccurrenceInput = {
       isAnswerActive: (_, answer) => {
@@ -371,7 +389,6 @@ describe("previewResponseItems", () => {
         { value: NaN },
         { value: Infinity },
         { value: 2, code: 123 },
-        { value: 2, code: "kg" },
         { value: 2, code: "kg", system: "" },
         { value: 2, code: "kg", system: " " },
       ],
@@ -458,6 +475,64 @@ describe("previewResponseItems", () => {
           answer: kept.map((value) => ({ [`value${answerType}`]: value })),
         },
       ]);
+    },
+  );
+
+  it.each([false, true])(
+    "keeps only answers of the option types, Coding: %s",
+    (isCoding) => {
+      const roots = preview(
+        [
+          {
+            linkId: "rating",
+            type: "choice",
+            answerOption: [{ valueInteger: 2 }],
+          },
+          {
+            linkId: "time",
+            type: "open-choice",
+            answerOption: [{ valueTime: "23:59:60.0" }],
+          },
+          {
+            linkId: "coded",
+            type: "choice",
+            answerOption: [{ valueCoding: { code: "a" } }],
+          },
+        ],
+        {
+          answers: ({ item }) =>
+            item.data.linkId === "time" ?
+              [{ type: "Time", value: "23:59:60.0" }]
+            : [
+                item.data.linkId === "rating" && isCoding ?
+                  { type: "Coding", value: { code: "a" } }
+                : { type: "Integer", value: 2 },
+              ],
+        },
+      );
+      expect(previewResponseItems(roots)).toEqual([
+        ...(isCoding ?
+          []
+        : [{ linkId: "rating", answer: [{ valueInteger: 2 }] }]),
+        { linkId: "time", answer: [{ valueTime: "23:59:60" }] },
+      ]);
+    },
+  );
+
+  it.each(["12:00:00..42", "12:00:00.000000000oops", "12:00:00."])(
+    "leaves out the malformed time %s of an option",
+    (value) => {
+      const roots = preview(
+        [
+          {
+            linkId: "time",
+            type: "choice",
+            answerOption: [{ valueTime: "12:00:00" }],
+          },
+        ],
+        { answers: () => [{ type: "Time", value }] },
+      );
+      expect(previewResponseItems(roots)).toEqual([]);
     },
   );
 });

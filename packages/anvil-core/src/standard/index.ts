@@ -12,6 +12,7 @@ export {
   LIMIT_VALUE_TYPES,
   STANDARD_EXTENSIONS,
   STANDARD_ITEM_CONTROLS,
+  isHiddenDuringCapture,
   validateStandardExtensions,
 } from "./extensions";
 export {
@@ -23,6 +24,8 @@ export {
   UNIT_OPTION_URL,
   UNIT_URL,
   UNIT_VALUE_SET_URL,
+  answerQuantityUnit,
+  answerUnitIndex,
   unitChoiceIndex,
   unitChoices,
   unitCoding,

@@ -99,7 +99,7 @@ Flow marks dependency cycles and SDC `enableWhenExpression` gates, with their de
 Selecting a row selects its item in the outline and the inspector.
 Preview offers questionnaire languages from the FHIR translations in titles, item labels, and inline answer options.
 It follows the store's selected language, falls back to the source text where a translation is missing, and applies the language's writing direction to the form.
-Preview renderers receive that language as the optional `locale` property.
+Preview renderers receive that language as the optional `locale` property, which is absent for the source.
 Switching languages preserves the source JSON and the preview answers.
 Preview lets authors add repeating groups and fill each group's answers independently.
 Nested questions under repeated answers keep their own values, and conditions read the nearest applicable question occurrence.
@@ -138,6 +138,8 @@ Plugins can register the following entries.
 | `itemTemplates`       | Entries in the _Add item_ menu, e.g. a preconfigured slider           |
 | `extensions`          | Labels for extension URLs in the generic extensions list              |
 | `validators`          | Extra validation rules                                                |
+| `refusesItemType`     | Item types a questionnaire may not use, removed from the type menus   |
+| `refusesValueType`    | Value types answer options and initial values may not use             |
 | `previewRenderers`    | How matching items render in the preview                              |
 
 Plugins apply in order.
@@ -249,10 +251,11 @@ The Add item menu offers a template for each catalog measurement with a quantity
 The extraction inspector lets authors set the role, apply a catalog measurement, and edit its primary code and coded unit.
 When a catalog choice replaces the primary extraction code, the previous Coding stays on the item as an additional code.
 A catalog quantity requires its exact unit system and code.
-Its unit option shows the guide's authoring display, or the Observation unit when the guide has none.
+Its unit option shows the guide's authoring display; without one, a UCUM unit displays its code, and a unit of another system the Observation unit.
 If an item has conflicting or unsupported unit declarations, the editor asks the author to replace them before applying the measurement.
 The profile field and the extraction inspector follow `uiLocale`.
-The host supplies guide validation through the editor's external findings API.
+Once the profile is applied, the plugin checks the guide's static Questionnaire rules (`validateGroveQuestionnaire`), and the editor stops offering Reference items and Reference answer options.
+The host supplies validation that needs the FHIR validator through the editor's external findings API.
 
 ## License
 

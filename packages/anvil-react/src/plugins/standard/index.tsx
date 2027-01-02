@@ -19,6 +19,7 @@ import {
   getExtensionValue,
   getItemControl,
   hasItemControl,
+  isHiddenDuringCapture,
   issueIsAt,
   ITEM_CONTROL_SYSTEM,
   type ItemData,
@@ -148,6 +149,10 @@ const ItemControlField = ({ item, uid, update, registry }: ItemFieldProps) => {
 
 // --- Preview renderers ------------------------------------------------------
 
+/** Imported JSON can hold any value in an extension. */
+const numberOf = (value: unknown): number | undefined =>
+  typeof value === "number" ? value : undefined;
+
 const SliderControl = ({
   item,
   answers,
@@ -156,11 +161,11 @@ const SliderControl = ({
   disabled,
 }: PreviewItemProps) => {
   const min =
-    getExtensionValue<number>(item, STANDARD_EXTENSIONS.minValue) ?? 0;
+    numberOf(getExtensionValue(item, STANDARD_EXTENSIONS.minValue)) ?? 0;
   const max =
-    getExtensionValue<number>(item, STANDARD_EXTENSIONS.maxValue) ?? 100;
+    numberOf(getExtensionValue(item, STANDARD_EXTENSIONS.maxValue)) ?? 100;
   const step =
-    getExtensionValue<number>(item, STANDARD_EXTENSIONS.sliderStepValue) ??
+    numberOf(getExtensionValue(item, STANDARD_EXTENSIONS.sliderStepValue)) ??
     (item.type === "integer" ? 1 : 0.1);
   const value =
     typeof answers[0]?.value === "number" ? answers[0].value : undefined;
@@ -481,7 +486,7 @@ export const standardExtensionsPlugin = definePlugin({
       label: "Rendering: CSS style",
       valueType: "String",
     },
-    { url: `${SD}/ordinalValue`, label: "Ordinal value", valueType: "Decimal" },
+    { url: `${SD}/itemWeight`, label: "Item weight", valueType: "Decimal" },
   ],
   validators: [validateStandardExtensions, validateUnits],
   // Later renderers take precedence, so the generic choice renderer comes first.
@@ -536,8 +541,7 @@ export const standardExtensionsPlugin = definePlugin({
     // Last entry wins: hidden items are hidden whatever else matches.
     {
       id: "std.hidden",
-      matches: (item) =>
-        getExtensionValue(item, STANDARD_EXTENSIONS.hidden, "Boolean") === true,
+      matches: (item) => isHiddenDuringCapture(item),
       component: () => null,
       replacesItem: true,
     },

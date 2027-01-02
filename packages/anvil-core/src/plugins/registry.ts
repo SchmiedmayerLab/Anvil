@@ -7,6 +7,7 @@
 //
 
 import type { EditorDocument, ItemData, RootData } from "../document/model";
+import type { QuestionnaireItemType, ValueType } from "../fhir/types";
 import type { Validator } from "../validation/types";
 import type {
   Plugin,
@@ -134,6 +135,31 @@ export class PluginRegistry<V extends Views = Views> {
     const fields =
       target === "item" ? this.itemFields : this.questionnaireFields;
     return new Set(fields.flatMap((f) => f.extensionUrls ?? []));
+  }
+
+  /** Whether every plugin lets a questionnaire with `root` use `value[x]` of `type`. */
+  offersValueType(type: ValueType, root: RootData): boolean {
+    return !this.plugins.some((p) => p.refusesValueType?.(type, root));
+  }
+
+  /** Whether every plugin lets a questionnaire with `root` use items of `type`. */
+  offersItemType(type: QuestionnaireItemType, root: RootData): boolean {
+    return !this.plugins.some((p) => p.refusesItemType?.(type, root));
+  }
+
+  /** The item type each template creates. */
+  private readonly templateTypes = new Map<string, QuestionnaireItemType>();
+
+  /** The item templates whose items a questionnaire with `root` may use. */
+  itemTemplatesFor(root: RootData): Array<ItemTemplate<V>> {
+    return this.itemTemplates.filter((t) => {
+      let type = this.templateTypes.get(t.id);
+      if (type === undefined) {
+        type = t.create({ linkId: "" }).type;
+        this.templateTypes.set(t.id, type);
+      }
+      return this.offersItemType(type, root);
+    });
   }
 
   /** The most specific template that recognises an item, if any. Later plugins win. */

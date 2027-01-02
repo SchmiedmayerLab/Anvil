@@ -273,7 +273,7 @@ describe("editor UI", () => {
     ).toEqual([
       {
         url: `${SD}/questionnaire-unitOption`,
-        valueCoding: { system: UCUM, code: "[lb_av]", display: "lb" },
+        valueCoding: { system: UCUM, code: "[lb_av]", display: "[lb_av]" },
       },
     ]);
   });

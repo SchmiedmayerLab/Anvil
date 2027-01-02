@@ -12,11 +12,13 @@ import {
   containedValueSets,
   countIssues,
   findLocalReferences,
+  fromQuestionnaire,
   getExtensions,
   isValid,
   issueIsAt,
   itemFhirPath,
   operatorsForAnswerType,
+  previewEnablement,
   removeExtension,
   resolveContained,
   setExtensionValue,
@@ -24,11 +26,25 @@ import {
   validateQuestionnaire,
   valueSetCodings,
   valueSetLabel,
+  unitChoices,
   type Element,
+  type Questionnaire,
   type ValidationIssue,
   type ValueSet,
 } from "../src";
 import { defined } from "../src/assert";
+import { guideJSON } from "./guide/files";
+import { at } from "./helpers";
+
+const { refusedConditionCases } = guideJSON(
+  "questionnaire/fixtures/pairs/cases.json",
+) as {
+  refusedConditionCases: Array<{
+    id: string;
+    items: unknown[];
+    refused: Array<{ linkId: string; question: string; reasons: string[] }>;
+  }>;
+};
 
 const questionnaire = (extra: Record<string, unknown>): unknown => ({
   resourceType: "Questionnaire",
@@ -185,6 +201,173 @@ describe("contained resources", () => {
       'Value set "no-compose" has no codes yet',
       'Value set "empty-filter" has no codes yet',
     ]);
+  });
+
+  it("reads units from compose and starting options from the first level of the expansion", () => {
+    const system = "http://unitsofmeasure.org";
+    const units = valueSet("units", {
+      compose: { include: [{ system, concept: [{ code: "kg" }] }] },
+      expansion: {
+        timestamp: "2026-10-01T12:00:00Z",
+        contains: [{ system, code: "g", contains: [{ system, code: "kg" }] }],
+      },
+    });
+    const weight = question("weight", "quantity", {
+      extension: [
+        {
+          url: "http://hl7.org/fhir/StructureDefinition/questionnaire-unitValueSet",
+          valueCanonical: "#units",
+        },
+      ],
+    });
+    const issuesWith = (code: string) =>
+      validateQuestionnaire(
+        questionnaire({
+          contained: [units],
+          item: [
+            weight,
+            question("unit", "choice", {
+              answerValueSet: "#units",
+              initial: [{ valueCoding: { system, code } }],
+            }),
+          ],
+        }),
+      );
+    const document = fromQuestionnaire(
+      questionnaire({ contained: [units], item: [weight] }) as Questionnaire,
+    );
+    expect(
+      unitChoices(defined(document.items[0], "weight").data, document),
+    ).toEqual([{ system, code: "kg" }]);
+    expect(messages(issuesWith("kg"), "anvil.initial.not-used")).toEqual([
+      "Grove cannot open a questionnaire with this starting value.",
+    ]);
+    expect(messages(issuesWith("g"), "anvil.initial.not-used")).toEqual([]);
+    expect(
+      messages(
+        validateQuestionnaire(
+          questionnaire({
+            contained: [
+              valueSet("units", {
+                compose: { include: [{ system, concept: [{ code: "kg" }] }] },
+                expansion: { contains: [{ display: "Mass" }] },
+              }),
+            ],
+            item: [weight],
+          }),
+        ),
+        "anvil.valueSet.empty",
+      ),
+    ).toEqual([]);
+  });
+
+  it("refuses a starting Coding found only beneath an uncoded first-level entry", () => {
+    const system = "http://unitsofmeasure.org";
+    const issues = validateQuestionnaire(
+      questionnaire({
+        contained: [
+          valueSet("units", {
+            expansion: {
+              timestamp: "2026-10-01T12:00:00Z",
+              contains: [
+                { display: "Mass", contains: [{ system, code: "kg" }] },
+              ],
+            },
+          }),
+        ],
+        item: [
+          question("unit", "choice", {
+            answerValueSet: "#units",
+            initial: [{ valueCoding: { system, code: "kg" } }],
+          }),
+        ],
+      }),
+    );
+    expect(messages(issues, "anvil.valueSet.grove-options")).toHaveLength(1);
+    expect(messages(issues, "anvil.initial.not-used")).toEqual([
+      "Grove cannot open a questionnaire with this starting value.",
+    ]);
+  });
+
+  it("warns about an expansion entry without a system and a code at the first level", () => {
+    const system = "http://unitsofmeasure.org";
+    const issuesWith = (contains: unknown[]) =>
+      validateQuestionnaire(
+        questionnaire({
+          contained: [
+            valueSet("units", {
+              expansion: { timestamp: "2026-10-01T12:00:00Z", contains },
+            }),
+          ],
+          item: [question("unit", "choice", { answerValueSet: "#units" })],
+        }),
+      );
+    const nested = { display: "Mass", contains: [{ system, code: "kg" }] };
+    expect(
+      issuesWith([nested, { system, code: "g" }, null])
+        .filter(({ code }) => code === "anvil.valueSet.grove-options")
+        .map(({ path }) => path),
+    ).toEqual(["Questionnaire.item[0].answerValueSet"]);
+    expect(
+      messages(
+        issuesWith([{ system, code: "g" }, null]),
+        "anvil.valueSet.grove-options",
+      ),
+    ).toHaveLength(1);
+    expect(
+      messages(
+        issuesWith([{ system, code: "g" }]),
+        "anvil.valueSet.grove-options",
+      ),
+    ).toEqual([]);
+  });
+
+  it("warns about an answer value set from which Grove reads no options", () => {
+    const system = "https://example.org/colors";
+    const warnings = (compose: unknown) =>
+      messages(
+        validateQuestionnaire(
+          questionnaire({
+            contained: [valueSet("colors", { compose })],
+            item: [question("color", "choice", { answerValueSet: "#colors" })],
+          }),
+        ),
+        "anvil.valueSet.grove-options",
+      ).length;
+    const filter = [{ property: "color", op: "=", value: "red" }];
+    expect(warnings({ include: [{ system, filter }] })).toBe(1);
+    expect(warnings({ include: [{ concept: [{ code: "red" }] }] })).toBe(1);
+    const red = { include: [{ system, concept: [{ code: "red" }] }] };
+    expect(warnings(red)).toBe(0);
+    const withExpansion = (contains: unknown) =>
+      messages(
+        validateQuestionnaire(
+          questionnaire({
+            contained: [
+              valueSet("colors", {
+                compose: red,
+                expansion: { timestamp: "2026-10-01T12:00:00Z", contains },
+              }),
+            ],
+            item: [question("color", "choice", { answerValueSet: "#colors" })],
+          }),
+        ),
+        "anvil.valueSet.grove-options",
+      ).length;
+    expect(withExpansion({ system, code: "blue" })).toBe(1);
+    expect(withExpansion([])).toBe(0);
+    expect(withExpansion(null)).toBe(0);
+    expect(
+      messages(
+        validateQuestionnaire(
+          questionnaire({
+            contained: [valueSet("colors", { compose: red, expansion: [] })],
+            item: [question("color", "choice", { answerValueSet: "#colors" })],
+          }),
+        ),
+        "anvil.valueSet.grove-options",
+      ),
+    ).toHaveLength(1);
   });
 
   it("reports answer value sets that point at other resource types", () => {
@@ -482,7 +665,6 @@ describe("questionnaire rules", () => {
       ["string", "String", "a"],
       ["text", "String", "a"],
       ["quantity", "Quantity", { value: 1 }],
-      ["reference", "Reference", { reference: "Patient/1" }],
     ];
     const issues = validateQuestionnaire(
       withItems(
@@ -500,7 +682,9 @@ describe("questionnaire rules", () => {
     expect(issues.filter((i) => i.code.startsWith("anvil.enableWhen"))).toEqual(
       [],
     );
-    expect(allowedEnableWhenAnswerTypes("group")).toEqual([]);
+    expect(allowedEnableWhenAnswerTypes({ type: "group" })).toEqual([]);
+    // No question takes Reference answers, so a Reference condition has no outcome.
+    expect(allowedEnableWhenAnswerTypes({ type: "reference" })).toEqual([]);
     expect(operatorsForAnswerType("Quantity")).toContain(">=");
     expect(operatorsForAnswerType(undefined)).toEqual(["exists", "=", "!="]);
   });
@@ -608,11 +792,31 @@ describe("questionnaire rules", () => {
         ],
       }),
     );
-    expect(paths(issues, "anvil.enableWhen.operator")).toEqual([
-      "Questionnaire.item[1].enableWhen[0].operator",
+    expect(paths(issues, "anvil.enableWhen.answer-unordered")).toEqual([
+      "Questionnaire.item[1].enableWhen[0].answerCoding",
     ]);
     expect(paths(issues, "anvil.enableWhen.no-such-option")).toEqual([
       "Questionnaire.item[2].enableWhen[0].answerCoding",
+    ]);
+  });
+
+  it("finds a time option whatever trailing zeros its fraction has", () => {
+    const condition = (answerTime: string) => ({
+      enableWhen: [{ question: "at", operator: "=" as const, answerTime }],
+    });
+    const issues = validateQuestionnaire(
+      questionnaire({
+        item: [
+          question("at", "choice", {
+            answerOption: [{ valueTime: "12:00:00.100" }],
+          }),
+          question("same", "string", condition("12:00:00.1")),
+          question("other", "string", condition("12:00:00.2")),
+        ],
+      }),
+    );
+    expect(paths(issues, "anvil.enableWhen.no-such-option")).toEqual([
+      "Questionnaire.item[2].enableWhen[0].answerTime",
     ]);
   });
 });
@@ -713,6 +917,13 @@ describe("FHIR helpers", () => {
         ],
       },
     };
+    // Grove reads an expansion with entries instead of `compose`, also when none of them has a code.
+    expect(
+      valueSetCodings({
+        ...vs,
+        expansion: { contains: [{ abstract: true, display: "Categories" }] },
+      }),
+    ).toEqual([]);
     expect(valueSetCodings(vs)).toEqual([
       { system: "http://example.org", code: "a", display: "A" },
       { code: "b" },
@@ -750,5 +961,166 @@ describe("FHIR helpers", () => {
     expect(() => defined(undefined, "a value")).toThrow(
       "Expected a value to be defined",
     );
+  });
+});
+
+describe("conditions that cannot be evaluated", () => {
+  const REASONS: Record<string, string> = {
+    "its answer is not a valid value": "answer-unreadable",
+    "its answer has a type that does not fit the question": "answer-type",
+    "its operator needs an order that its answer type does not have":
+      "answer-unordered",
+    "its answer has no code or value to compare": "answer-incomplete",
+    "its unit has a code but no system": "unit-code-without-system",
+    "its quantity has a comparator": "quantity-comparator",
+  };
+  const refusals = (issues: readonly ValidationIssue[]) =>
+    issues.flatMap(({ severity, message }) => {
+      const match =
+        /^The condition on item '(.*)' about question '(.*)' cannot be evaluated: ([^.]*)\. ./.exec(
+          message,
+        );
+      return match ?
+          [
+            {
+              severity,
+              linkId: match[1],
+              question: match[2],
+              reason: REASONS[String(match[3])],
+            },
+          ]
+        : [];
+    });
+
+  it.each(refusedConditionCases)("$id", ({ items, refused }) => {
+    const issues = validateQuestionnaire(withItems(...items));
+    expect(refusals(issues)).toEqual(
+      refused.flatMap(({ linkId, question, reasons }) =>
+        reasons.map((reason) => ({
+          severity: "error",
+          linkId,
+          question,
+          reason,
+        })),
+      ),
+    );
+    expect(isValid(issues)).toBe(refused.length === 0);
+  });
+
+  const refusedFor = (condition: object, type = "quantity") =>
+    refusals(
+      validateQuestionnaire(
+        withItems(
+          { linkId: "q", type },
+          { linkId: "target", type: "string", enableWhen: [condition] },
+        ),
+      ),
+    ).map(({ reason }) => reason);
+
+  it("checks a condition whose question is missing", () => {
+    expect(
+      refusedFor({ question: "gone", operator: ">", answerCoding: {} }),
+    ).toEqual(["answer-unordered", "answer-incomplete"]);
+  });
+
+  it.each([
+    ["time", { answerTime: "23:59:60.5" }],
+    ["integer", { answerInteger: 2 ** 40 }],
+    ["choice", { answerCoding: { code: null } }],
+    ["choice", { answerCoding: { code: "a", system: 5 } }],
+    ["quantity", { answerQuantity: { value: null } }],
+    ["quantity", { answerQuantity: { value: "1" } }],
+    ["quantity", { answerQuantity: { value: 1, unit: 5 } }],
+  ])("refuses an unreadable answer on a %s question: %j", (type, answer) => {
+    expect(
+      refusedFor({ question: "q", operator: "=", ...answer }, type),
+    ).toEqual(["answer-unreadable"]);
+  });
+
+  it("evaluates every condition it accepts", () => {
+    const answers = [
+      { answerBoolean: true },
+      { answerString: "a" },
+      { answerString: 5 },
+      { answerInteger: 1 },
+      { answerInteger: 1.5 },
+      { answerDecimal: 1.5 },
+      { answerDate: "2026-02" },
+      { answerDate: "2026-02-30" },
+      { answerDateTime: "2026-02-01T10:00:00Z" },
+      { answerDateTime: "2026-06-30T23:59:60.5Z" },
+      { answerTime: "10:00:00" },
+      { answerTime: "25:00:00" },
+      { answerCoding: { code: "a" } },
+      { answerCoding: { display: "A" } },
+      { answerQuantity: { value: 1 } },
+      { answerQuantity: { value: 1, code: "kg" } },
+      { answerQuantity: { value: 1, comparator: "<" } },
+      { answerQuantity: { unit: "kg" } },
+      { answerQuantity: [] },
+    ];
+    const types = [
+      "boolean",
+      "decimal",
+      "integer",
+      "date",
+      "dateTime",
+      "time",
+      "string",
+      "text",
+      "url",
+      "choice",
+      "open-choice",
+      "attachment",
+      "quantity",
+    ];
+    for (const type of types)
+      for (const operator of ["exists", "=", "!=", ">", "<="])
+        for (const answer of answers) {
+          const questionnaire = withItems(
+            { linkId: "q", type },
+            {
+              linkId: "target",
+              type: "string",
+              enableWhen: [{ question: "q", operator, ...answer }],
+            },
+          ) as Questionnaire;
+          const { items } = fromQuestionnaire(questionnaire);
+          const evaluated =
+            previewEnablement(items, new Map(), questionnaire).get(
+              at(items, 1).uid,
+            ) !== "notEvaluated";
+          expect(
+            isValid(validateQuestionnaire(questionnaire)),
+            JSON.stringify([type, operator, answer]),
+          ).toBe(evaluated);
+        }
+  });
+
+  it.each([
+    [
+      "a linkId that several items share",
+      [
+        { linkId: "q", type: "date" },
+        { linkId: "q", type: "date" },
+      ],
+    ],
+    ["a reference question", [{ linkId: "q", type: "reference" }]],
+  ])("only warns about a condition on %s", (_name, sources) => {
+    const issues = validateQuestionnaire(
+      withItems(...sources, {
+        linkId: "target",
+        type: "string",
+        enableWhen: [{ question: "q", operator: "=", answerString: "x" }],
+      }),
+    );
+    expect(refusals(issues)).toEqual([
+      {
+        severity: "warning",
+        linkId: "target",
+        question: "q",
+        reason: "answer-type",
+      },
+    ]);
   });
 });

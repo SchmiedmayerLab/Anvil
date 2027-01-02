@@ -13,14 +13,17 @@
 import {
   type Coding,
   type EditorDocument,
+  type Extension,
   formatValue,
   getChoice,
   isValidPreviewTemporalValue,
   type ItemData,
+  objectsOf,
   type PreviewAnswer,
   resolveValueSet,
   valuesEqual,
   valueSetCodings,
+  STANDARD_EXTENSIONS,
 } from "@schmiedmayerlab/anvil-core";
 import { X } from "lucide-react";
 import { createContext, use } from "react";
@@ -78,6 +81,11 @@ export const optionEntries = (
             t("option", { number: i + 1 })
           : label,
         answer: { type: v.type, value: v.value },
+        exclusive:
+          v.type === "Coding" &&
+          objectsOf<Extension>(o.extension).find(
+            ({ url }) => url === STANDARD_EXTENSIONS.optionExclusive,
+          )?.valueBoolean === true,
       },
     ];
   });
@@ -146,12 +154,29 @@ export const ChoiceControl = ({
   }
 
   const toggle = (entry: OptionEntry, on: boolean) => {
-    if (!multiple) {
+    if (!multiple || (on && entry.exclusive)) {
       setAnswers(on ? [entry.answer] : []);
       return;
     }
-    const rest = answers.filter((answer) => !isOptionAnswer(answer, entry));
+    const rest = answers.filter(
+      (answer) =>
+        !isOptionAnswer(answer, entry) &&
+        !(on && entries.some((x) => x.exclusive && isOptionAnswer(answer, x))),
+    );
     setAnswers(on ? [...rest, entry.answer] : rest);
+  };
+
+  /** Selects the entries of a list; a newly selected exclusive option replaces the others. */
+  const selectAll = (chosen: OptionEntry[]) => {
+    const added = chosen.filter((entry) => !isSelected(entry));
+    const exclusive = added.find((entry) => entry.exclusive);
+    if (exclusive) {
+      setAnswers([exclusive.answer]);
+      return;
+    }
+    const kept =
+      added.length > 0 ? chosen.filter((entry) => !entry.exclusive) : chosen;
+    setAnswers([...kept.map(({ answer }) => answer), ...otherAnswers]);
   };
 
   let control;
@@ -186,12 +211,7 @@ export const ChoiceControl = ({
               multiple ?
                 [...event.target.selectedOptions].map((o) => o.value)
               : [event.target.value];
-            setAnswers([
-              ...entries
-                .filter((x) => keys.includes(x.key))
-                .map((x) => x.answer),
-              ...otherAnswers,
-            ]);
+            selectAll(entries.filter((entry) => keys.includes(entry.key)));
           }}
         >
           {!multiple && (

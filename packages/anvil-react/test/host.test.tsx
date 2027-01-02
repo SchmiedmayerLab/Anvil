@@ -326,17 +326,21 @@ describe("JSON and preview sessions", () => {
             },
           ],
           answerOption: [
-            { valueString: "Rested" },
-            { valueString: "Energized" },
+            { valueCoding: { code: "rested", display: "Rested" } },
+            { valueCoding: { code: "energized", display: "Energized" } },
           ],
-          initial: [{ valueString: "Rested" }],
+          initial: [{ valueCoding: { code: "rested", display: "Rested" } }],
         },
         {
           linkId: "sleep",
           type: "string",
           text: "Sleep notes",
           enableWhen: [
-            { question: "mood", operator: "=", answerString: "Energized" },
+            {
+              question: "mood",
+              operator: "=",
+              answerCoding: { code: "energized" },
+            },
           ],
         },
       ],
@@ -349,7 +353,9 @@ describe("JSON and preview sessions", () => {
     expect(screen.queryByLabelText("Sleep notes")).toBeNull();
     act(() => {
       store.updateItem(at(store.getState().document.items, 0).uid, (item) => {
-        item.initial = [{ valueString: "Energized" }];
+        item.initial = [
+          { valueCoding: { code: "energized", display: "Energized" } },
+        ];
       });
     });
     expect(screen.getByLabelText("Sleep notes")).toBeTruthy();
@@ -404,9 +410,9 @@ describe("JSON and preview sessions", () => {
             text: "Mood",
             repeats: true,
             answerOption: [
-              { valueString: "Rested" },
-              { valueString: "Energized" },
-              { valueString: "Relaxed" },
+              ...["Rested", "Energized", "Relaxed"].map((display) => ({
+                valueCoding: { code: display.toLowerCase(), display },
+              })),
             ],
           },
           { linkId: "group", type: "group", text: "Group" },
@@ -415,7 +421,11 @@ describe("JSON and preview sessions", () => {
             type: "string" as const,
             text: `${value} notes`,
             enableWhen: [
-              { question: "mood", operator: "=" as const, answerString: value },
+              {
+                question: "mood",
+                operator: "=" as const,
+                answerCoding: { code: value.toLowerCase() },
+              },
             ],
           })),
         ],
@@ -460,7 +470,9 @@ describe("JSON and preview sessions", () => {
       expect(screen.queryByLabelText("Relaxed notes")).toBeNull();
       act(() =>
         store.updateItem(moodUid, (item) => {
-          item.answerOption?.unshift({ valueString: "Rested" });
+          item.answerOption?.unshift({
+            valueCoding: { code: "rested", display: "Rested" },
+          });
           item.repeats = true;
         }),
       );

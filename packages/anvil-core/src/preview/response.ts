@@ -13,19 +13,18 @@ import {
   quantitySchema,
 } from "@schmiedmayerlab/grove-fhir";
 import type { ZodType } from "zod";
-import { ITEM_TYPE_VALUE_TYPE } from "../fhir/constants";
-import type {
-  QuestionnaireItemType,
-  QuestionnaireResponseItem,
-} from "../fhir/types";
+import type { ItemData } from "../document/model";
+import type { QuestionnaireResponseItem } from "../fhir/types";
 import { FHIR_PATTERNS } from "../fhir/values";
 import { isObject } from "../json";
 import type { PreviewAnswer } from "../plugins/types";
 import {
+  answerTypesOf,
   isValidPreviewIntegerValue,
   isValidPreviewTemporalValue,
 } from "./comparison";
 import type { PreviewOccurrence } from "./occurrences";
+import { recordedTime } from "./startingAnswers";
 
 type ResponseAnswer = NonNullable<QuestionnaireResponseItem["answer"]>[number];
 
@@ -78,6 +77,16 @@ const contentAttachmentSchema = attachmentSchema.refine(
     : isWireString(data) && isWireCode(contentType),
 );
 
+/** A Quantity whose unit code has no system, with the code as unit text instead. */
+const textUnit = (value: Record<string, unknown>) => {
+  const quantity: Record<string, unknown> = {
+    ...value,
+    unit: value.unit ?? value.code,
+  };
+  delete quantity.code;
+  return quantity;
+};
+
 const complexAnswer = (
   type: "Coding" | "Quantity" | "Attachment",
   value: unknown,
@@ -93,7 +102,16 @@ const complexAnswer = (
       return coding ? { valueCoding: coding } : undefined;
     }
     case "Quantity": {
-      const quantity = parseProjected(measuredQuantitySchema, value, [
+      // As in Grove, a unit code without a system is exported as unit text.
+      const recorded: unknown =
+        (
+          isObject(value) &&
+          value.system === undefined &&
+          typeof value.code === "string"
+        ) ?
+          textUnit(value)
+        : value;
+      const quantity = parseProjected(measuredQuantitySchema, recorded, [
         "value",
         "comparator",
         "unit",
@@ -119,14 +137,10 @@ const complexAnswer = (
 };
 
 const responseAnswer = (
-  questionType: QuestionnaireItemType,
+  item: ItemData,
   { type, value }: PreviewAnswer,
 ): ResponseAnswer | undefined => {
-  if (
-    type !== ITEM_TYPE_VALUE_TYPE[questionType] &&
-    !(questionType === "open-choice" && type === "String")
-  )
-    return undefined;
+  if (!answerTypesOf(item).includes(type)) return undefined;
 
   switch (type) {
     case "Boolean":
@@ -141,10 +155,14 @@ const responseAnswer = (
         : undefined;
     case "Date":
     case "DateTime":
-    case "Time":
-      return isValidPreviewTemporalValue(type, value) ?
-          { [`value${type}`]: value }
+    case "Time": {
+      // The answer of a time option is the time Grove records for it.
+      const recorded =
+        type === "Time" && item.type !== "time" ? recordedTime(value) : value;
+      return isValidPreviewTemporalValue(type, recorded) ?
+          { [`value${type}`]: recorded }
         : undefined;
+    }
     case "String":
       return isWireString(value) ? { valueString: value } : undefined;
     case "Uri":
@@ -166,14 +184,13 @@ export const previewResponseItems = (
     occurrence: PreviewOccurrence,
   ): QuestionnaireResponseItem | undefined => {
     const {
-      item: {
-        data: { linkId, type },
-      },
+      item: { data },
       state,
       answers,
       activeAnswerIndexes,
       children,
     } = occurrence;
+    const { linkId, type } = data;
     if (state !== "enabled" || !linkId || type === "display") return undefined;
     if (type === "group") {
       const item = itemsFor(children);
@@ -184,7 +201,7 @@ export const previewResponseItems = (
     const scoped: Array<ResponseAnswer | undefined> = [];
     for (const index of activeAnswerIndexes) {
       const answer = answers[index];
-      if (answer) scoped[index] = responseAnswer(type, answer);
+      if (answer) scoped[index] = responseAnswer(data, answer);
     }
     for (const child of children) {
       const answer =

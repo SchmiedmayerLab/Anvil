@@ -18,6 +18,32 @@ export const isObject = <T = Record<string, unknown>>(
 export const objectsOf = <T>(list: unknown): T[] =>
   Array.isArray(list) ? list.filter((x): x is T => isObject(x)) : [];
 
+interface ExactDecimal {
+  negative: boolean;
+  /** The significant digits, without leading or trailing zeros; empty for zero. */
+  digits: string;
+  /** The value is `0.digits × 10^exponent`. */
+  exponent: number;
+}
+
+/** A JSON number's spelling as an exact decimal, or undefined when it is not one. */
+const exactDecimal = (raw: string): ExactDecimal | undefined => {
+  const match = /^(-?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(raw);
+  if (!match) return undefined;
+  const [, sign = "", whole = "", fraction = "", exponent = "0"] = match;
+  if (whole.length + fraction.length === 0) return undefined;
+  const all = whole + fraction;
+  const leading = all.length - all.replace(/^0+/, "").length;
+  let end = all.length;
+  while (end > leading && all[end - 1] === "0") end--;
+  const digits = all.slice(leading, end);
+  return {
+    negative: sign === "-" && digits !== "",
+    digits,
+    exponent: digits ? Number(exponent) + whole.length - leading : 0,
+  };
+};
+
 /** Whether the JSON spelling of a number retains the decimal value from a text input. */
 export const preservesDecimal = (text: string, value: number): boolean => {
   if (!Number.isFinite(value)) return false;
@@ -34,4 +60,30 @@ export const preservesDecimal = (text: string, value: number): boolean => {
     return `${sign}${digits.slice(0, end)}e${power}`;
   };
   return normalize(text) === normalize(String(value));
+};
+
+/**
+ * The exact order of two JSON number spellings, such as `80` and `80.00000000000000001`: -1, 0
+ * or 1, or undefined when either is not a number.
+ */
+export const compareDecimalText = (
+  left: string,
+  right: string,
+): number | undefined => {
+  const a = exactDecimal(left);
+  const b = exactDecimal(right);
+  if (!a || !b) return undefined;
+  const magnitude = (): number => {
+    if (!b.digits) return a.digits ? 1 : 0;
+    if (!a.digits) return -1;
+    if (a.exponent !== b.exponent) return a.exponent > b.exponent ? 1 : -1;
+    const length = Math.max(a.digits.length, b.digits.length);
+    const x = a.digits.padEnd(length, "0");
+    const y = b.digits.padEnd(length, "0");
+    if (x === y) return 0;
+    return x > y ? 1 : -1;
+  };
+  if (a.negative !== b.negative) return a.negative ? -1 : 1;
+  const order = magnitude();
+  return a.negative ? -order : order;
 };

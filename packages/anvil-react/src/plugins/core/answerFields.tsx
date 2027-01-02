@@ -34,7 +34,7 @@ import {
 } from "@schmiedmayerlab/anvil-core";
 import { Library, Plus, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
-import { useEditor, useItemIssues } from "../../store/context";
+import { useDocument, useEditor, useItemIssues } from "../../store/context";
 import {
   Button,
   Field,
@@ -97,7 +97,11 @@ const commonSystem = (
 
 export const AnswerOptionsField = ({ item, uid, update }: ItemFieldProps) => {
   const options = item.answerOption ?? [];
-  const types = optionTypesFor(item);
+  const { registry, store, notify } = useEditor();
+  const doc = useDocument();
+  const types = optionTypesFor(item).filter((t) =>
+    registry.offersValueType(t, doc.root),
+  );
   const presentType = getChoice(options[0], "value")?.type as
     ValueType | undefined;
   // Undefined until the author picks a type: new options then follow the existing ones.
@@ -106,7 +110,6 @@ export const AnswerOptionsField = ({ item, uid, update }: ItemFieldProps) => {
   const coalesce = { coalesce: `${uid}:answerOption` };
   const system = commonSystem(options);
   const systemId = useId();
-  const { store, notify } = useEditor();
   const name = itemName({ uid, data: item, children: [] });
 
   if (types.length === 0 && options.length === 0) return null;
@@ -445,7 +448,11 @@ export const AnswerValueSetField = ({
 };
 
 export const InitialValuesField = ({ item, uid, update }: ItemFieldProps) => {
-  const types = allowedInitialTypes(item.type);
+  const { registry } = useEditor();
+  const doc = useDocument();
+  const types = allowedInitialTypes(item.type).filter((t) =>
+    registry.offersValueType(t, doc.root),
+  );
   const initial = item.initial ?? [];
   const issues = useItemIssues(uid, "initial");
   const [newType, setNewType] = useState<ValueType | undefined>(types[0]);

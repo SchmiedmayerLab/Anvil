@@ -15,6 +15,7 @@ import {
   findLocalReferences,
   objectsOf,
   VALUE_SET_STATUSES,
+  composeCodings,
   valueSetCodings,
   type ValueSet,
   type ValueSetConcept,
@@ -171,7 +172,12 @@ const checkContainedValueSet = (
     if (checkInclude(include, `compose.include[${j}]`, name, root))
       other = true;
   }
-  if (!other && valueSetCodings(resource as unknown as ValueSet).length === 0)
+  const valueSet = resource as unknown as ValueSet;
+  // Units come from `compose`, also when the options come from an expansion.
+  const empty =
+    valueSetCodings(valueSet).length === 0 &&
+    composeCodings(valueSet).length === 0;
+  if (!other && empty)
     root("warning", "anvil.valueSet.empty", `${name} has no codes yet`);
 };
 
@@ -211,6 +217,14 @@ const checkResource = (
   } else {
     checkContainedId(id, name, isReferenced(id), idCounts.get(id) ?? 0, root);
   }
+  for (const name of ["url", "version"])
+    if (resource[name] !== undefined && typeof resource[name] !== "string")
+      root(
+        "error",
+        "anvil.contained.canonical",
+        `The ${name} of a contained resource must be a string`,
+        name,
+      );
   if (resource.contained !== undefined)
     root(
       "error",

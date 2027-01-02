@@ -283,6 +283,60 @@ describe("flow layout", () => {
     });
   });
 
+  it("never reaches a condition whose Quantity has a unit code but no system", () => {
+    const flow = layout([
+      {
+        linkId: "weight",
+        type: "quantity",
+        extension: [
+          {
+            url: "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+            valueCoding: { system: "http://unitsofmeasure.org", code: "kg" },
+          },
+        ],
+      },
+      {
+        linkId: "heavy",
+        type: "display",
+        enableWhen: [
+          {
+            question: "weight",
+            operator: ">",
+            answerQuantity: { value: 100, code: "kg" },
+          },
+        ],
+      },
+      {
+        linkId: "uncoded",
+        type: "display",
+        enableWhen: [
+          {
+            question: "weight",
+            operator: ">",
+            answerQuantity: { value: 100, unit: "kg" },
+          },
+        ],
+      },
+      {
+        linkId: "exact",
+        type: "display",
+        enableWhen: [
+          {
+            question: "weight",
+            operator: "=",
+            answerQuantity: { value: 100, code: "kg" },
+          },
+        ],
+      },
+    ]);
+    expect(reachable(flow)).toEqual({
+      weight: true,
+      heavy: false,
+      uncoded: false,
+      exact: false,
+    });
+  });
+
   it("finds items that can never be enabled", () => {
     const flow = layout([
       { linkId: "q", type: "boolean" },
@@ -461,6 +515,42 @@ describe("flow layout", () => {
     ]);
     // Both edges touch the row of "mid", so they cannot share a lane.
     expect(flow.edges.map((edge) => edge.lane)).toEqual([0, 1]);
+  });
+
+  it.each([
+    [{ operator: ">", answerInteger: 10 }, false],
+    [{ operator: ">", answerInteger: 1 }, true],
+    [{ operator: "!=", answerInteger: 1 }, true],
+    [{ operator: "exists", answerBoolean: false }, true],
+    [{ operator: "=", answerInteger: 3 }, false, "open-choice"],
+    [{ operator: "=", answerString: "3" }, true, "open-choice"],
+  ] as const)("reads the options of a choice for %o", (...row) => {
+    const [condition, expected, type = "choice"] = row;
+    const flow = layout([
+      {
+        linkId: "q",
+        type,
+        answerOption: [{ valueInteger: 1 }, { valueInteger: 2 }],
+      },
+      {
+        linkId: "dependent",
+        type: "string",
+        enableWhen: [{ question: "q", ...condition }],
+      },
+    ]);
+    expect(reachable(flow).dependent).toBe(expected);
+  });
+
+  it("reaches a != condition on the only option while the question is unanswered", () => {
+    const flow = layout([
+      { linkId: "q", type: "choice", answerOption: [{ valueInteger: 1 }] },
+      {
+        linkId: "dependent",
+        type: "string",
+        enableWhen: [{ question: "q", operator: "!=", answerInteger: 1 }],
+      },
+    ]);
+    expect(reachable(flow).dependent).toBe(true);
   });
 
   it("tolerates imported conditions that are not objects or lack fields", () => {
@@ -676,62 +766,59 @@ it("never reaches an item beneath a display item", () => {
   expect(reachable(flow)).toEqual({ note: true, child: false });
 });
 
-it("gives help text beneath a question the question's state", () => {
+it("evaluates a display item's own conditions beneath a question", () => {
+  const helpControl = {
+    url: "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+    valueCodeableConcept: { coding: [{ code: "help" }] },
+  };
   const expression = {
     url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
     valueExpression: { language: "text/fhirpath", expression: "true" },
   };
-  const help = (linkId: string, code = "help"): QuestionnaireItem => ({
-    linkId,
-    type: "display",
-    enableWhen: [
-      { question: "options", operator: "=", answerString: "unlisted" },
-    ],
-    extension: [
-      {
-        url: "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
-        valueCodeableConcept: { coding: [{ code }] },
-      },
-      expression,
-    ],
-  });
+  const unlisted = {
+    question: "options",
+    operator: "=" as const,
+    answerCoding: { code: "unlisted" },
+  };
   const items: QuestionnaireItem[] = [
     {
       linkId: "options",
       type: "choice",
-      answerOption: [{ valueString: "listed" }],
-      item: [help("shown"), help("flyover", "flyover")],
+      answerOption: [{ valueCoding: { code: "listed" } }],
+      item: [
+        { linkId: "help", type: "display", extension: [helpControl] },
+        {
+          linkId: "impossible",
+          type: "display",
+          extension: [helpControl],
+          enableWhen: [unlisted],
+        },
+        { linkId: "gated", type: "display", extension: [expression] },
+      ],
     },
     {
       linkId: "never",
       type: "string",
-      enableWhen: [
-        { question: "options", operator: "=", answerString: "unlisted" },
+      enableWhen: [unlisted],
+      item: [
+        { linkId: "neverHelp", type: "display", extension: [helpControl] },
       ],
-      item: [help("hidden", "help-button")],
-    },
-    {
-      linkId: "gate",
-      type: "string",
-      extension: [expression],
-      item: [help("gated")],
     },
   ];
   expect(
     Object.fromEntries(
       itemRows(layout(items)).map((row) => [
         row.item.data.linkId,
-        [row.reachable, row.unresolved, row.expression, row.ancestorExpression],
+        [row.reachable, row.unresolved],
       ]),
     ),
   ).toEqual({
-    options: [true, false, false, false],
-    shown: [true, false, false, false],
-    flyover: [false, true, true, false],
-    never: [false, false, false, false],
-    hidden: [false, false, false, false],
-    gate: [false, true, true, false],
-    gated: [false, true, false, true],
+    options: [true, false],
+    help: [true, false],
+    impossible: [false, false],
+    gated: [false, true],
+    never: [false, false],
+    neverHelp: [false, false],
   });
   const unevaluated = validateQuestionnaire({
     resourceType: "Questionnaire",
@@ -739,8 +826,7 @@ it("gives help text beneath a question the question's state", () => {
     item: items,
   }).filter(({ code }) => code === "anvil.enableWhen.expression-unevaluated");
   expect(unevaluated.map(({ path }) => path)).toEqual([
-    "Questionnaire.item[0].item[1]",
-    "Questionnaire.item[2]",
+    "Questionnaire.item[0].item[2]",
   ]);
 });
 
@@ -770,14 +856,18 @@ it("propagates unresolved gates in either document direction and keeps decisive 
       "decisiveAll",
       [
         gate("transitive"),
-        { question: "options", operator: "=", answerString: "unlisted" },
+        {
+          question: "options",
+          operator: "=",
+          answerCoding: { code: "unlisted" },
+        },
       ],
       "all",
     ),
     {
       linkId: "options",
       type: "choice",
-      answerOption: [{ valueString: "listed" }],
+      answerOption: [{ valueCoding: { code: "listed" } }],
     },
     {
       linkId: "expression",
@@ -808,6 +898,46 @@ it("propagates unresolved gates in either document direction and keeps decisive 
     options: [true, false],
     expression: [false, true],
   });
+});
+
+it("leaves a Quantity gate with a code but no system unresolved", () => {
+  const flow = layout([
+    { linkId: "weight", type: "quantity" },
+    {
+      linkId: "code-only",
+      type: "display",
+      enableWhen: [
+        {
+          question: "weight",
+          operator: ">",
+          answerQuantity: { value: 80, code: "kg" },
+        },
+      ],
+    },
+    {
+      linkId: "coded",
+      type: "display",
+      enableWhen: [
+        {
+          question: "weight",
+          operator: ">",
+          answerQuantity: {
+            value: 80,
+            system: "http://unitsofmeasure.org",
+            code: "kg",
+          },
+        },
+      ],
+    },
+  ]);
+  expect(
+    itemRows(flow).map(({ reachable, unresolved }) => [reachable, unresolved]),
+  ).toEqual([
+    [true, false],
+    // The guide cannot evaluate a unit code without its system.
+    [false, true],
+    [true, false],
+  ]);
 });
 
 it("looks up Coding displays by exact system and code", () => {
