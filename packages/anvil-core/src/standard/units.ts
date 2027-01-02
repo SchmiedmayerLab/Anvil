@@ -19,6 +19,7 @@ import {
 } from "../validation/types";
 
 const SD = "http://hl7.org/fhir/StructureDefinition";
+export const UNIT_URL = `${SD}/questionnaire-unit`;
 export const UNIT_OPTION_URL = `${SD}/questionnaire-unitOption`;
 export const UNIT_VALUE_SET_URL = `${SD}/questionnaire-unitValueSet`;
 export const UCUM_SYSTEM = "http://unitsofmeasure.org";
@@ -81,14 +82,20 @@ export const unitCoding = (ext: Extension): Coding | undefined => {
 };
 
 export const hasUnits = (item: ItemData): boolean =>
+  getExtension(item, UNIT_URL) !== undefined ||
   unitOptionIndices(item).length > 0 ||
   getExtension(item, UNIT_VALUE_SET_URL) !== undefined;
 
-/** The units a respondent can pick: the unit options, else the codes of a contained unit value set. */
+/** The fixed unit, inline unit options, or the explicit codes of a contained unit value set. */
 export const unitChoices = (
   item: ItemData,
   document?: EditorDocument,
 ): Coding[] => {
+  const fixed = getExtension(item, UNIT_URL);
+  if (fixed) {
+    const coding = unitCoding(fixed);
+    return coding?.code ? [coding] : [];
+  }
   const options = unitOptions(item).flatMap(({ ext }) => {
     const c = unitCoding(ext);
     return c?.code ? [c] : [];
