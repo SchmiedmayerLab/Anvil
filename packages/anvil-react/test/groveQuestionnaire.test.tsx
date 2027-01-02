@@ -57,6 +57,7 @@ const weightUnit = {
 const loinc = (code: string) => ({ system: "urn:test:loinc", code });
 const data = {
   revision: "test-revision",
+  questionnaireSubjectType: "Patient",
   profiles: { questionnaire: profile },
   extensions: [
     {
@@ -115,12 +116,17 @@ const questionnaire: Questionnaire = {
   meta: { profile: ["urn:another-profile"], versionId: "9" },
   extension: [unrelated],
 };
-const setup = (input: Questionnaire = questionnaire, enabled = true) => {
+const setup = (
+  input: Questionnaire | string = questionnaire,
+  enabled = true,
+  uiLocale = "en",
+) => {
   const store = createEditorStore(input);
   render(
     <AnvilEditor
       store={store}
       plugins={enabled ? [...defaultPlugins, plugin] : defaultPlugins}
+      uiLocale={uiLocale}
     />,
   );
   const exported = () => toQuestionnaire(store.getState().document);
@@ -212,6 +218,19 @@ it("edits a panel component without rewriting the panel or unrelated child field
   });
 });
 
+it.each(["", undefined])(
+  "refuses guide data with an absent fixed subject type (%s)",
+  (questionnaireSubjectType) => {
+    const malformed = {
+      ...data,
+      questionnaireSubjectType,
+    } as unknown as GroveQuestionnaireAuthoringData;
+    expect(() => createGroveQuestionnairePlugin(malformed)).toThrow(
+      "Grove guide test-revision is missing the fixed subject type",
+    );
+  },
+);
+
 it("keeps the editor generic without the optional plugin", () => {
   const { exported } = setup(questionnaire, false);
   expect(
@@ -220,14 +239,16 @@ it("keeps the editor generic without the optional plugin", () => {
   expect(exported()).toEqual(questionnaire);
 });
 
-it("applies only the supplied profile and mandatory algorithm through an explicit action", () => {
+it("applies the supplied profile, subject type and mandatory algorithm through an explicit action", () => {
   const { exported, store } = setup();
   const inputBytes = store.text();
-  expect(screen.getByText(data.revision)).toBeTruthy();
+  expect(screen.getByText(/Guide revision test-revision/)).toBeTruthy();
+  expect(screen.getByText(/sets the only subject type to/)).toBeTruthy();
   expect(store.text()).toBe(inputBytes);
   applyProfile();
   expect(exported()).toEqual({
     ...questionnaire,
+    subjectType: ["Patient"],
     meta: { ...questionnaire.meta, profile: ["urn:another-profile", profile] },
     extension: [
       unrelated,
@@ -245,6 +266,7 @@ it("keeps a versioned profile and replaces only the selected algorithm value", (
   const input: Questionnaire = {
     ...questionnaire,
     meta: { profile: [`${profile}|1.1.0`] },
+    subjectType: ["Patient"],
     extension: [
       { url: versionAlgorithm, id: "keep-id", valueString: "prior" },
       unrelated,
@@ -265,6 +287,143 @@ it("keeps a versioned profile and replaces only the selected algorithm value", (
       extensions: data.extensions.slice(1),
     }),
   ).toThrow(/versionAlgorithm/);
+});
+
+it.each([
+  { subjectTypes: ["Patient"], applied: true },
+  { subjectTypes: ["Group", "Patient"], applied: false },
+])(
+  "preserves unrelated exact bytes when the subject types are $subjectTypes",
+  ({ subjectTypes, applied }) => {
+    const precision =
+      '{ "url" : "urn:fixture:decimal", "valueDecimal" : 0.123456789012345678901 }';
+    const source = `{
+  "resourceType": "Questionnaire",
+  "status": "draft",
+  "meta": {"profile": [${JSON.stringify(profile)}]},
+  "subjectType": ${JSON.stringify(subjectTypes)},
+  "extension": [${precision},${JSON.stringify({ url: versionAlgorithm, valueCoding: versionCoding })}]
+}\n`;
+    const { exported, store } = setup(source);
+    expect(store.text()).toBe(source);
+    if (applied) {
+      const button = screen.getByRole<HTMLButtonElement>("button", {
+        name: "Grove profile applied",
+      });
+      expect(button.disabled).toBe(true);
+      fireEvent.click(button);
+      expect(store.text()).toBe(source);
+    } else {
+      applyProfile();
+      expect(exported().subjectType).toEqual(["Patient"]);
+      const restoreSubjectType = store
+        .text()
+        .replace(
+          /"subjectType": \[[^\]]*\]/,
+          `"subjectType": ${JSON.stringify(subjectTypes)}`,
+        );
+      expect(restoreSubjectType).toBe(source);
+    }
+  },
+);
+
+it("localizes the Grove profile action, effect, and applied state in German", () => {
+  const { exported } = setup(questionnaire, true, "de");
+  expect(screen.getByText("Grove-Fragebogenprofil")).toBeTruthy();
+  const apply = screen.getByRole("button", {
+    name: "Grove-Profil anwenden",
+    description:
+      "Leitfadenrevision test-revision. Beim Anwenden des Profils wird Patient als einziger Subjekttyp festgelegt.",
+  });
+  fireEvent.click(apply);
+  expect(exported().subjectType).toEqual(["Patient"]);
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", {
+      name: "Grove-Profil angewendet",
+    }).disabled,
+  ).toBe(true);
+});
+
+it("keeps repeated subject types and their primitive metadata unchanged when applying would be ambiguous", () => {
+  const source = `{
+  "resourceType": "Questionnaire",
+  "status": "draft",
+  "subjectType": ["Patient", "Patient"],
+  "_subjectType": [null, { "id": "annotated-second" }],
+  "extension": [{"url":"urn:fixture:decimal","valueDecimal":0.123456789012345678901}]
+}\n`;
+  const { store } = setup(source, true, "de");
+  const revision = store.getState().revision;
+  const apply = screen.getByRole("button", {
+    name: "Grove-Profil anwenden",
+    description:
+      /Korrigieren Sie das Format und die Zuordnung der _subjectType-Metadaten im JSON.*Der Fragebogen bleibt unverändert/,
+  });
+  expect(apply.getAttribute("aria-disabled")).toBe("true");
+  fireEvent.click(apply);
+  expect(store.text()).toBe(source);
+  expect(store.getState().revision).toBe(revision);
+});
+
+it.each([
+  { label: "an object", metadata: '{"id":"not-an-array"}' },
+  { label: "an orphan second slot", metadata: '[null,{"id":"orphan"}]' },
+])(
+  "blocks a sole Patient with $label before reporting applied or editing",
+  ({ metadata }) => {
+    const matchingProfile = `,"meta":{"profile":[${JSON.stringify(profile)}]},"extension":[${JSON.stringify(
+      {
+        url: versionAlgorithm,
+        valueCoding: versionCoding,
+      },
+    )}]`;
+    for (const profileFields of ["", matchingProfile]) {
+      const source = `{"resourceType":"Questionnaire","status":"draft","subjectType":["Patient"],"_subjectType":${metadata}${profileFields}}\n`;
+      const { store } = setup(source);
+      const revision = store.getState().revision;
+      expect(
+        screen.queryByRole("button", { name: "Grove profile applied" }),
+      ).toBeNull();
+      const apply = screen.getByRole("button", {
+        name: "Apply Grove profile",
+        description: /Resolve the shape and alignment of _subjectType in JSON/,
+      });
+      expect(apply.getAttribute("aria-disabled")).toBe("true");
+      fireEvent.click(apply);
+      expect(store.text()).toBe(source);
+      expect(store.getState().revision).toBe(revision);
+      cleanup();
+    }
+  },
+);
+
+it("corrects repeated subjects with no primitive metadata and removes empty alignment slots", () => {
+  const { exported } = setup(
+    '{"resourceType":"Questionnaire","status":"draft","subjectType":["Patient","Patient"],"_subjectType":[null,null]}',
+  );
+  applyProfile();
+  expect(exported().subjectType).toEqual(["Patient"]);
+  expect(exported()).not.toHaveProperty("_subjectType");
+});
+
+it("keeps metadata aligned to an already-correct subject when applying the other profile fields", () => {
+  const subject = '[ "Patient" ]';
+  const metadata = '[{ "id" : "patient-metadata" }]';
+  const source = `{"resourceType":"Questionnaire","status":"draft","subjectType":${subject},"_subjectType":${metadata}}\n`;
+  const { exported, store } = setup(source);
+  expect(store.text()).toBe(source);
+  applyProfile();
+  expect(exported().subjectType).toEqual(["Patient"]);
+  expect(exported()._subjectType).toEqual([{ id: "patient-metadata" }]);
+  expect(store.text()).toContain(`"subjectType":${subject}`);
+  expect(store.text()).toContain(`"_subjectType":${metadata}`);
+  const appliedBytes = store.text();
+  const applied = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Grove profile applied",
+  });
+  expect(applied.disabled).toBe(true);
+  fireEvent.click(applied);
+  expect(store.text()).toBe(appliedBytes);
 });
 
 it("instantiates standalone weight and a panel with coded components and unique linkIds", () => {

@@ -239,14 +239,15 @@ const grove = createGroveQuestionnairePlugin(questionnaireAuthoringData);
 <AnvilEditor store={store} plugins={[...defaultPlugins, grove]} />;
 ```
 
-The questionnaire inspector shows the guide revision and offers an explicit action to apply the Grove profile and its required version algorithm.
+The questionnaire inspector shows the guide revision and offers an explicit action to apply the Grove profile, its required version algorithm, and the single subject type supplied by the SDK as `questionnaireSubjectType`.
+If `_subjectType` is malformed or misaligned, or if applying the profile would replace an annotated subject type, the action explains how to resolve the alignment in JSON and leaves the Questionnaire unchanged.
 The Add item menu offers a template for each catalog measurement with a quantity value or quantity components, labeled with the measurement's catalog title.
 The extraction inspector lets authors set the role, apply a catalog measurement, and edit its primary code and coded unit.
 When a catalog choice replaces the primary extraction code, the previous Coding stays on the item as an additional code.
 A catalog quantity requires its exact unit system and code.
 Its unit option shows the guide's authoring display, or the Observation unit when the guide has none.
 If an item has conflicting or unsupported unit declarations, the editor asks the author to replace them before applying the measurement.
-The extraction inspector follows `uiLocale`.
+The profile field and the extraction inspector follow `uiLocale`.
 The host supplies guide validation through the editor's external findings API.
 
 ## License
