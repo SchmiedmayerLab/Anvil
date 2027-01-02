@@ -33,6 +33,11 @@ export interface PreviewOccurrenceInput {
   answers?: (
     question: PreviewOccurrenceLocation,
   ) => ReadonlyArray<PreviewAnswer & { key?: string }> | undefined;
+  /** Whether an answer can contribute to conditions and create child occurrences. */
+  isAnswerActive?: (
+    question: PreviewOccurrenceLocation,
+    answer: PreviewAnswer,
+  ) => boolean;
 }
 
 export type PreviewEnablement = "enabled" | "disabled" | "notEvaluated";
@@ -40,7 +45,7 @@ export type PreviewEnablement = "enabled" | "disabled" | "notEvaluated";
 export interface PreviewOccurrenceCondition {
   state: "met" | "notMet" | "notEvaluated";
   source?: Pick<PreviewOccurrenceLocation, "path" | "instance">;
-  /** Answers carried by the resolved question, or none if it is disabled. */
+  /** Active answers carried by the resolved question, or none if it is disabled. */
   answers: readonly PreviewAnswer[];
 }
 
@@ -62,6 +67,7 @@ export interface PreviewOccurrence extends PreviewOccurrenceLocation {
 interface IndexedOccurrence {
   occurrence: PreviewOccurrence;
   parent: number | undefined;
+  activeAnswers: readonly PreviewAnswer[];
   /** First index after this subtree in the document order. */
   end: number;
 }
@@ -129,7 +135,17 @@ export const expandOccurrences = (
       state: "notEvaluated",
     };
     const index = entries.length;
-    const entry = { occurrence, parent: container.parent, end: index + 1 };
+    const contexts = answers
+      .map((answer, answerIndex) => ({ answer, answerIndex }))
+      .filter(
+        ({ answer }) => input.isAnswerActive?.(location, answer) !== false,
+      );
+    const entry = {
+      occurrence,
+      parent: container.parent,
+      activeAnswers: contexts.map(({ answer }) => answer),
+      end: index + 1,
+    };
     entries.push(entry);
     if (item.children.length > 0) {
       if (isGroup) {
@@ -141,18 +157,23 @@ export const expandOccurrences = (
         });
       } else {
         // A question with no answer still places its children in an answerless container.
-        const contexts = answers.length > 0 ? answers : [undefined];
-        occurrence.children = contexts.flatMap((answer, answerIndex) => {
-          const scope =
-            answer ? `answer:${encodeURIComponent(answer.key)}` : "empty";
-          return place(item.children, {
-            parent: index,
-            answerIndex,
-            key: `${key}@${scope}`,
-            path,
-            instance: [...instance, { path, index: answerIndex }],
-          });
-        });
+        const childContexts =
+          contexts.length > 0 ?
+            contexts
+          : [{ answer: undefined, answerIndex: 0 }];
+        occurrence.children = childContexts.flatMap(
+          ({ answer, answerIndex }) => {
+            const scope =
+              answer ? `answer:${encodeURIComponent(answer.key)}` : "empty";
+            return place(item.children, {
+              parent: index,
+              answerIndex,
+              key: `${key}@${scope}`,
+              path,
+              instance: [...instance, { path, index: answerIndex }],
+            });
+          },
+        );
       }
     }
     entry.end = entries.length;

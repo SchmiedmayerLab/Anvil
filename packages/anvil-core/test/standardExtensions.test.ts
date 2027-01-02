@@ -307,7 +307,6 @@ describe("standard extension validation", () => {
     expect(found(issues, "std.unit")).toEqual([
       "std.unit.type Questionnaire.item[0].extension[0]",
       "std.unit.both Questionnaire.item[1].extension[1]",
-      "std.unit.initial Questionnaire.item[1].initial[0]",
       "std.unit.initial Questionnaire.item[2].initial[1]",
     ]);
     expect(issues.find((i) => i.code === "std.unit.type")?.message).toBe(
@@ -404,7 +403,6 @@ describe("standard extension helpers", () => {
       extension: [
         unitOption({ system: UCUM_SYSTEM, code: "kg" }),
         unitOption({ display: "no code" }),
-        unitValueSet("#units"),
       ],
     };
     const fromSet: QuestionnaireItem = {
@@ -442,6 +440,93 @@ describe("standard extension helpers", () => {
     expect(
       choices({ url: UNIT_URL, valueCoding: { display: "kilograms" } }),
     ).toEqual([]);
+  });
+
+  it("subtracts explicit unit concepts by exact system and code and blocks unresolvable sets", () => {
+    const item: QuestionnaireItem = {
+      linkId: "q",
+      type: "quantity",
+      extension: [unitValueSet("#units")],
+    };
+    const include = [
+      { system: UCUM_SYSTEM, concept: [{ code: "kg" }, { code: "g" }] },
+      { system: "urn:other", concept: [{ code: "kg" }] },
+    ];
+    const exclude = [{ system: UCUM_SYSTEM, concept: [{ code: "kg" }] }];
+    const choices = (body: Record<string, unknown>) =>
+      unitChoices(
+        item,
+        fromQuestionnaire(
+          questionnaire([item], {
+            contained: [{ resourceType: "ValueSet", id: "units", ...body }],
+          }),
+        ),
+      );
+    expect(choices({ compose: { include, exclude } })).toEqual([
+      { system: UCUM_SYSTEM, code: "g" },
+      { system: "urn:other", code: "kg" },
+    ]);
+    const expansion = {
+      total: 1,
+      contains: [{ system: UCUM_SYSTEM, code: "kg" }],
+    };
+    expect(choices({ expansion })).toEqual([
+      { system: UCUM_SYSTEM, code: "kg" },
+    ]);
+    expect(choices({})).toEqual([]);
+    expect(choices({ compose: "invalid compose", expansion })).toEqual([]);
+    expect(choices({ compose: { include: [null] }, expansion })).toEqual([]);
+    expect(
+      choices({ expansion: { ...expansion, offset: 1, total: 2 } }),
+    ).toEqual([]);
+    expect(
+      choices({
+        expansion: {
+          contains: [{ system: UCUM_SYSTEM, code: "kg", abstract: true }],
+        },
+      }),
+    ).toEqual([]);
+    expect(
+      choices({ compose: { include: [...include, { system: UCUM_SYSTEM }] } }),
+    ).toEqual([]);
+    expect(
+      choices({
+        compose: {
+          include,
+          exclude: [
+            {
+              ...exclude[0],
+              filter: [{ property: "code", op: "=", value: "kg" }],
+            },
+          ],
+        },
+        expansion,
+      }),
+    ).toEqual([]);
+    expect(
+      choices({
+        compose: { include: [...include, { valueSet: ["urn:unresolved"] }] },
+        expansion,
+      }),
+    ).toEqual([]);
+    expect(
+      unitChoices({
+        ...item,
+        extension: [...(item.extension ?? []), unitOption({ code: "kg" })],
+      }),
+    ).toEqual([]);
+  });
+
+  it("leaves an omitted fixed-unit system absent and rejects an explicitly empty system", () => {
+    const fixed = { code: "kg", display: "kilograms" };
+    const choices = (valueCoding: typeof fixed & { system?: string }) =>
+      unitChoices({
+        linkId: "weight",
+        type: "quantity",
+        extension: [{ url: UNIT_URL, valueCoding }],
+      });
+    expect(choices(fixed)).toEqual([fixed]);
+    expect(choices({ ...fixed, system: "" })).toEqual([]);
   });
 
   it("names the system all units share", () => {

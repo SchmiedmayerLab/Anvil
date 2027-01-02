@@ -300,11 +300,10 @@ const evaluateOccurrences = (
         uid,
         positions.get(uid) ?? [],
       );
-      const source =
-        sourceIndex === undefined ? undefined : (
-          entries[sourceIndex]?.occurrence
-        );
-      if (sourceIndex === undefined || !source) return undefined;
+      const sourceEntry =
+        sourceIndex === undefined ? undefined : entries[sourceIndex];
+      if (sourceIndex === undefined || !sourceEntry) return undefined;
+      const { occurrence: source, activeAnswers } = sourceEntry;
       // The legacy linkId map cannot distinguish answers under repeated containers.
       if (
         flatAnswers &&
@@ -321,11 +320,12 @@ const evaluateOccurrences = (
       return {
         source,
         sourceIndex,
+        activeAnswers,
         withoutAnswer: compareAnswers(condition.operator, rule.expected, []),
         withAnswer: answerOutcome(
           condition.operator,
           rule.expected,
-          source.answers,
+          activeAnswers,
         ),
       };
     }),
@@ -378,7 +378,7 @@ const evaluateOccurrences = (
     if (
       container &&
       container.occurrence.item.data.type !== "group" &&
-      !container.occurrence.answers.some(hasValue)
+      !container.activeAnswers.some(hasValue)
     )
       return { state: "disabled", open: false };
     // Only an occurrence that could still be enabled is open.
@@ -465,12 +465,13 @@ const evaluateOccurrences = (
         if (cyclic.has(occurrence.item.uid))
           return { state: "notEvaluated", answers: [] };
         const rule = rules[index]?.[condition];
-        const source = rule && "source" in rule ? rule.source : undefined;
+        const known = rule?.open === true ? undefined : rule;
+        const source = known?.source;
         const resolvedState = value ? "met" : "notMet";
         return {
           state: value === undefined ? "notEvaluated" : resolvedState,
           source: source && { path: source.path, instance: source.instance },
-          answers: source && answers ? source.answers : [],
+          answers: known && answers ? known.activeAnswers : [],
         };
       },
     );
