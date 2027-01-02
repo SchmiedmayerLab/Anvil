@@ -38,7 +38,7 @@ jobs:
     needs:
       - validate-tag
       - build-and-test
-    uses: SchmiedmayerLab/.github/.github/workflows/npm-publish.yml@e3794bcec4db85775d97d16712391ce9e5f2da11 # v0.5.27
+    uses: SchmiedmayerLab/.github/.github/workflows/npm-publish.yml@f6767c8e8a02e15bf15694ef966e993db357957d # v0.5.30
     permissions:
       contents: read
       id-token: write
