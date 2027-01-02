@@ -40,6 +40,7 @@ export * from "./standard";
 export * from "./store/store";
 
 // Enablement
+export { isValidPreviewTemporalValue } from "./preview/comparison";
 export {
   computeEnabled,
   enableExpression,

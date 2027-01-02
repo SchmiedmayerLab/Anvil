@@ -106,6 +106,7 @@ Both functions accept a flat answer list per linkId for callers that do not mode
 It returns the item tree in display order with questionnaire definition paths, instance indexes, and the source occurrence of each evaluated condition.
 Preview reads the nearest ancestor, preceding occurrence, or following occurrence, in that order.
 The following axis excludes descendants.
+Use `isValidPreviewTemporalValue` to check date, dateTime and time input against the same validation used by Preview comparisons.
 Use `previewOccurrences` to evaluate conditions that require instance-specific answers, which the flat helpers leave unevaluated.
 
 ### Grove Enablement

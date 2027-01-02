@@ -68,12 +68,14 @@ export const suggestionsFor = (entries: readonly OptionEntry[], t: UiText) => {
 
 export const Autocomplete = ({
   inputId,
+  required,
   disabled,
   selected,
   entries,
   onSelect,
 }: {
   inputId: string;
+  required?: boolean;
   disabled: boolean;
   selected?: OptionEntry;
   entries: readonly OptionEntry[];
@@ -165,6 +167,7 @@ export const Autocomplete = ({
         id={inputId}
         className="anvil-pv-input"
         role="combobox"
+        aria-required={required}
         aria-autocomplete="list"
         aria-controls={expanded ? listId : undefined}
         aria-expanded={expanded}
