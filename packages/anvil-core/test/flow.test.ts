@@ -13,6 +13,8 @@ import {
   fromQuestionnaire,
   layoutFlow,
   type QuestionnaireItem,
+  type QuestionnaireEnableWhen,
+  validateQuestionnaire,
 } from "../src";
 
 const layout = (items: QuestionnaireItem[]): FlowLayout =>
@@ -159,8 +161,9 @@ describe("flow layout", () => {
     ]);
     const [, , both, fallback] = itemRows(flow);
     expect(both?.behavior).toBe("any");
-    // Without an enableBehavior, every condition must hold, as in the preview.
+    // Flow joins conditions without an enableBehavior as all, and leaves the item unresolved.
     expect(fallback?.behavior).toBe("all");
+    expect(fallback?.unresolved).toBe(true);
     expect(conditionRows(flow).map((row) => row.condition)).toMatchObject([
       { index: 0, operator: ">=", answer: "18", answered: undefined },
       { index: 1, operator: "=", answer: "“Ada”" },
@@ -207,6 +210,79 @@ describe("flow layout", () => {
     expect(conditionRows(flow)[0]?.condition.sourceUid).toBeUndefined();
   });
 
+  it('counts "!=" on a question that is never shown as holding', () => {
+    const flow = layout([
+      { linkId: "pick", type: "choice", answerOption: [{ valueString: "a" }] },
+      {
+        linkId: "never",
+        type: "string",
+        enableWhen: [{ question: "pick", operator: "=", answerString: "z" }],
+      },
+      {
+        linkId: "equal",
+        type: "display",
+        enableWhen: [{ question: "never", operator: "=", answerString: "x" }],
+      },
+      {
+        linkId: "different",
+        type: "display",
+        enableWhen: [{ question: "never", operator: "!=", answerString: "x" }],
+      },
+    ]);
+    expect(reachable(flow)).toEqual({
+      pick: true,
+      never: false,
+      equal: false,
+      different: true,
+    });
+  });
+
+  it("counts conditions that hold without answers on a source behind an expression", () => {
+    const flow = layout([
+      {
+        linkId: "gated",
+        type: "string",
+        extension: [
+          {
+            url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+            valueExpression: { language: "text/fhirpath", expression: "true" },
+          },
+        ],
+      },
+      {
+        linkId: "different",
+        type: "display",
+        enableWhen: [{ question: "gated", operator: "!=", answerString: "x" }],
+      },
+      {
+        linkId: "unanswered",
+        type: "display",
+        enableWhen: [
+          { question: "gated", operator: "exists", answerBoolean: false },
+        ],
+      },
+      {
+        linkId: "equal",
+        type: "display",
+        enableWhen: [{ question: "gated", operator: "=", answerString: "x" }],
+      },
+      {
+        linkId: "answered",
+        type: "display",
+        enableWhen: [
+          { question: "gated", operator: "exists", answerBoolean: true },
+        ],
+      },
+    ]);
+    expect(reachable(flow)).toEqual({
+      gated: false,
+      different: true,
+      unanswered: true,
+      equal: false,
+      answered: false,
+    });
+  });
+
   it("finds items that can never be enabled", () => {
     const flow = layout([
       { linkId: "q", type: "boolean" },
@@ -218,7 +294,7 @@ describe("flow layout", () => {
       {
         linkId: "unanswered",
         type: "string",
-        // Holds while "gone" has no answer, which is always.
+        // An unresolved question does not count as unanswered.
         enableWhen: [
           { question: "gone", operator: "exists", answerBoolean: false },
         ],
@@ -262,11 +338,11 @@ describe("flow layout", () => {
     expect(reachable(flow)).toEqual({
       q: true,
       missing: false,
-      unanswered: true,
+      unanswered: false,
       chain: false,
       either: true,
       "wrong-type": false,
-      "wrong-type-not-equal": true,
+      "wrong-type-not-equal": false,
       group: false,
       inside: false,
       intro: true,
@@ -415,7 +491,7 @@ describe("flow layout", () => {
     expect(layout([])).toEqual({ rows: [], edges: [], lanes: 0 });
   });
 
-  it("refers to the first item when linkIds repeat", () => {
+  it("marks a reference to duplicate linkIds as ambiguous", () => {
     const flow = layout([
       { linkId: "dup", type: "boolean" },
       { linkId: "dup", type: "boolean" },
@@ -425,11 +501,12 @@ describe("flow layout", () => {
         enableWhen: [{ question: "dup", operator: "=", answerBoolean: true }],
       },
     ]);
-    expect(flow.edges[0]?.from).toBe(0);
+    expect(flow.edges).toEqual([]);
+    expect(conditionRows(flow)[0]?.condition.status).toBe("ambiguous");
     expect(conditionRows(flow)[0]?.condition.answer).toBe("true");
   });
 
-  it("counts items the initial answers enable as reachable, like the preview", () => {
+  it("marks mutual and self cycles even when defaults satisfy them", () => {
     const flow = layout([
       {
         linkId: "a",
@@ -454,10 +531,11 @@ describe("flow layout", () => {
         enableWhen: [{ question: "s", operator: "=", answerBoolean: true }],
       },
     ]);
-    expect(reachable(flow)).toEqual({ a: true, b: true, s: true });
+    expect(reachable(flow)).toEqual({ a: false, b: false, s: false });
+    expect(itemRows(flow).every((row) => row.cyclic)).toBe(true);
   });
 
-  it("lets any enabled item with a repeated linkId answer a condition", () => {
+  it("leaves conditions on duplicate linkIds unreachable", () => {
     const flow = layout([
       {
         linkId: "d",
@@ -476,7 +554,7 @@ describe("flow layout", () => {
     expect(itemRows(flow).map((row) => row.reachable)).toEqual([
       false,
       true,
-      true,
+      false,
     ]);
   });
 
@@ -555,8 +633,220 @@ describe("flow layout", () => {
     expect(reachable(flow)).toEqual({
       c: true,
       nulls: true,
-      t: true,
-      odd: true,
+      t: false,
+      odd: false,
     });
   });
+});
+
+it("marks both an expression gate and its descendants unresolved in Flow", () => {
+  const flow = layout([
+    {
+      linkId: "gate",
+      type: "group",
+      extension: [
+        {
+          url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+          valueExpression: { language: "text/fhirpath", expression: "true" },
+        },
+      ],
+      item: [{ linkId: "child", type: "string" }],
+    },
+  ]);
+  expect(
+    itemRows(flow).map(({ reachable, unresolved, ancestorExpression }) => [
+      reachable,
+      unresolved,
+      ancestorExpression,
+    ]),
+  ).toEqual([
+    [false, true, false],
+    [false, true, true],
+  ]);
+});
+
+it("never reaches an item beneath a display item", () => {
+  const flow = layout([
+    {
+      linkId: "note",
+      type: "display",
+      item: [{ linkId: "child", type: "string" }],
+    },
+  ]);
+  expect(reachable(flow)).toEqual({ note: true, child: false });
+});
+
+it("gives help text beneath a question the question's state", () => {
+  const expression = {
+    url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+    valueExpression: { language: "text/fhirpath", expression: "true" },
+  };
+  const help = (linkId: string, code = "help"): QuestionnaireItem => ({
+    linkId,
+    type: "display",
+    enableWhen: [
+      { question: "options", operator: "=", answerString: "unlisted" },
+    ],
+    extension: [
+      {
+        url: "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+        valueCodeableConcept: { coding: [{ code }] },
+      },
+      expression,
+    ],
+  });
+  const items: QuestionnaireItem[] = [
+    {
+      linkId: "options",
+      type: "choice",
+      answerOption: [{ valueString: "listed" }],
+      item: [help("shown"), help("flyover", "flyover")],
+    },
+    {
+      linkId: "never",
+      type: "string",
+      enableWhen: [
+        { question: "options", operator: "=", answerString: "unlisted" },
+      ],
+      item: [help("hidden", "help-button")],
+    },
+    {
+      linkId: "gate",
+      type: "string",
+      extension: [expression],
+      item: [help("gated")],
+    },
+  ];
+  expect(
+    Object.fromEntries(
+      itemRows(layout(items)).map((row) => [
+        row.item.data.linkId,
+        [row.reachable, row.unresolved, row.expression, row.ancestorExpression],
+      ]),
+    ),
+  ).toEqual({
+    options: [true, false, false, false],
+    shown: [true, false, false, false],
+    flyover: [false, true, true, false],
+    never: [false, false, false, false],
+    hidden: [false, false, false, false],
+    gate: [false, true, true, false],
+    gated: [false, true, false, true],
+  });
+  const unevaluated = validateQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    item: items,
+  }).filter(({ code }) => code === "anvil.enableWhen.expression-unevaluated");
+  expect(unevaluated.map(({ path }) => path)).toEqual([
+    "Questionnaire.item[0].item[1]",
+    "Questionnaire.item[2]",
+  ]);
+});
+
+it("propagates unresolved gates in either document direction and keeps decisive all and any", () => {
+  const gate = (question: string) =>
+    ({ question, operator: "exists", answerBoolean: true }) as const;
+  const branch = (
+    linkId: string,
+    enableWhen: QuestionnaireEnableWhen[],
+    enableBehavior?: "all" | "any",
+  ): QuestionnaireItem => ({
+    linkId,
+    type: "string",
+    enableWhen,
+    enableBehavior,
+  });
+  const flow = layout([
+    branch("transitive", [gate("direct")]),
+    branch("direct", [gate("expression")]),
+    branch("brokenDependent", [gate("broken")]),
+    branch("unansweredUnresolved", [
+      { ...gate("broken"), answerBoolean: false },
+    ]),
+    branch("broken", [gate("missing")]),
+    branch("decisiveAny", [gate("transitive"), gate("options")], "any"),
+    branch(
+      "decisiveAll",
+      [
+        gate("transitive"),
+        { question: "options", operator: "=", answerString: "unlisted" },
+      ],
+      "all",
+    ),
+    {
+      linkId: "options",
+      type: "choice",
+      answerOption: [{ valueString: "listed" }],
+    },
+    {
+      linkId: "expression",
+      type: "boolean",
+      extension: [
+        {
+          url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+          valueExpression: { language: "text/fhirpath", expression: "true" },
+        },
+      ],
+    },
+  ]);
+  const state = Object.fromEntries(
+    itemRows(flow).map(({ item, reachable, unresolved }) => [
+      item.data.linkId,
+      [reachable, unresolved],
+    ]),
+  );
+  expect(state).toEqual({
+    transitive: [false, true],
+    direct: [false, true],
+    brokenDependent: [false, true],
+    // "exists" false holds while the unresolved source is unanswered.
+    unansweredUnresolved: [true, false],
+    broken: [false, true],
+    decisiveAny: [true, false],
+    decisiveAll: [false, false],
+    options: [true, false],
+    expression: [false, true],
+  });
+});
+
+it("looks up Coding displays by exact system and code", () => {
+  const flow = layout([
+    {
+      linkId: "color",
+      type: "choice",
+      answerOption: [
+        {
+          valueCoding: {
+            system: "http://example.org/colors",
+            code: "red",
+            display: "Red from system",
+          },
+        },
+        { valueCoding: { code: "red", display: "Red without system" } },
+      ],
+    },
+    {
+      linkId: "plain",
+      type: "display",
+      enableWhen: [
+        { question: "color", operator: "=", answerCoding: { code: "red" } },
+      ],
+    },
+    {
+      linkId: "coded",
+      type: "display",
+      enableWhen: [
+        {
+          question: "color",
+          operator: "=",
+          answerCoding: { system: "http://example.org/colors", code: "red" },
+        },
+      ],
+    },
+  ]);
+  expect(conditionRows(flow).map(({ condition }) => condition.answer)).toEqual([
+    "Red without system (red)",
+    "Red from system (red)",
+  ]);
 });

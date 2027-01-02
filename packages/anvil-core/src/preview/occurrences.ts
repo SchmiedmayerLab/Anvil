@@ -1,0 +1,200 @@
+//
+// This source file is part of the Anvil open-source project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
+//
+// SPDX-License-Identifier: MIT
+//
+
+import type { EditorItem } from "../document/model";
+import type { PreviewAnswer } from "../plugins/types";
+
+export interface PreviewInstance {
+  /** Questionnaire definition path of the repeated group or enclosing question. */
+  path: string;
+  index: number;
+}
+
+export interface PreviewOccurrenceLocation {
+  item: EditorItem;
+  /** Stable key when the caller supplies stable group and answer keys. */
+  key: string;
+  /** Questionnaire definition path, independent of the occurrence. */
+  path: string;
+  instance: readonly PreviewInstance[];
+}
+
+export interface PreviewOccurrenceInput {
+  /** Distinct, stable identifiers for the instances of a repeating group within its container. */
+  groupInstances?: (
+    group: PreviewOccurrenceLocation,
+  ) => readonly string[] | undefined;
+  /** Answers to this occurrence in response order. Keys identify their child containers. */
+  answers?: (
+    question: PreviewOccurrenceLocation,
+  ) => ReadonlyArray<PreviewAnswer & { key?: string }> | undefined;
+}
+
+export type PreviewEnablement = "enabled" | "disabled" | "notEvaluated";
+
+export interface PreviewOccurrenceCondition {
+  state: "met" | "notMet" | "notEvaluated";
+  source?: Pick<PreviewOccurrenceLocation, "path" | "instance">;
+  /** Answers carried by the resolved question, or none if it is disabled. */
+  answers: readonly PreviewAnswer[];
+}
+
+export interface PreviewOccurrenceAnswer extends PreviewAnswer {
+  /** Stable identifier of this answer's child container within the question. */
+  key: string;
+}
+
+export interface PreviewOccurrence extends PreviewOccurrenceLocation {
+  group?: { key: string; id: string; index: number; count: number };
+  /** The parent question's answer index, when this item is directly beneath an answer. */
+  answerIndex?: number;
+  answers: PreviewOccurrenceAnswer[];
+  children: PreviewOccurrence[];
+  conditions: PreviewOccurrenceCondition[];
+  state: PreviewEnablement;
+}
+
+interface IndexedOccurrence {
+  occurrence: PreviewOccurrence;
+  parent: number | undefined;
+  /** First index after this subtree in the document order. */
+  end: number;
+}
+
+interface Container {
+  parent?: number;
+  answerIndex?: number;
+  key: string;
+  instance: readonly PreviewInstance[];
+  path: string;
+}
+
+const initialGroupKey = "first";
+
+export const expandOccurrences = (
+  items: readonly EditorItem[],
+  input: PreviewOccurrenceInput,
+): { roots: PreviewOccurrence[]; entries: IndexedOccurrence[] } => {
+  const entries: IndexedOccurrence[] = [];
+
+  const place = (
+    definitions: readonly EditorItem[],
+    container: Container,
+  ): PreviewOccurrence[] =>
+    definitions.flatMap((item, position) => {
+      const path = `${container.path}.item[${position}]`;
+      const key = `${container.key}/${item.uid}`;
+      const instance = container.instance;
+      const location = { item, path, key, instance };
+      if (item.data.type !== "group" || item.data.repeats !== true)
+        return [append(location, container)];
+      const supplied = input.groupInstances?.(location);
+      const ids = supplied?.length ? supplied : [initialGroupKey];
+      return ids.map((id, index) =>
+        append(
+          {
+            ...location,
+            key: `${key}:${encodeURIComponent(id)}`,
+            instance: [...instance, { path, index }],
+            group: { key, id, index, count: ids.length },
+          },
+          container,
+        ),
+      );
+    });
+
+  const append = (
+    location: PreviewOccurrenceLocation & Pick<PreviewOccurrence, "group">,
+    container: Container,
+  ): PreviewOccurrence => {
+    const { item, path, key, instance } = location;
+    const isGroup = item.data.type === "group";
+    const supplied = isGroup ? [] : (input.answers?.(location) ?? []);
+    const values = item.data.repeats === true ? supplied : supplied.slice(0, 1);
+    const answers = values.map((answer, index) => ({
+      ...answer,
+      key: answer.key ?? String(index),
+    }));
+    const occurrence: PreviewOccurrence = {
+      ...location,
+      answerIndex: container.answerIndex,
+      answers,
+      children: [],
+      conditions: [],
+      state: "notEvaluated",
+    };
+    const index = entries.length;
+    const entry = { occurrence, parent: container.parent, end: index + 1 };
+    entries.push(entry);
+    if (item.children.length > 0) {
+      if (isGroup) {
+        occurrence.children = place(item.children, {
+          parent: index,
+          key: location.group ? key : container.key,
+          path,
+          instance,
+        });
+      } else {
+        // A question with no answer still places its children in an answerless container.
+        const contexts = answers.length > 0 ? answers : [undefined];
+        occurrence.children = contexts.flatMap((answer, answerIndex) => {
+          const scope =
+            answer ? `answer:${encodeURIComponent(answer.key)}` : "empty";
+          return place(item.children, {
+            parent: index,
+            answerIndex,
+            key: `${key}@${scope}`,
+            path,
+            instance: [...instance, { path, index: answerIndex }],
+          });
+        });
+      }
+    }
+    entry.end = entries.length;
+    return occurrence;
+  };
+
+  return {
+    roots: place(items, { key: "", path: "Questionnaire", instance: [] }),
+    entries,
+  };
+};
+
+/** Index of the first occurrence whose document position is at least `position`. */
+const lowerBound = (
+  candidates: readonly number[],
+  position: number,
+): number => {
+  let low = 0;
+  let high = candidates.length;
+  while (low < high) {
+    const middle = low + Math.floor((high - low) / 2);
+    if ((candidates[middle] ?? Infinity) < position) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+};
+
+export const nearestOccurrence = (
+  entries: readonly IndexedOccurrence[],
+  from: number,
+  target: string,
+  candidates: readonly number[],
+): number | undefined => {
+  for (
+    let ancestor: number | undefined = from;
+    ancestor !== undefined;
+    ancestor = entries[ancestor]?.parent
+  ) {
+    if (entries[ancestor]?.occurrence.item.uid === target) return ancestor;
+  }
+  const preceding = lowerBound(candidates, from);
+  if (preceding > 0) return candidates[preceding - 1];
+  // The following axis excludes this item's descendants.
+  return candidates[lowerBound(candidates, entries[from]?.end ?? Infinity)];
+};

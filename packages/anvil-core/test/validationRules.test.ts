@@ -450,16 +450,37 @@ describe("questionnaire rules", () => {
     expect(paths(issues, "anvil.enableWhen.unknown-question")).toEqual([]);
   });
 
+  it("allows only exists on a url question", () => {
+    const issues = validateQuestionnaire(
+      withItems(
+        question("link", "url"),
+        question("dependent", "string", {
+          enableBehavior: "any",
+          enableWhen: [
+            { question: "link", operator: "exists", answerBoolean: true },
+            {
+              question: "link",
+              operator: "=",
+              answerString: "http://example.org",
+            },
+          ],
+        }),
+      ),
+    );
+    expect(paths(issues, "anvil.enableWhen.answer-type")).toEqual([
+      "Questionnaire.item[1].enableWhen[1].answerString",
+    ]);
+  });
+
   it("accepts conditions that match each question type", () => {
     const targets: Array<[string, string, unknown]> = [
-      ["decimal", "Decimal", 1.5],
-      ["integer", "Integer", 2],
+      ["decimal", "Integer", 1],
+      ["integer", "Decimal", 2.5],
       ["date", "Date", "2020-01-01"],
       ["dateTime", "DateTime", "2020-01-01T10:00:00Z"],
       ["time", "Time", "10:00:00"],
       ["string", "String", "a"],
       ["text", "String", "a"],
-      ["url", "String", "http://example.org"],
       ["quantity", "Quantity", { value: 1 }],
       ["reference", "Reference", { reference: "Patient/1" }],
     ];
@@ -482,6 +503,71 @@ describe("questionnaire rules", () => {
     expect(allowedEnableWhenAnswerTypes("group")).toEqual([]);
     expect(operatorsForAnswerType("Quantity")).toContain(">=");
     expect(operatorsForAnswerType(undefined)).toEqual(["exists", "=", "!="]);
+  });
+
+  it('notes that "!=" holds before its question is answered', () => {
+    const notA = { question: "q", operator: "!=", answerString: "a" };
+    const answered = { question: "q", operator: "exists", answerBoolean: true };
+    const issues = validateQuestionnaire(
+      withItems(
+        question("q", "string"),
+        question("alone", "string", { enableWhen: [notA] }),
+        question("any", "string", {
+          enableBehavior: "any",
+          enableWhen: [answered, notA],
+        }),
+        question("waits", "string", {
+          enableBehavior: "all",
+          enableWhen: [answered, notA],
+        }),
+        {
+          linkId: "group",
+          type: "group",
+          enableWhen: [answered],
+          item: [question("nested", "string", { enableWhen: [notA] })],
+        },
+        question("unanswered", "string", {
+          enableBehavior: "any",
+          enableWhen: [{ ...answered, answerBoolean: false }, notA],
+        }),
+        question("self", "string", {
+          enableWhen: [{ ...notA, question: "self" }],
+        }),
+        question("cycleA", "string", {
+          enableBehavior: "all",
+          enableWhen: [{ ...notA, question: "cycleB" }, notA],
+        }),
+        question("cycleB", "string", {
+          enableWhen: [{ ...notA, question: "cycleA" }],
+        }),
+        {
+          linkId: "absent",
+          type: "group",
+          enableWhen: [{ ...answered, answerBoolean: false }],
+          item: [question("inside", "string", { enableWhen: [notA] })],
+        },
+        question("dup", "string"),
+        question("dup", "string"),
+        question("onDuplicate", "string", {
+          enableWhen: [{ ...notA, question: "dup" }],
+        }),
+      ),
+    );
+    expect(paths(issues, "anvil.enableWhen.not-equal-unanswered")).toEqual([
+      "Questionnaire.item[1].enableWhen[0].operator",
+      "Questionnaire.item[2].enableWhen[1].operator",
+      "Questionnaire.item[7].enableWhen[1].operator",
+    ]);
+    expect(paths(issues, "anvil.enableWhen.dependency-cycle")).toEqual([
+      "Questionnaire.item[6]",
+      "Questionnaire.item[7]",
+      "Questionnaire.item[8]",
+    ]);
+    expect(
+      issuesWith(issues, "anvil.enableWhen.not-equal-unanswered").map(
+        (i) => i.severity,
+      ),
+    ).toEqual(["info", "info", "info"]);
   });
 
   it("compares conditions on value set questions only for equality", () => {

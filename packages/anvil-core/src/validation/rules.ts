@@ -10,6 +10,7 @@
  * Questionnaire rules: the FHIR R4 invariants (que-0 … que-13) plus checks
  * that catch mistakes FHIR allows but that break forms in practice.
  */
+import type { EditorItem } from "../document/model";
 import {
   allowedEnableWhenAnswerTypes,
   allowedInitialTypes,
@@ -29,6 +30,11 @@ import type {
 import { choiceKeys, valuesEqual } from "../fhir/values";
 import { resolveValueSet, valueSetCodings } from "../fhir/valueSets";
 import { isObject, objectsOf } from "../json";
+import {
+  cyclicEnablement,
+  enableExpression,
+  isQuestionHelp,
+} from "../preview/logic";
 import { checkContained } from "./contained";
 import {
   itemIssue,
@@ -368,6 +374,42 @@ const checkConditionAnswer = (
   return issues;
 };
 
+const existsOn = (
+  item: QuestionnaireItem,
+  question: string,
+  answered: boolean,
+): boolean =>
+  objectsOf<QuestionnaireEnableWhen>(item.enableWhen).some(
+    (ew) =>
+      ew.question === question &&
+      ew.operator === "exists" &&
+      ew.answerBoolean === answered,
+  );
+
+/**
+ * Whether the item or an enclosing item already decides what happens without an answer to
+ * `question`: it requires an answer, or it has an `exists` false condition on the question.
+ */
+const handlesNoAnswer = (
+  ctx: ValidationContext,
+  v: ItemVisit,
+  question: string,
+): boolean => {
+  const handles = (item: QuestionnaireItem) =>
+    existsOn(item, question, false) ||
+    (existsOn(item, question, true) &&
+      (item.enableBehavior === "all" ||
+        (Array.isArray(item.enableWhen) && item.enableWhen.length === 1)));
+  let level: unknown = ctx.questionnaire.item;
+  for (const index of v.itemPath.slice(0, -1)) {
+    const ancestor: unknown = Array.isArray(level) ? level[index] : undefined;
+    if (!isObject<QuestionnaireItem>(ancestor)) break;
+    if (handles(ancestor)) return true;
+    level = ancestor.item;
+  }
+  return handles(v.item);
+};
+
 /** que-7 and the checks of what one enableWhen condition refers to and compares with. */
 const checkCondition = (
   ctx: ValidationContext,
@@ -391,8 +433,10 @@ const checkCondition = (
   }
   if (typeof ew.question !== "string" || !ew.question) return issues; // reported by the structure check
   // Lists in itemsByLinkId are never empty.
-  const target = ctx.itemsByLinkId.get(ew.question)?.[0]?.item;
-  if (!target) {
+  const targets = ctx.itemsByLinkId.get(ew.question) ?? [];
+  const [targetVisit] = targets;
+  const target = targetVisit?.item;
+  if (!targetVisit || !target) {
     issues.push(
       itemIssue(
         v,
@@ -455,7 +499,45 @@ const checkCondition = (
   issues.push(
     ...checkConditionAnswer(ctx, v, ew, sub, target, answerKey, answerType),
   );
+  // A self-reference, a duplicate linkId, or a source in a dependency cycle has its own finding.
+  if (
+    ew.operator === "!=" &&
+    target !== v.item &&
+    targets.length === 1 &&
+    !enablementCycles(ctx).has(targetVisit.itemPath.join(".")) &&
+    !handlesNoAnswer(ctx, v, ew.question)
+  ) {
+    issues.push(
+      itemIssue(
+        v,
+        "info",
+        "anvil.enableWhen.not-equal-unanswered",
+        `"!=" also holds while "${ew.question}" is unanswered; to wait for an answer, also require that it exists and set enableBehavior to "all"`,
+        `${sub}.operator`,
+      ),
+    );
+  }
   return issues;
+};
+
+const cyclesByContext = new WeakMap<ValidationContext, Set<string>>();
+
+/** The item paths, joined with ".", of the items whose enablement depends on itself. */
+const enablementCycles = (ctx: ValidationContext): Set<string> => {
+  const known = cyclesByContext.get(ctx);
+  if (known) return known;
+  const roots: EditorItem[] = [];
+  const byPath = new Map<string, EditorItem>();
+  for (const visit of ctx.items) {
+    const uid = visit.itemPath.join(".");
+    const item = { uid, data: visit.item, children: [] };
+    byPath.set(uid, item);
+    const parent = byPath.get(visit.itemPath.slice(0, -1).join("."));
+    (parent?.children ?? roots).push(item);
+  }
+  const cycles = cyclicEnablement(roots);
+  cyclesByContext.set(ctx, cycles);
+  return cycles;
 };
 
 /** que-7, que-12, and enableWhen references. */
@@ -482,6 +564,36 @@ const checkEnableWhen = (ctx: ValidationContext): ValidationIssue[] => {
     }
   }
   return issues;
+};
+
+/** Branches the preview cannot evaluate, also available after an edit invalidates host findings. */
+const checkUndecidedBranches = (ctx: ValidationContext): ValidationIssue[] => {
+  const cycles = enablementCycles(ctx);
+  return ctx.items.flatMap((visit) => {
+    const issues: ValidationIssue[] = [];
+    if (cycles.has(visit.itemPath.join(".")))
+      issues.push(
+        itemIssue(
+          visit,
+          "error",
+          "anvil.enableWhen.dependency-cycle",
+          "This item’s visibility depends on itself.",
+        ),
+      );
+    if (
+      enableExpression(visit.item) &&
+      !isQuestionHelp(visit.item, visit.parent)
+    )
+      issues.push(
+        itemIssue(
+          visit,
+          "info",
+          "anvil.enableWhen.expression-unevaluated",
+          "Preview cannot evaluate this enableWhenExpression.",
+        ),
+      );
+    return issues;
+  });
 };
 
 /** Things that are valid FHIR but almost certainly mistakes. */
@@ -544,6 +656,7 @@ export const CORE_RULES = [
   checkItemInvariants,
   checkValues,
   checkEnableWhen,
+  checkUndecidedBranches,
   checkContained,
   checkAuthoring,
 ];

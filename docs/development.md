@@ -47,6 +47,7 @@ Review every image for the expected view and content before committing it.
 ## Deployment
 
 The [npm workflow](../.github/workflows/deployment.yml) publishes the public packages with Trusted Publishing after a GitHub release is published from a signed tag.
+Running it manually with a version performs a dry run that plans, versions, builds, and verifies the packages without publishing them.
 The [Pages workflow](../.github/workflows/deploy-pages.yml) deploys the standalone app after the commit of a stable, signed GitHub release passes CI.
 Pull requests and `main` only build and check the app.
 The manual [package preparation workflow](../.github/workflows/prepare-packages.yml) validates the selected commit and saves both versioned npm archives with SHA-256 checksums.

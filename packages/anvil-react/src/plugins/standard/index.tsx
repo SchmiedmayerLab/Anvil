@@ -34,6 +34,7 @@ import {
 import { Info, SlidersHorizontal, SquareChevronDown } from "lucide-react";
 import { useId } from "react";
 import { ChoiceControl } from "../../preview/controls";
+import { previewText } from "../../preview/language";
 import { useItemIssues } from "../../store/context";
 import { Field, Select } from "../../ui/controls";
 import { extensionField } from "../fields";
@@ -197,9 +198,9 @@ const orientation = (item: ItemData): "horizontal" | "vertical" | undefined => {
   return v === "horizontal" || v === "vertical" ? v : undefined;
 };
 
-const HelpText = ({ item }: PreviewItemProps) => (
+const HelpText = ({ item, locale }: PreviewItemProps) => (
   <p className="anvil-pv-help">
-    <Info size={14} aria-hidden /> {item.text}
+    <Info size={14} aria-hidden /> {previewText(item.text, item._text, locale)}
   </p>
 );
 

@@ -9,7 +9,6 @@
 import { produce } from "immer";
 import {
   createEditorStore,
-  evaluateCondition,
   fromQuestionnaire,
   indentItem,
   parseQuestionnaireJson,
@@ -134,31 +133,5 @@ describe("store", () => {
       expect(indentItem(d, at(d.items, 1).uid)).toBe(false);
     });
     expect(next).toBe(doc);
-  });
-});
-
-describe("enableWhen", () => {
-  it('"!=" holds only when no answer equals the value', () => {
-    const answers = new Map([
-      [
-        "q",
-        [
-          { type: "String", value: "a" },
-          { type: "String", value: "b" },
-        ],
-      ],
-    ]);
-    expect(
-      evaluateCondition(
-        { question: "q", operator: "!=", answerString: "a" },
-        answers,
-      ),
-    ).toBe(false);
-    expect(
-      evaluateCondition(
-        { question: "q", operator: "!=", answerString: "c" },
-        answers,
-      ),
-    ).toBe(true);
   });
 });

@@ -193,9 +193,9 @@ export const allowedEnableWhenAnswerTypes = (
     case "boolean":
       return ["Boolean"];
     case "decimal":
-      return ["Decimal"];
+      return ["Decimal", "Integer"];
     case "integer":
-      return ["Integer"];
+      return ["Integer", "Decimal"];
     case "date":
       return ["Date"];
     case "dateTime":
@@ -204,7 +204,6 @@ export const allowedEnableWhenAnswerTypes = (
       return ["Time"];
     case "string":
     case "text":
-    case "url":
       return ["String"];
     case "choice":
       return ["Coding", "String", "Integer", "Date", "Time", "Reference"];

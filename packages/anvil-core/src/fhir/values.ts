@@ -6,6 +6,7 @@
 // SPDX-License-Identifier: MIT
 //
 
+import { isObject } from "../json";
 import type { Coding } from "./types";
 
 /** All `value[x]` suffixes this editor knows, longest first so prefix matching is unambiguous. */
@@ -174,14 +175,16 @@ const formatPlainValue = (value: unknown): string => {
   }
 };
 
-/** Structural equality for FHIR values (used by enableWhen evaluation and duplicate checks). */
+/** Structural equality for FHIR values. Coding identity uses the exact system and code. */
 export const valuesEqual = (type: string, a: unknown, b: unknown): boolean => {
   if (type === "Coding") {
-    const ca = a as Coding | undefined;
-    const cb = b as Coding | undefined;
-    if (!ca || !cb) return false;
-    if (ca.system && cb.system && ca.system !== cb.system) return false;
-    return ca.code === cb.code;
+    return (
+      isObject(a) &&
+      isObject(b) &&
+      typeof a.code === "string" &&
+      a.code === b.code &&
+      a.system === b.system
+    );
   }
   if (type === "Quantity") {
     const qa = a as

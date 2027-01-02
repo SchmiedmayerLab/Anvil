@@ -1,0 +1,254 @@
+//
+// This source file is part of the Anvil open-source project
+//
+// SPDX-FileCopyrightText: 2026 Stanford University and the project authors (see CONTRIBUTORS.md)
+//
+// SPDX-License-Identifier: MIT
+//
+
+import { createContext, use } from "react";
+
+const en = {
+  preview: "Preview",
+  flow: "Flow",
+  language: "Preview language",
+  source: "Source language",
+  hidden: "Show hidden by conditions",
+  reset: "Reset answers",
+  addGroup: "Add another group",
+  removeGroup: "Remove group {number}",
+  groupInstance: "({number})",
+  answerInstance: "Answer {number}",
+  required: "required",
+  expressionWarning:
+    "Preview cannot evaluate enableWhenExpression. Items that depend on one may be hidden.",
+  addItems: "Add items to see them here.",
+  noItems: "No items yet.",
+  option: "Option {number}",
+  noOptions: "No answer options yet.",
+  emptySet: "The value set {reference} has no codes yet.",
+  externalSet: "Answers come from {reference} (not expanded in the preview).",
+  typing: "Start typing…",
+  matchingOptions: "Matching answer options",
+  noCodingSystem: "no system",
+  select: "Select…",
+  other: "Other…",
+  unit: "Unit",
+  unitPlaceholder: "unit",
+  clear: "Clear",
+  yes: "Yes",
+  no: "No",
+  removeAnswer: "Remove answer",
+  flowTree: "Questionnaire flow",
+  flowHelp:
+    "↑↓ move, ← to the item or group, → into it, Enter on a condition goes to its question",
+  ambiguous: "Several items use this linkId",
+  conditionUnresolved:
+    "Preview cannot determine this item’s visibility from its conditions.",
+  invalidCount:
+    "{count, plural, one {# item with unresolved conditions.} other {# items with unresolved conditions.}}",
+  missing: "No item has this linkId",
+  unanswerable: "Refers to an item without an answer",
+  self: "Refers to the item itself",
+  later: "Refers to a later item",
+  answered: "is answered",
+  unanswered: "is not answered",
+  noOperator: "(no operator)",
+  noAnswer: "(no answer)",
+  noQuestion: "(no question)",
+  when: "when",
+  or: "or",
+  and: "and",
+  item: "Item",
+  cycle: "Cycle",
+  dependencyCycle: "dependency cycle",
+  expression: "Expression",
+  unresolved: "Unevaluated",
+  never: "Never shown",
+  neverSpoken: "never shown",
+  cycleDetail: "This item’s visibility depends on itself.",
+  ancestorExpression: "An enclosing item uses enableWhenExpression.",
+  expressionHelp: "Select the item to read its enableWhenExpression.",
+  noExpressionText: "has no expression text.",
+  counts:
+    "{items, plural, one {# item} other {# items}}, {conditions, plural, one {# condition} other {# conditions}}.",
+  neverCount:
+    "{count, plural, one {# item can never be shown.} other {# items can never be shown.}}",
+  cycleCount:
+    "{count, plural, one {# item with a dependency cycle.} other {# items with a dependency cycle.}}",
+  expressionCount:
+    "{count, plural, one {# item with enableWhenExpression.} other {# items with enableWhenExpression.}}",
+  unresolvedCount:
+    "{count, plural, one {# item under an expression gate.} other {# items under an expression gate.}}",
+  missingCount:
+    "{count, plural, one {# condition refers to no item.} other {# conditions refer to no item.}}",
+  laterCount:
+    "{count, plural, one {# condition refers to a later item.} other {# conditions refer to a later item.}}",
+  dependents:
+    "{count, plural, one {# condition depends on it} other {# conditions depend on it}}",
+};
+
+const de: typeof en = {
+  preview: "Vorschau",
+  flow: "Ablauf",
+  language: "Sprache der Vorschau",
+  source: "Originalsprache",
+  hidden: "Durch Bedingungen ausgeblendete Elemente anzeigen",
+  reset: "Antworten zurücksetzen",
+  addGroup: "Weitere Gruppe hinzufügen",
+  removeGroup: "Gruppe {number} entfernen",
+  groupInstance: "({number})",
+  answerInstance: "Antwort {number}",
+  required: "Pflichtfeld",
+  expressionWarning:
+    "Die Vorschau kann enableWhenExpression nicht auswerten. Abhängige Elemente können ausgeblendet sein.",
+  addItems: "Fügen Sie Elemente für die Vorschau hinzu.",
+  noItems: "Noch keine Elemente.",
+  option: "Option {number}",
+  noOptions: "Noch keine Antwortoptionen.",
+  emptySet: "Die Wertemenge {reference} enthält keine Codes.",
+  externalSet:
+    "Die Antworten stammen aus {reference}. Die Vorschau zeigt diese Wertemenge nicht an.",
+  typing: "Eingabe beginnen…",
+  matchingOptions: "Passende Antwortoptionen",
+  noCodingSystem: "ohne System",
+  select: "Auswählen…",
+  other: "Andere…",
+  unit: "Einheit",
+  unitPlaceholder: "Einheit",
+  clear: "Auswahl aufheben",
+  yes: "Ja",
+  no: "Nein",
+  removeAnswer: "Antwort entfernen",
+  flowTree: "Ablauf des Fragebogens",
+  flowHelp:
+    "↑↓ bewegen, ← zum Element oder zur Gruppe, → hinein, Eingabetaste auf einer Bedingung führt zur Frage",
+  ambiguous: "Mehrere Elemente verwenden diese linkId",
+  conditionUnresolved:
+    "Die Vorschau kann die Sichtbarkeit dieses Elements anhand seiner Bedingungen nicht bestimmen.",
+  invalidCount:
+    "{count, plural, one {# Element mit unausgewerteten Bedingungen.} other {# Elemente mit unausgewerteten Bedingungen.}}",
+  missing: "Kein Element hat diese linkId",
+  unanswerable: "Verweist auf ein Element ohne Antwort",
+  self: "Verweist auf sich selbst",
+  later: "Verweist auf ein späteres Element",
+  answered: "ist beantwortet",
+  unanswered: "ist unbeantwortet",
+  noOperator: "(kein Operator)",
+  noAnswer: "(keine Antwort)",
+  noQuestion: "(keine Frage)",
+  when: "wenn",
+  or: "oder",
+  and: "und",
+  item: "Element",
+  cycle: "Zyklus",
+  dependencyCycle: "Abhängigkeitszyklus",
+  expression: "Ausdruck",
+  unresolved: "Unausgewertet",
+  never: "Wird nie angezeigt",
+  neverSpoken: "wird nie angezeigt",
+  cycleDetail: "Die Sichtbarkeit dieses Elements hängt von ihm selbst ab.",
+  ancestorExpression:
+    "Ein übergeordnetes Element verwendet enableWhenExpression.",
+  expressionHelp:
+    "Wählen Sie das Element aus, um enableWhenExpression zu lesen.",
+  noExpressionText: "enthält keinen Ausdruckstext.",
+  counts:
+    "{items, plural, one {# Element} other {# Elemente}}, {conditions, plural, one {# Bedingung} other {# Bedingungen}}.",
+  neverCount:
+    "{count, plural, one {# Element kann nie angezeigt werden.} other {# Elemente können nie angezeigt werden.}}",
+  cycleCount:
+    "{count, plural, one {# Element mit einem Abhängigkeitszyklus.} other {# Elemente mit einem Abhängigkeitszyklus.}}",
+  expressionCount:
+    "{count, plural, one {# Element mit enableWhenExpression.} other {# Elemente mit enableWhenExpression.}}",
+  unresolvedCount:
+    "{count, plural, one {# Element unter einem bedingten Ausdruck.} other {# Elemente unter einem bedingten Ausdruck.}}",
+  missingCount:
+    "{count, plural, one {# Bedingung verweist auf kein Element.} other {# Bedingungen verweisen auf kein Element.}}",
+  laterCount:
+    "{count, plural, one {# Bedingung verweist auf ein späteres Element.} other {# Bedingungen verweisen auf ein späteres Element.}}",
+  dependents:
+    "{count, plural, one {# Bedingung hängt davon ab} other {# Bedingungen hängen davon ab}}",
+};
+
+export const uiMessages = { en, de };
+export type UiKey = keyof typeof en;
+type UiValues = Readonly<Record<string, string | number>>;
+
+/** The index of the brace that closes the one at `open`. */
+const closing = (message: string, open: number): number => {
+  let depth = 0;
+  for (let i = open; i < message.length; i++) {
+    if (message[i] === "{") depth++;
+    else if (message[i] === "}" && --depth === 0) return i;
+  }
+  return message.length;
+};
+
+/** The bodies of `one {…} other {…}` by selector. */
+const pluralForms = (branches: string): Map<string, string> => {
+  const forms = new Map<string, string>();
+  let from = 0;
+  for (let at = branches.indexOf("{"); at >= 0;) {
+    const end = closing(branches, at);
+    forms.set(branches.slice(from, at).trim(), branches.slice(at + 1, end));
+    from = end + 1;
+    at = branches.indexOf("{", from);
+  }
+  return forms;
+};
+
+// Messages use two ICU forms: `{name}` and `{name, plural, =0 {…} one {# …} other {# …}}`.
+const formatter = (locale: string, messages: typeof en) => {
+  const plural = new Intl.PluralRules(locale);
+  const number = new Intl.NumberFormat(locale);
+  const format = (message: string, values: UiValues): string => {
+    let text = "";
+    let start = 0;
+    for (let open = message.indexOf("{"); open >= 0;) {
+      const close = closing(message, open);
+      const [name = "", kind, ...rest] = message
+        .slice(open + 1, close)
+        .split(",");
+      const value = values[name.trim()];
+      text += message.slice(start, open);
+      if (kind?.trim() === "plural") {
+        const forms = pluralForms(rest.join(","));
+        const count = Number(value);
+        const body =
+          forms.get(`=${count}`) ??
+          forms.get(plural.select(count)) ??
+          forms.get("other") ??
+          "";
+        text += format(body.replaceAll("#", number.format(count)), values);
+      } else if (value === undefined) text += message.slice(open, close + 1);
+      else text += typeof value === "number" ? number.format(value) : value;
+      start = close + 1;
+      open = message.indexOf("{", start);
+    }
+    return text + message.slice(start);
+  };
+  return (key: UiKey, values: UiValues = {}): string =>
+    format(messages[key], values);
+};
+
+export const uiText = (requested: string) => {
+  let tag: Intl.Locale | undefined;
+  try {
+    tag = new Intl.Locale(requested);
+  } catch {
+    /* use the default locale */
+  }
+  const locale =
+    tag && (tag.language === "de" || tag.language === "en") ?
+      tag.baseName
+    : "en";
+  return {
+    locale,
+    t: formatter(locale, tag?.language === "de" ? de : en),
+  };
+};
+
+export type UiText = ReturnType<typeof uiText>["t"];
+export const UiLocaleContext = createContext(uiText("en"));
+export const useUi = () => use(UiLocaleContext);

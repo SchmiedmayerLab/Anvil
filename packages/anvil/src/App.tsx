@@ -46,7 +46,7 @@ const LoadExampleButton = () => {
   );
 };
 
-export const App = () => {
+export const App = ({ uiLocale }: { uiLocale?: string }) => {
   const [store] = useState(
     () =>
       readStoredEditor(storageKey) ?? createEditorStore(exampleQuestionnaire),
@@ -54,6 +54,7 @@ export const App = () => {
   useEffect(() => persistStore(store, storageKey), [store]);
   return (
     <AnvilEditor
+      uiLocale={uiLocale}
       store={store}
       plugins={plugins}
       toolbar={{

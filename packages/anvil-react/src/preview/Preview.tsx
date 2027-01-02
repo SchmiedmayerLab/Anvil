@@ -8,20 +8,26 @@
 
 import {
   allowedInitialTypes,
-  computeEnabled,
+  enableExpression,
   type EditorDocument,
-  type EditorItem,
-  initialAnswers,
+  newUid,
+  previewOccurrences,
+  type PreviewOccurrence,
+  initialAnswerEntries,
+  isObject,
+  objectsOf,
+  type QuestionnaireAnswerOption,
   type ItemData,
   type PreviewAnswer,
   resolveValueSet,
   valuesEqual,
   walkItems,
 } from "@schmiedmayerlab/anvil-core";
-import { RotateCcw } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Plus, RotateCcw, Trash2 } from "lucide-react";
+import { useId, useMemo, useState } from "react";
 import { useDocument, useEditor, useEditorState } from "../store/context";
 import { Button, Checkbox, cx } from "../ui/controls";
+import { useUi } from "../ui/locale";
 import {
   type AnswerWithOrigin,
   DefaultControl,
@@ -29,6 +35,14 @@ import {
   optionEntries,
   type OptionEntry,
 } from "./controls";
+import { type DefaultAnswer, identifyDefaults } from "./defaults";
+import {
+  languageName,
+  previewDirection,
+  previewLocale,
+  previewText,
+  translationLanguages,
+} from "./language";
 
 const matchesOption = (
   answer: PreviewAnswer,
@@ -63,52 +77,96 @@ const reconcileOverrides = (
   return valid.length === overrides.length ? overrides : valid;
 };
 
+const identifyAnswers = (
+  occurrence: PreviewOccurrence,
+  doc: EditorDocument,
+  next: AnswerWithOrigin[],
+): AnswerWithOrigin[] => {
+  const options = optionEntries(occurrence.item.data, doc);
+  const previous: AnswerWithOrigin[] = [...occurrence.answers];
+  return next.map((answer) => {
+    const origin = answer[fromOption] ?? matchesOption(answer, options);
+    const index = previous.findIndex((old) =>
+      answer.key !== undefined ?
+        old.key === answer.key
+      : old.type === answer.type &&
+        (old[fromOption] ?? matchesOption(old, options)) === origin &&
+        valuesEqual(answer.type, old.value, answer.value),
+    );
+    const [old] = index < 0 ? [] : previous.splice(index, 1);
+    return { ...answer, [fromOption]: origin, key: old?.key ?? newUid() };
+  });
+};
+
 interface ItemProps {
-  item: EditorItem;
-  answers: ReadonlyMap<string, PreviewAnswer[]>;
-  setAnswers: (item: EditorItem, answers: PreviewAnswer[]) => void;
-  enabled: Set<string>;
+  occurrence: PreviewOccurrence;
+  setAnswers: (
+    occurrence: PreviewOccurrence,
+    answers: AnswerWithOrigin[],
+  ) => void;
+  changeGroup: (
+    group: NonNullable<PreviewOccurrence["group"]>,
+    remove: boolean,
+  ) => void;
   showDisabled: boolean;
   depth: number;
+  locale?: Intl.Locale;
 }
 
 const PreviewItem = ({
-  item,
-  answers,
+  occurrence,
   setAnswers,
-  enabled,
+  changeGroup,
   showDisabled,
   depth,
+  locale,
 }: ItemProps) => {
+  const { locale: uiLocale, t } = useUi();
   const { registry, store } = useEditor();
   const document = useDocument();
-  const isEnabled = enabled.has(item.uid);
+  const { item, group } = occurrence;
+  const inputId = useId();
+  const isEnabled = occurrence.state === "enabled";
   if (!isEnabled && !showDisabled) return null;
 
   const data = item.data;
-  const inputId = `anvil-pv-${item.uid}`;
   const props = {
     item: data,
-    answers: answers.get(item.uid) ?? [],
-    setAnswers: (next: PreviewAnswer[]) => setAnswers(item, next),
+    answers: occurrence.answers,
+    setAnswers: (next: PreviewAnswer[]) => setAnswers(occurrence, next),
     inputId,
     disabled: !isEnabled || data.readOnly === true,
     registry,
     document,
+    locale,
   };
   const renderer = registry.previewRendererFor(data);
   const select = () => store.select(item.uid);
-  const children = item.children.map((child) => (
-    <PreviewItem
-      key={child.uid}
-      item={child}
-      answers={answers}
-      setAnswers={setAnswers}
-      enabled={enabled}
-      showDisabled={showDisabled}
-      depth={depth + 1}
-    />
-  ));
+  const renderChildren = (entries: readonly PreviewOccurrence[]) =>
+    entries.map((child) => (
+      <PreviewItem
+        key={child.key}
+        occurrence={child}
+        setAnswers={setAnswers}
+        changeGroup={changeGroup}
+        showDisabled={showDisabled}
+        depth={depth + 1}
+        locale={locale}
+      />
+    ));
+  const children =
+    occurrence.answers.length > 1 && occurrence.children.length > 0 ?
+      occurrence.answers.map((answer, index) => (
+        <fieldset key={answer.key} className="anvil-pv-answer-children">
+          <legend lang={uiLocale}>
+            {t("answerInstance", { number: index + 1 })}
+          </legend>
+          {renderChildren(
+            occurrence.children.filter((child) => child.answerIndex === index),
+          )}
+        </fieldset>
+      ))
+    : renderChildren(occurrence.children);
 
   const className = cx(
     "anvil-pv-item",
@@ -124,12 +182,18 @@ const PreviewItem = ({
     );
   }
 
+  const prefix = previewText(data.prefix, data._prefix, locale);
+  const text = previewText(data.text, data._text, locale);
   const label = (
     <>
-      {data.prefix && <span className="anvil-pv-prefix">{data.prefix} </span>}
-      {data.text ?? <span className="anvil-muted">{data.linkId}</span>}
+      {prefix && <span className="anvil-pv-prefix">{prefix} </span>}
+      {text ?? <span className="anvil-muted">{data.linkId}</span>}
       {data.required && (
-        <span className="anvil-pv-required" aria-label="required">
+        <span
+          className="anvil-pv-required"
+          aria-label={t("required")}
+          lang={uiLocale}
+        >
           {" "}
           *
         </span>
@@ -146,9 +210,37 @@ const PreviewItem = ({
           onClick={select}
         >
           {label}
+          {group && group.count > 1 && (
+            <span lang={uiLocale}>
+              {" "}
+              {t("groupInstance", { number: group.index + 1 })}
+            </span>
+          )}
         </legend>
         {renderer && <Control {...props} />}
         {children}
+        {group && isEnabled && data.readOnly !== true && (
+          <div className="anvil-pv-instance-actions" lang={uiLocale}>
+            {group.index === 0 && (
+              <Button
+                icon={Plus}
+                size="sm"
+                onClick={() => changeGroup(group, false)}
+              >
+                {t("addGroup")}
+              </Button>
+            )}
+            {group.count > 1 && (
+              <Button
+                icon={Trash2}
+                size="sm"
+                onClick={() => changeGroup(group, true)}
+              >
+                {t("removeGroup", { number: group.index + 1 })}
+              </Button>
+            )}
+          </div>
+        )}
       </fieldset>
     );
   }
@@ -178,103 +270,209 @@ const PreviewItem = ({
 
 /** A live, fillable rendering of the questionnaire, with enableWhen logic applied. */
 export const Preview = () => {
+  const { locale: uiLocale, t } = useUi();
   const { store } = useEditor();
-  const { document: doc, session } = useEditorState((state) => state);
+  const {
+    document: doc,
+    session,
+    language,
+    addedLanguages,
+  } = useEditorState((state) => state);
   const [answerState, setAnswerState] = useState(() => ({
     owner: { store, session, generation: 0 },
     overrides: new Map<string, AnswerWithOrigin[]>(),
+    groups: new Map<string, string[]>(),
+    defaults: new Map<string, readonly DefaultAnswer[]>(),
   }));
-  const { owner, overrides } = answerState;
+  const locale = previewLocale(language) ?? previewLocale(doc.root.language);
+  const title = previewText(doc.root.title, doc.root._title, locale);
+  const languages = useMemo(() => {
+    const tags = new Set(translationLanguages(doc.root._title));
+    const add = (metadata: unknown) => {
+      for (const tag of translationLanguages(metadata)) tags.add(tag);
+    };
+    walkItems(doc.items, ({ data }) => {
+      add(data._text);
+      add(data._prefix);
+      for (const option of objectsOf<QuestionnaireAnswerOption>(
+        data.answerOption,
+      )) {
+        add(option._valueString);
+        if (isObject(option.valueCoding)) add(option.valueCoding._display);
+      }
+    });
+    for (const language of addedLanguages) {
+      const tag = previewLocale(language)?.baseName;
+      if (tag) tags.add(tag);
+    }
+    tags.delete(previewLocale(doc.root.language)?.baseName ?? "");
+    return [...tags];
+  }, [doc, addedLanguages]);
+  const selected = previewLocale(language)?.baseName ?? "";
+  const { owner, overrides, groups, defaults } = answerState;
   const [showDisabled, setShowDisabled] = useState(false);
 
   const resetAnswers = () =>
     setAnswerState({
       owner: { store, session, generation: owner.generation + 1 },
       overrides: new Map(),
+      groups: new Map(),
+      defaults: new Map(),
     });
 
-  const { answersByUid, enabled, reconciled } = useMemo(() => {
-    const answersByUid = new Map<string, PreviewAnswer[]>();
-    const answersByLinkId = new Map<string, PreviewAnswer[]>();
-    const nextOverrides = new Map<string, AnswerWithOrigin[]>();
-    walkItems(doc.items, (item) => {
-      const saved = overrides.get(item.uid);
-      const current = saved && reconcileOverrides(item.data, doc, saved);
-      if (current) nextOverrides.set(item.uid, current);
-      // An empty override still suppresses the item's defaults.
-      const answers = current ?? initialAnswers(item.data);
-      if (answers.length === 0) return;
-      answersByUid.set(item.uid, answers);
-      if (item.data.linkId) answersByLinkId.set(item.data.linkId, answers);
-    });
-    const changed =
-      nextOverrides.size !== overrides.size ||
-      [...nextOverrides].some(
-        ([uid, answers]) => overrides.get(uid) !== answers,
-      );
-    return {
-      answersByUid,
-      enabled: computeEnabled(doc.items, answersByLinkId),
-      reconciled: changed ? nextOverrides : overrides,
-    };
-  }, [doc, overrides]);
+  const { roots, nextOverrides, nextGroups, nextDefaults, hasExpressions } =
+    useMemo(() => {
+      const nextDefaults = new Map<string, readonly DefaultAnswer[]>();
+      let hasExpressions = false;
+      walkItems(doc.items, ({ uid, data }) => {
+        if (enableExpression(data)) hasExpressions = true;
+        const entries = identifyDefaults(
+          initialAnswerEntries(data),
+          defaults.get(uid),
+        );
+        if (entries.length) nextDefaults.set(uid, entries);
+      });
+      const nextOverrides = new Map<string, AnswerWithOrigin[]>();
+      const nextGroups = new Map<string, string[]>();
+      const roots = previewOccurrences(doc.items, {
+        groupInstances: ({ key }) => {
+          const saved = groups.get(key);
+          if (saved) nextGroups.set(key, saved);
+          return saved;
+        },
+        answers: ({ item, key }) => {
+          const saved = overrides.get(key);
+          const current = saved && reconcileOverrides(item.data, doc, saved);
+          if (current) {
+            nextOverrides.set(key, current);
+            return current;
+          }
+          return nextDefaults.get(item.uid)?.map(({ answer }) => answer);
+        },
+      });
+      return { roots, nextOverrides, nextGroups, nextDefaults, hasExpressions };
+    }, [doc, overrides, groups, defaults]);
 
-  // Opening a document or switching stores starts with fresh answers.
+  // Closing a response container removes its answers. Reopening the same choice starts fresh.
+  const overridesChanged =
+    nextOverrides.size !== overrides.size ||
+    [...nextOverrides].some(([key, value]) => overrides.get(key) !== value);
+  const defaultsChanged =
+    nextDefaults.size !== defaults.size ||
+    [...nextDefaults].some(([uid, entries]) => defaults.get(uid) !== entries);
   if (owner.store !== store || owner.session !== session) {
     resetAnswers();
-  } else if (reconciled !== overrides) {
-    setAnswerState({ owner, overrides: reconciled });
+  } else if (
+    overridesChanged ||
+    defaultsChanged ||
+    nextGroups.size !== groups.size
+  ) {
+    setAnswerState({
+      owner,
+      overrides: nextOverrides,
+      groups: nextGroups,
+      defaults: nextDefaults,
+    });
   }
 
-  const setAnswers = (item: EditorItem, next: AnswerWithOrigin[]) => {
-    // A load can happen before React has rendered the new session.
+  const setAnswers = (
+    occurrence: PreviewOccurrence,
+    next: AnswerWithOrigin[],
+  ) => {
     if (store.getState().session !== session) return;
     setAnswerState((prev) => {
       if (prev.owner !== owner) return prev;
-      const map = new Map(prev.overrides);
-      const entries = optionEntries(item.data, doc);
-      map.set(
-        item.uid,
-        next.map((answer) =>
-          answer[fromOption] === undefined ?
-            { ...answer, [fromOption]: matchesOption(answer, entries) }
-          : answer,
-        ),
+      const nextOverrides = new Map(prev.overrides);
+      nextOverrides.set(occurrence.key, identifyAnswers(occurrence, doc, next));
+      return { ...prev, overrides: nextOverrides };
+    });
+  };
+
+  const changeGroup = (
+    group: NonNullable<PreviewOccurrence["group"]>,
+    remove: boolean,
+  ) => {
+    if (store.getState().session !== session) return;
+    setAnswerState((prev) => {
+      if (prev.owner !== owner) return prev;
+      const updated = new Map(prev.groups);
+      const current = updated.get(group.key) ?? [group.id];
+      if (remove && current.length < 2) return prev;
+      updated.set(
+        group.key,
+        remove ?
+          current.filter((id) => id !== group.id)
+        : [...current, newUid()],
       );
-      return { owner, overrides: map };
+      return { ...prev, groups: updated };
     });
   };
 
   return (
-    <div className="anvil-preview">
+    <div className="anvil-preview" lang={uiLocale}>
       <div className="anvil-panel-toolbar">
+        {(languages.length > 0 || selected) && (
+          <label className="anvil-pv-language">
+            {t("language")}
+            <select
+              value={selected}
+              onChange={(event) =>
+                store.setLanguage(event.target.value || null)
+              }
+            >
+              <option value="">
+                {t("source")}
+                {doc.root.language ?
+                  `: ${languageName(doc.root.language, uiLocale)}`
+                : ""}
+              </option>
+              {selected && !languages.includes(selected) && (
+                <option value={selected}>
+                  {languageName(selected, uiLocale)}
+                </option>
+              )}
+              {languages.map((tag) => (
+                <option key={tag} value={tag}>
+                  {languageName(tag, uiLocale)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <Checkbox
-          label="Show hidden by conditions"
+          label={t("hidden")}
           checked={showDisabled}
           onChange={(v) => setShowDisabled(v === true)}
         />
         <Button size="sm" icon={RotateCcw} onClick={resetAnswers}>
-          Reset answers
+          {t("reset")}
         </Button>
       </div>
+      {hasExpressions && (
+        <p className="anvil-pv-expression-note">{t("expressionWarning")}</p>
+      )}
       <form
         key={owner.generation}
         className="anvil-pv-form"
+        lang={locale?.baseName}
+        dir={locale && previewDirection(locale)}
         onSubmit={(event) => event.preventDefault()}
       >
-        {doc.root.title && <h2 className="anvil-pv-title">{doc.root.title}</h2>}
+        {title && <h2 className="anvil-pv-title">{title}</h2>}
         {doc.items.length === 0 && (
-          <p className="anvil-muted">Add items to see them here.</p>
+          <p className="anvil-muted" lang={uiLocale}>
+            {t("addItems")}
+          </p>
         )}
-        {doc.items.map((item) => (
+        {roots.map((occurrence) => (
           <PreviewItem
-            key={item.uid}
-            item={item}
-            answers={answersByUid}
+            key={occurrence.key}
+            occurrence={occurrence}
             setAnswers={setAnswers}
-            enabled={enabled}
+            changeGroup={changeGroup}
             showDisabled={showDisabled}
             depth={0}
+            locale={locale}
           />
         ))}
       </form>

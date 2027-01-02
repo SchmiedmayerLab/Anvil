@@ -26,6 +26,7 @@ import { Preview } from "../preview/Preview";
 import { useEditor, useEditorState, useValidation } from "../store/context";
 import { Button, cx, IconButton, IssueMessages } from "./controls";
 import { FlowPanel } from "./FlowPanel";
+import { useUi } from "./locale";
 
 export const copyText = async (text: string): Promise<boolean> => {
   try {
@@ -387,10 +388,11 @@ export const SidePanel = ({
 }) => {
   const { counts } = useValidation();
   const { store } = useEditor();
+  const { t } = useUi();
   const tabs: Array<{ id: string; label: string; badge?: number }> = [
-    { id: "preview", label: "Preview" },
+    { id: "preview", label: t("preview") },
     ...(showJsonPanel ? [{ id: "json", label: "JSON" }] : []),
-    { id: "flow", label: "Flow" },
+    { id: "flow", label: t("flow") },
     { id: "issues", label: "Issues", badge: counts.error + counts.warning },
     ...panels.map((panel) => ({ id: panel.id, label: panel.label })),
   ];
