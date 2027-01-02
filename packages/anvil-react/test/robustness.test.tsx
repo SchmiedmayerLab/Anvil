@@ -8,6 +8,7 @@
 
 import {
   createEditorStore,
+  defaultValueFor,
   toQuestionnaire,
   walkItems,
   type Questionnaire,
@@ -68,6 +69,121 @@ describe("<AnvilEditor>", () => {
       });
     });
     expect(queryByText(/failed to render/)).toBeNull();
+  });
+
+  it.each([
+    "answerOption",
+    "enableWhen",
+    "initial",
+    "code",
+    "extension",
+    "modifierExtension",
+  ])("shows and edits items whose %s list holds null", (element) => {
+    const withNull = (linkId: string, entries: unknown[]) => ({
+      linkId,
+      type: "choice",
+      text: linkId,
+      [element]: entries,
+    });
+    const store = createEditorStore({
+      ...q,
+      item: [withNull("a", [null]), withNull("b", [null, null])],
+    } as unknown as Questionnaire);
+    const { container, queryByText, getAllByRole } = render(
+      <AnvilEditor store={store} />,
+    );
+    for (const { uid } of store.getState().document.items) {
+      act(() => {
+        store.select(uid);
+      });
+      expect(queryByText(/failed to render/)).toBeNull();
+    }
+    for (const panel of ["Preview", "Flow", "JSON"]) {
+      fireEvent.click(at(getAllByRole("button", { name: panel }), 0));
+      expect(queryByText(/could not be shown/)).toBeNull();
+    }
+    fireEvent.change(query(container, "textarea"), {
+      target: { value: "Edited" },
+    });
+    expect(at(store.getState().document.items, 1).data.text).toBe("Edited");
+  });
+
+  it("edits and removes the null entries of options and conditions", () => {
+    const condition = {
+      question: "a",
+      operator: "exists",
+      answerBoolean: true,
+    };
+    const store = createEditorStore({
+      ...q,
+      item: [
+        {
+          linkId: "a",
+          type: "choice",
+          text: "A",
+          answerOption: [null, { valueString: "One" }, null],
+        },
+        {
+          linkId: "b",
+          type: "string",
+          text: "B",
+          enableWhen: [null, condition, null],
+        },
+      ],
+    } as unknown as Questionnaire);
+    const { getByLabelText, getAllByRole } = render(
+      <AnvilEditor store={store} />,
+    );
+    const data = (index: number) =>
+      at(store.getState().document.items, index).data;
+    const uid = (index: number) =>
+      at(store.getState().document.items, index).uid;
+
+    act(() => {
+      store.select(uid(0));
+    });
+    const options = [null, { valueString: "One" }, null];
+    fireEvent.click(getByLabelText("Set the value of option 3"));
+    expect(data(0).answerOption).toEqual([
+      null,
+      { valueString: "One" },
+      { valueCoding: defaultValueFor("Coding") },
+    ]);
+    act(() => store.undo());
+    expect(data(0).answerOption).toEqual(options);
+    fireEvent.click(at(getAllByRole("button", { name: "Remove option" }), 0));
+    expect(data(0).answerOption).toEqual(options.slice(1));
+    // Renaming the link ID updates the one condition that refers to it.
+    fireEvent.change(getByLabelText("Link ID"), { target: { value: "a2" } });
+    fireEvent.blur(getByLabelText("Link ID"));
+    const renamed = { ...condition, question: "a2" };
+    expect(data(1).enableWhen).toEqual([null, renamed, null]);
+
+    act(() => {
+      store.select(uid(1));
+    });
+    fireEvent.click(getByLabelText("Duplicate (⌘D)"));
+    expect(data(2).enableWhen).toEqual([null, renamed, null]);
+    act(() => {
+      store.select(uid(1));
+    });
+    fireEvent.change(getByLabelText("Condition 3 question"), {
+      target: { value: "a2" },
+    });
+    expect(data(1).enableWhen).toEqual([
+      null,
+      renamed,
+      expect.objectContaining({ question: "a2", operator: "=" }),
+    ]);
+    fireEvent.click(
+      at(getAllByRole("button", { name: "Remove condition" }), 0),
+    );
+    expect(data(1).enableWhen).toHaveLength(2);
+    act(() => {
+      store.undo();
+      store.undo();
+    });
+    expect(data(1).enableWhen).toEqual([null, renamed, null]);
   });
 
   it('drops "after" an expanded group as its first child', () => {

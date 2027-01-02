@@ -32,6 +32,7 @@ import {
   corePlugin,
   DefaultControl,
   definePlugin,
+  optionEntries,
   type Plugin,
   type PreviewResultContext,
 } from "../src";
@@ -198,6 +199,15 @@ const itemControl = (code: string) => ({
   url: STANDARD_EXTENSIONS.itemControl,
   valueCodeableConcept: { coding: [{ system: ITEM_CONTROL_SYSTEM, code }] },
 });
+
+/** A translation of a text into `tl`. */
+const TL = {
+  url: "http://hl7.org/fhir/StructureDefinition/translation",
+  extension: [
+    { url: "lang", valueCode: "tl" },
+    { url: "content", valueString: "Kumusta" },
+  ],
+};
 
 const labels = (container: HTMLElement) =>
   [...container.querySelectorAll("[data-slot=side-label] > div")].map(
@@ -425,6 +435,45 @@ describe("preview conditions", () => {
     expect(shown("either")).toBe(true);
   });
 });
+
+it.each(["17.5", "2147483648"])(
+  "keeps the entry %s of an integer question as a draft",
+  (entry) => {
+    const { change, input, shown } = preview([
+      { linkId: "n", type: "integer", text: "Number" },
+      shownWhen("young", { question: "n", operator: "<", answerInteger: 18 }),
+      shownWhen("open", {
+        question: "n",
+        operator: "exists",
+        answerBoolean: false,
+      }),
+    ]);
+    change(input("n"), entry);
+    expect([shown("young"), shown("open")]).toEqual([false, true]);
+  },
+);
+
+it.each(["choice", "integer"] as const)(
+  "applies a selected integer option that is out of range (%s)",
+  (type) => {
+    const { item, shown } = preview([
+      {
+        linkId: "c",
+        type,
+        answerOption: [{ valueInteger: 2147483648 }, { valueInteger: 1 }],
+      },
+      shownWhen("answered", {
+        question: "c",
+        operator: "exists",
+        answerBoolean: true,
+      }),
+    ]);
+    expect(shown("answered")).toBe(false);
+    fireEvent.click(within(item("c")).getByLabelText("1"));
+    fireEvent.click(within(item("c")).getByLabelText("2147483648"));
+    expect(shown("answered")).toBe(true);
+  },
+);
 
 describe("preview choice controls", () => {
   it("lists option labels and selects one option at a time", () => {
@@ -1826,6 +1875,565 @@ describe("translated displays", () => {
       expect(root().textContent).toContain("Translated");
     },
   );
+
+  it("does not translate a value set written in the language it is read in", () => {
+    const { root } = preview(
+      [{ linkId: "c", type: "choice", answerValueSet: "#v" }],
+      {
+        extra: {
+          language: "en-US",
+          contained: [
+            {
+              resourceType: "ValueSet",
+              id: "v",
+              status: "active",
+              language: "en-US",
+              expansion: {
+                timestamp: "2026-01-01",
+                contains: [
+                  {
+                    system: "urn:a",
+                    code: "c",
+                    display: "Color",
+                    _display: {
+                      extension: [
+                        {
+                          url: "http://hl7.org/fhir/StructureDefinition/translation",
+                          extension: [
+                            { url: "lang", valueCode: "en" },
+                            { url: "content", valueString: "Colour" },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    );
+    expect(root().textContent).toContain("Color");
+    expect(root().textContent).not.toContain("Colour");
+  });
+
+  it("reads the source for a selected language that is the questionnaire's own", () => {
+    const { root, store } = preview(
+      [
+        {
+          linkId: "r",
+          type: "reference",
+          text: "Where?",
+          _text: {
+            extension: [
+              {
+                url: "http://hl7.org/fhir/StructureDefinition/translation",
+                extension: [
+                  { url: "lang", valueCode: "en" },
+                  { url: "content", valueString: "Which place?" },
+                ],
+              },
+            ],
+          },
+          answerOption: [
+            {
+              valueReference: {
+                reference: "Location/1",
+                display: "Center",
+                _display: {
+                  extension: [
+                    {
+                      url: "http://hl7.org/fhir/StructureDefinition/translation",
+                      extension: [
+                        { url: "lang", valueCode: "en" },
+                        { url: "content", valueString: "Centre" },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      ],
+      { extra: { language: "en-US" } },
+    );
+    act(() => {
+      store.setLanguage("en-US");
+    });
+    expect(root().textContent).toContain("Center");
+    expect(root().textContent).not.toMatch(/Centre|Which place/);
+  });
+
+  it("reads a value set in a language of its own in the language the reader asked for, also the questionnaire's own", () => {
+    const { item, store, root } = preview(
+      [
+        {
+          linkId: "q",
+          type: "display",
+          text: "Hello",
+          _text: {
+            extension: [
+              {
+                url: "http://hl7.org/fhir/StructureDefinition/translation",
+                extension: [
+                  { url: "lang", valueCode: "tl" },
+                  { url: "content", valueString: "Kumusta" },
+                ],
+              },
+            ],
+          },
+        },
+        { linkId: "c", type: "choice", answerValueSet: "#v" },
+      ],
+      {
+        extra: {
+          language: "fil",
+          contained: [
+            {
+              resourceType: "ValueSet",
+              id: "v",
+              status: "active",
+              language: "en",
+              expansion: {
+                timestamp: "2026-01-01",
+                contains: [
+                  {
+                    system: "urn:a",
+                    code: "l",
+                    display: "Language",
+                    _display: {
+                      extension: [
+                        {
+                          url: "http://hl7.org/fhir/StructureDefinition/translation",
+                          extension: [
+                            { url: "lang", valueCode: "tl" },
+                            { url: "content", valueString: "Tagalog" },
+                          ],
+                        },
+                        {
+                          url: "http://hl7.org/fhir/StructureDefinition/translation",
+                          extension: [
+                            { url: "lang", valueCode: "fil" },
+                            { url: "content", valueString: "Filipino" },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    );
+    act(() => {
+      store.setLanguage("tl");
+    });
+    expect(item("c").textContent).toContain("Tagalog");
+    expect(
+      within(root()).getByRole("combobox", { name: /language/i }),
+    ).toHaveProperty("value", "tl");
+  });
+
+  it("tells references apart whose labels collide, also by identifier system and after naming targets", () => {
+    const { item, store } = preview([
+      {
+        linkId: "r",
+        type: "reference",
+        text: "Where?",
+        _text: {
+          extension: [
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/translation",
+              extension: [
+                { url: "lang", valueCode: "de" },
+                { url: "content", valueString: "Wo?" },
+              ],
+            },
+          ],
+        },
+        answerOption: [
+          {
+            valueReference: {
+              reference: "Location/1",
+              display: "Office",
+              _display: {
+                extension: [
+                  {
+                    url: "http://hl7.org/fhir/StructureDefinition/translation",
+                    extension: [
+                      { url: "lang", valueCode: "de" },
+                      { url: "content", valueString: "Büro" },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+          {
+            valueReference: {
+              reference: "Location/2",
+              display: "Study",
+              _display: {
+                extension: [
+                  {
+                    url: "http://hl7.org/fhir/StructureDefinition/translation",
+                    extension: [
+                      { url: "lang", valueCode: "de" },
+                      { url: "content", valueString: "Büro" },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+          {
+            valueReference: {
+              reference: "Location/3",
+              display: "Hall",
+              _display: {
+                extension: [
+                  {
+                    url: "http://hl7.org/fhir/StructureDefinition/translation",
+                    extension: [
+                      { url: "lang", valueCode: "de" },
+                      { url: "content", valueString: "Büro (Location/1)" },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+          { valueReference: { identifier: { system: "urn:a", value: "123" } } },
+          { valueReference: { identifier: { system: "urn:b", value: "123" } } },
+        ],
+      },
+    ]);
+    act(() => {
+      store.setLanguage("de");
+    });
+    const shown = labels(item("r"));
+    expect(new Set(shown).size).toBe(5);
+    expect(shown.slice(3)).toEqual(["123 (urn:a)", "123 (urn:b)"]);
+  });
+
+  it("reads a value set without a language of its own like the questionnaire", () => {
+    const { item, store } = preview(
+      [
+        {
+          linkId: "q",
+          type: "display",
+          text: "Hello",
+          _text: { extension: [TL] },
+        },
+        { linkId: "c", type: "choice", answerValueSet: "#v" },
+      ],
+      {
+        extra: {
+          language: "fil",
+          contained: [
+            {
+              resourceType: "ValueSet",
+              id: "v",
+              status: "active",
+              expansion: {
+                timestamp: "2026-01-01",
+                contains: [
+                  {
+                    system: "urn:a",
+                    code: "s",
+                    display: "Source",
+                    _display: {
+                      extension: [
+                        {
+                          url: "http://hl7.org/fhir/StructureDefinition/translation",
+                          extension: [
+                            { url: "lang", valueCode: "tl" },
+                            { url: "content", valueString: "Tagalog" },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    );
+    act(() => {
+      store.setLanguage("tl");
+    });
+    expect(item("c").textContent).toContain("Source");
+    expect(item("c").textContent).not.toContain("Tagalog");
+  });
+
+  it("reports the language the reader chose to the host, also where the source serves it", () => {
+    const store = createEditorStore({
+      resourceType: "Questionnaire",
+      status: "draft",
+      language: "fil",
+      item: [
+        {
+          type: "string",
+          linkId: "note",
+          text: "Note",
+          _text: { extension: [TL] },
+        },
+      ],
+    });
+    const renderPreviewResult = vi.fn((_context: PreviewResultContext) => null);
+    const { getByRole } = render(
+      <AnvilEditor store={store} renderPreviewResult={renderPreviewResult} />,
+    );
+    fireEvent.click(getByRole("button", { name: "Preview" }));
+    expect(renderPreviewResult.mock.lastCall?.[0].language).toBe("fil");
+    act(() => {
+      store.setLanguage("tl");
+    });
+    expect(renderPreviewResult.mock.lastCall?.[0].language).toBe("tl");
+  });
+
+  it("shows an imported code that is not a string as a numbered option", () => {
+    const { item } = preview([
+      {
+        linkId: "c",
+        type: "choice",
+        text: "Pick",
+        answerOption: [
+          { valueCoding: { code: 123 } as unknown as { code: string } },
+          { valueString: "Other" },
+        ],
+      },
+    ]);
+    expect(labels(item("c"))).toEqual(["Option 1", "Other"]);
+  });
+
+  it("ends the numbered names of references also with a name that ignores the number", () => {
+    const reference = (display: string, target: string) => ({
+      valueReference: { display, reference: target },
+    });
+    const shown = optionEntries(
+      {
+        linkId: "r",
+        type: "reference",
+        answerOption: [
+          reference("A", "Location/1"),
+          reference("A", "Location/2"),
+          reference("A (Location/1)", "Location/3"),
+        ],
+      },
+      undefined,
+      undefined,
+      (key) => key,
+    ).map(({ label }) => label);
+    expect(new Set(shown).size).toBe(3);
+  });
+
+  it("tells references apart from every other option, with distinct labels in the end", () => {
+    const reference = (display: string, target: Record<string, unknown>) => ({
+      valueReference: { display, ...target },
+    });
+    const { item } = preview([
+      {
+        linkId: "r",
+        type: "reference",
+        text: "Where?",
+        answerOption: [
+          { valueString: "Office" },
+          reference("Office", { reference: "Location/1" }),
+          reference("Home", { identifier: { system: "urn:a", value: "123" } }),
+          reference("Home", { identifier: { value: "urn:a 123" } }),
+          reference("Desk", { identifier: { system: "urn:a", value: "123" } }),
+          reference("Desk", { reference: "Location/2" }),
+          reference("Desk (urn:a 123)", { reference: "Location/3" }),
+          reference("Desk (urn:a 123, Reference)", {
+            reference: "Location/4",
+          }),
+          reference(" Hall ", { reference: "Location/5" }),
+          reference("Hall", { reference: "Location/6" }),
+          reference("Room", { identifier: { system: "urn:a", value: "1" } }),
+          reference("Room", { identifier: { system: "urn:b", value: "1" } }),
+          reference("Lab", { reference: "Location/7" }),
+          reference("Lab", { reference: "Location/7" }),
+        ],
+      },
+    ]);
+    const shown = labels(item("r")).map((label) =>
+      label.replaceAll(/\s+/g, " ").trim(),
+    );
+    expect(shown.slice(0, 12)).toEqual([
+      "Office",
+      "Office (Location/1)",
+      "Home (123)",
+      "Home (urn:a 123)",
+      "Desk (123)",
+      "Desk (Location/2)",
+      "Desk (urn:a 123)",
+      "Desk (urn:a 123, Reference)",
+      "Hall (Location/5)",
+      "Hall (Location/6)",
+      "Room (1, urn:a)",
+      "Room (1, urn:b)",
+    ]);
+    expect(new Set(shown).size).toBe(shown.length);
+  });
+
+  it("names the target of references whose translated displays read the same", () => {
+    const { item, store } = preview([
+      {
+        linkId: "r",
+        type: "reference",
+        text: "Where?",
+        _text: {
+          extension: [
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/translation",
+              extension: [
+                { url: "lang", valueCode: "de" },
+                { url: "content", valueString: "Wo?" },
+              ],
+            },
+          ],
+        },
+        answerOption: [
+          {
+            valueReference: {
+              reference: "Location/1",
+              display: "Office",
+              _display: {
+                extension: [
+                  {
+                    url: "http://hl7.org/fhir/StructureDefinition/translation",
+                    extension: [
+                      { url: "lang", valueCode: "de" },
+                      { url: "content", valueString: "Büro" },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+          {
+            valueReference: {
+              reference: "Location/2",
+              display: "Study",
+              _display: {
+                extension: [
+                  {
+                    url: "http://hl7.org/fhir/StructureDefinition/translation",
+                    extension: [
+                      { url: "lang", valueCode: "de" },
+                      { url: "content", valueString: "Büro" },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+          { valueReference: { identifier: { value: "123" } } },
+        ],
+      },
+    ]);
+    act(() => {
+      store.setLanguage("de");
+    });
+    expect(labels(item("r"))).toEqual([
+      "Büro (Location/1)",
+      "Büro (Location/2)",
+      "123",
+    ]);
+  });
+
+  it("reads the display of a reference option in the reader's language", () => {
+    const { root, store } = preview([
+      {
+        linkId: "r",
+        type: "reference",
+        text: "Where?",
+        _text: {
+          extension: [
+            {
+              url: "http://hl7.org/fhir/StructureDefinition/translation",
+              extension: [
+                { url: "lang", valueCode: "en-x-formal" },
+                { url: "content", valueString: "Location?" },
+              ],
+            },
+          ],
+        },
+        answerOption: [
+          {
+            valueReference: {
+              reference: "Location/1",
+              display: "Office",
+              _display: {
+                extension: [
+                  {
+                    url: "http://hl7.org/fhir/StructureDefinition/translation",
+                    extension: [
+                      { url: "lang", valueCode: "en-x-formal" },
+                      { url: "content", valueString: "Place of business" },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      },
+    ]);
+    act(() => {
+      store.setLanguage("en-x-formal");
+    });
+    expect(root().textContent).toContain("Place of business");
+  });
+
+  it("reads a value set in a language of its own in the questionnaire's language", () => {
+    const { root } = preview(
+      [{ linkId: "c", type: "choice", answerValueSet: "#v" }],
+      {
+        extra: {
+          language: "id",
+          contained: [
+            {
+              resourceType: "ValueSet",
+              id: "v",
+              status: "active",
+              language: "en",
+              expansion: {
+                timestamp: "2026-01-01",
+                contains: [
+                  {
+                    system: "urn:a",
+                    code: "y",
+                    display: "Yes",
+                    _display: {
+                      extension: [
+                        {
+                          url: "http://hl7.org/fhir/StructureDefinition/translation",
+                          extension: [
+                            { url: "lang", valueCode: "in" },
+                            { url: "content", valueString: "Ya" },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    );
+    expect(root().textContent).toContain("Ya");
+    expect(root().textContent).not.toContain("Yes");
+  });
 
   it("reads the exact language, then the primary language, then the source", () => {
     const text = (...languages: string[]) => ({

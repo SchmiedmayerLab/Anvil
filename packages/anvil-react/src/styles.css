@@ -814,27 +814,86 @@
   padding: 6px 8px 12px 0;
 }
 
-.anvil-flow-edges {
+.anvil-flow-lines {
+  display: contents;
+}
+
+/* Each row draws its piece of the edges. Borders, unlike backgrounds, always print. */
+.anvil-flow-edge {
   position: absolute;
-  top: 6px;
-  left: 0;
-  overflow: visible;
+  top: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  border: 0 solid currentColor;
+  border-left-width: 1.25px;
   pointer-events: none;
   color: var(--color-muted-foreground);
 }
 
-.anvil-flow-edge {
-  fill: currentColor;
+.anvil-flow-edge-down {
+  top: var(--anvil-flow-line);
+  border-top-width: 1.25px;
+  border-top-left-radius: 5px;
 }
 
-.anvil-flow-edge path:first-child {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.25;
+.anvil-flow-edge-up {
+  bottom: auto;
+  height: var(--anvil-flow-line);
+  border-bottom-width: 1.25px;
+  border-bottom-left-radius: 5px;
 }
 
-.anvil-flow-edge-later path:first-child {
-  stroke-dasharray: 4 3;
+.anvil-flow-start::after,
+.anvil-flow-arrow::after {
+  position: absolute;
+  right: 0;
+  border: 0 solid currentColor;
+  content: "";
+}
+
+.anvil-flow-start::after {
+  border-width: 2.5px;
+  border-radius: 50%;
+  transform: translate(50%, 0);
+}
+
+.anvil-flow-arrow::after {
+  border-color: transparent transparent transparent currentColor;
+  border-width: 3.5px 0 3.5px 6px;
+}
+
+.anvil-flow-edge-down::after {
+  top: -3px;
+}
+
+.anvil-flow-edge-down.anvil-flow-arrow::after {
+  top: -4px;
+}
+
+.anvil-flow-edge-up::after {
+  bottom: -3px;
+}
+
+.anvil-flow-edge-up.anvil-flow-arrow::after,
+.anvil-flow-edge-missing::after {
+  bottom: -4px;
+}
+
+.anvil-flow-edge-later,
+.anvil-flow-edge-missing {
+  border-style: dashed;
+}
+
+.anvil-flow-edge-later::after,
+.anvil-flow-edge-missing::after {
+  border-style: solid;
+}
+
+.anvil-flow-edge-missing {
+  bottom: auto;
+  height: var(--anvil-flow-line);
+  border-left-width: 0;
+  border-bottom-width: 1.25px;
 }
 
 .anvil-flow-edge-warning {
@@ -845,25 +904,19 @@
   color: var(--color-destructive);
 }
 
-.anvil-flow-edge-missing path:first-child {
-  stroke-dasharray: 2 2;
-}
-
 .anvil-flow-edge-selected {
+  z-index: 1;
+  border-left-width: 2px;
   color: var(--color-primary);
 }
 
-.anvil-flow-edge-selected path:first-child {
-  stroke-width: 2;
-}
-
 .anvil-flow-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
   padding: 0 8px;
-  border-left: 2px solid transparent;
   cursor: pointer;
   user-select: none;
 }
@@ -881,15 +934,21 @@
 }
 
 .anvil-flow-item {
+  --anvil-flow-line: 17px;
   height: 34px;
 }
 
 .anvil-flow-item.anvil-selected {
   background: color-mix(in srgb, var(--color-primary) 14%, transparent);
-  border-left-color: var(--color-primary);
+  box-shadow: inset 2px 0 0 var(--color-primary);
+}
+
+.anvil-flow-item.anvil-selected:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--color-primary);
 }
 
 .anvil-flow-condition {
+  --anvil-flow-line: 13px;
   height: 26px;
   font-size: 12.5px;
   color: var(--color-muted-foreground);
@@ -917,9 +976,19 @@
 }
 
 .anvil-flow-link,
-.anvil-flow-source {
+.anvil-flow-source,
+.anvil-flow-expression {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 11.5px;
+  overflow-wrap: anywhere;
+  /* An expression keeps its line breaks and the spaces of its strings. */
+  white-space: pre-wrap;
+}
+
+/* White space that tells string answers apart, as they are written. */
+.anvil-flow .anvil-literal,
+.anvil-overview .anvil-literal {
+  white-space: pre-wrap;
 }
 
 .anvil-flow-link {
@@ -960,6 +1029,144 @@
 .anvil-flow-note-text {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ---- Overview ---------------------------------------------------------------- */
+
+.anvil-overview {
+  max-width: 60rem;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--color-foreground);
+}
+
+.anvil-overview h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 26px;
+}
+
+.anvil-overview-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 8px 24px;
+  margin: 0 0 12px;
+}
+
+.anvil-overview-facts dt {
+  font-size: 12.5px;
+  color: var(--color-muted-foreground);
+}
+
+.anvil-overview-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.anvil-overview-notice {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 2px solid currentColor;
+  border-radius: 0.375rem;
+}
+
+.anvil-overview p {
+  margin: 0 0 12px;
+}
+
+.anvil-overview-notice p {
+  margin: 4px 0 0;
+}
+
+.anvil-overview ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.anvil-overview li {
+  position: relative;
+}
+
+/* Texts wrap here; the first line stays where the edges meet the row. */
+.anvil-overview .anvil-flow-row {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  height: auto;
+  cursor: auto;
+  user-select: auto;
+  break-inside: avoid;
+}
+
+.anvil-overview .anvil-flow-row:hover {
+  background: none;
+}
+
+.anvil-overview .anvil-flow-item {
+  padding-block: 7px;
+}
+
+.anvil-overview .anvil-flow-condition {
+  padding-block: 4px;
+  line-height: 18px;
+}
+
+.anvil-overview .anvil-flow-row > .anvil-row-icon {
+  height: 20px;
+}
+
+.anvil-overview .anvil-flow-text,
+.anvil-overview .anvil-flow-link,
+.anvil-overview .anvil-flow-note,
+.anvil-overview .anvil-flow-note-text {
+  max-width: 100%;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.anvil-overview .anvil-flow-text {
+  flex: 1 1 10rem;
+}
+
+/* The findings and the linkId move below a long text instead of cutting it. */
+.anvil-overview .anvil-flow-note {
+  flex: 0 1 auto;
+}
+
+/* Below the question's text, beside its icon. */
+.anvil-overview-options {
+  flex: 1 0 100%;
+  min-width: 0;
+  padding-left: 21px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.anvil-overview .anvil-overview-options p {
+  margin: 0;
+  color: var(--color-muted-foreground);
+}
+
+.anvil-overview-options ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 28px;
+  margin: 0;
+  padding: 0 0 0 16px;
+  list-style: disc;
+}
+
+/* Paper is white, whatever theme the page uses. */
+@media print {
+  .anvil-overview {
+    --color-foreground: black;
+    --color-muted-foreground: rgb(70 70 70);
+    --color-warning-dark: black;
+    --color-destructive: black;
+    max-width: none;
+  }
 }
 
 /* ---- Preview ----------------------------------------------------------------- */

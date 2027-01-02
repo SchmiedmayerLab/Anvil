@@ -10,7 +10,10 @@ import type { EditorItem, ItemData } from "../document/model";
 import { walkItems } from "../document/tree";
 import { allowedEnableWhenAnswerTypes } from "../fhir/constants";
 import { getExtension } from "../fhir/extensions";
-import type { QuestionnaireEnableWhen } from "../fhir/types";
+import type {
+  EnableWhenOperator,
+  QuestionnaireEnableWhen,
+} from "../fhir/types";
 import { resolveValueSet, valueSetCodings } from "../fhir/valueSets";
 import { isObject } from "../json";
 import { readDocument, type SourceNode } from "../json/reader";
@@ -298,6 +301,28 @@ const recordedAnswer = (
   answer.type === "Time" && item.type !== "time" ?
     { type: "Time", value: recordedTime(answer.value) }
   : recordedQuantityAnswer(item, answer, root);
+
+/**
+ * The outcome of a condition for one answer of its question, as Preview decides it: unknown where
+ * Grove may record the answer differently.
+ */
+export const outcomeForAnswer = (
+  item: ItemData,
+  operator: EnableWhenOperator,
+  expected: PreviewAnswer,
+  answer: PreviewAnswer,
+  root: Container,
+  /** The answer types of the question, from {@link allowedEnableWhenAnswerTypes}. */
+  answerTypes: readonly string[] = allowedEnableWhenAnswerTypes(item),
+): boolean | undefined =>
+  operator !== "exists" && isRecordingOpen(item, answer, root) ?
+    undefined
+  : answerOutcome(
+      operator,
+      expected,
+      [recordedAnswer(item, answer, root)],
+      answerTypes,
+    );
 
 /** Evaluate each item occurrence with answers in questionnaire document order. */
 export const previewOccurrences = (

@@ -16,6 +16,7 @@ import {
   type Extension,
   formatValue,
   getChoice,
+  isObject,
   isValidPreviewTemporalValue,
   type ItemData,
   objectsOf,
@@ -36,7 +37,13 @@ import { createContext, use } from "react";
 import { type PreviewItemProps } from "../plugins/types";
 import { uiText, useUi, type UiText } from "../ui/locale";
 import { Autocomplete, type OptionEntry } from "./Autocomplete";
-import { codingText, controlDirection, previewText } from "./language";
+import {
+  codingText,
+  controlDirection,
+  previewLocale,
+  previewText,
+  valueSetReader,
+} from "./language";
 import { QuantityInput } from "./QuantityInput";
 
 export type { OptionEntry } from "./Autocomplete";
@@ -49,6 +56,11 @@ export const PreviewLabelContext = createContext<string | undefined>(undefined);
 export const PreviewRequiredContext = createContext(false);
 const useRequired = () => use(PreviewRequiredContext) || undefined;
 
+/** The language the reader asked for, also when it is the questionnaire's own. */
+export const PreviewReaderContext = createContext<Intl.Locale | undefined>(
+  undefined,
+);
+
 /**
  * The answer options of an item as selectable entries. Without options, the codes of
  * the value set its answerValueSet points at, when that is contained in `document`.
@@ -58,30 +70,43 @@ export const optionEntries = (
   document?: EditorDocument,
   locale?: Intl.Locale,
   t: UiText = uiText("en").t,
+  requested: Intl.Locale | undefined = locale,
 ): OptionEntry[] => {
   if (!item.answerOption?.length && document) {
     const valueSet = resolveValueSet(document.root, item.answerValueSet);
     if (valueSet) {
+      // A value set in a language of its own is read in the language the reader asked for, also
+      // when that is the questionnaire's own, whose texts are then read as written. Without one,
+      // it is read like the questionnaire.
+      const reader =
+        previewLocale(valueSet.language) ?
+          valueSetReader(valueSet.language, document.root.language, requested)
+        : locale;
       return valueSetCodings(valueSet).map((coding, i) => ({
         key: `vs${i}`,
         label:
-          codingText(coding, locale) ??
+          codingText(coding, reader) ??
           coding.code ??
           t("option", { number: i + 1 }),
         answer: { type: "Coding", value: coding },
       }));
     }
   }
-  return (item.answerOption ?? []).flatMap((o, i) => {
+  const entries = (item.answerOption ?? []).flatMap((o, i) => {
     const v = getChoice(o, "value");
     if (!v) return [];
     // Respondents see the display text; codes are for the editor.
     const coding = v.type === "Coding" ? (v.value as Coding) : undefined;
     let label: string | undefined;
-    if (coding) label = codingText(coding, locale) ?? coding.code;
+    // An imported code need not be a string.
+    if (coding) label = codingText(coding, locale) ?? textOf(coding.code);
     else if (v.type === "String")
       label = previewText(v.value, o._valueString, locale);
-    else label = formatValue(v.type, v.value);
+    else if (v.type === "Reference" && isObject(v.value)) {
+      // A blank display shows what the reference points at.
+      const display = previewText(v.value.display, v.value._display, locale);
+      label = display?.trim() ? display : referenceTarget(v.value);
+    } else label = formatValue(v.type, v.value);
     return [
       {
         key: String(i),
@@ -98,6 +123,82 @@ export const optionEntries = (
       },
     ];
   });
+  return referencesApart(entries, t);
+};
+
+/** A label as a page shows it, where surrounding and repeated white space has no length. */
+const shownAs = (label: string) => label.replaceAll(/\s+/g, " ").trim();
+
+/**
+ * Tells apart references whose labels read the same as another option's: first by their target,
+ * then an identifier by its value and system, and where that still reads the same by their number.
+ * Other options keep their labels.
+ */
+const referencesApart = (entries: OptionEntry[], t: UiText): OptionEntry[] => {
+  const counted = (labels: readonly string[]) => {
+    const counts = new Map<string, number>();
+    for (const label of labels)
+      counts.set(shownAs(label), (counts.get(shownAs(label)) ?? 0) + 1);
+    return (label: string) => (counts.get(shownAs(label)) ?? 0) > 1;
+  };
+  const reference = ({ answer: { type, value } }: OptionEntry) =>
+    type === "Reference" && isObject(value) ? value : undefined;
+  const qualified = (label: string, qualifier: string | undefined) =>
+    qualifier && shownAs(qualifier) !== shownAs(label) ?
+      `${label} (${qualifier})`
+    : label;
+  const authored = entries.map(({ label }) => label);
+  const repeated = counted(authored);
+  const byTarget = entries.map((entry, i) => {
+    const value = reference(entry);
+    return value && repeated(entry.label) ?
+        qualified(entry.label, referenceTarget(value))
+      : (authored[i] ?? entry.label);
+  });
+  const stillRepeated = counted(byTarget);
+  const bySystem = entries.map((entry, i) => {
+    const label = byTarget[i] ?? entry.label;
+    const value = reference(entry);
+    const { system, value: number } =
+      value && isObject(value.identifier) ? value.identifier : {};
+    const [text, space] = [textOf(number), textOf(system)];
+    if (!value || !stillRepeated(label) || textOf(value.reference))
+      return label;
+    if (!text || !space) return label;
+    // The value is left out where the label already is the value.
+    const shownValue = shownAs(entry.label) === shownAs(text) ? [] : [text];
+    return qualified(entry.label, [...shownValue, space].join(", "));
+  });
+  const lastRepeated = counted(bySystem);
+  const used = new Set([...authored, ...byTarget, ...bySystem].map(shownAs));
+  return entries.map((entry, i) => {
+    const label = bySystem[i] ?? entry.label;
+    if (!reference(entry) || !lastRepeated(label))
+      return label === entry.label ? entry : { ...entry, label };
+    // Named by its own number, and counted on where another label reads the same.
+    const named = `${label} (${t("option", { number: i + 1 })})`;
+    let text = named;
+    let count = 1;
+    while (used.has(shownAs(text))) {
+      count += 1;
+      text = `${named} ${count}`;
+    }
+    used.add(shownAs(text));
+    return { ...entry, label: text };
+  });
+};
+
+/** A text that is not blank. */
+const textOf = (value: unknown) =>
+  typeof value === "string" && value.trim() !== "" ? value : undefined;
+
+/** The target of a reference: its reference, or else the value of its identifier. */
+const referenceTarget = (value: Record<string, unknown>) => {
+  const { reference, identifier } = value;
+  const number = isObject(identifier) ? identifier.value : undefined;
+  return [reference, number].find(
+    (text): text is string => typeof text === "string" && text.trim() !== "",
+  );
 };
 
 // Keep selection provenance with the answer through the existing control API.
@@ -140,7 +241,13 @@ export const ChoiceControl = ({
   const { locale: uiLocale, t } = useUi();
   const labelledBy = use(PreviewLabelContext);
   const required = useRequired();
-  const entries = optionEntries(item, document, locale, t);
+  const entries = optionEntries(
+    item,
+    document,
+    locale,
+    t,
+    use(PreviewReaderContext),
+  );
   const multiple = item.repeats === true;
   const effective = mode ?? (multiple ? "checkbox" : "radio");
   const openChoice = item.type === "open-choice";

@@ -265,7 +265,7 @@ const isRefused = (
 export const omittedStartingValues = (
   item: ItemData,
   root?: Container,
-): Array<{ path: string; message: string }> => {
+): Array<{ path: string; message: string; refused?: true }> => {
   const used = new Map(
     initialAnswerEntries(item, root).map(({ source, answer }) => [
       source,
@@ -293,6 +293,7 @@ export const omittedStartingValues = (
               path: `${name}[${index}]`,
               message:
                 "Grove cannot open a questionnaire with this starting value.",
+              refused: true,
             },
           ];
         const part = answer && omission(stated, answer);

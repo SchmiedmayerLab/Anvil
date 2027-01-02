@@ -44,6 +44,15 @@ describe("formatValue", () => {
     expect(formatValue("Coding", {})).toBe("");
   });
 
+  it("formats members of the wrong type as no text", () => {
+    expect(formatValue("Coding", { code: 1, display: {} })).toBe("");
+    expect(formatValue("Coding", { code: "a", display: ["A"] })).toBe("a");
+    expect(formatValue("Quantity", { value: "3", unit: {} })).toBe("");
+    expect(formatValue("Reference", { display: {}, reference: 1 })).toBe("");
+    expect(formatValue("Attachment", { title: {}, url: "u" })).toBe("u");
+    expect(formatValue("Attachment", { title: {} })).toBe("attachment");
+  });
+
   it("formats quantities with their unit or code", () => {
     expect(formatValue("Quantity", { value: 3, unit: "kg" })).toBe("3 kg");
     expect(formatValue("Quantity", { value: 3, code: "kg" })).toBe("3 kg");

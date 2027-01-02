@@ -26,6 +26,7 @@ import {
   itemName,
   localReference,
   moveOptionsToValueSet,
+  objectsOf,
   type QuestionnaireAnswerOption,
   resolveContained,
   setChoice,
@@ -51,6 +52,7 @@ import {
 import { flashPath } from "../../ui/flash";
 import { DragHandle, moveInArray, ReorderList } from "../../ui/reorder";
 import { type ItemFieldProps } from "../types";
+import { entriesOf, entryAt } from "./entries";
 import { ValueSetEditor, ValueSetPicker } from "./valueSetFields";
 
 /** The value type new answer options get: Coding for choice items, the item's own type otherwise. */
@@ -99,7 +101,7 @@ const commonSystem = (
 };
 
 export const AnswerOptionsField = ({ item, uid, update }: ItemFieldProps) => {
-  const options = item.answerOption ?? [];
+  const options = entriesOf<QuestionnaireAnswerOption>(item.answerOption);
   const { registry, store, notify } = useEditor();
   const doc = useDocument();
   const types = optionTypesFor(item).filter((t) =>
@@ -137,7 +139,7 @@ export const AnswerOptionsField = ({ item, uid, update }: ItemFieldProps) => {
     merge = false,
   ) =>
     setOptions((list) => {
-      const option = list[index];
+      const option = entryAt(list, index);
       if (option) fn(option);
     }, merge);
 
@@ -159,11 +161,14 @@ export const AnswerOptionsField = ({ item, uid, update }: ItemFieldProps) => {
     ) ??
     types[0] ??
     "Coding";
+  const newValue = () => {
+    const value = defaultValueFor(addType);
+    if (addType === "Coding" && system) (value as Coding).system = system;
+    return value;
+  };
   const addOption = () =>
     setOptions((list) => {
-      const value = defaultValueFor(addType);
-      if (addType === "Coding" && system) (value as Coding).system = system;
-      list.push({ [`value${addType}`]: value });
+      list.push({ [`value${addType}`]: newValue() });
     });
 
   const convertToCodes = () => {
@@ -238,7 +243,7 @@ export const AnswerOptionsField = ({ item, uid, update }: ItemFieldProps) => {
             pattern={FHIR_PATTERNS.uri}
             onChange={(v) =>
               setOptions((list) => {
-                for (const o of list) {
+                for (const o of objectsOf<QuestionnaireAnswerOption>(list)) {
                   if (!o.valueCoding) continue;
                   if (v === undefined) delete o.valueCoding.system;
                   else o.valueCoding.system = v;
@@ -309,7 +314,19 @@ export const AnswerOptionsField = ({ item, uid, update }: ItemFieldProps) => {
                 />
               );
             } else {
-              valueEditor = <span className="anvil-muted">No value</span>;
+              valueEditor = (
+                <Button
+                  size="sm"
+                  aria-label={`Set the value of option ${i + 1}`}
+                  onClick={() =>
+                    setOption(i, (o) =>
+                      setChoice(o, "value", addType, newValue()),
+                    )
+                  }
+                >
+                  Set value
+                </Button>
+              );
             }
             return (
               <li

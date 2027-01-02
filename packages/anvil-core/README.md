@@ -150,7 +150,7 @@ Stored answers keep their unit and their precision, and a quantity without a num
 It returns the item tree in display order with questionnaire definition paths, instance indexes, and the source occurrence of each evaluated condition.
 Preview reads the nearest ancestor, preceding occurrence, or following occurrence, in that order.
 The following axis excludes descendants.
-Use `isValidPreviewTemporalValue` to check date, dateTime and time input against the same validation used by Preview comparisons.
+Use `isValidPreviewTemporalValue` to check date, dateTime and time input, and `isValidPreviewIntegerValue` to check integer input, against the same validation used by Preview comparisons.
 Use `previewOccurrences` to evaluate conditions that require instance-specific answers, which the flat helpers leave unevaluated.
 
 ### Enablement Rules
@@ -170,7 +170,7 @@ A condition on a question with a `calculatedExpression`, or on an unanswered one
 Preview starts with the answers Grove starts with: the initially selected options or the initial Codings of a choice question, and the first `initial` value of any other question.
 An initial Quantity is recorded in the unit of its question, and one without a value is no answer.
 An initial `dateTime` is read in the local time zone, in whole seconds.
-Validation warns with `anvil.initial.not-used` about a starting value that Grove leaves out or uses only in part, and about an attachment, a Reference, or a Coding outside the options of its question, with which Grove cannot open the questionnaire.
+Validation warns with `anvil.initial.not-used` about a starting value that Grove leaves out or uses only in part, and about an attachment, a Reference, or a Coding outside the options of its question, with which Grove cannot open the questionnaire. `omittedStartingValues` returns these starting values of an item with their paths and marks the ones that keep Grove from opening it as `refused`.
 It warns with `anvil.valueSet.grove-options` about an answer value set from which Grove reads no options: Grove takes them from the first level of the expansion, each entry with a system and a code, and only when that level is empty from `compose`, where every include needs a system and listed codes.
 A comparison whose precision leaves the order open, such as `2024` against `2024-05-01`, is unknown.
 A fraction of a second keeps the precision it is written with, so the order of `12:00:00` and `12:00:00.0` is unknown.
@@ -256,11 +256,15 @@ The document stays editable, and a host decides with `isValid(issues)` whether i
 
 `layoutFlow(document)` lays out a questionnaire's conditional flow for display.
 Its `rows` list every item in document order, each followed by its `enableWhen` conditions and then its nested items, with a `depth` for indentation.
-Each condition names the linkId it refers to, its operator and a readable answer, and has a `status`: `ok`, `missing` when no item has the linkId, `not-a-question` for a group or display item, `self`, or `later` when the item comes after the condition's own item.
+Each condition names the linkId it refers to, its operator and a readable answer, or `answerUnreadable` for an answer of a type or shape that enableWhen does not allow, and has a `status`: `ok`, `missing` when no item has the linkId, `not-a-question` for a group or display item, `self`, or `later` when the item comes after the condition's own item.
 Each item row says how its conditions combine (`behavior`), which conditions refer to it (`dependents`), and whether any answers can enable it (`reachable`).
 An item is unreachable when one of its conditions can never hold (or, with `any`, none can), for example because it refers to a missing question, to another unreachable item, to an item inside the item itself, or compares in a way that never matches.
 Conditions that refer to each other in a cycle are not evaluated, also when initial answers satisfy them, and every item inside an unreachable group is unreachable too.
 Conditions that can each hold but contradict each other, such as `q = 1` and `q = 2` with `all`, are not detected.
+A condition's `evaluated` says whether it can be evaluated at all, and its `warnings` say when it can read another instance of a repeating item (`other-instance`), compares with a coding without a system or a quantity without a coded unit while its question offers coded units (`no-system`), or has no outcome for some answer its question can have, which Preview leaves open (`open`).
+An item row has `warnings` too, for a linkId that is missing, blank or not unique, an unknown type, a coding without a system among its answer options, value set codes, units or starting answers, or an expression.
+`rootExpression` is true when the questionnaire has an expression outside its items.
+`complete` is false when any of these or a cycle leaves the graph open.
 `edges` connect the row of each referenced item to the row of the condition, and `lane` assigns each edge a column so that edges sharing rows do not overlap.
 
 ```ts

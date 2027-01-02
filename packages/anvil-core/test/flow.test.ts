@@ -7,11 +7,16 @@
 //
 
 import {
+  type AnswerMap,
+  type EditorDocument,
   type FlowConditionRow,
   type FlowItemRow,
   type FlowLayout,
   fromQuestionnaire,
+  initialAnswerMap,
   layoutFlow,
+  previewEnablement,
+  type Questionnaire,
   type QuestionnaireItem,
   type QuestionnaireEnableWhen,
   validateQuestionnaire,
@@ -578,7 +583,13 @@ describe("flow layout", () => {
     ]);
     expect(reachable(flow)).toEqual({ q: true, odd: false });
     expect(flow.edges).toEqual([]);
-    expect(layout([])).toEqual({ rows: [], edges: [], lanes: 0 });
+    expect(layout([])).toEqual({
+      rows: [],
+      edges: [],
+      lanes: 0,
+      complete: true,
+      rootExpression: false,
+    });
   });
 
   it("marks a reference to duplicate linkIds as ambiguous", () => {
@@ -716,9 +727,14 @@ describe("flow layout", () => {
         enableWhen: { question: "c" },
       } as unknown as QuestionnaireItem,
     ]);
-    expect(conditionRows(flow).map((row) => row.condition.answer)).toEqual([
-      undefined,
-      "",
+    expect(
+      conditionRows(flow).map(({ condition }) => [
+        condition.answer,
+        condition.answerUnreadable,
+      ]),
+    ).toEqual([
+      [undefined, true],
+      [undefined, true],
     ]);
     expect(reachable(flow)).toEqual({
       c: true,
@@ -980,3 +996,558 @@ it("looks up Coding displays by exact system and code", () => {
     "Red from system (red)",
   ]);
 });
+
+it("is incomplete when any condition cannot be evaluated, also one that another decides", () => {
+  const items = (answer: object): QuestionnaireItem[] => [
+    { linkId: "a", type: "boolean" },
+    {
+      linkId: "b",
+      type: "display",
+      enableBehavior: "any",
+      enableWhen: [
+        { question: "a", operator: "=", answerBoolean: true },
+        { question: "a", operator: "=", ...answer },
+      ],
+    },
+  ];
+  const mismatched = layout(items({ answerInteger: 1 }));
+  expect(reachable(mismatched)).toEqual({ a: true, b: true });
+  expect(
+    conditionRows(mismatched).map((row) => row.condition.evaluated),
+  ).toEqual([true, false]);
+  expect(mismatched.complete).toBe(false);
+  expect(layout(items({ answerBoolean: false })).complete).toBe(true);
+});
+
+it.each([
+  ["with their FHIR elements", "http://example.org/answers", 1],
+  ["unless they are UCUM displays", "http://unitsofmeasure.org", 0],
+])("gives the texts of an answer %s", (_name, system, count) => {
+  const element = { extension: [{ url: "http://example.org/x" }] };
+  const flow = layout([
+    {
+      linkId: "a",
+      type: "choice",
+      answerOption: [
+        {
+          valueCoding: {
+            system,
+            code: "y",
+            display: "Yes",
+            _display: element,
+          },
+        },
+      ],
+    },
+    {
+      linkId: "b",
+      type: "display",
+      enableWhen: [
+        { question: "a", operator: "=", answerCoding: { system, code: "y" } },
+      ],
+    },
+  ]);
+  expect(conditionRows(flow)[0]?.condition).toMatchObject({
+    answer: "Yes (y)",
+    answerCode: "y",
+    answerTexts: [{ text: "Yes", element }].slice(0, count),
+  });
+});
+
+it.each([
+  [
+    "an expression outside enableWhen",
+    "expression",
+    { linkId: "a", type: "integer", extension: [{ valueExpression: {} }] },
+  ],
+  [
+    "a coded option without a system",
+    "option-system",
+    {
+      linkId: "a",
+      type: "choice",
+      answerOption: [{ valueCoding: { code: "y" } }],
+    },
+  ],
+  ["an item without a linkId", "link-id", { type: "string" }],
+  ["an item with a blank linkId", "link-id", { linkId: "   ", type: "string" }],
+  ["an unknown item type", "type", { linkId: "a", type: "slider" }],
+])("is incomplete with %s", (_name, warning, item) => {
+  const flow = layout([item] as unknown as QuestionnaireItem[]);
+  expect(flow.complete).toBe(false);
+  expect(itemRows(flow)[0]?.warnings).toEqual([warning]);
+});
+
+it("reports a root expression, but not one in a contained resource", () => {
+  const flow = (root: object) =>
+    layoutFlow(
+      fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        ...root,
+      }),
+    );
+  const extension = [{ url: "http://example.org/x", valueExpression: {} }];
+  expect(flow({ extension })).toMatchObject({
+    complete: false,
+    rootExpression: true,
+  });
+  expect(flow({ contained: [{ extension }] }).complete).toBe(true);
+});
+
+it("finds an expression in deeply nested extensions", () => {
+  const nested = (inner: object) => {
+    let extension = inner;
+    for (let level = 0; level < 2500; level += 1)
+      extension = { url: "http://example.org/x", extension: [extension] };
+    return [extension];
+  };
+  const flow = (deepest: object) =>
+    layoutFlow(
+      fromQuestionnaire({
+        resourceType: "Questionnaire",
+        status: "draft",
+        extension: nested(deepest),
+        item: [{ linkId: "a", type: "string", extension: nested(deepest) }],
+      } as unknown as Questionnaire),
+    );
+  expect(flow({ url: "http://example.org/x", valueString: "x" })).toMatchObject(
+    { complete: true, rootExpression: false },
+  );
+  const found = flow({ url: "http://example.org/x", valueExpression: {} });
+  expect(found).toMatchObject({ complete: false, rootExpression: true });
+  expect(itemRows(found)[0]?.warnings).toEqual(["expression"]);
+});
+
+it("stays complete with answer options that are not codings", () => {
+  const item = {
+    linkId: "a",
+    type: "choice",
+    answerOption: [{ valueReference: { reference: "Patient/1" } }],
+  } as unknown as QuestionnaireItem;
+  expect(layout([item]).complete).toBe(true);
+});
+
+const UNIT_OPTION =
+  "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption";
+const unitOption = (code: string) => ({
+  url: UNIT_OPTION,
+  valueCoding: { system: "http://unitsofmeasure.org", code },
+});
+
+/** A question and a display item that one of its conditions, or another that always holds, enables. */
+const dependent = (
+  question: object,
+  condition: object,
+  contained: object[] = [],
+) => {
+  const doc = fromQuestionnaire({
+    resourceType: "Questionnaire",
+    status: "draft",
+    contained,
+    item: [
+      { linkId: "a", ...question },
+      { linkId: "other", type: "boolean", initial: [{ valueBoolean: true }] },
+      {
+        linkId: "b",
+        type: "display",
+        enableBehavior: "any",
+        enableWhen: [
+          { question: "a", ...condition },
+          { question: "other", operator: "exists", answerBoolean: true },
+        ],
+      },
+    ],
+  } as never);
+  return { doc, flow: layoutFlow(doc) };
+};
+
+/** How Preview evaluates the condition on `a` alone, with the starting answers or others. */
+const previewState = (doc: EditorDocument, answers?: AnswerMap) => {
+  const [question, , shown] = doc.items;
+  if (!question || !shown) return undefined;
+  const alone = {
+    ...shown,
+    data: { ...shown.data, enableWhen: shown.data.enableWhen?.slice(0, 1) },
+  };
+  const items = [question, alone];
+  return previewEnablement(
+    items,
+    answers ?? initialAnswerMap(items, doc.root),
+    doc.root,
+  ).get(alone.uid);
+};
+
+it.each([
+  [
+    "an option of another precision",
+    {
+      type: "choice",
+      answerOption: [{ valueDate: "2025", initialSelected: true }],
+    },
+    { operator: "=", answerDate: "2025-01-01" },
+  ],
+  [
+    "a date of a coarser precision than an entry",
+    { type: "date" },
+    { operator: ">", answerDate: "2025-03" },
+  ],
+  [
+    "a time with a fraction of a second",
+    { type: "dateTime" },
+    { operator: "<", answerDateTime: "2025-01-01T10:00:00.5Z" },
+  ],
+  [
+    "an entry of a coarser precision than a full date",
+    { type: "date" },
+    { operator: "=", answerDate: "2025-03-01" },
+  ],
+  [
+    "an entry with a fraction of a second",
+    { type: "time" },
+    { operator: "=", answerTime: "12:30:00" },
+  ],
+  [
+    "an entry of a year",
+    { type: "dateTime" },
+    { operator: "=", answerDateTime: "2025-03-01T12:30:00Z" },
+  ],
+  [
+    "a nested value set code without a system",
+    {
+      type: "choice",
+      answerValueSet: "#v",
+      contained: [
+        {
+          resourceType: "ValueSet",
+          id: "v",
+          expansion: {
+            contains: [
+              { system: "urn:a", code: "x", contains: [{ code: "x" }] },
+            ],
+          },
+        },
+      ],
+    },
+    { operator: "=", answerCoding: { system: "urn:a", code: "x" } },
+  ],
+  [
+    "an ordered quantity in another unit",
+    { type: "quantity", extension: [unitOption("kg"), unitOption("[lb_av]")] },
+    {
+      operator: ">",
+      answerQuantity: {
+        value: 70,
+        system: "http://unitsofmeasure.org",
+        code: "kg",
+      },
+    },
+  ],
+  [
+    "an ordered quantity without a coded unit",
+    { type: "quantity" },
+    { operator: "<=", answerQuantity: { value: 70, unit: "kg" } },
+  ],
+])(
+  "is incomplete with a comparison that is open for %s",
+  (_name, item, condition) => {
+    const { contained, ...question } = item as {
+      type: string;
+      contained?: object[];
+    };
+    const { doc, flow } = dependent(question, condition, contained);
+    const [open] = conditionRows(flow);
+    expect(open?.condition).toMatchObject({ evaluated: true });
+    expect(open?.condition.warnings).toEqual(["open"]);
+    expect(flow.complete).toBe(false);
+    // Preview leaves the same comparison open for the starting answer, where there is one.
+    if ("answerOption" in question)
+      expect(previewState(doc)).toBe("notEvaluated");
+  },
+);
+
+it.each([
+  [
+    "a quantity in the only unit",
+    { type: "quantity", extension: [unitOption("kg")] },
+    {
+      operator: ">",
+      answerQuantity: {
+        value: 70,
+        system: "http://unitsofmeasure.org",
+        code: "kg",
+      },
+    },
+  ],
+  [
+    "a leap second",
+    { type: "time" },
+    { operator: "=", answerTime: "23:59:60" },
+  ],
+  [
+    "options of the same precision",
+    { type: "choice", answerOption: [{ valueDate: "2025-01-01" }] },
+    { operator: "=", answerDate: "2025-01-01" },
+  ],
+])(
+  "stays complete with a comparison that %s decides",
+  (_name, question, condition) => {
+    expect(dependent(question, condition).flow.complete).toBe(true);
+  },
+);
+
+it("leaves a comparison with a starting coding without a system open, as Preview does", () => {
+  const { doc, flow } = dependent(
+    {
+      type: "choice",
+      answerValueSet: "https://example.org/colors",
+      initial: [{ valueCoding: { code: "red" } }],
+    },
+    { operator: "=", answerCoding: { system: "urn:colors", code: "red" } },
+  );
+  const [question] = itemRows(flow);
+  expect(question?.warnings).toEqual(["option-system"]);
+  expect(conditionRows(flow)[0]?.condition.warnings).toEqual(["open"]);
+  expect(flow.complete).toBe(false);
+  expect(previewState(doc)).toBe("notEvaluated");
+});
+
+it.each([
+  [
+    "a value set code without a system",
+    { contains: [{ code: "red", display: "Red" }] },
+    {},
+    ["option-system"],
+  ],
+  [
+    "a starting coding that takes no system from its value set",
+    {
+      contains: [
+        { system: "urn:a", code: "red" },
+        { system: "urn:b", code: "red" },
+      ],
+    },
+    { initial: [{ valueCoding: { code: "red" } }] },
+    ["option-system"],
+  ],
+  [
+    "nothing when a starting coding takes the only system of its code",
+    { contains: [{ system: "urn:colors", code: "red" }] },
+    { initial: [{ valueCoding: { code: "red" } }] },
+    [],
+  ],
+])("warns about %s", (_name, expansion, initial, warnings) => {
+  const { flow } = dependent(
+    { type: "choice", answerValueSet: "#colors", ...initial },
+    { operator: "=", answerCoding: { system: "urn:colors", code: "red" } },
+    [{ resourceType: "ValueSet", id: "colors", status: "active", expansion }],
+  );
+  expect(itemRows(flow)[0]?.warnings).toEqual(warnings);
+  expect(flow.complete).toBe(warnings.length === 0);
+});
+
+it("can enable an item with a starting answer outside the options", () => {
+  const flow = layout([
+    {
+      linkId: "a",
+      type: "choice",
+      answerOption: [{ valueCoding: { system: "urn:c", code: "r" } }],
+      initial: [{ valueCoding: { system: "urn:c", code: "g" } }],
+    },
+    {
+      linkId: "b",
+      type: "display",
+      enableWhen: [
+        {
+          question: "a",
+          operator: "=",
+          answerCoding: { system: "urn:c", code: "g" },
+        },
+      ],
+    },
+  ]);
+  expect(reachable(flow)).toEqual({ a: true, b: true });
+});
+
+it.each([
+  [
+    "a type that enableWhen does not allow",
+    { answerAttachment: { title: {} } },
+  ],
+  ["a value of the wrong type", { answerCoding: { code: {} } }],
+  ["an empty coding", { answerCoding: { system: "urn:c" } }],
+])("marks an answer with %s as unreadable", (_name, answer) => {
+  const flow = layout([
+    { linkId: "a", type: "string" },
+    {
+      linkId: "b",
+      type: "display",
+      enableWhen: [{ question: "a", operator: "=", ...answer }],
+    },
+  ] as QuestionnaireItem[]);
+  expect(conditionRows(flow)[0]?.condition).toMatchObject({
+    answer: undefined,
+    answerUnreadable: true,
+    evaluated: false,
+  });
+});
+
+it.each([
+  ["date", { answerDate: "2025-03-01" }, { type: "Date", value: "2025-03" }],
+  ["date", { answerDate: "2025" }, { type: "Date", value: "2025-03-01" }],
+  ["time", { answerTime: "12:30:00" }, { type: "Time", value: "12:30:00.5" }],
+  [
+    "dateTime",
+    { answerDateTime: "2025-03-01T12:30:00Z" },
+    { type: "DateTime", value: "2025" },
+  ],
+])(
+  "agrees with Preview that an entry in a %s question can leave a comparison open",
+  (type, answer, entry) => {
+    const doc = fromQuestionnaire({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        { linkId: "a", type },
+        {
+          linkId: "b",
+          type: "display",
+          enableWhen: [{ question: "a", operator: "=", ...answer }],
+        },
+      ],
+    } as never);
+    expect(
+      previewEnablement(doc.items, new Map([["a", [entry]]])).get(
+        doc.items[1]?.uid ?? "",
+      ),
+    ).toBe("notEvaluated");
+    expect(layoutFlow(doc).complete).toBe(false);
+  },
+);
+
+it.each([
+  ["without an expression", { valueString: "%a" }],
+  ["with an expression of the wrong type", { valueExpression: "%a" }],
+])("is incomplete with a calculated expression %s", (_name, value) => {
+  const flow = layout([
+    {
+      linkId: "a",
+      type: "integer",
+      extension: [
+        {
+          url: "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+          ...value,
+        },
+      ],
+    },
+  ] as QuestionnaireItem[]);
+  expect(itemRows(flow)[0]?.warnings).toEqual(["expression"]);
+  expect(flow.complete).toBe(false);
+});
+
+it.each(["", " "])("treats the coding system %j as none", (system) => {
+  const coding = { system, code: "y" };
+  const flow = layout([
+    { linkId: "a", type: "choice", answerOption: [{ valueCoding: coding }] },
+    {
+      linkId: "b",
+      type: "display",
+      enableWhen: [{ question: "a", operator: "=", answerCoding: coding }],
+    },
+  ]);
+  expect(itemRows(flow)[0]?.warnings).toEqual(["option-system"]);
+  expect(conditionRows(flow)[0]?.condition.warnings).toEqual(["no-system"]);
+  expect(flow.complete).toBe(false);
+});
+
+it("stays complete with a date question that offers options of its own", () => {
+  expect(
+    dependent(
+      { type: "date", answerOption: [{ valueDate: "2026-01-01" }] },
+      { operator: "=", answerDate: "2026-01-01" },
+    ).flow.complete,
+  ).toBe(true);
+});
+
+it("leaves a comparison with a value set that is not contained open, as Preview does", () => {
+  const { doc, flow } = dependent(
+    { type: "choice", answerValueSet: "https://example.org/colors" },
+    { operator: "=", answerCoding: { system: "urn:colors", code: "red" } },
+  );
+  expect(conditionRows(flow)[0]?.condition.warnings).toEqual(["open"]);
+  expect(flow.complete).toBe(false);
+  expect(
+    previewState(
+      doc,
+      new Map([
+        ["a", [{ type: "Coding", value: { system: "urn:colors", code: "Ω" } }]],
+      ]),
+    ),
+  ).toBe("notEvaluated");
+});
+
+it("warns about a unit without a system that a coded condition cannot match", () => {
+  const { flow } = dependent(
+    {
+      type: "quantity",
+      extension: [{ url: UNIT_OPTION, valueCoding: { code: "kg" } }],
+    },
+    {
+      operator: "=",
+      answerQuantity: {
+        value: 70,
+        system: "http://unitsofmeasure.org",
+        code: "kg",
+      },
+    },
+  );
+  expect(itemRows(flow)[0]?.warnings).toEqual(["option-system"]);
+  expect(flow.complete).toBe(false);
+});
+
+it.each([
+  ["an omitted", { code: "kg" }],
+  ["an empty", { system: "", code: "kg" }],
+  ["a null", { system: null, code: "kg" }],
+  ["a numeric", { system: 1, code: "kg" }],
+])("warns about a fixed unit with %s system", (_, valueCoding) => {
+  const { flow } = dependent(
+    {
+      type: "quantity",
+      extension: [
+        {
+          url: "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+          valueCoding,
+        },
+      ],
+    },
+    { operator: "exists", answerBoolean: true },
+  );
+  expect(itemRows(flow)[0]?.warnings).toEqual(["option-system"]);
+  expect(flow.complete).toBe(false);
+});
+
+it.each([
+  [{ value: 70, unit: "kg" }, ["no-system"]],
+  [
+    { value: 70, unit: "kg", system: "http://unitsofmeasure.org", code: "kg" },
+    [],
+  ],
+])(
+  "warns about a quantity without a coded unit on a question with coded units",
+  (answerQuantity, warnings) => {
+    const { flow } = dependent(
+      {
+        type: "quantity",
+        extension: [
+          {
+            url: "http://hl7.org/fhir/StructureDefinition/questionnaire-unit",
+            valueCoding: { system: "http://unitsofmeasure.org", code: "kg" },
+          },
+        ],
+      },
+      { operator: "=", answerQuantity },
+    );
+    expect(conditionRows(flow)[0]?.condition.warnings).toEqual(warnings);
+  },
+);

@@ -179,7 +179,8 @@ Disabling the built-in JSON panel while it is open closes it and discards any un
 The built-in tabs are Preview, JSON, Flow and Issues, with the ids `preview`, `json`, `flow` and `issues`, and Changes with `baseline`, with the id `changes`, so host panels need other ids.
 Flow lists every item in document order with its conditions, draws an edge from each referenced question to the condition, and marks conditions on missing or later items and items that it finds can never be shown.
 Flow marks dependency cycles and SDC `enableWhenExpression` gates, with their details shown when the item is selected.
-Selecting a row selects its item in the outline and the inspector.
+Flow also marks conditions that can read another instance of a repeating item, and conditions that compare with a coding without a system.
+Selecting a row selects its item in the outline and the inspector, and Preview scrolls to it.
 Preview offers the languages of the questionnaire's FHIR translations.
 It follows the store's selected language, falls back to the primary language and then to the source text where a translation is missing, and applies the language's writing direction to the form.
 Preview renderers receive that language as the optional `locale` property, which is absent for the source.
@@ -221,6 +222,27 @@ With `baseline`, the Changes tab lists the changes since the saved version, and 
   store={store}
   baseline={savedText}
   renderLanguageStatus={(language) => <ApprovalStatus language={language} />}
+/>
+```
+
+### Read-Only Overview
+
+`QuestionnaireOverview` shows the flow of a questionnaire for review and print, without an editor or a store.
+It lists the answer options of each question, names the value set they come from, and marks the preselected ones. It says when a question takes several answers, which option deselects the others, and when a condition on an open choice holds only for typed free text. It also says when Grove leaves out a starting answer, uses it only in part, or cannot open the questionnaire with it.
+Of a longer list it shows the first 30 options with the total count.
+It lists the title, version, status and language, says when the analysis is incomplete, and marks texts without a translation into `language`.
+A value set that states its own language is read in `language`, or else in the questionnaire's language.
+An item gated by an `enableWhenExpression` shows the expression's text.
+`digest` is shown as the host supplies it.
+Source texts count as readable when the questionnaire's language is a broader or narrower form of `language`, such as `en-US` for `en`.
+Input that is not a Questionnaire shows a message instead.
+
+```tsx
+<QuestionnaireOverview
+  questionnaire={questionnaire}
+  digest={sha256}
+  language="de"
+  uiLocale="de"
 />
 ```
 

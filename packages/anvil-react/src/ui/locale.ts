@@ -72,9 +72,17 @@ const en = {
   unanswerable: "Refers to an item without an answer",
   self: "Refers to the item itself",
   later: "Refers to a later item",
+  otherInstance: "Can read another instance of a repeating item",
+  noSystem: "Matches only a coding or unit without a system",
+  conditionOpen: "Has no outcome for some answers",
+  conditionUnlisted: "Compares with none of the listed options",
+  conditionInvalid: "Cannot be evaluated",
+  untranslated:
+    "{count, plural, =0 {No translation into {language}} one {# text without a translation into {language}} other {# texts without a translation into {language}}}",
   answered: "is answered",
   unanswered: "is not answered",
   noOperator: "(no operator)",
+  answerUnreadable: "(unreadable answer)",
   noAnswer: "(no answer)",
   noQuestion: "(no question)",
   when: "when",
@@ -90,6 +98,7 @@ const en = {
   cycleDetail: "This item’s visibility depends on itself.",
   ancestorExpression: "An enclosing item uses enableWhenExpression.",
   expressionHelp: "Select the item to read its enableWhenExpression.",
+  expressionMissing: "The enableWhenExpression has no text.",
   noExpressionText: "has no expression text.",
   counts:
     "{items, plural, one {# item} other {# items}}, {conditions, plural, one {# condition} other {# conditions}}.",
@@ -105,6 +114,67 @@ const en = {
     "{count, plural, one {# condition refers to no item.} other {# conditions refer to no item.}}",
   laterCount:
     "{count, plural, one {# condition refers to a later item.} other {# conditions refer to a later item.}}",
+  otherInstanceCount:
+    "{count, plural, one {# condition can read another instance of a repeating item.} other {# conditions can read another instance of a repeating item.}}",
+  noSystemCount:
+    "{count, plural, one {# condition compares with a coding or unit without a system.} other {# conditions compare with a coding or unit without a system.}}",
+  unevaluatedCount:
+    "{count, plural, one {# condition cannot be evaluated.} other {# conditions cannot be evaluated.}}",
+  itemLinkId: "Has no linkId of its own",
+  itemType: "Has no FHIR item type",
+  openCount:
+    "{count, plural, one {# condition has no outcome for some answers.} other {# conditions have no outcome for some answers.}}",
+  itemOptionSystem:
+    "Has an answer option, unit or starting answer without a coding system",
+  itemExpression: "Has an expression that is not evaluated",
+  rootExpression:
+    "The questionnaire itself has an expression that is not evaluated.",
+  answerOptions: "Answer options",
+  optionsFrom: "Options from the value set",
+  optionUnreadable: "Option {number} cannot be read",
+  optionsUnused: "This item has answer options that it does not offer.",
+  optionUnlisted: "not in this list",
+  optionNoCode: "no code",
+  optionsTwice:
+    "The question also names the value set {reference}. Only one of the two is allowed.",
+  optionsListed: "{listed} of {count} options are listed.",
+  optionsFirst: "Only {count} options are listed.",
+  optionsPreselected: "{count} options are preselected.",
+  startUnreadable: "A starting answer that cannot be read",
+  startRefused:
+    "Starting answers with which Grove cannot open the questionnaire: {count}.",
+  startChanged:
+    "Starting answers that Grove leaves out or uses only in part: {count}.",
+  startingFirst:
+    "The question takes one answer and starts with the first of its {count} starting answers.",
+  optionsUnreadable: "Options that cannot be read: {count}.",
+  preselected: "preselected",
+  optionExclusive: "deselects the others",
+  answersSeveral: "Several answers can be given.",
+  freeText: "typed as free text",
+  valueSetUnlisted: "The questionnaire does not contain its codes.",
+  valueSetUnreadable:
+    "The reference to the value set of this question cannot be read.",
+  valueSetRules:
+    "The value set has further rules or is not complete here, so its options can differ from this list.",
+  codesUnreadable: "Codes of the value set that cannot be read: {count}.",
+  overviewIncomplete: "The analysis is incomplete",
+  overviewUnreadable: "The questionnaire cannot be shown:",
+  overviewIncompleteText:
+    "The marked items and conditions could not be evaluated fully. When items appear can differ from what this graph shows.",
+  overviewLegend:
+    "Items appear in the order of the questionnaire, and an indented item belongs to the item above it. A line with an arrow leads from a question to a condition that uses its answer. The line is dashed when the question comes later.",
+  version: "Version",
+  status: "Status",
+  contentLanguage: "Language",
+  canonicalUrl: "Canonical URL",
+  digest: "Content digest, as supplied and not checked here",
+  notStated: "Not stated",
+  untitled: "Untitled questionnaire",
+  statusDraft: "Draft",
+  statusActive: "Active",
+  statusRetired: "Retired",
+  statusUnknown: "Unknown",
   dependents:
     "{count, plural, one {# condition depends on it} other {# conditions depend on it}}",
   groveExtractionRole: "Extraction role",
@@ -272,9 +342,18 @@ const de: typeof en = {
   unanswerable: "Verweist auf ein Element ohne Antwort",
   self: "Verweist auf sich selbst",
   later: "Verweist auf ein späteres Element",
+  otherInstance:
+    "Kann eine andere Instanz eines wiederholten Elements auswerten",
+  noSystem: "Passt nur zu einer Codierung oder Einheit ohne System",
+  conditionOpen: "Hat für manche Antworten kein Ergebnis",
+  conditionUnlisted: "Vergleicht mit keiner der aufgeführten Optionen",
+  conditionInvalid: "Kann nicht ausgewertet werden",
+  untranslated:
+    "{count, plural, =0 {Keine Übersetzung für {language}} one {# Text ohne Übersetzung für {language}} other {# Texte ohne Übersetzung für {language}}}",
   answered: "ist beantwortet",
   unanswered: "ist unbeantwortet",
   noOperator: "(kein Operator)",
+  answerUnreadable: "(nicht lesbare Antwort)",
   noAnswer: "(keine Antwort)",
   noQuestion: "(keine Frage)",
   when: "wenn",
@@ -292,6 +371,7 @@ const de: typeof en = {
     "Ein übergeordnetes Element verwendet enableWhenExpression.",
   expressionHelp:
     "Wählen Sie das Element aus, um enableWhenExpression zu lesen.",
+  expressionMissing: "Der enableWhenExpression hat keinen Text.",
   noExpressionText: "enthält keinen Ausdruckstext.",
   counts:
     "{items, plural, one {# Element} other {# Elemente}}, {conditions, plural, one {# Bedingung} other {# Bedingungen}}.",
@@ -307,6 +387,67 @@ const de: typeof en = {
     "{count, plural, one {# Bedingung verweist auf kein Element.} other {# Bedingungen verweisen auf kein Element.}}",
   laterCount:
     "{count, plural, one {# Bedingung verweist auf ein späteres Element.} other {# Bedingungen verweisen auf ein späteres Element.}}",
+  otherInstanceCount:
+    "{count, plural, one {# Bedingung kann eine andere Instanz eines wiederholten Elements auswerten.} other {# Bedingungen können eine andere Instanz eines wiederholten Elements auswerten.}}",
+  noSystemCount:
+    "{count, plural, one {# Bedingung vergleicht mit einer Codierung oder Einheit ohne System.} other {# Bedingungen vergleichen mit einer Codierung oder Einheit ohne System.}}",
+  unevaluatedCount:
+    "{count, plural, one {# Bedingung kann nicht ausgewertet werden.} other {# Bedingungen können nicht ausgewertet werden.}}",
+  itemLinkId: "Hat keine eigene linkId",
+  itemType: "Hat keinen FHIR-Elementtyp",
+  openCount:
+    "{count, plural, one {# Bedingung hat für manche Antworten kein Ergebnis.} other {# Bedingungen haben für manche Antworten kein Ergebnis.}}",
+  itemOptionSystem:
+    "Hat eine Antwortoption, Einheit oder Startantwort ohne Codesystem",
+  itemExpression: "Hat einen Ausdruck, der nicht ausgewertet wird",
+  rootExpression:
+    "Der Fragebogen selbst hat einen Ausdruck, der nicht ausgewertet wird.",
+  answerOptions: "Antwortoptionen",
+  optionsFrom: "Optionen aus der Wertemenge",
+  optionUnreadable: "Option {number} ist nicht lesbar",
+  optionsUnused: "Dieses Element hat Antwortoptionen, die es nicht anbietet.",
+  optionUnlisted: "nicht in dieser Liste",
+  optionNoCode: "ohne Code",
+  optionsTwice:
+    "Die Frage nennt auch die Wertemenge {reference}. Nur eines von beiden ist erlaubt.",
+  optionsListed: "{listed} von {count} Optionen sind aufgeführt.",
+  optionsFirst: "Nur {count} Optionen sind aufgeführt.",
+  optionsPreselected: "{count} Optionen sind vorausgewählt.",
+  startUnreadable: "Eine nicht lesbare Startantwort",
+  startRefused:
+    "Startantworten, mit denen Grove den Fragebogen nicht öffnen kann: {count}.",
+  startChanged:
+    "Startantworten, die Grove auslässt oder nur teilweise verwendet: {count}.",
+  startingFirst:
+    "Die Frage nimmt eine Antwort an und beginnt mit der ersten ihrer {count} Startantworten.",
+  optionsUnreadable: "Nicht lesbare Optionen: {count}.",
+  preselected: "vorausgewählt",
+  optionExclusive: "hebt die anderen auf",
+  answersSeveral: "Mehrere Antworten sind möglich.",
+  freeText: "als freier Text eingegeben",
+  valueSetUnlisted: "Der Fragebogen enthält ihre Codes nicht.",
+  valueSetUnreadable:
+    "Der Verweis auf die Wertemenge dieser Frage ist nicht lesbar.",
+  valueSetRules:
+    "Die Wertemenge hat weitere Regeln oder liegt hier nicht vollständig vor, daher können ihre Optionen von dieser Liste abweichen.",
+  codesUnreadable: "Nicht lesbare Codes der Wertemenge: {count}.",
+  overviewIncomplete: "Die Auswertung ist unvollständig",
+  overviewUnreadable: "Der Fragebogen kann nicht angezeigt werden:",
+  overviewIncompleteText:
+    "Die markierten Elemente und Bedingungen konnten nicht vollständig ausgewertet werden. Wann Elemente erscheinen, kann von dieser Darstellung abweichen.",
+  overviewLegend:
+    "Die Elemente stehen in der Reihenfolge des Fragebogens, und ein eingerücktes Element gehört zu dem Element darüber. Eine Linie mit Pfeil führt von einer Frage zu einer Bedingung, die ihre Antwort verwendet. Die Linie ist gestrichelt, wenn die Frage später kommt.",
+  version: "Version",
+  status: "Status",
+  contentLanguage: "Sprache",
+  canonicalUrl: "Kanonische URL",
+  digest: "Prüfsumme des Inhalts, wie angegeben und hier nicht geprüft",
+  notStated: "Nicht angegeben",
+  untitled: "Fragebogen ohne Titel",
+  statusDraft: "Entwurf",
+  statusActive: "Aktiv",
+  statusRetired: "Zurückgezogen",
+  statusUnknown: "Unbekannt",
   dependents:
     "{count, plural, one {# Bedingung hängt davon ab} other {# Bedingungen hängen davon ab}}",
   groveExtractionRole: "Extraktionsrolle",

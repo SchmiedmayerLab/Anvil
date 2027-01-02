@@ -10,7 +10,13 @@ import {
   createEditorStore,
   type Questionnaire,
 } from "@schmiedmayerlab/anvil-core";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import {
   AnvilEditor,
   defaultPlugins,
@@ -150,5 +156,112 @@ describe("preview rendering", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Preview" }));
     expect(screen.getByRole("radiogroup").getAttribute("dir")).toBe("rtl");
+  });
+
+  it("scrolls to a hidden selected item once Preview shows it", () => {
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.closest(".anvil-pv-form")) scrolled.push(this.textContent);
+    };
+    try {
+      const store = createEditorStore(questionnaire);
+      store.select(store.getState().document.items[1]?.uid ?? null);
+      render(<AnvilEditor store={store} />);
+      fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+      expect(scrolled).toEqual([]);
+      fireEvent.click(
+        screen.getByRole("checkbox", { name: "Show hidden by conditions" }),
+      );
+      expect(scrolled[0]).toContain("Shown after consent");
+      const count = scrolled.length;
+      fireEvent.click(
+        screen.getByRole("checkbox", { name: "Show hidden by conditions" }),
+      );
+      fireEvent.click(
+        screen.getByRole("checkbox", { name: "Show hidden by conditions" }),
+      );
+      expect(scrolled).toHaveLength(count);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
+  });
+
+  it("scrolls back to an item after a selection that Preview hides", () => {
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.closest(".anvil-pv-form") && this.querySelector("input"))
+        scrolled.push(this.textContent);
+    };
+    try {
+      const store = createEditorStore(questionnaire);
+      const uid = (index: number) =>
+        store.getState().document.items[index]?.uid ?? null;
+      store.select(uid(30));
+      render(<AnvilEditor store={store} />);
+      fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+      act(() => store.select(uid(1)));
+      act(() => store.select(uid(30)));
+      expect(scrolled).toHaveLength(2);
+      expect(scrolled[1]).toContain("Question 28");
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
+  });
+
+  it("scrolls to a selected item once an answer shows it", () => {
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      if (this.closest(".anvil-pv-form")) scrolled.push(this.textContent);
+    };
+    try {
+      const store = createEditorStore(questionnaire);
+      store.select(store.getState().document.items[1]?.uid ?? null);
+      render(<AnvilEditor store={store} />);
+      fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+      expect(scrolled).toEqual([]);
+      fireEvent.click(screen.getByRole("radio", { name: "Yes" }));
+      expect(scrolled[0]).toContain("Shown after consent");
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
+  });
+
+  it("scrolls to the item selected elsewhere and stays for one clicked in the preview", () => {
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      // The item with its answer field comes first, then its heading.
+      if (this.closest(".anvil-pv-form"))
+        scrolled.push(
+          `${this.querySelector("input") ? "item" : "heading"} ${this.textContent}`,
+        );
+    };
+    try {
+      const store = createEditorStore(questionnaire);
+      const uid = (index: number) =>
+        store.getState().document.items[index]?.uid ?? null;
+      store.select(uid(30));
+      render(<AnvilEditor store={store} />);
+      // Opening Preview shows the item that is already selected.
+      fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+      const opened = ["item Question 28", "heading Question 28"];
+      expect(scrolled).toEqual(opened);
+      act(() => store.select(uid(40)));
+      expect(scrolled).toEqual([
+        ...opened,
+        "item Question 38",
+        "heading Question 38",
+      ]);
+
+      const label = screen.getByText("Question 5", {
+        selector: ".anvil-pv-form label",
+      });
+      fireEvent.click(label);
+      expect(store.getState().selection).toBe(uid(7));
+      expect(scrolled).toHaveLength(4);
+      act(() => store.select(uid(40)));
+      expect(scrolled).toHaveLength(6);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
   });
 });

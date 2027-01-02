@@ -20,6 +20,7 @@ import {
   initialAnswerEntries,
   documentLanguages,
   isObject,
+  isValidPreviewIntegerValue,
   isValidPreviewTemporalValue,
   type Quantity,
   type ItemData,
@@ -31,9 +32,22 @@ import {
 import { NativeSelect } from "@schmiedmayerlab/grove-design-system/components/NativeSelect";
 import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import { Plus, RotateCcw, Trash2 } from "lucide-react";
-import { memo, useCallback, useId, useMemo, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { type PreviewResultRenderer } from "../host";
-import { useDocument, useEditor, useEditorState } from "../store/context";
+import {
+  useDocument,
+  useEditor,
+  useEditorState,
+  useSelection,
+} from "../store/context";
 import { Button, Checkbox } from "../ui/controls";
 import { useUi } from "../ui/locale";
 import {
@@ -43,6 +57,7 @@ import {
   optionEntries,
   type OptionEntry,
   PreviewLabelContext,
+  PreviewReaderContext,
   PreviewRequiredContext,
 } from "./controls";
 import { type DefaultAnswer, identifyDefaults } from "./defaults";
@@ -51,6 +66,7 @@ import {
   localeTag,
   previewDirection,
   previewLocale,
+  sameTag,
   previewText,
 } from "./language";
 
@@ -376,9 +392,15 @@ export const Preview = ({
     groups: new Map<string, string[]>(),
     defaults: new Map<string, readonly DefaultAnswer[]>(),
   }));
-  // The source is shown as written, also when a translation into its language exists.
-  const translation = previewLocale(language);
-  const locale = translation ?? previewLocale(doc.root.language);
+  // The source is shown as written, also when a translation into its language exists, and a
+  // language that is the questionnaire's own in canonical form reads the source too.
+  const chosen = useMemo(() => previewLocale(language), [language]);
+  const written = previewLocale(doc.root.language);
+  const translation =
+    chosen && !(written && sameTag(chosen, written)) ? chosen : undefined;
+  const locale = translation ?? written;
+  // The host learns the language the reader chose, as written, also where the source serves it.
+  const reported = chosen ?? written;
   const title = previewText(doc.root.title, doc.root._title, translation);
   // The languages the texts translate into, as the translation view lists them.
   const languages = useMemo(
@@ -395,7 +417,7 @@ export const Preview = ({
   );
   // Tags keep the way they are written, so `tl` and `fil` stay two languages.
   const selected =
-    language === null || translation === undefined ?
+    language === null || chosen === undefined ?
       ""
     : (languages.find((tag) => sameLanguage(tag, language)) ?? language);
   const { owner, overrides, groups, defaults } = answerState;
@@ -456,6 +478,13 @@ export const Preview = ({
               item.data.type === "open-choice" ||
               isValidPreviewTemporalValue(answer.type, answer.value)
             );
+          // An entered number that is no integer stays a draft as well; a selected option is no entry.
+          if (
+            answer.type === "Integer" &&
+            nextOverrides.has(key) &&
+            !(answer as AnswerWithOrigin)[fromOption]
+          )
+            return isValidPreviewIntegerValue(answer.value);
           const units = declaredUnits.get(item.uid);
           const { value } = answer;
           if (answer.type !== "Quantity" || !isObject<Quantity>(value))
@@ -547,9 +576,42 @@ export const Preview = ({
     [store, session, owner],
   );
 
+  // Show the item selected elsewhere, also when Preview opens after the selection.
+  const selection = useSelection();
+  const formRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const clickedRef = useRef<string>(undefined);
+  // The selection last brought into view; one that Preview hides waits until it is shown.
+  const shownRef = useRef<string>(undefined);
+  useEffect(() => {
+    const clicked = clickedRef.current;
+    clickedRef.current = undefined;
+    // An item clicked here is in view already, perhaps as a later instance of a group.
+    if (!selection || selection === clicked) {
+      shownRef.current = selection ?? undefined;
+      return;
+    }
+    if (selection === shownRef.current) return;
+    // A selection that Preview does not show yet is remembered by being none.
+    shownRef.current = undefined;
+    const item = `[data-uid=${JSON.stringify(selection)}]`;
+    // The toolbar stays above the items while they scroll and covers what lies beneath it.
+    const covered = toolbarRef.current?.offsetHeight ?? 0;
+    // The whole item, then its heading, which matters for a group taller than the panel.
+    for (const selector of [item, `${item} > :first-child`]) {
+      const target = formRef.current?.querySelector<HTMLElement>(selector);
+      // Some environments, such as jsdom, do not implement scrollIntoView.
+      if (!target || !("scrollIntoView" in target)) continue;
+      target.style.scrollMarginTop = `${covered}px`;
+      target.scrollIntoView({ block: "nearest" });
+      shownRef.current = selection;
+    }
+    // Showing hidden items or an answer that enables an item can show the selection.
+  }, [selection, showDisabled, roots]);
+
   return (
     <div className="anvil-preview" lang={uiLocale}>
-      <div className="anvil-panel-toolbar">
+      <div ref={toolbarRef} className="anvil-panel-toolbar">
         {(languages.length > 0 || selected) && (
           <label className="anvil-pv-language">
             {t("language")}
@@ -593,6 +655,16 @@ export const Preview = ({
       )}
       <div
         key={owner.generation}
+        ref={formRef}
+        onClick={(event) => {
+          const uid =
+            event.target instanceof Element ?
+              event.target.closest<HTMLElement>("[data-uid]")?.dataset.uid
+            : undefined;
+          // The item's own handler has selected it by now, if it does so at all.
+          clickedRef.current =
+            uid && uid === (store.getState().selection ?? "") ? uid : undefined;
+        }}
         className="anvil-pv-form"
         lang={locale?.toString()}
         dir={locale && previewDirection(locale)}
@@ -603,23 +675,25 @@ export const Preview = ({
             {t("addItems")}
           </p>
         )}
-        {roots.map((occurrence) => (
-          <PreviewItem
-            key={occurrence.key}
-            occurrence={occurrence}
-            setAnswers={setAnswers}
-            changeGroup={changeGroup}
-            showDisabled={showDisabled}
-            depth={0}
-            locale={translation}
-          />
-        ))}
+        <PreviewReaderContext value={chosen}>
+          {roots.map((occurrence) => (
+            <PreviewItem
+              key={occurrence.key}
+              occurrence={occurrence}
+              setAnswers={setAnswers}
+              changeGroup={changeGroup}
+              showDisabled={showDisabled}
+              depth={0}
+              locale={translation}
+            />
+          ))}
+        </PreviewReaderContext>
       </div>
       {ownsAnswers &&
         renderResult?.({
           ...draft,
           items: responseItems,
-          language: locale && localeTag(locale),
+          language: reported && localeTag(reported),
         })}
     </div>
   );

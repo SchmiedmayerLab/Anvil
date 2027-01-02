@@ -40,6 +40,7 @@ import {
   applyValueEdit,
 } from "../../ui/controls";
 import { type ItemFieldProps } from "../types";
+import { entriesOf, entryAt } from "./entries";
 
 const OPERATOR_LABELS: Record<EnableWhenOperator, string> = {
   exists: "is answered?",
@@ -293,7 +294,7 @@ export const EnableWhenField = ({
   update,
 }: ItemFieldProps) => {
   const { store } = useEditor();
-  const conditions = item.enableWhen ?? [];
+  const conditions = entriesOf<QuestionnaireEnableWhen>(item.enableWhen);
   const hasExpression = enableExpression(item) !== undefined;
   let hint: string | undefined;
   if (hasExpression)
@@ -373,9 +374,10 @@ export const EnableWhenField = ({
             onChange={(recipe, coalesce) =>
               store.update(
                 (draft) => {
-                  const target = findItem(draft, uid)?.item.data.enableWhen?.[
-                    i
-                  ];
+                  const target = entryAt(
+                    findItem(draft, uid)?.item.data.enableWhen,
+                    i,
+                  );
                   if (target) recipe(target, draft);
                 },
                 coalesce ? { coalesce: `${uid}:enableWhen:${i}` } : undefined,
