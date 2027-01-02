@@ -17,6 +17,7 @@
  */
 
 import {
+  type questionnaireResponseSchema,
   type questionnaireSchema,
   type valueSetSchema,
 } from "@schmiedmayerlab/grove-fhir";
@@ -111,6 +112,11 @@ export type QuestionnaireFields = Open<
 export type Questionnaire = QuestionnaireFields & {
   item?: QuestionnaireItem[];
 };
+
+/** One item of a FHIR R4 QuestionnaireResponse. */
+export type QuestionnaireResponseItem = Entry<
+  output<typeof questionnaireResponseSchema>["item"]
+>;
 
 /** A FHIR ValueSet, as grove-fhir types it. */
 export type ValueSetResource = Open<FhirValueSet>;

@@ -151,6 +151,15 @@ An item requires an answer through a condition `exists` true when it is the item
 A `url` question supports only `exists`, because its answers are `valueUri` and no `enableWhen.answer[x]` type compares with them.
 Validation reports a comparison with a `url` question as `anvil.enableWhen.answer-type`.
 
+`previewResponseItems(roots)` returns the FHIR R4 `QuestionnaireResponse.item` data for a partial preview using the Grove Questionnaire response nesting and answer types.
+It uses the active answer indexes recorded by `previewOccurrences`, and any answer that fails wire validation is omitted with its follow-ups.
+Enabled groups keep their positions, and each retained answer carries its own follow-ups.
+The result omits item text and keeps only supported fields of Coding, Quantity, and Attachment answers.
+Codings carry their code, and their system when present, without display fields.
+Reference answers are omitted.
+Attachments without `data` or `url` are omitted, which includes Preview file selections, because they record only the file's title, content type, and size.
+The host sets the response metadata.
+
 ## Validation
 
 `validateQuestionnaire(input, { validators })` checks structure (element names, cardinality, primitive formats), the Questionnaire invariants, contained resources and value sets, conditions and answer types, and common authoring mistakes.
