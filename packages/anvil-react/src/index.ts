@@ -13,7 +13,12 @@ export {
   Dialog,
   type AnvilEditorProps,
 } from "./ui/AnvilEditor";
-export { type ExternalIssues, type SidePanelDefinition } from "./host";
+export {
+  type ExternalIssues,
+  type PreviewResultContext,
+  type PreviewResultRenderer,
+  type SidePanelDefinition,
+} from "./host";
 export {
   useDocument,
   useEditor,
