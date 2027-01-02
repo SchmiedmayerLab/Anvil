@@ -42,6 +42,11 @@ export interface UpdateOptions {
   label?: string;
 }
 
+export interface TravelOptions {
+  /** The history version the steps were shown for; see `EditorState.history`. */
+  history?: number;
+}
+
 /** One change in the undo and redo history. */
 export interface HistoryStep {
   before: EditorDocument;
@@ -69,6 +74,12 @@ export interface EditorState {
    * computed for a revision stay valid exactly while it is current.
    */
   revision: number;
+  /**
+   * Increases with every change of the undo or redo history: each change,
+   * undo, redo and load. Unlike `revision`, it never returns to an earlier
+   * value, so a view of the history is current exactly while it matches.
+   */
+  history: number;
   /** The current revision was loaded from JSON text. */
   sourceBacked: boolean;
   /**
@@ -125,8 +136,13 @@ export interface EditorStore {
   addLanguage: (language: string) => void;
   /** Replaces the document. JSON text also supplies the original source for text export. */
   load: (input: EditorInput, options?: LoadOptions) => void;
-  undo: (steps?: number) => void;
-  redo: (steps?: number) => void;
+  /**
+   * Undoes or redoes a number of steps. With `history`, only while the
+   * history version still equals it, so a view applies exactly the steps it
+   * showed or nothing.
+   */
+  undo: (steps?: number, options?: TravelOptions) => void;
+  redo: (steps?: number, options?: TravelOptions) => void;
   /** Undoable steps (most recent first) and redoable steps (next first). */
   getHistory: () => { undo: HistoryStep[]; redo: HistoryStep[] };
   /** The current document as a FHIR Questionnaire. */
@@ -186,6 +202,7 @@ export const createEditorStore = (initial: EditorInput): EditorStore => {
   let revisions = 0;
   let sessions = 0;
   let moves = 0;
+  let histories = 0;
   // A frozen parent can still contain mutable recipe input. Skip only objects
   // whose children the store has already visited.
   const frozen = new WeakSet<object>();
@@ -214,6 +231,7 @@ export const createEditorStore = (initial: EditorInput): EditorStore => {
   let state: EditorState = {
     document: decoded.document,
     revision: 0,
+    history: 0,
     sourceBacked: source !== undefined,
     session: 0,
     selection: null,
@@ -274,6 +292,7 @@ export const createEditorStore = (initial: EditorInput): EditorStore => {
       ...state,
       document: next,
       revision: revisions,
+      history: ++histories,
       sourceBacked: source !== undefined,
       selection: keepSelection(next),
       canUndo: true,
@@ -323,7 +342,13 @@ export const createEditorStore = (initial: EditorInput): EditorStore => {
     return true;
   };
 
-  const travel = (kind: "undo" | "redo", steps: number) => {
+  const travel = (
+    kind: "undo" | "redo",
+    steps: number,
+    options: TravelOptions | undefined,
+  ) => {
+    if (options?.history !== undefined && options.history !== state.history)
+      return;
     const from = state.document;
     const passed: HistoryStep[] = [];
     const step = kind === "undo" ? stepBack : stepForward;
@@ -335,6 +360,7 @@ export const createEditorStore = (initial: EditorInput): EditorStore => {
     moves += 1;
     state = {
       ...state,
+      history: ++histories,
       selection: keepSelection(state.document),
       canUndo: past.length > 0,
       canRedo: future.length > 0,
@@ -435,6 +461,7 @@ export const createEditorStore = (initial: EditorInput): EditorStore => {
           ...state,
           document,
           revision: revisions,
+          history: ++histories,
           sourceBacked: source !== undefined,
           canUndo: false,
           canRedo: false,
@@ -454,11 +481,11 @@ export const createEditorStore = (initial: EditorInput): EditorStore => {
       };
       emit();
     },
-    undo: (steps = 1) => {
-      travel("undo", steps);
+    undo: (steps = 1, options) => {
+      travel("undo", steps, options);
     },
-    redo: (steps = 1) => {
-      travel("redo", steps);
+    redo: (steps = 1, options) => {
+      travel("redo", steps, options);
     },
     getHistory: () => {
       const undo: HistoryStep[] = [];

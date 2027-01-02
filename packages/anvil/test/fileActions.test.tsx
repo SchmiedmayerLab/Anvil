@@ -21,6 +21,7 @@ import {
   cleanup,
   fireEvent,
   render,
+  screen,
   within,
 } from "@testing-library/react";
 import { FileActions } from "../src/FileActions";
@@ -73,17 +74,15 @@ const setup = (questionnaire: Questionnaire = q) => {
   );
   const button = (name: string) => utils.getByRole("button", { name });
   const notices = () =>
-    document.querySelector(".anvil-notices")?.textContent ?? "";
+    document.querySelector("[data-sonner-toaster]")?.textContent ?? "";
   const doc = () => toQuestionnaire(store.getState().document);
   return { ...utils, store, button, notices, doc };
 };
 
-/** The open dialog with this name. jsdom has no `showModal`, so dialogs are found directly. */
+/** The open dialog with this name. */
 const dialogNamed = async (name: string) => {
   await settle();
-  const dialog = document.querySelector<HTMLDialogElement>(
-    `dialog[aria-label="${name}"]`,
-  );
+  const dialog = screen.queryByRole("dialog", { name });
   if (!dialog) throw new Error(`Missing the dialog ${name}`);
   return dialog;
 };
@@ -97,6 +96,19 @@ const buttonIn = (dialog: HTMLElement, label: string) => {
 };
 
 const settle = () => act(() => Promise.resolve());
+
+const paste = async (
+  utils: ReturnType<typeof setup>,
+  text: string,
+): Promise<HTMLElement> => {
+  fireEvent.click(utils.button("Paste"));
+  const dialog = await dialogNamed("Paste Questionnaire JSON");
+  fireEvent.change(within(dialog).getByLabelText("Questionnaire JSON"), {
+    target: { value: text },
+  });
+  fireEvent.click(buttonIn(dialog, "Import"));
+  return dialog;
+};
 
 const jsonFile = (name: string, text: string): File => {
   const file = new File([text], name, { type: "application/fhir+json" });
@@ -116,18 +128,23 @@ const mockClipboard = (works: boolean) => {
 };
 
 describe("new, download and copy", () => {
-  it("starts a new questionnaire after asking when the current one has items", () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  it("starts a new questionnaire after asking when the current one has items", async () => {
     const { button, doc } = setup();
-    fireEvent.click(button("New"));
-    expect(confirm).toHaveBeenCalledTimes(1);
+    const answer = async (label: string) => {
+      fireEvent.click(button("New"));
+      const dialog = await dialogNamed("Start a new questionnaire?");
+      expect(dialog.textContent).toContain("Undo brings the current one back.");
+      fireEvent.click(buttonIn(dialog, label));
+      await settle();
+    };
+    await answer("Cancel");
     expect(doc().item).toHaveLength(2);
-    confirm.mockReturnValue(true);
-    fireEvent.click(button("New"));
+    await answer("New questionnaire");
     expect(doc().item).toBeUndefined();
     expect(doc().title).toBe("Untitled questionnaire");
     fireEvent.click(button("New"));
-    expect(confirm).toHaveBeenCalledTimes(2);
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("downloads the questionnaire, asking first when it has errors, and releases the URL", async () => {
@@ -151,7 +168,6 @@ describe("new, download and copy", () => {
       .mockImplementation(function (this: HTMLAnchorElement) {
         clicked.push({ download: this.download, href: this.href });
       });
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const { button, store } = setup({ ...q, name: "e1" });
     const rename = (name: string) =>
       act(() =>
@@ -159,23 +175,25 @@ describe("new, download and copy", () => {
           d.name = name;
         }),
       );
-    fireEvent.click(button("Download"));
-    expect(confirm).toHaveBeenCalledWith(
-      "This questionnaire has 1 validation error. Download anyway?",
-    );
+    const decline = async (message: string) => {
+      fireEvent.click(button("Download"));
+      const dialog = await dialogNamed("Download anyway?");
+      expect(dialog.textContent).toContain(message);
+      fireEvent.click(buttonIn(dialog, "Cancel"));
+      await settle();
+    };
+    await decline("This questionnaire has 1 validation error.");
     rename("e2");
-    fireEvent.click(button("Download"));
-    expect(confirm).toHaveBeenLastCalledWith(
-      "This questionnaire has 2 validation errors. Download anyway?",
-    );
+    await decline("This questionnaire has 2 validation errors.");
     expect(click).not.toHaveBeenCalled();
     rename("e0");
     fireEvent.click(button("Download"));
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(click).toHaveBeenCalledTimes(1);
     expect(clicked).toEqual([
       { download: "e0.json", href: "blob:questionnaire" },
     ]);
-    expect(confirm).toHaveBeenCalledTimes(2);
     const blob = createObjectURL.mock.calls[0]?.[0];
     if (!blob) throw new Error("Expected a download blob");
     expect(blob.type).toBe("application/fhir+json");
@@ -186,7 +204,7 @@ describe("new, download and copy", () => {
     expect(document.querySelector("a[download]")).toBeNull();
     expect(revokeObjectURL).not.toHaveBeenCalled();
     act(() => {
-      vi.advanceTimersByTime(1000);
+      vi.runOnlyPendingTimers();
     });
     expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith(
       "blob:questionnaire",
@@ -201,11 +219,11 @@ describe("new, download and copy", () => {
     expect(JSON.parse(writeText.mock.calls[0]?.[0] ?? "")).toMatchObject({
       title: "Check-in",
     });
-    expect(notices()).toContain("Copied the questionnaire JSON");
+    await expect.poll(notices).toContain("Copied the questionnaire JSON");
     mockClipboard(false);
     fireEvent.click(button("Copy JSON"));
     await settle();
-    expect(notices()).toContain("Could not copy to the clipboard");
+    await expect.poll(notices).toContain("Could not copy to the clipboard");
   });
 });
 
@@ -241,39 +259,25 @@ describe("importing", () => {
     ],
   };
 
-  const paste = async (
-    utils: ReturnType<typeof setup>,
-    text: string,
-  ): Promise<HTMLDialogElement> => {
-    fireEvent.click(utils.button("Paste"));
-    const dialog = await dialogNamed("Paste Questionnaire JSON");
-    fireEvent.change(within(dialog).getByLabelText("Questionnaire JSON"), {
-      target: { value: text },
-    });
-    fireEvent.click(buttonIn(dialog, "Import"));
-    return dialog;
-  };
-
   it("reports invalid pasted JSON in the dialog and imports a valid questionnaire", async () => {
     const utils = setup();
     const dialog = await paste(utils, "{ not json");
-    expect(dialog.querySelector(".anvil-dialog-error")?.textContent).toMatch(
-      /\S/,
-    );
-    expect(utils.notices()).toContain("Could not import pasted JSON");
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toMatch(/\S/);
+    // The dialog states the reason, so no notice repeats it.
+    expect(utils.notices()).toBe("");
     expect(utils.doc().title).toBe("Check-in");
     // Typing again clears the error; Cancel closes the dialog.
     fireEvent.change(within(dialog).getByLabelText("Questionnaire JSON"), {
       target: { value: "{}" },
     });
-    expect(dialog.querySelector(".anvil-dialog-error")).toBeNull();
+    expect(dialog.querySelector('[role="alert"]')).toBeNull();
     fireEvent.click(buttonIn(dialog, "Cancel"));
-    expect(document.querySelector("dialog")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
 
     await paste(utils, JSON.stringify({ ...q, title: "Pasted", item: [] }));
-    expect(document.querySelector("dialog")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(utils.doc().title).toBe("Pasted");
-    expect(utils.notices()).toContain("Imported pasted JSON");
+    await expect.poll(utils.notices).toContain("Imported pasted JSON");
     expect(utils.store.getHistory().undo[0]?.label).toBe(
       "Imported pasted JSON",
     );
@@ -285,13 +289,21 @@ describe("importing", () => {
       throw new TypeError("Refused for the test");
     });
     const dialog = await paste(utils, JSON.stringify({ ...q, title: "Other" }));
-    expect(dialog.querySelector(".anvil-dialog-error")?.textContent).toBe(
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(
       "Refused for the test",
     );
-    expect(utils.notices()).toContain(
-      "Could not import pasted JSON: Refused for the test",
-    );
     expect(utils.doc().title).toBe("Check-in");
+  });
+
+  it("keeps the dialog open when the reason has no text", async () => {
+    const utils = setup();
+    vi.spyOn(utils.store, "load").mockImplementation(() => {
+      throw new Error();
+    });
+    const dialog = await paste(utils, JSON.stringify(q));
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(
+      "unknown error",
+    );
   });
 
   it("leaves partial and empty pastes to the text field", async () => {
@@ -331,7 +343,7 @@ describe("importing", () => {
         "The Bundle contains 4 Questionnaires.",
       );
       const choice = [
-        ...dialog.querySelectorAll<HTMLButtonElement>(".anvil-choice"),
+        ...dialog.querySelectorAll<HTMLButtonElement>("li > button"),
       ].find((b) => b.querySelector("strong")?.textContent === label);
       if (!choice) throw new Error(`Missing the choice ${label}`);
       fireEvent.click(choice);
@@ -339,7 +351,7 @@ describe("importing", () => {
     const choices = async () => {
       await paste(utils, JSON.stringify(bundle));
       const dialog = await dialogNamed("Choose a Questionnaire");
-      const texts = [...dialog.querySelectorAll(".anvil-choice")].map(
+      const texts = [...dialog.querySelectorAll("li > button")].map(
         (b) => b.textContent,
       );
       fireEvent.click(buttonIn(dialog, "Close"));
@@ -351,23 +363,60 @@ describe("importing", () => {
       "Questionnaire 30 items",
       "Questionnaire 41 item",
     ]);
-    expect(document.querySelector("dialog")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
     // Closing the choice keeps the current questionnaire.
     expect(utils.doc().title).toBe("Check-in");
 
     await choose("Titled");
-    expect(utils.notices()).toContain("Imported Titled from the Bundle");
+    await expect
+      .poll(utils.notices)
+      .toContain("Imported Titled from the Bundle");
     await choose("named");
-    expect(utils.notices()).toContain("Imported named from the Bundle");
+    await expect
+      .poll(utils.notices)
+      .toContain("Imported named from the Bundle");
     await choose("Questionnaire 3");
     expect(utils.doc().id).toBe("ided");
-    expect(utils.notices()).toContain("Imported ided from the Bundle");
+    await expect.poll(utils.notices).toContain("Imported ided from the Bundle");
     await choose("Questionnaire 4");
-    expect(utils.notices()).toContain("Imported questionnaire from the Bundle");
+    await expect
+      .poll(utils.notices)
+      .toContain("Imported a questionnaire from the Bundle");
     expect(utils.store.getHistory().undo[0]?.label).toBe(
-      "Imported a questionnaire from a Bundle",
+      "Imported a questionnaire from the Bundle",
     );
-    expect(document.querySelector("dialog")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    vi.spyOn(utils.store, "load").mockImplementationOnce(() => {
+      throw new Error("too deep");
+    });
+    await choose("Titled");
+    const dialog = await dialogNamed("Choose a Questionnaire");
+    const alert = within(dialog).getByRole("alert");
+    expect(alert.textContent).toBe("too deep");
+    // Next to the choice that failed, which it describes.
+    const choice = alert.closest("li")?.querySelector("button");
+    expect(choice?.textContent).toContain("Titled");
+    expect(choice?.getAttribute("aria-describedby")).toBe(alert.id);
+  });
+
+  it("gives the focus back to the toolbar after a second dialog replaced the first", async () => {
+    const { button } = setup();
+    const trigger = button("Paste");
+    trigger.focus();
+    fireEvent.click(trigger);
+    const pasteDialog = await dialogNamed("Paste Questionnaire JSON");
+    fireEvent.change(within(pasteDialog).getByRole("textbox"), {
+      target: { value: JSON.stringify(bundle) },
+    });
+    const importButton = buttonIn(pasteDialog, "Import");
+    importButton.focus();
+    fireEvent.click(importButton);
+    const chooseDialog = await dialogNamed("Choose a Questionnaire");
+    fireEvent.click(buttonIn(chooseDialog, "Close"));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 
   it("opens a chosen file, keeps the questionnaire when the file is not one, and accepts the same name again", async () => {
@@ -384,9 +433,9 @@ describe("importing", () => {
       },
     });
     await settle();
-    expect(notices()).toMatch(
-      /Could not import file\.json.*expected "Questionnaire"/,
-    );
+    await expect
+      .poll(notices)
+      .toMatch(/Could not import file\.json.*expected "Questionnaire"/);
     expect(doc().title).toBe("Check-in");
     // The picker is cleared so the same file name can be chosen again.
     expect(input.value).toBe("");
@@ -400,15 +449,28 @@ describe("importing", () => {
     });
     await settle();
     expect(doc().title).toBe("Fixed");
-    expect(notices()).toContain("Imported file.json");
+    await expect.poll(notices).toContain("Imported file.json");
     fireEvent.change(input, { target: { files: [] } });
     await settle();
     expect(doc().title).toBe("Fixed");
   });
 
+  it("says when a file cannot be read", async () => {
+    const utils = setup();
+    const file = new File(["{}"], "gone.json");
+    vi.spyOn(file, "text").mockRejectedValue(new Error("not found"));
+    fireEvent.drop(window, {
+      dataTransfer: { types: ["Files"], files: [file] },
+    });
+    await expect
+      .poll(utils.notices)
+      .toContain("Could not read gone.json: not found");
+    expect(utils.doc().title).toBe("Check-in");
+  });
+
   it("opens a dropped file and shows where to drop it", async () => {
     const { doc, container } = setup();
-    const overlay = () => container.querySelector(".anvil-drop-overlay");
+    const overlay = () => container.querySelector(".app-drop-overlay");
     const editor = container.querySelector(".anvil-editor");
     if (!editor) throw new Error("Expected the editor");
     expect(fireEvent.dragOver(editor)).toBe(true);
@@ -451,5 +513,161 @@ describe("importing", () => {
     await settle();
     expect(doc().title).toBe("Dropped");
     expect(overlay()).toBeNull();
+  });
+});
+
+describe("a file dropped while a dialog is open", () => {
+  it("does not replace the questionnaire the dialog asks about", async () => {
+    const { button, doc, container } = setup();
+    fireEvent.click(button("New"));
+    await dialogNamed("Start a new questionnaire?");
+    fireEvent.dragOver(window, { dataTransfer: { types: ["Files"] } });
+    expect(container.querySelector(".app-drop-overlay")).toBeNull();
+    const dropped = JSON.stringify({ ...q, title: "Dropped" });
+    // The browser must not open the file either.
+    expect(
+      fireEvent.drop(window, {
+        dataTransfer: {
+          types: ["Files"],
+          files: [jsonFile("dropped.json", dropped)],
+        },
+      }),
+    ).toBe(false);
+    await settle();
+    expect(doc().title).toBe("Check-in");
+  });
+});
+
+describe("a file read that finishes later", () => {
+  /** A file whose text arrives when `finish` is called, or whose read fails with `fail`. */
+  const slowFile = (name: string, title: string) => {
+    const file = new File([], name);
+    let resolve: (text: string) => void;
+    let reject: (error: Error) => void;
+    const text = new Promise<string>((done, failed) => {
+      resolve = done;
+      reject = failed;
+    });
+    Object.defineProperty(file, "text", { value: () => text });
+    const finish = () =>
+      act(() => {
+        resolve(JSON.stringify({ ...q, title }));
+        return text;
+      });
+    const fail = () =>
+      act(() => {
+        reject(new Error("gone"));
+        return text.catch(() => undefined);
+      });
+    return { file, finish, fail };
+  };
+  const dropFile = (file: File) =>
+    fireEvent.drop(window, {
+      dataTransfer: { types: ["Files"], files: [file] },
+    });
+
+  it("does not replace the questionnaire while a dialog asks about it", async () => {
+    const { button, doc } = setup();
+    const slow = slowFile("slow.json", "Slow");
+    dropFile(slow.file);
+    fireEvent.click(button("New"));
+    const dialog = await dialogNamed("Start a new questionnaire?");
+    await slow.finish();
+    expect(doc().title).toBe("Check-in");
+    expect(dialog.isConnected).toBe(true);
+  });
+
+  it("does not replace a questionnaire imported after it", async () => {
+    const utils = setup();
+    const slow = slowFile("slow.json", "Slow");
+    dropFile(slow.file);
+    dropFile(jsonFile("fast.json", JSON.stringify({ ...q, title: "Fast" })));
+    await settle();
+    expect(utils.doc().title).toBe("Fast");
+    await slow.finish();
+    expect(utils.doc().title).toBe("Fast");
+
+    const later = slowFile("later.json", "Later");
+    dropFile(later.file);
+    await paste(utils, JSON.stringify({ ...q, title: "Pasted" }));
+    await later.finish();
+    expect(utils.doc().title).toBe("Pasted");
+
+    // Also when that import is undone again.
+    const undone = slowFile("undone.json", "Undone");
+    dropFile(undone.file);
+    await paste(utils, JSON.stringify({ ...q, title: "Pasted again" }));
+    act(() => utils.store.undo());
+    await undone.finish();
+    expect(utils.doc().title).toBe("Pasted");
+    expect(utils.store.getState().canRedo).toBe(true);
+
+    const failing = slowFile("failing.json", "Failing");
+    dropFile(failing.file);
+    dropFile(jsonFile("next.json", JSON.stringify({ ...q, title: "Next" })));
+    await settle();
+    await failing.fail();
+    // A later read that fails shows its notice, and none came before it.
+    const broken = slowFile("broken.json", "Broken");
+    dropFile(broken.file);
+    await broken.fail();
+    await expect.poll(utils.notices).toContain("Could not read broken.json");
+    expect(utils.notices()).not.toContain("failing.json");
+  });
+
+  it("is replaced by a paste, also one that is cancelled", async () => {
+    const utils = setup();
+    const slow = slowFile("slow.json", "Slow");
+    dropFile(slow.file);
+    fireEvent.click(utils.button("Paste"));
+    const dialog = await dialogNamed("Paste Questionnaire JSON");
+    fireEvent.click(buttonIn(dialog, "Cancel"));
+    await slow.finish();
+    expect(utils.doc().title).toBe("Check-in");
+  });
+
+  it("does not replace a questionnaire started or loaded after it", async () => {
+    const { button, doc, store } = setup();
+    const slow = slowFile("slow.json", "Slow");
+    dropFile(slow.file);
+    fireEvent.click(button("New"));
+    fireEvent.click(
+      buttonIn(
+        await dialogNamed("Start a new questionnaire?"),
+        "New questionnaire",
+      ),
+    );
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await slow.finish();
+    expect(doc().title).toBe("Untitled questionnaire");
+
+    // Another button of the toolbar, such as the app's Example, loads one as well.
+    const later = slowFile("later.json", "Later");
+    dropFile(later.file);
+    act(() => store.load({ ...q, title: "Example" }));
+    await later.finish();
+    expect(doc().title).toBe("Example");
+  });
+});
+
+describe("dialog focus", () => {
+  it("gives the focus back to the button that opened a dialog", async () => {
+    const { button } = setup({ ...q, name: "e1" });
+    for (const [opener, title] of [
+      ["Paste", "Paste Questionnaire JSON"],
+      ["New", "Start a new questionnaire?"],
+      ["Download", "Download anyway?"],
+    ] as const) {
+      const trigger = button(opener);
+      trigger.focus();
+      fireEvent.click(trigger);
+      const dialog = await dialogNamed(title);
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      fireEvent.click(buttonIn(dialog, "Cancel"));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    }
   });
 });

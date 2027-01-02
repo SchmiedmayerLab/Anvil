@@ -6,17 +6,22 @@
 // SPDX-License-Identifier: MIT
 //
 
-import { StrictMode } from "react";
+import { GroveProvider } from "@schmiedmayerlab/grove-design-system/GroveProvider";
+import { type ComponentProps, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "@schmiedmayerlab/anvil-react/styles.css";
 import "./app.css";
 import { App } from "./App";
+
+// The app has no routes; links are plain anchors.
+const router = { Link: (props: ComponentProps<"a">) => <a {...props} /> };
 
 const container = document.getElementById("root");
 if (!container) throw new Error("The page has no #root element");
 
 createRoot(container).render(
   <StrictMode>
-    <App uiLocale={navigator.language} />
+    <GroveProvider router={router} colorScheme="system">
+      <App uiLocale={navigator.language} />
+    </GroveProvider>
   </StrictMode>,
 );

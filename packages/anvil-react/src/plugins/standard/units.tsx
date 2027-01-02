@@ -37,6 +37,7 @@ import {
   unitOptionIndices,
   unitOptions,
 } from "@schmiedmayerlab/anvil-core";
+import { Label } from "@schmiedmayerlab/grove-design-system/components/Label";
 import { Plus, Trash2 } from "lucide-react";
 import { useId } from "react";
 import { useEditor, useItemIssues } from "../../store/context";
@@ -133,7 +134,12 @@ const UnitOptionsField = ({ item, uid, update }: ItemFieldProps) => {
       </datalist>
       {indices.length > 0 && (
         <div className="anvil-inline-field">
-          <label htmlFor={systemId}>System</label>
+          <Label
+            htmlFor={systemId}
+            className="text-muted-foreground flex-none text-xs font-normal"
+          >
+            System
+          </Label>
           <TextInput
             id={systemId}
             monospace

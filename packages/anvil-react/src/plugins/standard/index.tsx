@@ -31,10 +31,11 @@ import {
   validateStandardExtensions,
   validateUnits,
 } from "@schmiedmayerlab/anvil-core";
+import { Slider } from "@schmiedmayerlab/grove-design-system/components/Slider";
 import { Info, SlidersHorizontal, SquareChevronDown } from "lucide-react";
-import { useId } from "react";
-import { ChoiceControl } from "../../preview/controls";
-import { previewText } from "../../preview/language";
+import { use, useId } from "react";
+import { ChoiceControl, PreviewLabelContext } from "../../preview/controls";
+import { controlDirection, previewText } from "../../preview/language";
 import { useItemIssues } from "../../store/context";
 import { Field, Select } from "../../ui/controls";
 import { extensionField } from "../fields";
@@ -159,6 +160,8 @@ const SliderControl = ({
   setAnswers,
   inputId,
   disabled,
+  document,
+  locale,
 }: PreviewItemProps) => {
   const min =
     numberOf(getExtensionValue(item, STANDARD_EXTENSIONS.minValue)) ?? 0;
@@ -170,20 +173,23 @@ const SliderControl = ({
   const value =
     typeof answers[0]?.value === "number" ? answers[0].value : undefined;
   const type = item.type === "integer" ? "Integer" : "Decimal";
+  const labelledBy = use(PreviewLabelContext);
   return (
     <div className="anvil-pv-slider">
       <span className="anvil-muted">{min}</span>
-      <input
+      <Slider
         id={inputId}
-        type="range"
+        dir={controlDirection({ locale, document })}
+        className="flex-1"
+        aria-labelledby={labelledBy}
         min={min}
         max={max}
         step={step}
         disabled={disabled}
-        value={value ?? min}
-        onChange={(event) =>
-          setAnswers([{ type, value: Number(event.target.value) }])
-        }
+        value={[value ?? min]}
+        onValueChange={([next]) => {
+          if (next !== undefined) setAnswers([{ type, value: next }]);
+        }}
       />
       <span className="anvil-muted">{max}</span>
       <output htmlFor={inputId} className="anvil-pv-slider-value">

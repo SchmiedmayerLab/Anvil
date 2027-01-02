@@ -26,7 +26,7 @@ import {
 } from "@schmiedmayerlab/anvil-core";
 import type { Draft } from "immer";
 import { Plus, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useEditor, useItemIssues } from "../../store/context";
 import {
   Button,
@@ -120,6 +120,7 @@ const ExtensionList = ({
         {visible.map(({ ext, index }) => (
           <ExtensionCard
             key={index}
+            index={index}
             flashPath={`${coalescePrefix}/extension[${index}]`}
             ext={ext}
             registry={registry}
@@ -258,6 +259,7 @@ const extensionShapeProblem = (
 
 const ExtensionCard = ({
   ext,
+  index,
   registry,
   issues,
   onChange,
@@ -268,6 +270,8 @@ const ExtensionCard = ({
   /** Marks the card for the undo / redo highlight. */
   flashPath?: string;
   ext: Extension;
+  /** The extension's position in the element's extensions. */
+  index: number;
   registry: Registry;
   issues: ReturnType<typeof useItemIssues>;
   onChange: (ext: Extension, coalesce?: boolean) => void;
@@ -275,6 +279,8 @@ const ExtensionCard = ({
   onRemove: () => void;
 }) => {
   const def = registry.extensions.get(ext.url);
+  // An extension without a URL is named by its position.
+  const name = def?.label ?? (ext.url || `Extension ${index + 1}`);
   const valueKeys = choiceKeys(ext, "value");
   const otherKeys = Object.keys(ext).filter(
     (k) => k !== "url" && !valueKeys.includes(k),
@@ -299,13 +305,14 @@ const ExtensionCard = ({
         <div className="anvil-extension-value">
           <span className="anvil-type-tag">{type}</span>
           <ValueInput
-            aria-label={def?.label ?? ext.url}
+            aria-label={name}
             type={type}
             value={ext[valueKey]}
             onChange={(v, member) => onValueChange(valueKey, v, member)}
           />
         </div>
       : <JsonValueInput
+          aria-label={name}
           value={ext}
           onChange={(v) => {
             const problem = extensionShapeProblem(v);
@@ -446,30 +453,24 @@ export const QuestionnaireExtensionsField = ({
 
 export const ItemJsonField = ({ item, uid }: ItemFieldProps) => {
   const { store } = useEditor();
-  const [error, setError] = useState<string>();
+  const id = useId();
   return (
     <Field
       label="Item JSON"
+      htmlFor={id}
       hint="Every element of this item except its nested items. Edits apply as soon as the JSON is valid."
     >
       <JsonValueInput
+        id={id}
         value={item}
         rows={12}
         onChange={(v) => {
-          if (!isObject(v)) {
-            setError("The item must be a JSON object");
-            return;
-          }
-          if ("item" in v) {
-            setError("Edit nested items in the outline, not here");
-            return;
-          }
+          if (!isObject(v))
+            throw new TypeError("The item must be a JSON object");
+          if ("item" in v)
+            throw new TypeError("Edit nested items in the outline, not here");
           const problem = describeItemShapeProblem(v, "item", false);
-          if (problem) {
-            setError(problem);
-            return;
-          }
-          setError(undefined);
+          if (problem) throw new TypeError(problem);
           store.update(
             (doc) => {
               const loc = findItem(doc, uid);
@@ -479,47 +480,32 @@ export const ItemJsonField = ({ item, uid }: ItemFieldProps) => {
           );
         }}
       />
-      {error && (
-        <IssueMessages
-          issues={[
-            { severity: "error", code: "input", message: error, path: "" },
-          ]}
-        />
-      )}
     </Field>
   );
 };
 
 export const QuestionnaireJsonField = ({ data }: QuestionnaireFieldProps) => {
   const { store } = useEditor();
-  const [error, setError] = useState<string>();
+  const id = useId();
   return (
     <Field
       label="Questionnaire JSON"
+      htmlFor={id}
       hint="Every element except the items. Edits apply as soon as the JSON is valid."
     >
       <JsonValueInput
+        id={id}
         value={data}
         rows={14}
         onChange={(v) => {
-          if (!isObject(v)) {
-            setError("The questionnaire must be a JSON object");
-            return;
-          }
-          if ("item" in v) {
-            setError("Edit items in the outline, not here");
-            return;
-          }
-          if (v.resourceType !== "Questionnaire") {
-            setError('resourceType must stay "Questionnaire"');
-            return;
-          }
+          if (!isObject(v))
+            throw new TypeError("The questionnaire must be a JSON object");
+          if ("item" in v)
+            throw new TypeError("Edit items in the outline, not here");
+          if (v.resourceType !== "Questionnaire")
+            throw new TypeError('resourceType must stay "Questionnaire"');
           const problem = describeShapeProblem(v, "Questionnaire", false);
-          if (problem) {
-            setError(problem);
-            return;
-          }
-          setError(undefined);
+          if (problem) throw new TypeError(problem);
           store.update(
             (doc) => {
               doc.root = v as typeof doc.root;
@@ -528,13 +514,6 @@ export const QuestionnaireJsonField = ({ data }: QuestionnaireFieldProps) => {
           );
         }}
       />
-      {error && (
-        <IssueMessages
-          issues={[
-            { severity: "error", code: "input", message: error, path: "" },
-          ]}
-        />
-      )}
     </Field>
   );
 };

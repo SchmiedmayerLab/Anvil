@@ -28,7 +28,7 @@ export {
   useSelection,
   useValidation,
   type ConfirmOptions,
-  type Notice,
+  type NoticeKind,
   type NoticeOptions,
   type ValidationResult,
 } from "./store/context";
@@ -73,10 +73,10 @@ export {
   Select,
   TextInput,
   ValueInput,
-  cx,
   type ButtonProps,
   type CheckboxProps,
   type FieldProps,
+  type JsonValueInputProps,
   type NumberInputProps,
   type SelectOption,
   type SelectProps,
@@ -92,11 +92,6 @@ export {
   useReorder,
   type Reorder,
 } from "./ui/reorder";
-export {
-  ContextMenu,
-  type ContextMenuProps,
-  type MenuEntry,
-} from "./ui/ContextMenu";
 
 // Preview
 export { Preview } from "./preview/Preview";

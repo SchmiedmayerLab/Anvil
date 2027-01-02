@@ -13,6 +13,8 @@ import {
   whyCannotIndent,
   whyCannotOutdent,
 } from "@schmiedmayerlab/anvil-core";
+import { ErrorState } from "@schmiedmayerlab/grove-design-system/components/ErrorState";
+import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import {
   ChevronDown,
   ChevronRight,
@@ -38,7 +40,7 @@ import {
 } from "../plugins/types";
 import { useDocument, useEditor, useSelection } from "../store/context";
 import * as actions from "./actions";
-import { cx, IconButton } from "./controls";
+import { IconButton } from "./controls";
 import { useDeleteItem } from "./deleteItem";
 import { ErrorBoundary } from "./ErrorBoundary";
 import {
@@ -68,9 +70,11 @@ const FieldBoundary = ({
   <ErrorBoundary
     name={`field "${id}"`}
     fallback={(error) => (
-      <div className="anvil-field-crash">
-        Field <code>{id}</code> failed to render: {error.message}
-      </div>
+      <ErrorState size="sm" className="justify-start text-left">
+        <span>
+          Field <code>{id}</code> failed to render: {error.message}
+        </span>
+      </ErrorState>
     )}
   >
     {children}
@@ -134,7 +138,7 @@ const Section = ({
   children: ReactNode;
 }) => (
   <section
-    className={cx("anvil-section", !open && "anvil-section-closed")}
+    className={cn("anvil-section", !open && "anvil-section-closed")}
     data-section={section.id}
   >
     <button
@@ -214,14 +218,14 @@ const ItemInspector = ({
             icon={IndentIncrease}
             label="Nest in item above (⌥→)"
             disabled={!!cannotIndent}
-            title={cannotIndent ?? "Nest in item above (⌥→)"}
+            tooltip={cannotIndent ?? "Nest in item above (⌥→)"}
             onClick={() => actions.indent(store, uid)}
           />
           <IconButton
             icon={IndentDecrease}
             label="Move out of parent item (⌥←)"
             disabled={!!cannotOutdent}
-            title={cannotOutdent ?? "Move out of parent item (⌥←)"}
+            tooltip={cannotOutdent ?? "Move out of parent item (⌥←)"}
             onClick={() => actions.outdent(store, uid)}
           />
           <IconButton

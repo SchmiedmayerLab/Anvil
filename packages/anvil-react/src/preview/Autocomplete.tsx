@@ -7,6 +7,7 @@
 //
 
 import { isObject, type PreviewAnswer } from "@schmiedmayerlab/anvil-core";
+import { Input } from "@schmiedmayerlab/grove-design-system/components/Input";
 import { type KeyboardEvent, useEffect, useState } from "react";
 import { useUi, type UiText } from "../ui/locale";
 
@@ -145,6 +146,7 @@ export const Autocomplete = ({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.defaultPrevented) return;
     if (event.key === "Escape" && open) {
       event.preventDefault();
       event.stopPropagation();
@@ -164,10 +166,9 @@ export const Autocomplete = ({
   };
 
   return (
-    <div className="anvil-pv-autocomplete">
-      <input
+    <div className="relative">
+      <Input
         id={inputId}
-        className="anvil-pv-input"
         role="combobox"
         aria-required={required}
         aria-autocomplete="list"
@@ -188,7 +189,7 @@ export const Autocomplete = ({
           id={listId}
           role="listbox"
           aria-label={t("matchingOptions")}
-          className="anvil-pv-suggestions"
+          className="bg-popover text-popover-foreground absolute inset-x-0 z-10 mt-1 max-h-48 overflow-y-auto rounded-md border p-1 text-sm shadow-md"
         >
           {matching.map(({ entry, text }) => (
             <li
@@ -196,6 +197,7 @@ export const Autocomplete = ({
               key={entry.key}
               role="option"
               aria-selected={entry.key === activeKey}
+              className="aria-selected:bg-accent hover:bg-accent cursor-pointer rounded-xs px-2 py-1.5 [overflow-wrap:anywhere]"
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => select(entry)}
             >

@@ -32,6 +32,9 @@ import {
   type ValueSetMove,
   type ValueType,
 } from "@schmiedmayerlab/anvil-core";
+import { Checkbox } from "@schmiedmayerlab/grove-design-system/components/Checkbox";
+import { Label } from "@schmiedmayerlab/grove-design-system/components/Label";
+import { SideLabel } from "@schmiedmayerlab/grove-design-system/components/SideLabel";
 import { Library, Plus, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { useDocument, useEditor, useItemIssues } from "../../store/context";
@@ -217,7 +220,12 @@ export const AnswerOptionsField = ({ item, uid, update }: ItemFieldProps) => {
       )}
       {options.some((o) => o.valueCoding) && (
         <div className="anvil-inline-field">
-          <label htmlFor={systemId}>System</label>
+          <Label
+            htmlFor={systemId}
+            className="text-muted-foreground flex-none text-xs font-normal"
+          >
+            System
+          </Label>
           <TextInput
             id={systemId}
             monospace
@@ -315,22 +323,21 @@ export const AnswerOptionsField = ({ item, uid, update }: ItemFieldProps) => {
                     {...reorder.handleProps(i)}
                   />
                   {valueEditor}
-                  <label
-                    className="anvil-option-default"
+                  <SideLabel
+                    className="text-muted-foreground flex-none gap-1"
                     title="Initially selected"
+                    label={<span className="text-xs">default</span>}
                   >
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={option.initialSelected === true}
-                      onChange={(event) =>
+                      onCheckedChange={(checked) =>
                         setOption(i, (o) => {
-                          if (event.target.checked) o.initialSelected = true;
+                          if (checked === true) o.initialSelected = true;
                           else delete o.initialSelected;
                         })
                       }
                     />
-                    <span>default</span>
-                  </label>
+                  </SideLabel>
                   <div className="anvil-row-actions">
                     <IconButton
                       icon={Trash2}

@@ -18,11 +18,15 @@ const en = {
   groveProfileSubjectTypeBlocked:
     "Resolve the shape and alignment of _subjectType in JSON before applying the profile. The questionnaire remains unchanged.",
   preview: "Preview",
+  undoHistory: "Undo history",
+  redoHistory: "Redo history",
   flow: "Flow",
   language: "Preview language",
   source: "Source language",
   hidden: "Show hidden by conditions",
   reset: "Reset answers",
+  previewDateFormat:
+    "Enter a year, a year and month, or a full date, for example 2026, 2026-07 or 2026-07-01.",
   previewTimeFormat: "Use HH:mm:ss, with optional fractional seconds.",
   previewDateTimeFormat:
     "Enter a date, or a date and time with seconds and a time zone, for example 2026-07-01T01:00:00+01:00.",
@@ -135,11 +139,15 @@ const de: typeof en = {
   groveProfileSubjectTypeBlocked:
     "Korrigieren Sie das Format und die Zuordnung der _subjectType-Metadaten im JSON, bevor Sie das Profil anwenden. Der Fragebogen bleibt unverändert.",
   preview: "Vorschau",
+  undoHistory: "Rückgängig-Verlauf",
+  redoHistory: "Wiederholen-Verlauf",
   flow: "Ablauf",
   language: "Sprache der Vorschau",
   source: "Originalsprache",
   hidden: "Durch Bedingungen ausgeblendete Elemente anzeigen",
   reset: "Antworten zurücksetzen",
+  previewDateFormat:
+    "Geben Sie ein Jahr, einen Monat oder ein ganzes Datum ein, zum Beispiel 2026, 2026-07 oder 2026-07-01.",
   previewTimeFormat:
     "Verwenden Sie HH:mm:ss mit optionalen Sekundenbruchteilen.",
   previewDateTimeFormat:

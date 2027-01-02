@@ -10,6 +10,7 @@ import {
   createEditorStore,
   toQuestionnaire,
   type Questionnaire,
+  type QuestionnaireItem,
 } from "@schmiedmayerlab/anvil-core";
 import {
   act,
@@ -76,6 +77,29 @@ const change = (element: Element, value: string) =>
   fireEvent.change(element, { target: { value } });
 
 describe("other extensions", () => {
+  it("names the fields of extensions without a URL by their position", () => {
+    const { selectItem, field } = setup({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [
+        {
+          linkId: "n",
+          type: "integer",
+          extension: [
+            { url: url("anywhere"), valueInteger: 1 },
+            {
+              extension: [{ url: "inner", valueString: "v" }],
+            } as unknown as NonNullable<QuestionnaireItem["extension"]>[0],
+          ],
+        },
+      ],
+    });
+    selectItem();
+    const list = within(field("core.extensions"));
+    expect(list.getByText("(no url)")).toBeTruthy();
+    expect(list.getByLabelText("Extension 2").tagName).toBe("TEXTAREA");
+  });
+
   it("lists unmanaged extensions and edits their values", () => {
     const { selectItem, field, item } = setup({
       resourceType: "Questionnaire",
@@ -110,14 +134,7 @@ describe("other extensions", () => {
       url: url("anywhere"),
       valueInteger: 7,
     });
-    change(
-      list().getByLabelText(
-        (_, element) =>
-          element?.getAttribute("aria-label") === "" &&
-          element.tagName === "INPUT",
-      ),
-      "named",
-    );
+    change(list().getByLabelText("Extension 3"), "named");
     expect(item().extension?.[2]).toEqual({ url: "", valueString: "named" });
 
     // Extensions that are not a single simple value are edited as JSON.
@@ -319,6 +336,32 @@ describe("JSON fields", () => {
     change(textarea(), '{"linkId":"q","type":"string","text":"Edited"}');
     expect(error()).toBeUndefined();
     expect(item()).toEqual({ linkId: "q", type: "string", text: "Edited" });
+  });
+
+  it("labels the JSON and describes it by its one current problem", () => {
+    const { selectItem, openSection, field } = setup({
+      resourceType: "Questionnaire",
+      status: "draft",
+      item: [{ linkId: "q", type: "string", text: "Q" }],
+    });
+    selectItem();
+    openSection("Advanced");
+    const textarea = query(field("core.json"), "textarea");
+    const errors = () => [
+      ...field("core.json").querySelectorAll(".anvil-sev-error"),
+    ];
+    expect(textarea.id).toBe(
+      query(field("core.json"), "label").getAttribute("for"),
+    );
+    change(textarea, "[1]");
+    change(textarea, "[1");
+    expect(errors()).toHaveLength(1);
+    expect(textarea.getAttribute("aria-describedby")).toBe(
+      errors()[0]?.closest("[id]")?.id,
+    );
+    change(textarea, '{"linkId":"q","type":"string"}');
+    expect(errors()).toHaveLength(0);
+    expect(textarea.hasAttribute("aria-describedby")).toBe(false);
   });
 
   it("applies questionnaire JSON when it is a valid questionnaire root", () => {

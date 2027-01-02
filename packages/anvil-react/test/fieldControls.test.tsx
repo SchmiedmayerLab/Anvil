@@ -7,9 +7,10 @@
 //
 
 import { type Coding } from "@schmiedmayerlab/anvil-core";
-import { cleanup, fireEvent, render } from "@testing-library/react";
-import { Plus } from "lucide-react";
-import { Button, CodingInput, JsonValueInput } from "../src";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { Copy, Plus } from "lucide-react";
+import { Button, CodingInput, IconButton, JsonValueInput } from "../src";
+import { defined } from "../src/assert";
 import { query } from "./helpers";
 
 afterEach(cleanup);
@@ -28,13 +29,60 @@ describe("controls for plugin fields", () => {
     expect(iconOnly?.querySelector("svg")?.getAttribute("width")).toBe("14");
     expect(iconOnly?.querySelector("span")).toBeNull();
     expect(labelOnly?.querySelector("svg")).toBeNull();
-    expect(labelOnly?.className).toBe(
-      "anvil-btn anvil-btn-primary anvil-btn-md",
-    );
+    expect(labelOnly?.getAttribute("data-variant")).toBe("default");
     expect(both?.querySelector("svg")?.getAttribute("width")).toBe("16");
     expect(both?.textContent).toBe("Add item");
     fireEvent.click(query(document.body, '[aria-label="Add"]'));
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("names icon buttons by their label and shows it as a tooltip", async () => {
+    const { getByRole, findByRole } = render(
+      <IconButton icon={Copy} label="Duplicate" />,
+    );
+    const button = getByRole("button", { name: "Duplicate" });
+    act(() => button.focus());
+
+    expect((await findByRole("tooltip")).textContent).toBe("Duplicate");
+  });
+
+  it("describes only disabled icon buttons with their tooltip", () => {
+    const { getByRole } = render(
+      <IconButton icon={Copy} label="Duplicate" tooltip="Copy the item" />,
+    );
+
+    expect(
+      getByRole("button", { name: "Duplicate" }).hasAttribute(
+        "aria-describedby",
+      ),
+    ).toBe(false);
+  });
+
+  it("explains why an icon button is disabled in its tooltip", async () => {
+    const { getByRole, findByRole } = render(
+      <IconButton
+        icon={Copy}
+        label="Duplicate"
+        tooltip="The item cannot be copied"
+        disabled
+      />,
+    );
+    const button = getByRole("button", { name: "Duplicate" });
+    expect(button).toHaveProperty("disabled", true);
+    expect(
+      document.getElementById(button.getAttribute("aria-describedby") ?? "")
+        ?.textContent,
+    ).toBe("The item cannot be copied");
+    fireEvent.pointerMove(
+      defined(button.parentElement, "the tooltip wrapper"),
+      {
+        pointerType: "mouse",
+      },
+    );
+
+    expect((await findByRole("tooltip")).textContent).toBe(
+      "The item cannot be copied",
+    );
   });
 
   it("renders a compact coding input", () => {
@@ -53,6 +101,21 @@ describe("controls for plugin fields", () => {
     expect(changes).toEqual([undefined]);
   });
 
+  it("shows a refused JSON value as invalid when the reason has no text", () => {
+    const { container, getByRole } = render(
+      <JsonValueInput
+        value={{ a: 1 }}
+        onChange={() => {
+          throw new Error("");
+        }}
+      />,
+    );
+    const input = query(container, "textarea");
+    fireEvent.change(input, { target: { value: '{"a": 2}' } });
+    expect(input).toHaveProperty("ariaInvalid", "true");
+    expect(getByRole("alert").textContent).toBe("Invalid JSON");
+  });
+
   it("edits a JSON value outside an editor and rejects numbers that would lose precision", () => {
     const changes: unknown[] = [];
     const { container, getByText } = render(
@@ -69,5 +132,10 @@ describe("controls for plugin fields", () => {
         "This number would lose precision. Enter it in the full JSON panel.",
       ),
     ).toBeTruthy();
+    expect(input).toHaveProperty("ariaInvalid", "true");
+    expect(
+      document.getElementById(input.getAttribute("aria-describedby") ?? "")
+        ?.role,
+    ).toBe("alert");
   });
 });

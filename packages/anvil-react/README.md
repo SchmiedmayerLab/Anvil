@@ -16,16 +16,90 @@ It is built on [`@schmiedmayerlab/anvil-core`](../anvil-core), which holds the d
 ## Installation
 
 ```bash
-npm install @schmiedmayerlab/anvil-core @schmiedmayerlab/anvil-react
+npm install @schmiedmayerlab/anvil-core @schmiedmayerlab/anvil-react @schmiedmayerlab/grove-design-system@0.2.0-alpha.3
+npm install --save-dev tailwindcss @tailwindcss/vite
 ```
 
-The host application needs React 19 and React DOM 19.
+The host application needs React 19, React DOM 19, the Grove design system with its peer dependency `@tanstack/react-query` 5, and Tailwind CSS 4.
+The design system is a peer dependency, so the editor and the host share one copy.
 For a TypeScript application, install the matching `@types/react` and `@types/react-dom` packages.
-Import the stylesheet once in the host application.
+
+## Styles
+
+The editor uses the components and theme of the [Grove design system](https://github.com/SchmiedmayerLab/grove-ts/tree/main/packages/design-system), which are styled with Tailwind CSS utilities.
+The host application generates these utilities with Tailwind CSS 4, the same way as for its own Grove components, so the editor shares the application's theme and adds no second copy of Tailwind.
+Add the Grove styles, the editor's layout stylesheet, and both packages as sources to the application's main stylesheet.
+The `@source` paths are relative to that stylesheet.
+
+```css
+@import "@schmiedmayerlab/grove-design-system/tailwind.css";
+@import "@schmiedmayerlab/grove-design-system/base.css";
+@import "@schmiedmayerlab/anvil-react/styles.css";
+
+@source "../node_modules/@schmiedmayerlab/grove-design-system/dist";
+@source "../node_modules/@schmiedmayerlab/anvil-react/dist";
+```
+
+Import that stylesheet in the application's entry module, and add the Tailwind plugin to its Vite configuration:
 
 ```ts
-import "@schmiedmayerlab/anvil-react/styles.css";
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+
+export default defineConfig({ plugins: [react(), tailwindcss()] });
 ```
+
+Tailwind's base styles and Grove's `base.css` apply to the whole page, as in any Grove application.
+The editor follows the light and dark theme that `GroveProvider` applies.
+Wrap the application in `GroveProvider` with `colorScheme="system"` to follow the system appearance.
+Without `GroveProvider`, the editor uses the light theme.
+Menus and dialogs render into the `root` element of the surrounding `GroveProvider`, unless that lies outside the nearest `<dialog>` element around the editor.
+Otherwise they render into that `<dialog>` element, so they stay usable in a modal dialog, and without one into an element the editor places after its own, inside the editor's container.
+A container that clips its content and has a CSS transform clips the menus inside it; to show them whole, give the editor a `root` outside such a container.
+An editor inside a shadow root needs an open shadow root and a `root` outside it.
+To embed the editor in a part of a page with its own theme, pass that part as `root`:
+
+```tsx
+import type { EditorStore } from "@schmiedmayerlab/anvil-core";
+import { AnvilEditor } from "@schmiedmayerlab/anvil-react";
+import { GroveProvider } from "@schmiedmayerlab/grove-design-system/GroveProvider";
+import { type ComponentProps, useState } from "react";
+
+// Without a router, links are plain anchors.
+const router = { Link: (props: ComponentProps<"a">) => <a {...props} /> };
+
+export const EmbeddedEditor = ({ store }: { store: EditorStore }) => {
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  return (
+    <div ref={setRoot} className="embedded-editor">
+      <GroveProvider router={router} root={root} colorScheme="system">
+        <AnvilEditor store={store} />
+      </GroveProvider>
+    </div>
+  );
+};
+```
+
+Give the editor a height where its panes are side by side.
+In windows narrower than 861 pixels they are stacked, and the editor takes the height of its content:
+
+```css
+@media (min-width: 861px) {
+  .embedded-editor {
+    height: 40rem;
+  }
+}
+```
+
+The breakpoint depends on the width of the window, not of the editor.
+Side by side, the columns of the panes are at least 920 pixels wide with the side panel open, or 820 pixels in windows up to 1100 pixels wide, so give the editor at least that width.
+
+Without `root`, a `GroveProvider` with `colorScheme` or `themes` themes the whole page.
+
+The provider sets the theme's variables and colors as inline styles on this element, so give it an element of its own.
+
+`AnvilEditor` renders the editor and its toaster as siblings; in a grid or flex container, wrap `AnvilEditor` in one element.
 
 ## Usage
 
@@ -47,6 +121,10 @@ export function QuestionnaireEditor({
   return <AnvilEditor store={store} onChange={() => onSave(store.text())} />;
 }
 ```
+
+The store starts from the first `questionnaire`.
+To edit another questionnaire, render the component with a different `key` so that it creates a new store.
+Take the key from the host's own record of the opened document: the questionnaire's `id` is editable and changes while the author types.
 
 ## Host Properties
 
@@ -209,6 +287,7 @@ A field component receives `{ item, uid, document, update, registry }`.
 The `update` function takes an Immer recipe.
 For text inputs, pass `{ coalesce: someKey }` to group keystrokes into one undo step.
 Plugin fields can use the exported inspector controls, including `Field`, `TextInput`, and `ValueInput`.
+`JsonValueInput` shows the message of an error that its `onChange` throws.
 If a field throws, the editor displays an error in its place.
 
 For Attachment, Coding, Quantity, and Reference inputs, `ValueInput` passes the edited member name as the second argument to `onChange`.
@@ -225,6 +304,8 @@ Plugins can supply labels and highlight targets.
 - ``data-flash-path={flashPath(uid, `answerOption[${i}]`)}`` on a list row lets an undo highlight just that row.
 
 `useEditor()` also gives fields `notify(kind, message)` for notices and `confirm({ title, message })` for a confirmation dialog.
+Notices show in the editor's own Grove toaster, so a host's toaster neither repeats nor hides them.
+For other dialogs, `Dialog` takes a `title`, an optional `description` that also describes the dialog to assistive technology, and `onClose`; with `closeOnOutsideClick={false}`, a click outside it does not close it.
 
 The standalone app adds its own plugins in [`packages/anvil/src/plugins`](../anvil/src/plugins/index.ts).
 

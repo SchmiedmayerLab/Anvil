@@ -20,6 +20,7 @@ import {
   type Severity,
   type ValidationIssue,
 } from "@schmiedmayerlab/anvil-core";
+import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import { CircleAlert, EyeOff, FileText, TriangleAlert } from "lucide-react";
 import {
   useEffect,
@@ -36,7 +37,6 @@ import {
   useSelection,
   useValidationState,
 } from "../store/context";
-import { cx } from "./controls";
 import { useUi, type UiText } from "./locale";
 
 // Every row has a fixed height, so the edges can be drawn next to the rows without measuring them.
@@ -271,6 +271,7 @@ export const FlowPanel = () => {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented) return;
     if (event.altKey || event.metaKey || event.ctrlKey) return;
     const i = keys.indexOf(activeKey ?? "");
     const row = rows[i];
@@ -342,7 +343,7 @@ export const FlowPanel = () => {
             return (
               <g
                 key={`${edge.targetUid}#${edge.index}`}
-                className={cx(
+                className={cn(
                   "anvil-flow-edge",
                   tone && `anvil-flow-edge-${tone}`,
                   edge.status === "later" && "anvil-flow-edge-later",
@@ -510,7 +511,7 @@ const ItemRow = ({
       aria-level={row.depth + 1}
       aria-selected={selected}
       data-uid={item.uid}
-      className={cx(
+      className={cn(
         "anvil-flow-row",
         "anvil-flow-item",
         selected && "anvil-selected",
@@ -591,12 +592,12 @@ const ConditionRow = ({
       aria-label={[text, ...notes].join(", ")}
       aria-level={level}
       aria-selected={false}
-      className={cx("anvil-flow-row", "anvil-flow-condition")}
+      className={cn("anvil-flow-row", "anvil-flow-condition")}
     >
       <span className="anvil-flow-joiner">{joiner}</span>
       <span className="anvil-flow-text" title={`${question} ${comparison}`}>
         <code
-          className={cx(
+          className={cn(
             "anvil-flow-source",
             condition.sourceUid && "anvil-flow-source-link",
           )}
@@ -610,7 +611,7 @@ const ConditionRow = ({
       </span>
       {notes.length > 0 && (
         <span
-          className={cx("anvil-flow-note", tone && `anvil-sev-${tone}`)}
+          className={cn("anvil-flow-note", tone && `anvil-sev-${tone}`)}
           title={notes.join("\n")}
         >
           {tone && <Icon size={13} aria-hidden="true" />}

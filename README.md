@@ -71,11 +71,11 @@ Install both packages in a React 19 application.
 npm install @schmiedmayerlab/anvil-core @schmiedmayerlab/anvil-react
 ```
 
-Import the stylesheet once and render the editor with a store that holds the questionnaire.
+The editor is built on the [Grove design system](https://github.com/SchmiedmayerLab/grove-ts/tree/main/packages/design-system), so the application builds its styles with Tailwind CSS as described in the [Anvil React README](packages/anvil-react/README.md#styles).
+Render the editor with a store that holds the questionnaire.
 Your application decides where the questionnaire comes from and where it is saved.
 
 ```tsx
-import "@schmiedmayerlab/anvil-react/styles.css";
 import { createEditorStore } from "@schmiedmayerlab/anvil-core";
 import { AnvilEditor } from "@schmiedmayerlab/anvil-react";
 import { useState } from "react";
@@ -98,7 +98,7 @@ The [Anvil Core README](packages/anvil-core/README.md) describes the store, impo
 ## Running the App
 
 The standalone app adds file import and export and keeps the current draft in the browser's local storage.
-It needs Node.js 24 and npm 12.
+It needs Node.js 24.15 or later and npm 12.
 Run these commands from the repository root.
 
 ```bash

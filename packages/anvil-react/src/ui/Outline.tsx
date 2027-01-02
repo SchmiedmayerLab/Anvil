@@ -17,6 +17,28 @@ import {
   whyCannotIndent,
   whyCannotOutdent,
 } from "@schmiedmayerlab/anvil-core";
+import { Button as GroveButton } from "@schmiedmayerlab/grove-design-system/components/Button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from "@schmiedmayerlab/grove-design-system/components/ContextMenu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@schmiedmayerlab/grove-design-system/components/DropdownMenu";
+import { cn } from "@schmiedmayerlab/grove-design-system/utils/className";
 import {
   ArrowDown,
   ArrowUp,
@@ -37,10 +59,13 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import {
+  memo,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type ComponentType,
   type DragEvent,
   type KeyboardEvent,
 } from "react";
@@ -53,9 +78,9 @@ import {
   useValidation,
 } from "../store/context";
 import * as actions from "./actions";
-import { ContextMenu, type MenuEntry } from "./ContextMenu";
-import { Button, cx, IconButton } from "./controls";
+import { Button, IconButton } from "./controls";
 import { useDeleteItem } from "./deleteItem";
+import { useCloseWhenHidden, useIsAvailable, usePortal } from "./editorRoot";
 import { clearFlashes, flashElement, useFlash } from "./flash";
 import { copyText } from "./SidePanel";
 
@@ -113,6 +138,85 @@ const useTemplateGroups = (): Array<[string, ItemTemplate[]]> => {
   }, [registry, root]);
 };
 
+/** An entry of the outline's context menu. */
+type MenuEntry =
+  | {
+      kind?: "item";
+      id: string;
+      label: string;
+      icon?: ComponentType<{ size?: number }>;
+      /** Shown on the right, e.g. "⌘D". */
+      shortcut?: string;
+      title?: string;
+      disabled?: boolean;
+      /** Destructive: shown in the destructive color. */
+      danger?: boolean;
+      onSelect?: () => void;
+      submenu?: MenuEntry[];
+    }
+  | { kind: "separator"; id: string }
+  | { kind: "heading"; id: string; label: string };
+
+/**
+ * Renders menu entries with the Grove context menu components. `entries` may be a function,
+ * so the entries are built only while the menu shows.
+ */
+const MenuEntries = ({
+  entries,
+}: {
+  entries: MenuEntry[] | (() => MenuEntry[]);
+}) => {
+  const available = useIsAvailable();
+  return (typeof entries === "function" ? entries() : entries).map((entry) => {
+    if (entry.kind === "separator")
+      return <ContextMenuSeparator key={entry.id} />;
+    if (entry.kind === "heading")
+      return <ContextMenuLabel key={entry.id}>{entry.label}</ContextMenuLabel>;
+    const Icon = entry.icon;
+    const content = (
+      <>
+        {Icon ?
+          <Icon size={15} />
+        : <span className="size-4" />}
+        <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+        {entry.shortcut && (
+          <ContextMenuShortcut>{entry.shortcut}</ContextMenuShortcut>
+        )}
+      </>
+    );
+    if (entry.submenu)
+      return (
+        <ContextMenuSub key={entry.id}>
+          <ContextMenuSubTrigger
+            disabled={entry.disabled}
+            title={entry.title}
+            className={cn(entry.title && "data-disabled:pointer-events-auto")}
+          >
+            {content}
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent aria-label={entry.label}>
+            <MenuEntries entries={entry.submenu} />
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+      );
+    return (
+      <ContextMenuItem
+        key={entry.id}
+        title={entry.title}
+        disabled={entry.disabled}
+        // A disabled entry still takes the pointer, so its title can say why it is disabled.
+        className={cn(entry.title && "data-disabled:pointer-events-auto")}
+        variant={entry.danger ? "destructive" : "default"}
+        onSelect={() => {
+          if (available()) entry.onSelect?.();
+        }}
+      >
+        {content}
+      </ContextMenuItem>
+    );
+  });
+};
+
 /** Menu entries for every item template, under category headings. */
 const templateEntries = (
   groups: Array<[string, ItemTemplate[]]>,
@@ -139,96 +243,90 @@ export const AddItemMenu = ({
   label?: string;
   variant?: "primary" | "default";
 }) => {
-  const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState<{ top: number; left: number }>({
-    top: 0,
-    left: 0,
-  });
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent) => {
-      if (!ref.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const esc = (event: globalThis.KeyboardEvent) =>
-      event.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [open]);
   const groups = useTemplateGroups();
+  const portal = usePortal();
+  const [open, setOpen] = useState(false);
+  useCloseWhenHidden(open, () => setOpen(false));
+  const available = useIsAvailable();
   return (
-    <div className="anvil-menu-anchor" ref={ref}>
-      <Button
-        variant={variant}
-        size="sm"
-        icon={Plus}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={(event) => {
-          // Fixed positioning, so the menu is not clipped by the scrolling pane it sits in.
-          const rect = event.currentTarget.getBoundingClientRect();
-          const width = 248;
-          setPosition({
-            top: rect.bottom + 4,
-            left: Math.max(
-              8,
-              Math.min(rect.left, window.innerWidth - width - 8),
-            ),
-          });
-          setOpen((o) => !o);
-        }}
-      >
-        {label}
-      </Button>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <Button variant={variant} size="sm" icon={Plus}>
+          {label}
+        </Button>
+      </DropdownMenuTrigger>
+      {/* Gone at once on close, so no closing menu takes a key. */}
       {open && (
-        <div
-          className="anvil-menu"
-          role="menu"
-          style={{
-            top: position.top,
-            left: position.left,
-            maxHeight: `calc(100vh - ${position.top + 12}px)`,
+        <DropdownMenuContent
+          container={portal}
+          align="start"
+          className="w-62"
+          onCloseAutoFocus={(event) => {
+            // The new item's text or the host can have taken the focus meanwhile.
+            if (document.activeElement !== document.body)
+              event.preventDefault();
           }}
         >
           {groups.map(([category, templates]) => (
-            <div key={category} className="anvil-menu-group">
-              <div className="anvil-menu-heading">{category}</div>
+            <DropdownMenuGroup key={category}>
+              <DropdownMenuLabel>{category}</DropdownMenuLabel>
               {templates.map((t) => {
                 const Icon = t.icon ?? FileText;
                 return (
-                  <button
+                  <DropdownMenuItem
                     key={t.id}
-                    type="button"
-                    role="menuitem"
-                    className="anvil-menu-item"
                     title={t.description}
-                    onClick={() => {
-                      setOpen(false);
-                      onPick(t);
+                    onSelect={() => {
+                      if (available()) onPick(t);
                     }}
                   >
                     <Icon size={15} />
                     <span>{t.label}</span>
-                  </button>
+                  </DropdownMenuItem>
                 );
               })}
-            </div>
+            </DropdownMenuGroup>
           ))}
-        </div>
+        </DropdownMenuContent>
       )}
-    </div>
+    </DropdownMenu>
   );
 };
+
+/** A row's buttons. Every row renders on each change, so its buttons are memoized with their tooltips. */
+const RowActions = memo(({ uid }: { uid: string }) => {
+  const { store } = useEditor();
+  const deleteItem = useDeleteItem();
+  return (
+    <span className="anvil-row-actions">
+      <IconButton
+        icon={Copy}
+        label="Duplicate"
+        tabIndex={-1}
+        onClick={(event) => {
+          event.stopPropagation();
+          actions.duplicate(store, uid);
+        }}
+      />
+      <IconButton
+        icon={Trash2}
+        label="Delete"
+        tabIndex={-1}
+        onClick={(event) => {
+          event.stopPropagation();
+          void deleteItem(uid);
+        }}
+      />
+    </span>
+  );
+});
 
 export const Outline = () => {
   const doc = useDocument();
   const selection = useSelection();
   const { store, registry } = useEditor();
   const { byUid, root } = useValidation();
+  const portal = usePortal();
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [dragging, setDragging] = useState<string | null>(null);
   const [drop, setDrop] = useState<{
@@ -240,12 +338,22 @@ export const Outline = () => {
   const deleteItem = useDeleteItem();
   const { notify } = useEditor();
   const groups = useTemplateGroups();
-  // The right-click menu: for an item (uid) or the questionnaire (null).
-  const [menu, setMenu] = useState<{
-    uid: string | null;
-    x: number;
-    y: number;
-  } | null>(null);
+  // The item the context menu is for: a uid, or null for the questionnaire.
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  useCloseWhenHidden(menuOpen, () => setMenuOpen(false));
+  // A right-click selects its row and opens the menu in one update. While the menu is open, the
+  // selected row leaves the focus where it is, since a move of the focus would close the menu.
+  const menuOpenRef = useRef(false);
+  useLayoutEffect(() => {
+    menuOpenRef.current = menuOpen;
+  }, [menuOpen]);
+  // Whether the open context menu closed because of a press or focus outside it.
+  const closedOutsideRef = useRef(false);
+  // The row pressed by touch or pen: null for the questionnaire, undefined after another pointer.
+  const pressedRef = useRef<string | null | undefined>(undefined);
+  // The selection when the context menu opened.
+  const openedWithRef = useRef<string | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
   const rows = useMemo(
     () => visibleRows(doc.items, collapsed),
@@ -269,14 +377,28 @@ export const Outline = () => {
     }
   }, [flash]);
 
+  // The questionnaire's row is at the top; the keyboard can come back to it.
+  useEffect(() => {
+    if (
+      selection === null &&
+      !menuOpenRef.current &&
+      treeRef.current?.contains(document.activeElement)
+    )
+      rootRef.current?.focus();
+  }, [selection]);
+
   // Keep the selected row visible, and expand collapsed ancestors of a selection made elsewhere.
   useEffect(() => {
-    if (!selection) return;
+    if (selection === null) return;
     const el = rowElementsRef.current.get(selection);
     if (el) {
       // Some environments, such as jsdom, do not implement scrollIntoView.
       if ("scrollIntoView" in el) el.scrollIntoView({ block: "nearest" });
-      if (treeRef.current?.contains(document.activeElement)) el.focus();
+      if (
+        !menuOpenRef.current &&
+        treeRef.current?.contains(document.activeElement)
+      )
+        el.focus();
     } else {
       setCollapsed((prev) => {
         const loc = findItem(doc, selection);
@@ -381,15 +503,19 @@ export const Outline = () => {
       event.key === "ContextMenu" ||
       (event.shiftKey && event.key === "F10")
     ) {
+      // Open the context menu below the row, as a right-click there would.
       const el =
         row ? rowElementsRef.current.get(row.item.uid) : rootRef.current;
       const rect = el?.getBoundingClientRect();
-      if (rect)
-        setMenu({
-          uid: row?.item.uid ?? null,
-          x: rect.left + 24,
-          y: rect.bottom,
-        });
+      if (el && rect)
+        el.dispatchEvent(
+          new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            clientX: rect.left + 24,
+            clientY: rect.bottom,
+          }),
+        );
       return true;
     }
     if (
@@ -404,6 +530,7 @@ export const Outline = () => {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented) return;
     if ((event.target as HTMLElement).closest("button")) return;
     const i = rows.findIndex((r) => r.item.uid === selection);
     const row = rows[i];
@@ -548,7 +675,11 @@ export const Outline = () => {
             id: "toggle",
             label: isCollapsed ? "Expand" : "Collapse",
             icon: isCollapsed ? ChevronsUpDown : ChevronsDownUp,
-            onSelect: () => toggle(uid),
+            // After a long press, an item inside can still be selected, which would open it again.
+            onSelect: () => {
+              store.select(uid);
+              toggle(uid);
+            },
           },
         ]
       : []),
@@ -609,10 +740,18 @@ export const Outline = () => {
         label: "Collapse all",
         icon: ChevronsDownUp,
         disabled: parents.length === 0,
-        onSelect: () => setCollapsed(new Set(parents)),
+        onSelect: () => {
+          store.select(null);
+          setCollapsed(new Set(parents));
+        },
       },
     ];
   };
+
+  /** The row under the pointer; elsewhere in the tree, the menu is for the questionnaire. */
+  const rowUid = ({ target }: { target: EventTarget }): string | null =>
+    (target as HTMLElement).closest<HTMLElement>('[role="treeitem"]')?.dataset
+      .uid ?? null;
 
   const rootIssues = root.filter((i) => i.severity !== "info");
   return (
@@ -621,191 +760,221 @@ export const Outline = () => {
         <span>Outline</span>
         <AddItemMenu onPick={(t) => actions.addItem(store, t)} />
       </div>
-      <div
-        className="anvil-tree"
-        role="tree"
-        ref={treeRef}
-        onKeyDown={onKeyDown}
-        onDragEnd={() => {
-          setDragging(null);
-          setDrop(null);
+      {/* Not modal, so a right-click on another row moves the menu there. */}
+      <ContextMenu
+        modal={false}
+        open={menuOpen}
+        onOpenChange={(open) => {
+          setMenuOpen(open);
+          if (!open) return;
+          openedWithRef.current = store.getState().selection;
+          // A long press can open the menu without a context menu event. The selection follows
+          // when the menu closes, because moving the focus to another row would close the menu.
+          if (pressedRef.current !== undefined) setMenuFor(pressedRef.current);
         }}
       >
-        <div
-          role="treeitem"
-          aria-selected={selection === null}
-          tabIndex={selection === null ? 0 : -1}
-          ref={rootRef}
-          className={cx(
-            "anvil-row-item",
-            "anvil-row-root",
-            selection === null && "anvil-selected",
-          )}
-          onClick={() => store.select(null)}
-          onContextMenu={(event) => {
-            event.preventDefault();
-            store.select(null);
-            setMenu({ uid: null, x: event.clientX, y: event.clientY });
-          }}
-        >
-          <FileText size={15} className="anvil-row-icon" />
-          <span className="anvil-row-text">
-            {firstNonEmpty(doc.root.title, doc.root.name) ?? "Questionnaire"}
-          </span>
-          <IssueDot issues={rootIssues} />
-        </div>
-        {rows.map((row) => {
-          const { item, depth } = row;
-          const template = registry.templateFor(item.data);
-          const Icon = template?.icon ?? typeIcons[item.data.type] ?? FileText;
-          const typeLabel =
-            template?.label ?? typeLabels[item.data.type] ?? item.data.type;
-          const selected = selection === item.uid;
-          const hasChildren = item.children.length > 0;
-          const isCollapsed = collapsed.has(item.uid);
-          const dropHere = drop?.uid === item.uid ? drop.position : null;
-          return (
+        <ContextMenuTrigger asChild>
+          <div
+            className="anvil-tree"
+            role="tree"
+            ref={treeRef}
+            onKeyDown={onKeyDown}
+            onPointerDown={(event) => {
+              pressedRef.current =
+                event.pointerType === "mouse" ? undefined : rowUid(event);
+            }}
+            onContextMenu={(event) => {
+              // A right-click inside the portaled menu is not one on the tree.
+              if (!event.currentTarget.contains(event.target as Node)) return;
+              pressedRef.current = undefined;
+              const uid = rowUid(event);
+              store.select(uid);
+              setMenuFor(uid);
+            }}
+            onDragEnd={() => {
+              setDragging(null);
+              setDrop(null);
+            }}
+          >
             <div
-              key={item.uid}
-              ref={(el) => {
-                if (el) rowElementsRef.current.set(item.uid, el);
-                else rowElementsRef.current.delete(item.uid);
-              }}
               role="treeitem"
-              aria-level={depth + 1}
-              aria-selected={selected}
-              aria-expanded={hasChildren ? !isCollapsed : undefined}
-              tabIndex={selected ? 0 : -1}
-              data-uid={item.uid}
-              className={cx(
+              aria-selected={selection === null}
+              tabIndex={selection === null ? 0 : -1}
+              ref={rootRef}
+              className={cn(
                 "anvil-row-item",
-                selected && "anvil-selected",
-                dragging === item.uid && "anvil-dragging",
-                dropHere && `anvil-drop-${dropHere}`,
+                "anvil-row-root",
+                selection === null && "anvil-selected",
               )}
-              style={{ paddingLeft: 8 + depth * 16 }}
-              draggable
-              onClick={() => store.select(item.uid)}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                store.select(item.uid);
-                setMenu({ uid: item.uid, x: event.clientX, y: event.clientY });
-              }}
-              onDragStart={(event) => {
-                event.dataTransfer.setData(DRAG_TYPE, item.uid);
-                event.dataTransfer.effectAllowed = "move";
-                setDragging(item.uid);
-              }}
-              onDragOver={(event) => {
-                if (!canDropOn(row)) return;
-                event.preventDefault();
-                event.dataTransfer.dropEffect = "move";
-                const position = positionFor(event, row);
-                if (drop?.uid !== item.uid || drop.position !== position)
-                  setDrop({ uid: item.uid, position });
-              }}
-              onDragLeave={(event) => {
-                if (
-                  !(event.currentTarget as HTMLElement).contains(
-                    event.relatedTarget as Node,
-                  )
-                )
-                  setDrop((d) => (d?.uid === item.uid ? null : d));
-              }}
-              onDrop={(event) => onDrop(event, row)}
+              onClick={() => store.select(null)}
             >
-              <button
-                type="button"
-                tabIndex={-1}
-                className={cx(
-                  "anvil-twisty",
-                  !hasChildren && "anvil-invisible",
-                )}
-                aria-label={isCollapsed ? "Expand" : "Collapse"}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  toggle(item.uid);
-                }}
-              >
-                {isCollapsed ?
-                  <ChevronRight size={14} />
-                : <ChevronDown size={14} />}
-              </button>
-              <span title={typeLabel} className="anvil-row-icon">
-                <Icon size={15} />
+              <FileText size={15} className="anvil-row-icon" />
+              <span className="anvil-row-text">
+                {firstNonEmpty(doc.root.title, doc.root.name) ??
+                  "Questionnaire"}
               </span>
-              <span
-                className="anvil-row-text"
-                title={
-                  item.data.linkId ? `Link ID: ${item.data.linkId}` : undefined
-                }
-              >
-                {item.data.prefix && (
-                  <span className="anvil-row-prefix">{item.data.prefix} </span>
-                )}
-                {firstNonEmpty(item.data.text) ?? (
-                  <span className="anvil-muted">
-                    {item.data.linkId || typeLabel}
-                  </span>
-                )}
-              </span>
-              <IssueDot
-                issues={(byUid.get(item.uid) ?? []).filter(
-                  (i) => i.severity !== "info",
-                )}
-              />
-              <span className="anvil-row-actions">
-                <IconButton
-                  icon={Copy}
-                  label="Duplicate"
-                  tabIndex={-1}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    actions.duplicate(store, item.uid);
-                  }}
-                />
-                <IconButton
-                  icon={Trash2}
-                  label="Delete"
-                  tabIndex={-1}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void deleteItem(item.uid);
-                  }}
-                />
-              </span>
+              <IssueDot issues={rootIssues} />
             </div>
-          );
-        })}
-        {doc.items.length === 0 && (
-          <p className="anvil-empty">No items yet. Use “Add item” to start.</p>
+            {rows.map((row) => {
+              const { item, depth } = row;
+              const template = registry.templateFor(item.data);
+              const Icon =
+                template?.icon ?? typeIcons[item.data.type] ?? FileText;
+              const typeLabel =
+                template?.label ?? typeLabels[item.data.type] ?? item.data.type;
+              const selected = selection === item.uid;
+              const hasChildren = item.children.length > 0;
+              const isCollapsed = collapsed.has(item.uid);
+              const dropHere = drop?.uid === item.uid ? drop.position : null;
+              return (
+                <div
+                  key={item.uid}
+                  ref={(el) => {
+                    if (el) rowElementsRef.current.set(item.uid, el);
+                    else rowElementsRef.current.delete(item.uid);
+                  }}
+                  role="treeitem"
+                  aria-level={depth + 1}
+                  aria-selected={selected}
+                  aria-expanded={hasChildren ? !isCollapsed : undefined}
+                  tabIndex={selected ? 0 : -1}
+                  data-uid={item.uid}
+                  className={cn(
+                    "anvil-row-item",
+                    selected && "anvil-selected",
+                    dragging === item.uid && "anvil-dragging",
+                    dropHere && `anvil-drop-${dropHere}`,
+                  )}
+                  style={{ paddingLeft: 8 + depth * 16 }}
+                  draggable
+                  onClick={() => store.select(item.uid)}
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData(DRAG_TYPE, item.uid);
+                    event.dataTransfer.effectAllowed = "move";
+                    setDragging(item.uid);
+                  }}
+                  onDragOver={(event) => {
+                    if (!canDropOn(row)) return;
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = "move";
+                    const position = positionFor(event, row);
+                    if (drop?.uid !== item.uid || drop.position !== position)
+                      setDrop({ uid: item.uid, position });
+                  }}
+                  onDragLeave={(event) => {
+                    if (
+                      !(event.currentTarget as HTMLElement).contains(
+                        event.relatedTarget as Node,
+                      )
+                    )
+                      setDrop((d) => (d?.uid === item.uid ? null : d));
+                  }}
+                  onDrop={(event) => onDrop(event, row)}
+                >
+                  <GroveButton
+                    variant="ghost"
+                    size={null}
+                    tabIndex={-1}
+                    className={cn(
+                      "text-muted-foreground size-4.5 flex-none rounded-sm p-0",
+                      !hasChildren && "invisible",
+                    )}
+                    aria-label={isCollapsed ? "Expand" : "Collapse"}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      toggle(item.uid);
+                    }}
+                  >
+                    {isCollapsed ?
+                      <ChevronRight size={14} />
+                    : <ChevronDown size={14} />}
+                  </GroveButton>
+                  <span title={typeLabel} className="anvil-row-icon">
+                    <Icon size={15} />
+                  </span>
+                  <span
+                    className="anvil-row-text"
+                    title={
+                      item.data.linkId ?
+                        `Link ID: ${item.data.linkId}`
+                      : undefined
+                    }
+                  >
+                    {item.data.prefix && (
+                      <span className="anvil-row-prefix">
+                        {item.data.prefix}{" "}
+                      </span>
+                    )}
+                    {firstNonEmpty(item.data.text) ?? (
+                      <span className="anvil-muted">
+                        {item.data.linkId || typeLabel}
+                      </span>
+                    )}
+                  </span>
+                  <IssueDot
+                    issues={(byUid.get(item.uid) ?? []).filter(
+                      (i) => i.severity !== "info",
+                    )}
+                  />
+                  <RowActions uid={item.uid} />
+                </div>
+              );
+            })}
+            {doc.items.length === 0 && (
+              <p className="anvil-empty">
+                No items yet. Use “Add item” to start.
+              </p>
+            )}
+          </div>
+        </ContextMenuTrigger>
+        {/* Gone at once on close, without an exit animation, so no closing menu keeps keys. */}
+        {menuOpen && (
+          <ContextMenuContent
+            container={portal}
+            className="max-w-80 min-w-56"
+            aria-label={
+              menuFor ?
+                `Actions for ${itemName(findItem(doc, menuFor)?.item)}`
+              : "Questionnaire actions"
+            }
+            onInteractOutside={() => {
+              closedOutsideRef.current = true;
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              // After Escape or a chosen entry, the keyboard goes on with the row the menu was for,
+              // or with the row a chosen entry selected. After a click elsewhere, such as into a
+              // field, or a later move of the focus, the focus stays there. The outline is gone
+              // when the editor got another store meanwhile.
+              if (!closedOutsideRef.current && treeRef.current) {
+                const state = store.getState();
+                let selected = state.selection;
+                if (
+                  selected === openedWithRef.current &&
+                  (menuFor === null || findItem(state.document, menuFor))
+                ) {
+                  selected = menuFor;
+                  store.select(selected);
+                }
+                if (document.activeElement === document.body)
+                  (selected ?
+                    rowElementsRef.current.get(selected)
+                  : rootRef.current
+                  )?.focus();
+              }
+              closedOutsideRef.current = false;
+            }}
+          >
+            <MenuEntries
+              entries={() => (menuFor ? itemEntries(menuFor) : rootEntries())}
+            />
+          </ContextMenuContent>
         )}
-      </div>
+      </ContextMenu>
       <div className="anvil-outline-help">
         Use ↑↓ to select, ⌥↑↓ to move, ⌥←→ to nest, and ⌫ to delete. Drag to
         reorder and right-click for more.
       </div>
-      {menu && (
-        <ContextMenu
-          key={`${menu.uid}:${menu.x}:${menu.y}`}
-          x={menu.x}
-          y={menu.y}
-          label={
-            menu.uid ?
-              `Actions for ${itemName(findItem(doc, menu.uid)?.item)}`
-            : "Questionnaire actions"
-          }
-          entries={menu.uid ? itemEntries(menu.uid) : rootEntries()}
-          onClose={() => {
-            // Keyboard focus goes back to the row the menu was for.
-            (menu.uid ?
-              rowElementsRef.current.get(menu.uid)
-            : rootRef.current
-            )?.focus();
-            setMenu(null);
-          }}
-        />
-      )}
     </nav>
   );
 };
@@ -820,7 +989,7 @@ const IssueDot = ({
   const Icon = error ? CircleAlert : TriangleAlert;
   return (
     <span
-      className={cx(
+      className={cn(
         "anvil-issue-dot",
         error ? "anvil-sev-error" : "anvil-sev-warning",
       )}

@@ -6,6 +6,7 @@
 // SPDX-License-Identifier: MIT
 //
 
+import { ErrorState } from "@schmiedmayerlab/grove-design-system/components/ErrorState";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { useDocument, useEditor } from "../store/context";
 import { Button } from "./controls";
@@ -73,17 +74,19 @@ export const PaneBoundary = ({
       name={name}
       resetKey={doc}
       fallback={(error) => (
-        <div className="anvil-pane-crash" role="alert">
-          <strong>{name} could not be shown.</strong>
-          <span>{error.message}</span>
-          <Button
-            size="sm"
-            onClick={() => store.undo()}
-            disabled={!store.getState().canUndo}
-          >
-            Undo last change
-          </Button>
-        </div>
+        <ErrorState className="m-4 items-start justify-start">
+          <span className="flex flex-col items-start gap-2">
+            <strong>{name} could not be shown.</strong>
+            <span>{error.message}</span>
+            <Button
+              size="sm"
+              onClick={() => store.undo()}
+              disabled={!store.getState().canUndo}
+            >
+              Undo last change
+            </Button>
+          </span>
+        </ErrorState>
       )}
     >
       {children}

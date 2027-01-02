@@ -13,6 +13,9 @@ export default defineConfig({
     globals: true,
     environment: "jsdom",
     include: ["test/**/*.test.{ts,tsx}"],
+    setupFiles: ["test/setup.ts"],
+    // The slowest tests take about half a second, but ten times as long on a machine under heavy load.
+    testTimeout: 15_000,
     coverage: {
       provider: "v8",
       thresholds: {

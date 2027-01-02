@@ -11,7 +11,13 @@ import {
   toQuestionnaire,
   type Questionnaire,
 } from "@schmiedmayerlab/anvil-core";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { AnvilEditor } from "../src";
 import { at } from "./helpers";
 
@@ -74,13 +80,11 @@ const q: Questionnaire = {
 };
 
 describe("Convert to codes button", () => {
-  it("converts in one undo step and disappears afterwards", () => {
+  it("converts in one undo step and disappears afterwards", async () => {
     const store = createEditorStore(q);
     const uid = at(store.getState().document.items, 0).uid;
     act(() => store.select(uid));
-    const { getByRole, queryByRole, getByText } = render(
-      <AnvilEditor store={store} />,
-    );
+    const { getByRole, queryByRole } = render(<AnvilEditor store={store} />);
 
     fireEvent.click(getByRole("button", { name: "Convert to codes" }));
     expect(
@@ -88,7 +92,7 @@ describe("Convert to codes button", () => {
         .valueCoding?.code,
     ).toBe("headache-2");
     expect(
-      getByText(
+      await screen.findByText(
         "Converted 4 options to codes, and updated 1 condition that used them",
       ),
     ).toBeTruthy();

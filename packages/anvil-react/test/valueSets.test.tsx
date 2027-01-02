@@ -19,6 +19,7 @@ import {
   fireEvent,
   render,
   within,
+  screen,
 } from "@testing-library/react";
 import {
   AnvilEditor,
@@ -137,12 +138,10 @@ describe("moving answer options into a shared value set", () => {
     ],
   };
 
-  it("works from the answer options field in one undo step", () => {
+  it("works from the answer options field in one undo step", async () => {
     const store = createEditorStore(source);
     act(() => store.select(at(store.getState().document.items, 0).uid));
-    const { getByRole, getByLabelText, getByText } = render(
-      <AnvilEditor store={store} />,
-    );
+    const { getByRole, getByLabelText } = render(<AnvilEditor store={store} />);
     fireEvent.click(getByRole("button", { name: "Move to shared value set" }));
     expect(
       at(toQuestionnaire(store.getState().document).item, 0).answerValueSet,
@@ -156,7 +155,9 @@ describe("moving answer options into a shared value set", () => {
         .getAllByLabelText(/^Code \d$/)
         .map((i) => (i as HTMLInputElement).value),
     ).toEqual(["well", "poorly", "na"]);
-    expect(getByText(/Moved 3 options into the value set #sleep/)).toBeTruthy();
+    expect(
+      await screen.findByText(/Moved 3 options into the value set #sleep/),
+    ).toBeTruthy();
     act(() => store.undo());
     expect(toQuestionnaire(store.getState().document)).toEqual(source);
   });

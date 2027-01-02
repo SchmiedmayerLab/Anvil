@@ -23,6 +23,7 @@ import {
   type ValueSetInclude,
   valueSetLabel,
 } from "@schmiedmayerlab/anvil-core";
+import { Label } from "@schmiedmayerlab/grove-design-system/components/Label";
 import { Plus, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { useDocument, useEditor, useItemIssues } from "../../store/context";
@@ -175,6 +176,7 @@ export const ValueSetEditor = ({
 }) => {
   const document = useDocument();
   const { store } = useEditor();
+  const editorId = useId();
   const base = `Questionnaire.contained[${index}]`;
   const issues = under(useItemIssues(null), base);
   const vs = containedAt(document.root.contained, index);
@@ -306,8 +308,14 @@ export const ValueSetEditor = ({
             )}
           >
             <div className="anvil-inline-field">
-              <label>System</label>
+              <Label
+                htmlFor={`${editorId}-system-${j}`}
+                className="text-muted-foreground flex-none text-xs font-normal"
+              >
+                System
+              </Label>
               <TextInput
+                id={`${editorId}-system-${j}`}
                 aria-label={`System of code list ${j + 1}`}
                 monospace
                 placeholder="http://example.org/fhir/CodeSystem/…"
